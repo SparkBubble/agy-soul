@@ -7,6 +7,10 @@ import {
   ensureDirSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
+import {
+  coerceDate,
+  normalizeTags as normalizeTagsShared,
+} from './hook-io.mjs';
 import { getPaths, isValidId } from './paths.mjs';
 
 const HEADER_LINE_REGEX = /^\s*<!--\s*soul-entry\b([\s\S]*?)-->\s*$/;
@@ -52,17 +56,6 @@ const ZH_STOP_BIGRAMS = new Set([
   '帮我', '帮忙', '请问', '谢谢', '你好', '您好', '好的', '没关系', '当然', '其实',
 ]);
 
-function coerceDate(input) {
-  if (input instanceof Date) {
-    return Number.isNaN(input.getTime()) ? new Date() : input;
-  }
-  if (typeof input === 'string' || typeof input === 'number') {
-    const d = new Date(input);
-    return Number.isNaN(d.getTime()) ? new Date() : d;
-  }
-  return new Date();
-}
-
 function formatLocalDate(now = new Date()) {
   const d = coerceDate(now);
   const yyyy = String(d.getFullYear()).padStart(4, '0');
@@ -83,22 +76,9 @@ function sanitizeHeaderAttr(val) {
 }
 
 function normalizeTags(input) {
-  if (Array.isArray(input)) {
-    const out = [];
-    const seen = new Set();
-    for (const item of input) {
-      const cleaned = sanitizeHeaderAttr(String(item ?? '').replace(/[,，]+/g, ' '));
-      if (cleaned && !seen.has(cleaned)) {
-        seen.add(cleaned);
-        out.push(cleaned);
-      }
-    }
-    return out;
-  }
-  if (typeof input === 'string' && input.trim()) {
-    return normalizeTags(input.split(/[,，]/));
-  }
-  return [];
+  return normalizeTagsShared(input, {
+    sanitizeItem: (raw) => sanitizeHeaderAttr(raw.replace(/[,，]+/g, ' ')),
+  });
 }
 
 function normalizeBody(content) {

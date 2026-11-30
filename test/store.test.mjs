@@ -396,6 +396,9 @@ describe('core/store', () => {
     assert.equal(readBindings(opts).favorites.length, MAX_FAVORITES - 1);
 
     // Settings merge & validation
+    assert.equal(readSettings(opts).chatBadgeStyle, 'native_collapsible');
+    const sInline = saveSettings({ chatBadgeStyle: 'inline_badge' }, opts);
+    assert.equal(sInline.chatBadgeStyle, 'inline_badge');
     const s = saveSettings({ periodicAnchorTurns: 5, chatBadgeStyle: 'native_collapsible', reunionGapMinutes: 120 }, opts);
     assert.equal(s.periodicAnchorTurns, 5);
     assert.equal(s.chatBadgeStyle, 'native_collapsible');
@@ -407,6 +410,9 @@ describe('core/store', () => {
     assert.equal(defRt.workspacePath, '/work/demo');
     assert.equal(defRt.lastCompactMarker, '');
     assert.equal(defRt.lastUserInput, '');
+    assert.equal(defRt.lastFullInjectStep, -1);
+    assert.equal(defRt.lastFullInjectVerified, false);
+    assert.equal(defRt.dropRetryCount, 0);
     assert.deepEqual(defRt.flashedMemoryIds, []);
 
     for (let i = 0; i < 5; i += 1) {

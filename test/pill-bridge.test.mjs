@@ -146,7 +146,8 @@ function extractBridgeTokensFromLoader(expr) {
 }
 
 function extractRpcTokenFromPillScript(script) {
-  const m = /var RPC_TOKEN = "([a-f0-9]{64})";/.exec(String(script || ''));
+  const s = String(script || '');
+  const m = /var RPC_TOKEN = "([a-f0-9]{64})";/.exec(s) || /"rpcToken"\s*:\s*"([a-f0-9]{64})"/.exec(s);
   return m ? m[1] : '';
 }
 
@@ -941,14 +942,19 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     convView.appendChild(mainFooter);
     body.appendChild(convView);
 
-    // Even an open Aux file tab with file://.../agy-soul/... MUST NOT be matched as Soul Studio
+    // Real Hub 2.36.0 Aux Pane Soul Studio tab
     const auxTabList = new FakeNode('DIV');
     auxTabList.setAttribute('role', 'tablist');
     const auxFileTab = new FakeNode('BUTTON');
     auxFileTab.setAttribute('role', 'tab');
     auxFileTab.setAttribute('data-uri', 'file:///workspace/agy-soul/README.md');
     auxFileTab.textContent = 'README.md';
+    const auxSoulTab = new FakeNode('BUTTON');
+    auxSoulTab.setAttribute('role', 'tab');
+    auxSoulTab.setAttribute('data-sidecar-id', 'agy-soul/soul_studio');
+    auxSoulTab.textContent = 'Soul Studio';
     auxTabList.appendChild(auxFileTab);
+    auxTabList.appendChild(auxSoulTab);
     body.appendChild(auxTabList);
 
     // Side-panel composer (must be IGNORED!)
@@ -959,20 +965,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     sideFooter.appendChild(new FakeNode('DIV'));
     sidePanel.appendChild(sideFooter);
     body.appendChild(sidePanel);
-
-    // Real Hub 2.36.0 native Left Sidebar Plugins -> Soul Studio entry
-    const nav = new FakeNode('DIV');
-    nav.setAttribute('role', 'navigation');
-    const pluginsSection = new FakeNode('DIV');
-    pluginsSection.setAttribute('data-testid', 'plugins-section');
-    const sidebarSoulLink = new FakeNode('A');
-    sidebarSoulLink.setAttribute('data-testid', 'plugin-sidebar-item');
-    sidebarSoulLink.setAttribute('data-sidecar-id', 'agy-soul/soul_studio');
-    sidebarSoulLink.setAttribute('href', '/view/sidecar%2Fagy-soul%2Fsoul_studio%3A%2Fstudio');
-    sidebarSoulLink.textContent = 'Soul Studio';
-    pluginsSection.appendChild(sidebarSoulLink);
-    nav.appendChild(pluginsSection);
-    body.appendChild(nav);
 
     const rpcCalls = [];
     let esInstance = null;
@@ -1026,6 +1018,13 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
                 character: { id: 'xss-char', name: '<img onerror=alert(1)>露娜', avatar: '' },
                 user: null,
               },
+              deliveryStatus: {
+                state: 'verified',
+                tone: 'ok',
+                shortLabel: '已注入',
+                label: '已注入 · 已核验',
+                detail: '已在第 1 步确认写入对话上下文',
+              },
               favorites: [],
               cards: {
                 characters: [{ id: 'xss-char', name: '<img onerror=alert(1)>露娜', avatar: '' }],
@@ -1077,14 +1076,15 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.equal(rpcCalls[0].body.payload.conversationId, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
     assert.equal(rpcCalls[0].headers['X-Soul-Token'], 'r'.repeat(64));
 
-    // Verify Shadow DOM contents: text rendered safely via textContent, immersive badge `沉`, pending reflection dot
+    // Verify Shadow DOM contents: text rendered safely via textContent, delivery status dot, immersive badge `沉`, pending reflection dot
     const btn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
     assert.ok(btn);
     assert.ok(btn.textContent.includes('<img onerror=alert(1)>露娜'));
     assert.ok(btn.textContent.includes('沉'));
+    assert.ok(btn.children.some((c) => c.className === 'pill-status-dot' && c.getAttribute('data-tone') === 'ok'));
     assert.ok(btn.children.some((c) => c.className === 'pill-dot'));
 
-    // Click pill -> opens popover -> click "打开工作台" -> sends studio.intent + clicks left sidebar Soul Studio entry
+    // Click pill -> opens popover -> click "✨ AI 造卡" -> sends studio.intent { action: 'ai-new' } + clicks Aux Pane Soul Studio tab
     btn.click();
     const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
     assert.ok(popHost && popHost.shadowRoot);
@@ -1096,8 +1096,22 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       return acc;
     };
     const popButtons = findButtons(popHost.shadowRoot);
-    const openStudioBtn = popButtons.find((b) => b.textContent.includes('打开工作台'));
-    assert.ok(openStudioBtn, 'Expected 打开工作台 jump button in popover');
+    const aiNewBtn = popButtons.find((b) => b.textContent.includes('AI 造卡'));
+    assert.ok(aiNewBtn, 'Expected AI 造卡 button in popover');
+    aiNewBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(
+      rpcCalls.some(
+        (c) => c.body.action === 'studio.intent' && c.body.payload.tab === 'library' && c.body.payload.action === 'ai-new',
+      ),
+    );
+    assert.equal(auxSoulTab.clicked, 1);
+
+    // Re-open pill -> click "打开侧栏" -> sends studio.intent { tab: 'stage' } + clicks Aux Pane Soul Studio tab
+    btn.click();
+    const popButtons2 = findButtons(popHost.shadowRoot);
+    const openStudioBtn = popButtons2.find((b) => b.textContent.includes('打开侧栏'));
+    assert.ok(openStudioBtn, 'Expected 打开侧栏 jump button in popover');
     openStudioBtn.click();
     await new Promise((r) => setTimeout(r, 30));
 
@@ -1105,7 +1119,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.equal(decoyFileBtn.clicked, 0, 'Must NEVER click file:// link button inside agent-response');
     assert.equal(decoyChatSoulBtn.clicked, 0, 'Must NEVER click chat "Soul Studio" button inside agent-response');
     assert.equal(auxFileTab.clicked, 0, 'Must NEVER click file:// Aux tab mentioning agy-soul');
-    assert.equal(sidebarSoulLink.clicked, 1, 'Expected activateSoulStudioSurface() to click exact plugin-sidebar-item');
+    assert.equal(auxSoulTab.clicked, 2, 'Expected activateSoulStudioSurface() to click Aux Pane Soul Studio tab');
 
     // Teardown via window.__AGY_SOUL_PILL_CLEANUP__() leaves zero DOM/SSE leftovers
     assert.equal(typeof fakeWin.__AGY_SOUL_PILL_CLEANUP__, 'function');

@@ -62,10 +62,7 @@ describe('Soul Studio static assets, dev preload, and HTTP auth', () => {
     assert.match(htmlRes.body, /<script src="\/preload\.js"><\/script>/);
 
     const studioRes = await studio.inject({ method: 'GET', url: '/studio' });
-    assert.equal(studioRes.status, 200);
-    assert.match(studioRes.headers['Content-Type'], /text\/html; charset=utf-8/);
-    assert.equal(studioRes.headers['Cache-Control'], 'no-cache');
-    assert.equal(studioRes.body, htmlRes.body);
+    assert.equal(studioRes.status, 404);
 
     const cssRes = await studio.inject({ method: 'GET', url: '/styles.css' });
     assert.equal(cssRes.status, 200);
@@ -265,12 +262,8 @@ describe('Soul Studio managed sidecar & host_bridge', () => {
     assert.match(html.body, /Soul Studio/);
     assert.ok(app.pages.get('/index.html')() instanceof MockResponse);
 
-    const studioPage = app.pages.get('/studio')();
-    assert.ok(studioPage instanceof MockResponse);
-    assert.equal(studioPage.status, 200);
-    assert.equal(studioPage.contentType, 'text/html; charset=utf-8');
-    assert.equal(studioPage.headers['Cache-Control'], 'no-cache');
-    assert.equal(studioPage.body, html.body);
+    const studioPage = app.pages.get('/studio');
+    assert.equal(studioPage, undefined);
 
     const css = app.routes.get('GET /styles.css')();
     assert.ok(css instanceof MockResponse);
@@ -900,7 +893,21 @@ describe('Soul Studio API business endpoints', () => {
     const dataDir = makeTempDir();
     const studio = createStudioServer({ dataDir, token: 't6' });
     const headers = { 'X-Sidecar-Token': 't6' };
-    await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    const bootRes = await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    assert.equal(bootRes.json.settings.chatBadgeStyle, 'native_collapsible');
+
+    const savedInline = await studio.inject({
+      method: 'POST',
+      url: '/api/settings/save',
+      headers,
+      body: {
+        patch: {
+          chatBadgeStyle: 'inline_badge',
+        },
+      },
+    });
+    assert.equal(savedInline.status, 200);
+    assert.equal(savedInline.json.settings.chatBadgeStyle, 'inline_badge');
 
     const saved = await studio.inject({
       method: 'POST',
@@ -1326,7 +1333,7 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       assert.ok(referencedIds.has(pillId), `app.mjs must reference #${pillId}`);
     }
 
-    // Option A native sidebar view in sidecar.json
+    // Aux Pane single-surface view in sidecar.json (no redundant /studio left sidebar)
     const sidecarManifest = JSON.parse(
       fs.readFileSync(path.resolve('sidecars/soul_studio/sidecar.json'), 'utf8'),
     );
@@ -1335,9 +1342,10 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       views.some((v) => v.path === '/' && v.entrypoint === 'SIDECAR_UI_ENTRYPOINT_AUX_PANE'),
       'sidecar.json must retain AUX_PANE view at /',
     );
-    assert.ok(
-      views.some((v) => v.path === '/studio' && v.entrypoint === 'SIDECAR_UI_ENTRYPOINT_SIDEBAR'),
-      'sidecar.json must declare SIDECAR_UI_ENTRYPOINT_SIDEBAR view at /studio',
+    assert.equal(
+      views.some((v) => v.path === '/studio' || v.entrypoint === 'SIDECAR_UI_ENTRYPOINT_SIDEBAR'),
+      false,
+      'sidecar.json must not declare redundant /studio sidebar view',
     );
 
     // Regression: global [hidden] rule prevents author display:flex/inline-flex from overriding HTML hidden
@@ -1350,7 +1358,6 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       /(?:^|\n)\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/,
       'styles.css must define global [hidden] { display: none !important; }',
     );
-    assert.match(css, /@media\s*\(min-width:\s*780px\)/, 'styles.css must include responsive wide layout rules');
   });
 
   it('serves classic script (no type="module") and matches real sidecar_sdk HTTP contract end-to-end', async () => {
@@ -1485,9 +1492,7 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       assert.equal(rHtml.headers.get('cache-control'), 'no-cache');
 
       const rStudio = await fetch(`${base}/studio`);
-      assert.equal(rStudio.status, 200);
-      assert.match(rStudio.headers.get('content-type') || '', /text\/html; charset=utf-8/);
-      assert.equal(rStudio.headers.get('cache-control'), 'no-cache');
+      assert.equal(rStudio.status, 404);
 
       const rCss = await fetch(`${base}/styles.css`);
       assert.equal(rCss.status, 200);
@@ -2298,7 +2303,22 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       assert.equal(elements.get('panel-library').hidden, false);
       assert.equal(elements.get('panel-stage').hidden, true);
       assert.equal(elements.get('editor-kind-tag').textContent, '用户人格卡');
-      assert.ok(focusedIds.includes('field-card-name'), 'library new intent should focus #field-card-name');
+      assert.equal(elements.get('ai-gen-card').hidden, false);
+      assert.equal(elements.get('manual-editor-body').hidden, true);
+      assert.ok(focusedIds.includes('ai-gen-prompt'), 'library new intent should focus #ai-gen-prompt');
+      assert.equal(elements.get('header-delivery-pill').textContent, '原版 · 零注入');
+
+      // Toggling manual editor reveals form and focuses #field-card-name
+      focusedIds.length = 0;
+      elements.get('btn-toggle-manual-editor').dispatchEvent({ type: 'click' });
+      assert.equal(elements.get('manual-editor-body').hidden, false);
+      assert.ok(focusedIds.includes('field-card-name'));
+
+      // Submitting AI generation calls /_sidecar/send-message (fallback to copy if unreachable)
+      elements.get('ai-gen-prompt').value = '一位严谨温柔的金融分析师';
+      elements.get('ai-gen-prompt').dispatchEvent({ type: 'input', target: elements.get('ai-gen-prompt') });
+      elements.get('btn-ai-gen-submit').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 40));
 
       // Focus event picks up { tab: 'library', action: 'edit', kind: 'character', id: 'example-character' }
       focusedIds.length = 0;
@@ -2307,6 +2327,8 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       await new Promise((r) => setTimeout(r, 60));
 
       assert.equal(elements.get('panel-library').hidden, false);
+      assert.equal(elements.get('ai-gen-card').hidden, true);
+      assert.equal(elements.get('manual-editor-body').hidden, false);
       assert.equal(elements.get('editor-kind-tag').textContent, '模型人格卡');
       assert.equal(elements.get('editor-id-label').textContent, 'example-character');
       assert.ok(focusedIds.includes('field-card-body'), 'library edit intent should focus #field-card-body');
@@ -2335,6 +2357,21 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       for (const fn of winListeners.get('focus') || []) fn();
       await new Promise((r) => setTimeout(r, 60));
       assert.equal(elements.get('panel-stage').hidden, false);
+
+      // Verify /api/cards/stage-reference + /api/reference?file=...
+      const stagedRef = await studio.inject({
+        method: 'POST',
+        url: '/api/cards/stage-reference',
+        headers: { 'X-Sidecar-Token': 'ui-ab-tok' },
+        body: { mimeType: 'image/png', base64: TINY_PNG_BASE64 },
+      });
+      assert.equal(stagedRef.status, 200);
+      assert.match(stagedRef.json.fileName, /^ref_\d+_[a-f0-9]{8}\.png$/);
+      const refGet = await studio.inject({ method: 'GET', url: stagedRef.json.url });
+      assert.equal(refGet.status, 200);
+      assert.equal(refGet.contentType, 'image/png');
+      const refBad = await studio.inject({ method: 'GET', url: '/api/reference?file=../evil.png' });
+      assert.equal(refBad.status, 400);
     } finally {
       for (const t of timers) {
         if (t.kind === 'interval') clearInterval(t.handle);

@@ -9,11 +9,10 @@ description: "管理 agy-soul 灵魂人格插件：唤起 Soul Studio 侧栏与�
 
 每当用户要求打开、查看、切换、暂停或管理灵魂人格设置时，**始终**在回复中附上以下可点击胶囊（切勿使用 `plugin://`）：
 
-- 打开右侧零 Token 辅助面板：[Soul Studio](sidecar://agy-soul/soul_studio/)
+- 打开右侧零 Token 灵魂面板：[Soul Studio](sidecar://agy-soul/soul_studio/)
 - 管理插件启停与详情：[agy-soul](customization://agy-soul)
-- 宽屏全页工作台：也可引导用户从 Antigravity **左侧导航栏 → Plugins → Soul Studio** 直接打开完整工作台视图（`/studio`）。
 
-优先引导用户通过 **Soul Studio**（右侧 Aux Pane、左侧 Plugins 全屏工作台或对话框底部状态栏胶囊）完成切换、收藏搭配、暂停（OOC）、巩固灵魂与实时 Token 预览；若用户明确希望由你直接代写卡片或调整配置，再操作本地文件或调用 `core/store.mjs`。
+插件采用**右侧边栏（Soul Studio）+ 对话框底部胶囊**双入口设计：优先引导用户通过它们一键切换搭配、查看实时注入核验状态、暂停（OOC）或巩固灵魂；若用户希望直接由你从想法或图片生成卡片，请使用第 3 节的 AI-Native 造卡工作流。
 
 ## 2. 作用域与工作模式
 
@@ -24,7 +23,7 @@ description: "管理 agy-soul 灵魂人格插件：唤起 Soul Studio 侧栏与�
   - `immersive`（沉浸扮演模式）：以第一人称深度沉浸于角色与关系叙事，除非用户显式要求 OOC 或技术交付。
 - **暂停与巩固**：通过 `setBindingScope` 设置 `paused: true` 可临时 OOC 暂停；调用 `bumpReanchorToken(conversationId)` 可在下一轮触发完整重注。
 
-## 3. 协助编写纯自由 Markdown 卡片与关系备注
+## 3. 从想法或图片直接生成人格卡（AI-Native 造卡工作流）
 
 统一用户数据目录位于 `~/.gemini/config/agy-soul/`（若设置了环境变量 `AGY_SOUL_DATA_DIR` 则优先使用）：
 
@@ -32,11 +31,32 @@ description: "管理 agy-soul 灵魂人格插件：唤起 Soul Studio 侧栏与�
 - 用户卡：`users/<id>.md`
 - 关系备注：`pairs/<characterId>__<userId>.md`
 
-编写规范：
+当用户给出一段灵感、人设描述、聊天记录或附带一张参考图片（聊天内上传或提供本地路径，含 Soul Studio 暂存的 `references/ref_*.png`），希望新建或润色人格卡时：
 
-1. **正文完全自由 Markdown**：不强加固定章节结构，正文可自由使用 `---` 分割线以及 `{{char}}`（角色名）、`{{user}}`（用户名）宏。
-2. **不可变 `id`**：仅允许小写 slug（`^[a-z0-9][a-z0-9_-]{0,63}$`），文件名恒为 `<id>.md`；日后修改显示名 `name` 时不要更改 `id`，以免绑定、关系备注与记忆悬空。
-3. **安全写入**：优先调用插件目录 `core/store.mjs` 的 `saveCard` / `savePair` 原子写入；若直接手写 `.md` 文件，所有 YAML Frontmatter 字符串标量**必须使用 JSON 双引号转义**，以兼容中文标点、冒号与引号。
+1. **先看图再定调**：若附带了图片（直接在对话中可见，或提供了本地图片路径），先仔细观察角色形象、神态、色彩氛围与性格暗示，将视觉特征自然融入说话风格与人设细节。
+2. **自由 Markdown 创作**：不拘泥固定模板，可直接用自然分段和要点刻画语气、口癖、称呼习惯（支持 `{{char}}` 与 `{{user}}` 宏）与相处边界；精炼提炼 `name`、`tagline`、1 句 `anchor`、`tags` 与 `defaultMode`（默认 `companion`）。
+3. **通过 `scripts/card-cli.mjs` 原子落盘**（若附带本地图片路径，传入 `--avatar-file <path>` 自动设为主头像；若用户希望立即使用，追加 `--bind conversation --conv <conversationId>`）：
+
+```bash
+node scripts/card-cli.mjs save \
+  --kind character \
+  --name "角色名" \
+  --tagline "一句话气质简介" \
+  --mode companion \
+  --anchor "{{char}}：简洁灵动的说话风格，称呼 {{user}}。" \
+  --tags "companion,coding" \
+  [--avatar-file "/path/to/image.png"] \
+  [--bind conversation --conv "<conversationId>"] \
+  --stdin <<'EOF'
+我是{{char}}……
+
+（自由 Markdown 人格正文）
+EOF
+```
+
+- 润色已有卡片时传入 `--id <existingId>`，不会改变原有 `id`。
+- 切换现有绑定可调用 `node scripts/card-cli.mjs bind --scope conversation --conv <id> --char <id> --user <id>`。
+- 若直接手写 `.md` 文件，YAML Frontmatter 字符串标量**必须使用 JSON 双引号转义**，以兼容中文标点、冒号与引号。
 
 最小 Frontmatter 参考：
 
@@ -62,7 +82,7 @@ updatedAt: "2026-11-29T00:00:00.000Z"
 - 用户卡（`users/<id>.md`）将 `kind` 设为 `"user"`，无需 `defaultMode` 与 `anchor`。
 - 关系备注（`pairs/<characterId>__<userId>.md`）Frontmatter 仅需 `schemaVersion: 1`、`characterId`、`userId`、`updatedAt`。
 
-保存完成后，附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 提示用户可在侧栏或左侧 Plugins 工作台即时预览体量并一键装配。
+保存完成后，简明告知用户新卡片的 `name`、`id`、是否已绑定头像及会在**下一条消息**注入生效，并附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 方便即时查看与装配。
 
 <!-- PHASE2_MEMORY_SECTION_START -->
 ## 4. 灵魂记忆与第一人称角色日记（Phase 2）

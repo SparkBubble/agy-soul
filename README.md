@@ -16,13 +16,13 @@
 | 维度 | 核心能力 |
 | :--- | :--- |
 | **极简零负担架构** | 零 `npm install` 外部依赖、零前端构建打包、不注册任何常驻 MCP 工具、不修改 `rules/AGENTS.md`（Layer 0）。 |
-| **纯自由 Markdown 卡片** | 角色卡、用户卡与「角色 × 用户」关系备注均采用纯自由 Markdown + JSON 转义 YAML Frontmatter；无固定章节束缚，保留正文 `---` 分割线，支持 `{{char}}` / `{{user}}` 宏替换与本地头像上传（`<= 2MB`）。 |
+| **AI-Native 自由造卡** | 直接在对话框或侧栏向 Gemini 抛出想法、描述或参考图片，即可通过 `scripts/card-cli.mjs` 自动提取形象与气质、生成纯自由 Markdown 卡片并设为主头像（保留 `---` 分割线与 `{{char}}` / `{{user}}` 宏）。 |
 | **三级作用域三态继承** | 按 `当前对话 > 当前项目 > 全局默认` 解析；每层支持「继承上级 / 显式恢复无卡原版 / 指定卡片」三态，支持最多 12 组常用搭配星标收藏、一键暂停（OOC）与巩固灵魂。 |
 | **KV Cache 友好差分注入** | `PreInvocation` Hook 基于有效内容 SHA-256 指纹决策，仅在首轮、换卡、改卡、`/compact` 恢复或巩固灵魂时注入；稳态轮次保持 **0 注入**，同轮工具调用循环 **0 写盘**。 |
 | **表里分层代码护盾** | 默认 `companion`（伴生模式）：对话口吻鲜活有性格，但写入源码、注释、技术文档、Git Commit、命令行与工具参数时 100% 专业干净、零角色污染；另提供 `immersive`（沉浸扮演模式）。 |
 | **时间与久别重逢低语** | 完整注入时顺带附着本地时段语境；同一对话静默超过阈值（默认 4 小时）后附带 1 行轻柔重逢低语，绝不参与配置指纹计算。 |
 | **三层纯 Markdown 记忆手账** | 跨角色共享的用户基础事实 + 按「角色 × 用户」隔离的核心印象与第一人称角色日记本；内置硬字符预算裁剪、关键词单次去重闪回、`Stop` Hook 零卡顿反思提醒与 `memory-cli.mjs`，**无需任何第三方 LLM API Key**。 |
-| **三入口工作台体验** | 原生支持**左侧导航栏 Plugins 全屏工作台（`/studio`）**、**右侧 Aux Pane 面板（`/`）**、聊天区胶囊 `[Soul Studio](sidecar://agy-soul/soul_studio/)`，并提供可选的**对话框底部状态栏快捷切换胶囊**。 |
+| **双入口轻量化体验** | 精简聚焦为**右侧 Aux Pane 侧栏面板（`/`）** + 可选**对话框底部状态栏快捷胶囊**（零重复全屏页），并在顶部与胶囊实时展示**动作反馈与注入落盘核验状态**（待注入 / 已核验 / 未落盘告警）。 |
 
 ---
 
@@ -50,7 +50,7 @@
 
 | 能力层级 | 包含功能 | 侵入性与运行依赖 | 不可用时的表现 |
 | :--- | :--- | :--- | :--- |
-| **原生核心能力**<br>（开箱即用） | `PreInvocation` 差分注入、`Stop` 反思提醒、表里分层护盾、时间重逢低语、子代理守卫、右侧 Aux Pane 面板、左侧导航栏 **Plugins → Soul Studio** 全屏工作台、聊天区 `[Soul Studio](sidecar://agy-soul/soul_studio/)` 胶囊、记忆手账与 `memory-cli.mjs` | **100% 零 DOM / CDP 侵入**，仅使用 Antigravity 官方 Hooks + Sidecar 机制 | 无需额外条件，安装启用即可完整使用 |
+| **原生核心能力**<br>（开箱即用） | `PreInvocation` 差分注入与静默丢弃自愈、`Stop` 反思提醒、表里分层护盾、时间重逢低语、子代理守卫、右侧 Aux Pane 侧栏面板（含实时注入核验与 AI 造卡引导）、聊天区 `[Soul Studio](sidecar://agy-soul/soul_studio/)` 胶囊、记忆手账、`card-cli.mjs` 与 `memory-cli.mjs` | **100% 零 DOM / CDP 侵入**，仅使用 Antigravity 官方 Hooks + Sidecar 机制 | 无需额外条件，安装启用即可完整使用 |
 | **对话框底部状态栏胶囊**<br>（实验性可选增强） | 通过 Shadow DOM 在输入框底部状态栏（`.agy-composer-footer`）渲染人格状态胶囊与快捷浮层：实时追踪当前对话 `[data-cascade-id]`、一键切换常用搭配/角色卡/用户卡/模式/暂停/巩固灵魂、深链直达工作台新建或编辑卡片 | 采用 **Zero-Enable Ephemeral CDP + 本机回环 HTTP/SSE 桥接**；依赖宿主启用 `DevToolsActivePort` 或 `--remote-debugging-port`。**绝不修改 `app.asar`**、**不常驻占用 CDP WebSocket**、**不启用 `Runtime.enable`/`Page.enable`** | 未检测到 CDP 时自动 **Fail-Open 静默待机**，零报错、不影响任何原生能力；亦可在 Soul Studio「设置」中随时一键关闭并彻底卸载 DOM |
 
 ### 4. 不适用与设计边界
@@ -114,10 +114,10 @@ node scripts/install.mjs --uninstall
    - 用户卡：`users/example-user.md`（`示例用户`）
 
    你可以直接编辑、克隆或删除它们；删掉后受 `settings.json` 中的 `seededExamples: true` 保护，**不会再次自动重生**。
-2. **打开 Soul Studio 的三种方式**
-   - **左侧导航栏全屏工作台**：点击 Antigravity 左侧边栏 **Plugins → Soul Studio**（宽屏视图 `/studio`），适合编辑卡片、管理头像与翻阅记忆手账。
-   - **右侧 Aux Pane 辅助栏**：在对话中输入「打开 Soul Studio 灵魂人格面板」，或点击回复中的 [Soul Studio](sidecar://agy-soul/soul_studio/) 胶囊，随活动对话实时同步。
-   - **对话框底部状态栏胶囊**（若宿主已开启 CDP）：直接点击输入框底部的状态胶囊，在弹出菜单中一键切换常用搭配、角色卡、用户卡、伴生/沉浸模式、暂停（OOC）、巩固灵魂，或点击新建/编辑深链直达工作台。
+2. **双入口协作：右侧侧栏 + 对话框底部胶囊**
+   - **右侧 Aux Pane 侧栏（Soul Studio）**：在对话中输入「打开 Soul Studio 灵魂人格面板」，或点击回复中的 [Soul Studio](sidecar://agy-soul/soul_studio/) 胶囊，随活动对话实时同步，并直接显示实时注入核验状态（`待注入 · 下条消息生效` / `已注入 · 已核验` / `未检测到注入`）。
+   - **对话框底部状态栏胶囊**（若宿主已开启 CDP）：直接点击输入框底部的状态胶囊，在弹出菜单中一键切换常用搭配、角色卡、用户卡、伴生/沉浸模式、暂停（OOC）、巩固灵魂，并即时给出反馈与跳转「✨ AI 造卡」。
+   - **AI-Native 造卡**：无需手填繁琐表单——在侧栏卡片库新建时直接描述想法或上传参考图发给 Gemini，或在对话里直接丢给 Gemini 一段设定/图片，Gemini 会自动看图写卡并通过 `scripts/card-cli.mjs` 落盘与绑定头像。
 3. **作用域三态继承与常用搭配**
    - 在「装配」页按 `当前对话` / `当前项目` / `全局默认` 分别绑定角色卡与用户卡；每项都可设为 `继承上级`、`无卡原版` 或具体卡片。
    - 将常用组合星标收藏（最多 12 组），随时一键切换双卡与工作模式。
@@ -214,6 +214,7 @@ updatedAt: "2026-11-29T00:00:00.000Z"
 ├── users/                               # 用户画像卡（<id>.md）
 ├── pairs/                               # 角色 × 用户关系备注（<char-id>__<user-id>.md）
 ├── avatars/                             # 本地头像（png/jpg/jpeg/webp/svg，<= 2MB）
+├── references/                          # AI 造卡参考图暂存（自动保留最近 10 张）
 ├── memories/                            # 三层纯 Markdown 灵魂记忆
 │   ├── shared/<user-id>.md              # 跨角色共享的用户基础事实
 │   └── pairs/<char-id>__<user-id>/
@@ -232,28 +233,35 @@ agy-soul/
 ├── hooks.json                           # 根级 Hook 注册（PreInvocation + Stop）
 ├── assets/logo.svg                      # 插件徽标
 ├── core/                                # 零依赖共享核心模块
-│   ├── paths.mjs                        # 数据目录、ID/路径白名单与 SQLite 路径解析
+│   ├── paths.mjs                        # 数据目录、ID/路径白名单与 SQLite/Transcript 路径解析
 │   ├── atomic-fs.mjs                    # 同目录临时文件原子写入与防目录穿越校验
+│   ├── hook-io.mjs                      # Hook/CLI 共用 stdin/stdout 包装、日期与标签规范化
+│   ├── host-signals.mjs                 # 只读 SQLite/Protobuf 检测、Transcript 核验与投递状态计算
 │   ├── yaml-md.mjs                      # 防截断纯 Markdown + 安全 YAML Frontmatter 解析器
-│   ├── store.mjs                        # 卡片/关系/头像/绑定/设置/运行时读写与首次播种
+│   ├── avatars.mjs                      # 头像与 AI 参考图魔数校验、安全 SVG 过滤与落盘
+│   ├── bindings.mjs                     # 三级作用域绑定与常用搭配收藏读写
+│   ├── settings-runtime.mjs             # 设置合并与每会话 Hook 运行时状态读写/裁剪
+│   ├── store.mjs                        # 卡片/关系备注读写、首次播种与统一导出入口
 │   ├── resolver.mjs                     # 三级三态继承解析与内容 SHA-256 指纹
 │   ├── temporal.mjs                     # 本地时段与久别重逢低语生成
 │   ├── compiler.mjs                     # 灵魂包编译、表里分层护盾、宏替换与 Token 估算
 │   ├── memory.mjs                       # 三层记忆读写、预算裁剪与单次关键词闪回
 │   └── i18n.mjs                         # 简体中文词典
 ├── hooks/
-│   ├── inject.mjs                       # PreInvocation 差分注入状态机
+│   ├── inject.mjs                       # PreInvocation 差分注入与静默丢弃自愈状态机
 │   └── reflect-signal.mjs               # Stop 极速非阻塞反思计数器
 ├── sidecars/soul_studio/
-│   ├── sidecar.json                     # Aux Pane (/) + Left Sidebar (/studio) 视图声明
+│   ├── sidecar.json                     # Aux Pane (/) 视图声明
 │   ├── main.mjs                         # Sidecar 服务、Token 鉴权与 /api/* 业务接口
+│   ├── http_utils.mjs                   # 共享常量时间鉴权、请求体读取与 JSON 响应工具
 │   ├── host_bridge.mjs                  # 异步 /_sidecar/* 桥接与 EPIPE 守卫
 │   ├── cdp_pill_bridge.mjs              # 可选 Zero-Enable Ephemeral CDP + 回环 HTTP/SSE 桥
-│   ├── host_pill_script.mjs             # 宿主 .agy-composer-footer Shadow DOM 胶囊脚本
-│   └── web/                             # 零打包原生前端（index.html / styles.css / app.mjs）
-├── skills/soul/SKILL.md                 # 极薄 Skill（面板入口 / 卡片写作 / 记事 CLI）
+│   ├── host_pill_script.mjs             # 宿主胶囊脚本装配器（加载 web/host_pill.js）
+│   └── web/                             # 零打包原生前端（index.html / styles.css / app.mjs / host_pill.js）
+├── skills/soul/SKILL.md                 # 极薄 Skill（面板入口 / AI 造卡 CLI / 记事 CLI）
 ├── scripts/
 │   ├── install.mjs                      # 本地安装 / 拷贝 / 状态查看 / 卸载脚本
+│   ├── card-cli.mjs                     # 零依赖 AI-Native 人格卡片读写与绑定 CLI
 │   └── memory-cli.mjs                   # 零依赖记忆读写 CLI
 ├── test/                                # node:test 全自动单元测试套件
 └── docs/                                # 架构设计与平台实测笔记

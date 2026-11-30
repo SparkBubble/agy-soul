@@ -18,6 +18,7 @@
               <div class="identity-title-row">
                 <span class="identity-name" id="header-pair-name">加载中…</span>
                 <span class="source-pill" id="header-source-pill">原版</span>
+                <span class="delivery-pill" id="header-delivery-pill" data-tone="muted">原版 · 零注入</span>
               </div>
               <div class="identity-sub" id="header-subline">正在同步当前会话状态</div>
             </div>
@@ -241,6 +242,9 @@
                 <span class="dirty-dot" id="editor-dirty-dot" hidden title="有未保存更改"></span>
               </div>
               <div class="editor-actions">
+                <button type="button" class="btn-ghost btn-xs" id="btn-editor-ai-refine" title="让 Gemini 帮我润色或改写当前卡片">
+                  ✨ AI 润色
+                </button>
                 <button type="button" class="btn-ghost btn-xs" id="btn-editor-raw-toggle" title="切换原始 .md 文件视图">
                   源码 .md
                 </button>
@@ -264,6 +268,53 @@
               </div>
             </div>
 
+            <!-- AI-Native Card Generation Card (Image / Idea -> Gemini) -->
+            <div class="ai-gen-card" id="ai-gen-card" hidden>
+              <div class="ai-gen-head">
+                <span class="ai-gen-title">✨ 让 Gemini 从想法或图片生成</span>
+                <span class="pill-subtle" id="ai-gen-kind-label">模型人格卡</span>
+              </div>
+              <textarea
+                id="ai-gen-prompt"
+                class="md-textarea"
+                rows="3"
+                placeholder="描述角色气质、说话方式、或用户背景（可搭配参考图，Gemini 会自动看图写卡并设为头像）…"
+              ></textarea>
+              <div class="ai-ref-row">
+                <label class="btn-subtle btn-xs file-btn" for="input-ai-ref-image" id="label-ai-ref-upload">
+                  🖼️ 附加参考图
+                </label>
+                <input
+                  type="file"
+                  id="input-ai-ref-image"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  hidden
+                />
+                <div class="ai-ref-preview" id="ai-ref-preview-wrap" hidden>
+                  <img class="ai-ref-thumb" id="ai-ref-preview-img" alt="参考图预览" />
+                  <span class="ai-ref-name" id="ai-ref-filename"></span>
+                  <button type="button" class="btn-ghost btn-xs" id="btn-ai-ref-clear">移除</button>
+                </div>
+              </div>
+              <div class="ai-gen-footer">
+                <label class="ai-autobind-label">
+                  <input type="checkbox" id="ai-gen-autobind" checked />
+                  <span>生成后装配到当前对话</span>
+                </label>
+                <button type="button" class="btn-primary btn-sm" id="btn-ai-gen-submit">
+                  ✨ 发给 Gemini 生成
+                </button>
+              </div>
+              <div class="status-text" id="ai-gen-status">直接说出你的想法或上传图片，无需手填繁琐表单</div>
+            </div>
+
+            <div class="manual-editor-toggle" id="manual-editor-toggle-bar">
+              <button type="button" class="btn-ghost btn-xs" id="btn-toggle-manual-editor">
+                手动填写表单 / 原始 .md ▾
+              </button>
+            </div>
+
+            <div class="manual-editor-body" id="manual-editor-body">
             <!-- Structured Metadata + Pure Markdown Mode -->
             <div id="editor-structured-view">
               <div class="meta-panel">
@@ -385,6 +436,7 @@
             <div class="editor-footer">
               <span class="status-text" id="editor-save-status">支持 Ctrl/Cmd + S 快捷保存</span>
               <button type="button" class="btn-primary" id="btn-save-card">保存卡片</button>
+            </div>
             </div>
           </div>
           </div>
@@ -567,19 +619,22 @@
                   <button
                     type="button"
                     class="seg-btn"
-                    data-badge-style="inline_badge"
-                    id="btn-badge-inline"
+                    data-badge-style="native_collapsible"
+                    id="btn-badge-native"
                   >
-                    行内轻徽章
+                    原生折叠块（推荐）
                   </button>
                   <button
                     type="button"
                     class="seg-btn"
-                    data-badge-style="native_collapsible"
-                    id="btn-badge-native"
+                    data-badge-style="inline_badge"
+                    id="btn-badge-inline"
                   >
-                    原生折叠块
+                    行内轻徽章（兼容风险）
                   </button>
+                </div>
+                <div class="warning-strip" id="badge-inline-warning" hidden>
+                  兼容性提醒：Antigravity 2.36.0（hub-2.36.0）的 <code>ScrubInternalFields</code> 在处理非空 <code>metadata</code> 字符串映射时会触发 panic 并丢弃整条 PreInvocation 注入。若发现人格未注入，请切回「原生折叠块」并点击「巩固灵魂」（若检测到静默丢弃，插件亦会在下一轮自动降级重试一次）。
                 </div>
               </div>
             </div>

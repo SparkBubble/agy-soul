@@ -81,6 +81,16 @@ const state = {
     dirty: false,
     confirmDelete: false,
   },
+  aiGen: {
+    open: false,
+    prompt: '',
+    refFilePath: '',
+    refFileName: '',
+    refUrl: '',
+    sending: false,
+    statusText: '直接说出你的想法或上传图片，无需手填繁琐表单',
+    manualExpanded: true,
+  },
   journal: {
     subview: 'journal', // 'journal' | 'core' | 'shared'
     manualTarget: false,
@@ -526,11 +536,10 @@ async function applyStudioIntent(intent) {
 
   if (tab === 'library') {
     const kind = intent.kind === 'user' ? 'user' : 'character';
-    if (action === 'new') {
+    if (action === 'new' || action === 'ai-new') {
       state.libKind = kind;
       switchTab('library');
-      startNewCardEditor(kind);
-      $('field-card-name')?.focus();
+      startNewCardEditor(kind, { aiFirst: true });
       return;
     }
     if (action === 'edit') {
@@ -673,7 +682,7 @@ function renderHeader() {
     avatarHost.innerHTML = renderAvatarCircleHtml(null, '✦', '');
   }
 
-  // Title + source pill
+  // Title + source pill + live delivery pill
   const names = [charCard?.name, userCard?.name].filter(Boolean);
   const pairLabel = names.length > 0 ? names.join(' × ') : '原版 AGY';
   $('header-pair-name').textContent = paused ? `已暂停（${pairLabel}）` : pairLabel;
@@ -685,6 +694,19 @@ function renderHeader() {
   } else {
     sourcePill.textContent = SOURCE_LABELS[resolved.source] || '原版';
     sourcePill.classList.remove('is-paused');
+  }
+
+  const ds = data.deliveryStatus || {
+    state: resolved.active ? 'pending_inject' : 'inactive',
+    tone: resolved.active ? 'pending' : 'muted',
+    label: resolved.active ? '待注入 · 下条消息生效' : '原版 · 零注入',
+    detail: '',
+  };
+  const deliveryPill = $('header-delivery-pill');
+  if (deliveryPill) {
+    deliveryPill.textContent = ds.label || '原版 · 零注入';
+    deliveryPill.dataset.tone = ds.tone || 'muted';
+    deliveryPill.title = ds.detail || ds.label || '';
   }
 
   // Subline
@@ -732,7 +754,10 @@ function renderHeader() {
   btnReanchor.disabled = !hasConv || !resolved.active;
 
   // Warnings
-  const warnings = Array.isArray(resolved.warnings) ? resolved.warnings : [];
+  const warnings = Array.isArray(resolved.warnings) ? [...resolved.warnings] : [];
+  if (ds.state === 'drop_detected' && ds.detail) {
+    warnings.push({ message: ds.detail });
+  }
   const warnEl = $('warning-strip');
   if (warnings.length > 0) {
     warnEl.hidden = false;
@@ -999,7 +1024,45 @@ function renderLibraryList() {
     .join('');
 }
 
+function renderAiGenPanel() {
+  const ai = state.aiGen;
+  const cardEl = $('ai-gen-card');
+  const toggleBar = $('manual-editor-toggle-bar');
+  const manualBody = $('manual-editor-body');
+  if (!cardEl || !manualBody) return;
+
+  cardEl.hidden = !ai.open;
+  $('ai-gen-kind-label').textContent = state.editor.kind === 'character' ? '模型人格卡' : '用户人格卡';
+  const promptInput = $('ai-gen-prompt');
+  if (document.activeElement !== promptInput && promptInput.value !== ai.prompt) {
+    promptInput.value = ai.prompt;
+  }
+
+  const hasRef = Boolean(ai.refFilePath);
+  $('ai-ref-preview-wrap').hidden = !hasRef;
+  if (hasRef) {
+    $('ai-ref-preview-img').src = ai.refUrl;
+    $('ai-ref-filename').textContent = ai.refFileName || 'reference';
+  }
+  $('btn-ai-gen-submit').disabled = ai.sending;
+  $('btn-ai-gen-submit').textContent = ai.sending ? '发送中…' : '✨ 发给 Gemini 生成';
+  $('ai-gen-status').textContent = ai.statusText || '直接说出你的想法或上传图片，无需手填繁琐表单';
+
+  if (toggleBar) {
+    toggleBar.hidden = !ai.open;
+  }
+  const expanded = !ai.open || ai.manualExpanded;
+  manualBody.hidden = !expanded;
+  if ($('btn-toggle-manual-editor')) {
+    $('btn-toggle-manual-editor').textContent = expanded
+      ? '收起手动表单 ▴'
+      : '手动填写表单 / 原始 .md ▾';
+  }
+}
+
 function loadCardIntoEditor(kind, card) {
+  state.aiGen.open = false;
+  state.aiGen.manualExpanded = true;
   state.editor = {
     kind,
     id: card.id,
@@ -1022,7 +1085,15 @@ function loadCardIntoEditor(kind, card) {
   renderLibraryList();
 }
 
-function startNewCardEditor(kind) {
+function startNewCardEditor(kind, { aiFirst = true } = {}) {
+  state.aiGen.open = true;
+  state.aiGen.manualExpanded = !aiFirst;
+  state.aiGen.prompt = '';
+  state.aiGen.refFilePath = '';
+  state.aiGen.refFileName = '';
+  state.aiGen.refUrl = '';
+  state.aiGen.sending = false;
+  state.aiGen.statusText = '直接说出你的想法或上传图片，无需手填繁琐表单';
   state.editor = {
     kind,
     id: '',
@@ -1043,7 +1114,11 @@ function startNewCardEditor(kind) {
   };
   renderEditorForm();
   renderLibraryList();
-  $('field-card-name')?.focus();
+  if (aiFirst) {
+    $('ai-gen-prompt')?.focus();
+  } else {
+    $('field-card-name')?.focus();
+  }
 }
 
 function updateEditorMetrics() {
@@ -1072,8 +1147,10 @@ function renderEditorForm() {
   const rawBtn = $('btn-editor-raw-toggle');
   rawBtn.classList.toggle('is-active', ed.rawMode);
   rawBtn.disabled = ed.isNew;
+  $('btn-editor-ai-refine').disabled = ed.isNew;
   $('btn-editor-clone').disabled = ed.isNew;
   $('btn-editor-delete').disabled = ed.isNew;
+  renderAiGenPanel();
 
   // Inline delete confirm
   const confirmEl = $('editor-delete-confirm');
@@ -1516,8 +1593,13 @@ function renderSettingsTab() {
   const settings = state.bootstrap?.settings;
   if (!settings) return;
 
-  $('btn-badge-inline').classList.toggle('is-active', settings.chatBadgeStyle !== 'native_collapsible');
-  $('btn-badge-native').classList.toggle('is-active', settings.chatBadgeStyle === 'native_collapsible');
+  const isInlineBadge = settings.chatBadgeStyle === 'inline_badge';
+  $('btn-badge-inline').classList.toggle('is-active', isInlineBadge);
+  $('btn-badge-native').classList.toggle('is-active', !isInlineBadge);
+  const badgeWarning = $('badge-inline-warning');
+  if (badgeWarning) {
+    badgeWarning.hidden = !isInlineBadge;
+  }
 
   renderPillStatus();
 
@@ -1574,6 +1656,36 @@ async function setBinding(scope, patch) {
   applyBootstrapData(data, { preservePairDraft: true });
 }
 
+function describeBindingFeedback(scope, kind, rawVal, chosenName) {
+  const data = state.bootstrap;
+  const resolved = data?.resolved || {};
+  const ds = data?.deliveryStatus || {};
+  const effectiveSource = resolved.sources?.[kind];
+
+  if (
+    (scope === 'global' && (state.conversationId || state.workspacePath) && effectiveSource && effectiveSource !== 'global' && effectiveSource !== 'none') ||
+    (scope === 'workspace' && state.conversationId && effectiveSource === 'conversation')
+  ) {
+    const scopeLabel = scope === 'global' ? '全局默认' : '项目默认';
+    return `已保存至${scopeLabel}（当前对话已单独覆盖，暂未影响本对话）`;
+  }
+
+  let subject;
+  if (rawVal === INHERIT_SENTINEL) {
+    subject = '已恢复继承上级';
+  } else if (rawVal === '__none__') {
+    subject = kind === 'character' ? '已切换为无卡原版' : '已清除用户卡';
+  } else {
+    subject = `已选择「${chosenName || rawVal}」`;
+  }
+
+  if (ds.state === 'pending_inject') return `${subject} · 将在下条消息注入`;
+  if (ds.state === 'pending_clear') return `${subject} · 将在下条消息回归原版`;
+  if (ds.state === 'verified') return `${subject} · 当前对话已核验`;
+  if (!state.conversationId) return `${subject} · 新对话首轮生效`;
+  return `${subject}${ds.label ? ` · ${ds.label}` : ''}`;
+}
+
 async function handleModeSwitch(mode) {
   const targetScope = state.conversationId
     ? 'conversation'
@@ -1582,7 +1694,9 @@ async function handleModeSwitch(mode) {
       : 'global';
   try {
     await setBinding(targetScope, { mode });
-    showToast(`已切换为${mode === 'immersive' ? '沉浸扮演' : '伴生工作'}模式`);
+    const ds = state.bootstrap?.deliveryStatus;
+    const timing = ds?.state === 'pending_inject' ? ' · 将在下条消息注入' : '';
+    showToast(`已切换为${mode === 'immersive' ? '沉浸扮演' : '伴生工作'}模式${timing}`);
   } catch (err) {
     showToast(err.message, true);
   }
@@ -1593,7 +1707,14 @@ async function handlePauseToggle() {
   const nextPaused = !state.bootstrap?.resolved?.paused;
   try {
     await setBinding('conversation', { paused: nextPaused });
-    showToast(nextPaused ? '已暂停本对话扮演（OOC）' : '已恢复灵魂扮演');
+    const ds = state.bootstrap?.deliveryStatus;
+    const timing =
+      ds?.state === 'pending_clear'
+        ? ' · 将在下条消息回归原版'
+        : ds?.state === 'pending_inject'
+          ? ' · 将在下条消息重注'
+          : '';
+    showToast((nextPaused ? '已暂停本对话扮演（OOC）' : '已恢复灵魂扮演') + timing);
   } catch (err) {
     showToast(err.message, true);
   }
@@ -1801,6 +1922,107 @@ async function handleClearAvatar() {
   ed.dirty = true;
   renderEditorForm();
   await handleSaveCard();
+}
+
+async function handleAiRefUpload(file) {
+  if (!file) return;
+  if (file.size > MAX_AVATAR_BYTES) {
+    showToast('参考图超过 2MB 上限', true);
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      const res = await postApi('/api/cards/stage-reference', {
+        mimeType: file.type || '',
+        base64: String(reader.result || ''),
+      });
+      state.aiGen.refFilePath = res.filePath || '';
+      state.aiGen.refFileName = res.fileName || file.name || 'reference';
+      state.aiGen.refUrl = res.url || '';
+      state.aiGen.statusText = '参考图已就绪，点击「发给 Gemini 生成」即可看图写卡并设为头像';
+      renderAiGenPanel();
+      showToast('参考图已暂存');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function buildAiGenerateInstruction() {
+  const ai = state.aiGen;
+  const ed = state.editor;
+  const kind = ed.kind === 'user' ? 'user' : 'character';
+  const isUpdate = !ed.isNew && Boolean(ed.id);
+  const autoBind = Boolean($('ai-gen-autobind')?.checked) && Boolean(state.conversationId);
+  const idea = ai.prompt.trim();
+
+  const lines = [
+    isUpdate
+      ? `请使用 agy-soul 技能（skills/soul/SKILL.md）帮我润色/更新现有的${kind === 'character' ? '角色卡' : '用户卡'}（id: \`${ed.id}\`，当前名称：「${ed.name || ed.id}」）。`
+      : `请使用 agy-soul 技能（skills/soul/SKILL.md）帮我生成一张新的${kind === 'character' ? '角色卡' : '用户卡'}。`,
+  ];
+  if (idea) {
+    lines.push(`我的想法 / 要求：${idea}`);
+  }
+  if (ai.refFilePath) {
+    lines.push(
+      `请先用 read_file 查看这张参考图，提取人物气质、视觉特征、口吻与人设细节：\`${ai.refFilePath}\``,
+    );
+  }
+  const cmdFlags = [
+    `--kind ${kind}`,
+    ...(isUpdate ? [`--id "${ed.id}"`] : ['--name "<角色/用户名称>"']),
+    '--tagline "<一句话标语>"',
+    ...(kind === 'character' ? ['--mode companion', '--anchor "<一句话轻锚点>"'] : []),
+    '--tags "<逗号分隔标签>"',
+    ...(ai.refFilePath ? [`--avatar-file "${ai.refFilePath}"`] : []),
+    ...(autoBind ? [`--bind conversation --conv "${state.conversationId}"`] : []),
+  ];
+  lines.push(
+    `完成后请通过 \`node scripts/card-cli.mjs save ${cmdFlags.join(' ')} --stdin\` 原子保存纯自由 Markdown 正文（可自由使用 {{char}} 与 {{user}} 宏）。`,
+  );
+  return lines.join('\n\n');
+}
+
+async function handleAiGenerateCard() {
+  const ai = state.aiGen;
+  if (ai.sending) return;
+  if (!ai.prompt.trim() && !ai.refFilePath) {
+    showToast('请先输入想法或附加一张参考图', true);
+    $('ai-gen-prompt')?.focus();
+    return;
+  }
+
+  const instruction = buildAiGenerateInstruction();
+  ai.sending = true;
+  ai.statusText = '正在发送给 Gemini…';
+  renderAiGenPanel();
+
+  try {
+    if (state.conversationId) {
+      await postApi('/_sidecar/send-message', {
+        conversationId: state.conversationId,
+        message: instruction,
+      });
+    } else {
+      await postApi('/_sidecar/new-conversation', {
+        message: instruction,
+      });
+    }
+    ai.statusText = '已发给 Gemini！生成落盘后卡片库会自动刷新';
+    showToast('已发给 Gemini，生成完成后将自动同步到卡片库');
+  } catch {
+    const copied = await copyText(instruction);
+    ai.statusText = copied
+      ? '未能直连当前对话，已复制生成指令到剪贴板，请直接粘贴发送'
+      : '未能直连当前对话，请在聊天框中描述想法或图片让 Gemini 生成';
+    showToast(copied ? '未能直连对话，已复制生成指令，请粘贴到聊天框发送' : '发送失败', !copied);
+  } finally {
+    ai.sending = false;
+    renderAiGenPanel();
+  }
 }
 
 async function saveSettingsPatch(patch) {
@@ -2044,7 +2266,14 @@ function bindEvents() {
           workspacePath: state.workspacePath,
         });
         applyBootstrapData(data, { preservePairDraft: true });
-        showToast('已应用常用搭配');
+        const ds = state.bootstrap?.deliveryStatus;
+        const timing =
+          ds?.state === 'pending_inject'
+            ? ' · 将在下条消息注入'
+            : ds?.state === 'pending_clear'
+              ? ' · 将在下条消息回归原版'
+              : '';
+        showToast(`已应用常用搭配${timing}`);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -2078,15 +2307,20 @@ function bindEvents() {
   // Stage Persona Tile Selection
   const handleStageGridClick = async (e) => {
     const tile = e.target.closest('.persona-tile');
-    if (!tile) return;
+    if (!tile || tile.classList.contains('is-saving')) return;
     const kind = tile.dataset.bindKind;
     const rawVal = tile.dataset.bindValue;
     const field = kind === 'character' ? 'characterId' : 'userId';
     const val = rawVal === '__none__' ? null : rawVal;
+    const chosenName = tile.querySelector('.tile-name')?.textContent?.trim() || '';
+    tile.classList.add('is-saving');
     try {
       await setBinding(state.scope, { [field]: val });
+      showToast(describeBindingFeedback(state.scope, kind, rawVal, chosenName));
     } catch (err) {
       showToast(err.message, true);
+    } finally {
+      tile.classList.remove('is-saving');
     }
   };
   $('stage-character-grid').addEventListener('click', (e) => void handleStageGridClick(e));
@@ -2128,13 +2362,47 @@ function bindEvents() {
     renderLibraryList();
   });
 
-  $('btn-lib-new').addEventListener('click', () => startNewCardEditor(state.libKind));
+  $('btn-lib-new').addEventListener('click', () => startNewCardEditor(state.libKind, { aiFirst: true }));
 
   $('lib-card-list').addEventListener('click', (e) => {
     const item = e.target.closest('[data-lib-select]');
     if (!item) return;
     void handleSelectLibraryCard(item.dataset.libSelect);
   });
+
+  // AI-Native Card Generator & Refine Controls
+  $('btn-editor-ai-refine').addEventListener('click', () => {
+    if (state.editor.isNew) return;
+    state.aiGen.open = true;
+    state.aiGen.manualExpanded = true;
+    state.aiGen.prompt = `请帮我润色/调整「${state.editor.name || state.editor.id}」（id: ${state.editor.id}）：`;
+    state.aiGen.statusText = '补充修改要求（或附带新参考图）后发给 Gemini';
+    renderAiGenPanel();
+    $('ai-gen-prompt')?.focus();
+  });
+  $('btn-toggle-manual-editor').addEventListener('click', () => {
+    state.aiGen.manualExpanded = !state.aiGen.manualExpanded;
+    renderAiGenPanel();
+    if (state.aiGen.manualExpanded && state.editor.isNew) {
+      $('field-card-name')?.focus();
+    }
+  });
+  $('ai-gen-prompt').addEventListener('input', (e) => {
+    state.aiGen.prompt = e.target.value;
+  });
+  $('input-ai-ref-image').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) void handleAiRefUpload(file);
+  });
+  $('btn-ai-ref-clear').addEventListener('click', () => {
+    state.aiGen.refFilePath = '';
+    state.aiGen.refFileName = '';
+    state.aiGen.refUrl = '';
+    state.aiGen.statusText = '直接说出你的想法或上传图片，无需手填繁琐表单';
+    renderAiGenPanel();
+  });
+  $('btn-ai-gen-submit').addEventListener('click', () => void handleAiGenerateCard());
 
   // Editor Toolbar Actions
   $('btn-editor-raw-toggle').addEventListener('click', () => {

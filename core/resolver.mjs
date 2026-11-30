@@ -48,6 +48,33 @@ export function computeConfigHash(payload) {
 }
 
 /**
+ * Return a copy of an active resolved config with `memorySnapshotHash` folded into `hash`.
+ *
+ * @param {object} resolved
+ * @param {string} [memorySnapshotHash='']
+ */
+export function withMemoryHash(resolved, memorySnapshotHash = '') {
+  if (!resolved?.active || typeof memorySnapshotHash !== 'string' || !memorySnapshotHash) {
+    return resolved;
+  }
+  return {
+    ...resolved,
+    hash: computeConfigHash({
+      active: true,
+      mode: resolved.mode,
+      charId: resolved.character?.id ?? null,
+      charName: resolved.character?.name ?? '',
+      charBody: resolved.character?.body ?? '',
+      userId: resolved.user?.id ?? null,
+      userName: resolved.user?.name ?? '',
+      userBody: resolved.user?.body ?? '',
+      pairBody: resolved.pair?.body ?? '',
+      memorySnapshotHash,
+    }),
+  };
+}
+
+/**
  * Resolve effective persona configuration using 3-tier tri-state inheritance:
  *   conversations[convId] > workspaces[normalizedWorkspacePath] > global
  *

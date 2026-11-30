@@ -210,6 +210,153 @@ body,
   border-color: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
+.delivery-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--fg-muted);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.delivery-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+  flex: 0 0 auto;
+}
+
+.delivery-pill[data-tone="ok"] {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 42%, transparent);
+  color: var(--ok);
+}
+
+.delivery-pill[data-tone="ok"]::before {
+  background: var(--ok);
+}
+
+.delivery-pill[data-tone="pending"] {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border-color: color-mix(in srgb, var(--warn) 42%, transparent);
+  color: var(--warn);
+}
+
+.delivery-pill[data-tone="pending"]::before {
+  background: var(--warn);
+}
+
+.delivery-pill[data-tone="error"] {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  color: var(--danger);
+}
+
+.delivery-pill[data-tone="error"]::before {
+  background: var(--danger);
+}
+
+.persona-tile.is-saving {
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.ai-gen-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-2));
+}
+
+.ai-gen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-gen-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.ai-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-ref-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 3px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  max-width: 100%;
+}
+
+.ai-ref-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+
+.ai-ref-name {
+  font-size: 11px;
+  color: var(--fg-2);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-gen-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-autobind-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+
+.manual-editor-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 2px;
+}
+
+.manual-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .identity-sub {
   font-size: 11px;
   color: var(--fg-muted);
@@ -1694,75 +1841,5 @@ button:disabled,
   }
   .btn-subtle {
     padding: 4px 7px;
-  }
-}
-
-/* Wide Full-Page Sidebar View Layout (>= 780px, e.g. /studio full-pane) */
-@media (min-width: 780px) {
-  .studio-header {
-    padding: 14px 24px 0;
-    gap: 10px;
-  }
-
-  .studio-header > * {
-    width: 100%;
-    max-width: 1120px;
-    margin-inline: auto;
-  }
-
-  .studio-scroll {
-    padding: 20px 24px 28px;
-  }
-
-  #panel-stage,
-  #panel-journal,
-  #panel-settings {
-    max-width: 880px;
-    width: 100%;
-    margin-inline: auto;
-  }
-
-  #panel-stage .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-    gap: 10px;
-  }
-
-  #panel-library {
-    max-width: 1120px;
-    width: 100%;
-    margin-inline: auto;
-  }
-
-  .lib-layout {
-    display: grid;
-    grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
-  }
-
-  .lib-sidebar {
-    position: sticky;
-    top: 0;
-  }
-
-  .lib-list {
-    max-height: calc(100vh - 235px);
-  }
-
-  #lib-editor-card {
-    padding: 14px 16px;
-    gap: 12px;
-  }
-
-  #lib-editor-card .md-textarea {
-    min-height: 280px;
-  }
-
-  #lib-editor-card .md-textarea-raw {
-    min-height: 360px;
-  }
-
-  .modal-sheet {
-    max-width: 680px;
   }
 }

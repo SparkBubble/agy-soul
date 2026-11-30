@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 export const ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const AVATAR_FILENAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\.(png|jpg|jpeg|webp|svg)$/;
+export const REFERENCE_FILENAME_REGEX = /^ref_[0-9]+_[a-f0-9]{8}\.(png|jpg|jpeg|webp|svg)$/;
 const SAFE_CONV_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /**
@@ -38,6 +40,7 @@ export function getPaths(opts = {}) {
     usersDir: path.join(dataDir, 'users'),
     pairsDir: path.join(dataDir, 'pairs'),
     avatarsDir: path.join(dataDir, 'avatars'),
+    referencesDir: path.join(dataDir, 'references'),
     memoriesDir,
     sharedMemoriesDir: path.join(memoriesDir, 'shared'),
     pairMemoriesDir: path.join(memoriesDir, 'pairs'),
@@ -162,6 +165,20 @@ export function isSafeAvatarFilename(name) {
 }
 
 /**
+ * Strict whitelist validation for staged AI reference image filenames.
+ *
+ * @param {unknown} name
+ * @returns {boolean}
+ */
+export function isSafeReferenceFilename(name) {
+  if (typeof name !== 'string' || !name) return false;
+  if (name.includes('..') || name.includes('/') || name.includes('\\') || name.includes('\0')) {
+    return false;
+  }
+  return REFERENCE_FILENAME_REGEX.test(name);
+}
+
+/**
  * SPIKE Contract Lock L5:
  * Resolve Antigravity appDataDir from minimal hook context:
  *   dirname(dirname(payload.artifactDirectoryPath))
@@ -219,4 +236,47 @@ export function resolveConversationDbPath(conversationId, payload = {}, env = pr
     return '';
   }
   return candidate;
+}
+
+/**
+ * Resolve the conversation transcript JSONL path safely for read-only delivery verification.
+ * Prefers explicit `payload.transcriptPath`, then `<brainDir>/<convId>/.system_generated/logs/transcript_full.jsonl`
+ * (or `transcript.jsonl` if present). Honors `env.AGY_SOUL_BRAIN_DIR` override for deterministic testing.
+ *
+ * @param {string} conversationId
+ * @param {{ artifactDirectoryPath?: string, conversationId?: string, transcriptPath?: string }} [payload]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string}
+ */
+export function resolveTranscriptPath(conversationId, payload = {}, env = process.env) {
+  if (typeof payload?.transcriptPath === 'string' && payload.transcriptPath.trim()) {
+    return payload.transcriptPath.trim();
+  }
+
+  const convId = String(conversationId || payload?.conversationId || env?.ANTIGRAVITY_CONVERSATION_ID || '').trim();
+  if (!convId || convId.includes('/') || convId.includes('\\') || convId.includes('..') || convId.includes('\0')) {
+    return '';
+  }
+
+  const baseDir =
+    typeof env?.AGY_SOUL_BRAIN_DIR === 'string' && env.AGY_SOUL_BRAIN_DIR.trim()
+      ? path.resolve(env.AGY_SOUL_BRAIN_DIR.trim())
+      : path.join(resolveAppDataDir(payload, env), 'brain');
+
+  const convDir = path.resolve(baseDir, convId);
+  const rel = path.relative(baseDir, convDir);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    return '';
+  }
+
+  const logsDir = path.join(convDir, '.system_generated', 'logs');
+  const fullPath = path.join(logsDir, 'transcript_full.jsonl');
+  if (fs.existsSync(fullPath)) {
+    return fullPath;
+  }
+  const compactPath = path.join(logsDir, 'transcript.jsonl');
+  if (fs.existsSync(compactPath)) {
+    return compactPath;
+  }
+  return fullPath;
 }

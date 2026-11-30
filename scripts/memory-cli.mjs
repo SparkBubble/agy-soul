@@ -1,7 +1,5 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDirectExecution, readStdinUtf8 } from '../core/hook-io.mjs';
 import {
   addJournalEntry,
   deleteJournalEntry,
@@ -99,15 +97,6 @@ export function parseCliArgs(argv) {
     positionals,
     flags,
   };
-}
-
-async function readStdinUtf8() {
-  if (process.stdin.isTTY) return '';
-  const chunks = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 function requireFlag(flags, name, label) {
@@ -327,21 +316,6 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
   throw new Error(`未知子命令：${command}（使用 --help 查看用法）`);
 }
 
-function isDirectExecution() {
-  if (!process.argv[1]) return false;
-  try {
-    const entryReal = fs.realpathSync(path.resolve(process.argv[1]));
-    const selfReal = fs.realpathSync(fileURLToPath(import.meta.url));
-    return entryReal === selfReal;
-  } catch {
-    try {
-      return pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
-    } catch {
-      return false;
-    }
-  }
-}
-
 async function main() {
   const wantsJson = process.argv.includes('--json');
   try {
@@ -359,6 +333,6 @@ async function main() {
   }
 }
 
-if (isDirectExecution()) {
+if (isDirectExecution(import.meta.url)) {
   main();
 }

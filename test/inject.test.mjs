@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +28,7 @@ import {
   detectSubagent,
   parseProtobufFields,
   runPreInvocation,
+  verifyFullInjectionInTranscript,
 } from '../hooks/inject.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -212,10 +213,17 @@ describe('hooks/inject', () => {
     });
     assert.equal('metadata' in nativeOut.injectSteps[0].systemMessage, false);
 
+    const defaultOut = buildHookOutput({
+      systemMessage: '<agy_soul>hello</agy_soul>',
+      badgeMarkdown: '✨ **agy-soul** · 露娜',
+    });
+    assert.deepEqual(defaultOut, nativeOut);
+    assert.equal('metadata' in defaultOut.injectSteps[0].systemMessage, false);
+
     assert.deepEqual(buildHookOutput({ systemMessage: '   ' }), {});
   });
 
-  it('emits full inject on first turn for inline_badge and native_collapsible, and never pollutes runtime on brand-new vanilla', () => {
+  it('emits full inject on first turn for native_collapsible default and inline_badge, and never pollutes runtime on brand-new vanilla', () => {
     // Brand-new vanilla conversation -> {} and ZERO runtime file created
     const vanillaOut = invoke({
       conversationId: 'conv-vanilla',
@@ -227,7 +235,7 @@ describe('hooks/inject', () => {
     assert.deepEqual(vanillaOut, {});
     assert.equal(fs.existsSync(runtimeFilePath('conv-vanilla')), false);
 
-    // Activate global persona -> first turn full inject (inline_badge default)
+    // Activate global persona -> first turn full inject (native_collapsible default omits metadata)
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const t1 = '2026-11-29T01:00:00.000Z';
     const out1 = invoke(
@@ -247,8 +255,7 @@ describe('hooks/inject', () => {
     assert.match(msg1.systemMessage, /露娜/);
     assert.match(msg1.systemMessage, /旅人/);
     assert.match(msg1.systemMessage, /彼此互称搭档/);
-    assert.match(msg1.metadata.user_markdown, /露娜 × 旅人/);
-    assert.match(msg1.metadata.user_markdown, /已激活/);
+    assert.equal('metadata' in msg1, false);
 
     const rt1 = readRuntime('conv-1', storeOpts);
     assert.equal(rt1.active, true);
@@ -258,14 +265,17 @@ describe('hooks/inject', () => {
     assert.equal(rt1.userTurnCount, 1);
     assert.equal(rt1.turnsSinceAnchor, 0);
     assert.equal(rt1.lastStepCount, 1);
+    assert.equal(rt1.lastFullInjectStep, 1);
+    assert.equal(rt1.lastFullInjectVerified, false);
+    assert.equal(rt1.dropRetryCount, 0);
     assert.equal(rt1.lastInteractionAt, t1);
     assert.equal(rt1.lastUserInput, '帮我设计状态机');
 
-    // Switch chatBadgeStyle to native_collapsible -> metadata must be omitted
-    saveSettings({ chatBadgeStyle: 'native_collapsible' }, storeOpts);
+    // Switch chatBadgeStyle to inline_badge -> metadata.user_markdown is attached
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
     const out2 = invoke(
       {
-        conversationId: 'conv-native',
+        conversationId: 'conv-inline',
         cwd: '/ws/proj',
         invocationNum: 0,
         initialNumSteps: 1,
@@ -274,8 +284,10 @@ describe('hooks/inject', () => {
       { now: t1 },
     );
     assert.equal(out2.injectSteps.length, 1);
-    assert.match(out2.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
-    assert.equal('metadata' in out2.injectSteps[0].systemMessage, false);
+    const msg2 = out2.injectSteps[0].systemMessage;
+    assert.match(msg2.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(msg2.metadata.user_markdown, /露娜 × 旅人/);
+    assert.match(msg2.metadata.user_markdown, /已激活/);
   });
 
   it('returns {} with ZERO disk write on same-turn tool loop (invocationNum = 1, 2) and updates state on steady-state new user turn', () => {
@@ -353,6 +365,7 @@ describe('hooks/inject', () => {
   });
 
   it('re-injects full prompt when card body is edited or binding changes, and emits clear on pause or switch to vanilla', () => {
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const convId = 'conv-change';
 
@@ -436,6 +449,7 @@ describe('hooks/inject', () => {
   });
 
   it('triggers P1 full re-inject on reanchorToken bump without double-triggering', () => {
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const convId = 'conv-reanchor';
 
@@ -475,6 +489,7 @@ describe('hooks/inject', () => {
   });
 
   it('detects /compact via (a) SQLite steps step_type=23, (b) transcriptPath CHECKPOINT JSONL, and (c) initialNumSteps drop without double-triggering', () => {
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
 
     // --- (a) SQLite step_type = 23 ---
@@ -609,7 +624,7 @@ describe('hooks/inject', () => {
 
   it('handles periodic anchor, standalone reunion, and merged anchor+reunion triggers', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
-    saveSettings({ periodicAnchorTurns: 2, temporalAwareness: true, reunionGapMinutes: 240 }, storeOpts);
+    saveSettings({ chatBadgeStyle: 'inline_badge', periodicAnchorTurns: 2, temporalAwareness: true, reunionGapMinutes: 240 }, storeOpts);
 
     const convId = 'conv-anchor-reunion';
     // Turn 1: full inject
@@ -742,6 +757,7 @@ describe('hooks/inject', () => {
   });
 
   it('supports Phase 2 memoryHook extension seam (snapshot hash/block, flashback with L11 guard, preserving Stop fields)', () => {
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const convId = 'conv-p2-seam';
 
@@ -895,6 +911,20 @@ describe('hooks/inject', () => {
     const parsedCli = JSON.parse(resValidCli);
     assert.equal(parsedCli.injectSteps.length, 1);
     assert.match(parsedCli.injectSteps[0].systemMessage.systemMessage, /露娜/);
+
+    // 5. Running with --no-warnings=ExperimentalWarning emits zero stderr spam (P2)
+    const noWarnRes = spawnSync(
+      process.execPath,
+      ['--no-warnings=ExperimentalWarning', INJECT_SCRIPT],
+      {
+        input: '{}',
+        env: { ...hookEnv, ANTIGRAVITY_CONVERSATION_ID: '' },
+        encoding: 'utf8',
+      },
+    );
+    assert.equal(noWarnRes.status, 0);
+    assert.equal(noWarnRes.stdout.trim(), '{}');
+    assert.equal(noWarnRes.stderr, '');
   });
 
   it('meets < 35ms in-process performance budget for both full inject and steady-state', () => {
@@ -949,6 +979,7 @@ describe('hooks/inject', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     saveSettings(
       {
+        chatBadgeStyle: 'inline_badge',
         memoryEnabled: true,
         memoryMaxChars: 3200,
         memoryRecentJournalCount: 1,
@@ -1097,5 +1128,185 @@ describe('hooks/inject', () => {
     assert.equal(rtAfterMem.pendingReflection, false);
     assert.equal(rtAfterMem.pendingReflectionAt, '');
     assert.equal(rtAfterMem.turnsSinceReflection, 0);
+  });
+
+  it('recovers once from silent-dropped full injection via transcript verification with safe native_collapsible fallback, and ignores non-SYSTEM_MESSAGE false positives', () => {
+    const transcriptPath = path.join(tmpRoot, 'transcript_drop_recovery.jsonl');
+
+    // 1. Direct unit checks for verifyFullInjectionInTranscript
+    assert.equal(verifyFullInjectionInTranscript(transcriptPath, 1), 'unknown');
+    fs.writeFileSync(transcriptPath, '', 'utf8');
+    assert.equal(verifyFullInjectionInTranscript(transcriptPath, 1), 'unknown');
+
+    // Unflushed transcript (max step 0 < minStep 1) -> 'unknown'
+    fs.writeFileSync(
+      transcriptPath,
+      JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'hi' }) + '\n',
+      'utf8',
+    );
+    assert.equal(verifyFullInjectionInTranscript(transcriptPath, 1), 'unknown');
+
+    // Non-SYSTEM_MESSAGE mentioning <agy_soul> must NOT false-positive
+    fs.appendFileSync(
+      transcriptPath,
+      [
+        JSON.stringify({
+          step_index: 1,
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          content: 'let us inspect <agy_soul mode="companion"> in docs',
+        }),
+        JSON.stringify({
+          step_index: 2,
+          source: 'MODEL',
+          type: 'GENERIC',
+          content: '<agy_soul> echoed from tool output',
+        }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    assert.equal(verifyFullInjectionInTranscript(transcriptPath, 1), 'missing');
+
+    // Real SYSTEM_MESSAGE at step_index >= minStep -> 'found'
+    const healthyTranscript = path.join(tmpRoot, 'transcript_healthy.jsonl');
+    fs.writeFileSync(
+      healthyTranscript,
+      [
+        JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'hello' }),
+        JSON.stringify({
+          step_index: 1,
+          source: 'SYSTEM_SDK',
+          type: 'SYSTEM_MESSAGE',
+          content: '<SYSTEM_MESSAGE>\n<agy_soul mode="companion">\n...\n</agy_soul>\n</SYSTEM_MESSAGE>',
+        }),
+        JSON.stringify({ step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'ok' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    assert.equal(verifyFullInjectionInTranscript(healthyTranscript, 1), 'found');
+
+    // 2. Healthy Turn 1 -> Turn 2 verifies and returns {}
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
+    const convHealthy = 'conv-healthy';
+    const healthyOut1 = invoke({
+      conversationId: convHealthy,
+      cwd: '/ws/p',
+      transcriptPath: healthyTranscript,
+      invocationNum: 0,
+      initialNumSteps: 1,
+      lastUserInput: 'hello',
+    });
+    assert.equal(healthyOut1.injectSteps.length, 1);
+    assert.equal(readRuntime(convHealthy, storeOpts).lastFullInjectVerified, false);
+
+    const healthyOut2 = invoke({
+      conversationId: convHealthy,
+      cwd: '/ws/p',
+      transcriptPath: healthyTranscript,
+      invocationNum: 0,
+      initialNumSteps: 3,
+      lastUserInput: 'next',
+    });
+    assert.deepEqual(healthyOut2, {});
+    assert.equal(readRuntime(convHealthy, storeOpts).lastFullInjectVerified, true);
+
+    // 3. Dropped Turn 1 with inline_badge -> Turn 2 retries once with metadata omitted (native_collapsible fallback)
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
+    const convDropped = 'conv-dropped';
+    const dropTranscript = path.join(tmpRoot, 'transcript_dropped_flow.jsonl');
+    fs.writeFileSync(
+      dropTranscript,
+      [
+        JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'hi' }),
+        JSON.stringify({ step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'no persona' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+
+    const dropOut1 = invoke({
+      conversationId: convDropped,
+      cwd: '/ws/p',
+      transcriptPath: dropTranscript,
+      invocationNum: 0,
+      initialNumSteps: 1,
+      lastUserInput: 'hi',
+    });
+    assert.equal(dropOut1.injectSteps.length, 1);
+    assert.ok(dropOut1.injectSteps[0].systemMessage.metadata?.user_markdown);
+
+    const dropOut2 = invoke({
+      conversationId: convDropped,
+      cwd: '/ws/p',
+      transcriptPath: dropTranscript,
+      invocationNum: 0,
+      initialNumSteps: 2,
+      lastUserInput: 'still no persona?',
+    });
+    assert.equal(dropOut2.injectSteps.length, 1);
+    const retryMsg = dropOut2.injectSteps[0].systemMessage;
+    assert.match(retryMsg.systemMessage, /<agy_soul mode="companion">/);
+    assert.equal('metadata' in retryMsg, false);
+
+    const rtAfterRetry = readRuntime(convDropped, storeOpts);
+    assert.equal(rtAfterRetry.dropRetryCount, 1);
+    assert.equal(rtAfterRetry.lastFullInjectVerified, false);
+    assert.equal(rtAfterRetry.lastFullInjectStep, 2);
+
+    // 4. Bounded retry: if retry is also dropped, Turn 3 does NOT loop
+    fs.appendFileSync(
+      dropTranscript,
+      [
+        JSON.stringify({ step_index: 2, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'still no persona?' }),
+        JSON.stringify({ step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'still dropped' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const dropOut3 = invoke({
+      conversationId: convDropped,
+      cwd: '/ws/p',
+      transcriptPath: dropTranscript,
+      invocationNum: 0,
+      initialNumSteps: 4,
+      lastUserInput: 'turn 3',
+    });
+    assert.deepEqual(dropOut3, {});
+    assert.equal(readRuntime(convDropped, storeOpts).dropRetryCount, 1);
+
+    // 5. Re-anchor resets dropRetryCount & updates lastFullInjectStep so an earlier Turn 1 inject cannot mask a dropped re-anchor
+    fs.appendFileSync(
+      healthyTranscript,
+      [
+        JSON.stringify({ step_index: 3, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: 'reanchor turn' }),
+        JSON.stringify({ step_index: 4, source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'dropped reanchor' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    bumpReanchorToken(convHealthy, storeOpts);
+    const reanchorOut = invoke({
+      conversationId: convHealthy,
+      cwd: '/ws/p',
+      transcriptPath: healthyTranscript,
+      invocationNum: 0,
+      initialNumSteps: 3,
+      lastUserInput: 'reanchor turn',
+    });
+    assert.equal(reanchorOut.injectSteps.length, 1);
+    const rtAfterReanchor = readRuntime(convHealthy, storeOpts);
+    assert.equal(rtAfterReanchor.dropRetryCount, 0);
+    assert.equal(rtAfterReanchor.lastFullInjectVerified, false);
+    assert.equal(rtAfterReanchor.lastFullInjectStep, 3);
+
+    // Next turn detects re-anchor was dropped after step 3 despite Turn 1 inject at step 1
+    const reanchorRetry = invoke({
+      conversationId: convHealthy,
+      cwd: '/ws/p',
+      transcriptPath: healthyTranscript,
+      invocationNum: 0,
+      initialNumSteps: 5,
+      lastUserInput: 'after dropped reanchor',
+    });
+    assert.equal(reanchorRetry.injectSteps.length, 1);
+    assert.equal('metadata' in reanchorRetry.injectSteps[0].systemMessage, false);
+    assert.equal(readRuntime(convHealthy, storeOpts).dropRetryCount, 1);
   });
 });

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import {
   classifyTokenBudget,
@@ -11,6 +11,7 @@ import {
   compileFullPrompt,
   estimateTokens,
 } from '../../core/compiler.mjs';
+import { computeDeliveryStatus } from '../../core/host-signals.mjs';
 import {
   addJournalEntry,
   buildMemorySnapshot,
@@ -25,9 +26,11 @@ import {
 import {
   getDataDir,
   isSafeAvatarFilename,
+  isSafeReferenceFilename,
   normalizeWorkspacePath,
+  resolveTranscriptPath,
 } from '../../core/paths.mjs';
-import { resolveEffectiveConfig } from '../../core/resolver.mjs';
+import { resolveEffectiveConfig, withMemoryHash } from '../../core/resolver.mjs';
 import {
   bumpReanchorToken,
   deleteCard,
@@ -39,16 +42,25 @@ import {
   readRuntime,
   readSettings,
   resolveAvatarPath,
+  resolveReferencePath,
   saveAvatar,
   saveCard,
   savePair,
   saveSettings,
   seedExamplesIfNeeded,
   setBindingScope,
+  stageReferenceImage,
   writeBindings,
 } from '../../core/store.mjs';
 import { createPillBridge } from './cdp_pill_bridge.mjs';
 import { installAsyncHostRoutes, installEpipeGuard } from './host_bridge.mjs';
+import {
+  AVATAR_MIME_BY_EXT,
+  getHeaderCaseInsensitive,
+  jsonResponse,
+  readHttpBody,
+  safeTokenEquals,
+} from './http_utils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WEB_DIR = path.join(__dirname, 'web');
@@ -57,18 +69,9 @@ const MAX_JSON_BODY_BYTES = 6 * 1024 * 1024; // Accommodates 2MB base64 avatars 
 const STATIC_ROUTES = Object.freeze({
   '/': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
   '/index.html': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
-  '/studio': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
   '/styles.css': { file: 'styles.css', contentType: 'text/css; charset=utf-8' },
   '/app.mjs': { file: 'app.mjs', contentType: 'application/javascript; charset=utf-8' },
   '/app.js': { file: 'app.mjs', contentType: 'application/javascript; charset=utf-8' },
-});
-
-const AVATAR_MIME_BY_EXT = Object.freeze({
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
 });
 
 /**
@@ -136,42 +139,6 @@ export function buildDevPreloadScript({ defaultToken = '', defaultConversationId
   }
 })();
 `;
-}
-
-function safeTokenEquals(a, b) {
-  const sa = String(a ?? '');
-  const sb = String(b ?? '');
-  if (!sa || !sb) return false;
-  const ba = Buffer.from(sa, 'utf8');
-  const bb = Buffer.from(sb, 'utf8');
-  return ba.length === bb.length && timingSafeEqual(ba, bb);
-}
-
-function getHeaderCaseInsensitive(headers, name) {
-  if (!headers || typeof headers !== 'object') return '';
-  const target = name.toLowerCase();
-  for (const [key, val] of Object.entries(headers)) {
-    if (key.toLowerCase() === target) {
-      return Array.isArray(val) ? String(val[0] ?? '') : String(val ?? '');
-    }
-  }
-  return '';
-}
-
-function jsonResponse(status, payload, extraHeaders = {}) {
-  const body = JSON.stringify(payload);
-  return {
-    status,
-    contentType: 'application/json; charset=utf-8',
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      ...extraHeaders,
-    },
-    body,
-    json: payload,
-  };
 }
 
 function classifyDomainError(err) {
@@ -329,6 +296,69 @@ export function createStudioController(opts = {}) {
     return { convId, wsPath, runtime, settings, bindings, resolved, characterId, userId };
   }
 
+  function compilePromptBundle({
+    resolved,
+    settings,
+    runtime,
+    temporalAwareness = settings.temporalAwareness,
+    includeMemory = true,
+  }) {
+    const effectiveSettings = includeMemory === false ? { ...settings, memoryEnabled: false } : settings;
+    const memorySnapshot = resolved.active
+      ? buildMemorySnapshot({ resolved, settings: effectiveSettings, opts: storeOpts })
+      : {
+          enabled: Boolean(effectiveSettings.memoryEnabled),
+          memoryBlock: '',
+          memorySnapshotHash: '',
+          includedIds: [],
+          charCount: 0,
+          truncated: false,
+          stats: {
+            sharedIncluded: false,
+            coreIncluded: false,
+            pinnedIncluded: 0,
+            recentIncluded: 0,
+          },
+        };
+
+    const effectiveResolved = withMemoryHash(resolved, memorySnapshot.memorySnapshotHash);
+    const promptText = effectiveResolved.active
+      ? compileFullPrompt(effectiveResolved, {
+          lastInteractionAt: runtime?.lastInteractionAt || null,
+          temporalAwareness,
+          reunionGapMinutes: settings.reunionGapMinutes,
+          memoryBlock: memorySnapshot.memoryBlock || '',
+        })
+      : '';
+    const charCount = promptText.length;
+    const estimatedTokens = estimateTokens(promptText);
+    const tokenLevel = classifyTokenBudget(estimatedTokens);
+    const badgeMarkdown = effectiveResolved.active
+      ? compileBadgeMarkdown({
+          type: 'full',
+          resolved: effectiveResolved,
+          reason: 'init',
+          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
+          lang: settings.language,
+        })
+      : compileBadgeMarkdown({
+          type: 'clear',
+          resolved: effectiveResolved,
+          reason: effectiveResolved.paused ? 'paused' : 'default',
+          lang: settings.language,
+        });
+
+    return {
+      resolved: effectiveResolved,
+      memorySnapshot,
+      promptText,
+      charCount,
+      estimatedTokens,
+      tokenLevel,
+      badgeMarkdown,
+    };
+  }
+
   function buildBootstrapSnapshot({ conversationId, workspacePath = '' } = {}) {
     const convId =
       conversationId === undefined
@@ -345,7 +375,7 @@ export function createStudioController(opts = {}) {
 
     const settings = readSettings(storeOpts);
     const bindings = readBindings(storeOpts);
-    let resolved = resolveEffectiveConfig({
+    const baseResolved = resolveEffectiveConfig({
       conversationId: convId,
       workspacePath: effWorkspacePath,
       bindings,
@@ -353,33 +383,18 @@ export function createStudioController(opts = {}) {
       opts: storeOpts,
     });
 
-    const memorySnapshot = resolved.active
-      ? buildMemorySnapshot({ resolved, settings, opts: storeOpts })
-      : {
-          enabled: Boolean(settings.memoryEnabled),
-          memoryBlock: '',
-          memorySnapshotHash: '',
-          includedIds: [],
-          charCount: 0,
-          truncated: false,
-          stats: {
-            sharedIncluded: false,
-            coreIncluded: false,
-            pinnedIncluded: 0,
-            recentIncluded: 0,
-          },
-        };
-
-    if (resolved.active && memorySnapshot.memorySnapshotHash) {
-      resolved = resolveEffectiveConfig({
-        conversationId: convId,
-        workspacePath: effWorkspacePath,
-        bindings,
-        settings,
-        memorySnapshotHash: memorySnapshot.memorySnapshotHash,
-        opts: storeOpts,
-      });
-    }
+    const compiled = compilePromptBundle({
+      resolved: baseResolved,
+      settings,
+      runtime,
+    });
+    const resolved = compiled.resolved;
+    const transcriptPath = convId ? resolveTranscriptPath(convId, {}, env) : '';
+    const deliveryStatus = computeDeliveryStatus({
+      resolved,
+      runtime,
+      transcriptPath,
+    });
 
     const decoratedResolved = {
       ...resolved,
@@ -388,32 +403,6 @@ export function createStudioController(opts = {}) {
     };
 
     const cards = listDecoratedCards(storeOpts);
-    const promptText = resolved.active
-      ? compileFullPrompt(resolved, {
-          lastInteractionAt: runtime?.lastInteractionAt || null,
-          temporalAwareness: settings.temporalAwareness,
-          reunionGapMinutes: settings.reunionGapMinutes,
-          memoryBlock: memorySnapshot.memoryBlock || '',
-        })
-      : '';
-    const charCount = promptText.length;
-    const estimatedTokens = estimateTokens(promptText);
-    const tokenLevel = classifyTokenBudget(estimatedTokens);
-    const badgeMarkdown = resolved.active
-      ? compileBadgeMarkdown({
-          type: 'full',
-          resolved,
-          reason: 'init',
-          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
-          lang: settings.language,
-        })
-      : compileBadgeMarkdown({
-          type: 'clear',
-          resolved,
-          reason: resolved.paused ? 'paused' : 'default',
-          lang: settings.language,
-        });
-
     const memoryBundle = getMemoryBundle(
       { characterId: resolved.characterId, userId: resolved.userId },
       storeOpts,
@@ -439,6 +428,7 @@ export function createStudioController(opts = {}) {
       conversationId: convId,
       workspacePath: effWorkspacePath,
       resolved: decoratedResolved,
+      deliveryStatus,
       bindings,
       runtime,
       cards,
@@ -448,14 +438,14 @@ export function createStudioController(opts = {}) {
       pillStatus,
       hasPendingIntent,
       dataDir: getDataDir(storeOpts),
-      charCount,
-      estimatedTokens,
-      tokenLevel,
-      badgeMarkdown,
+      charCount: compiled.charCount,
+      estimatedTokens: compiled.estimatedTokens,
+      tokenLevel: compiled.tokenLevel,
+      badgeMarkdown: compiled.badgeMarkdown,
       previewMetrics: {
-        charCount,
-        estimatedTokens,
-        tokenLevel,
+        charCount: compiled.charCount,
+        estimatedTokens: compiled.estimatedTokens,
+        tokenLevel: compiled.tokenLevel,
       },
       memorySummary: {
         enabled: Boolean(settings.memoryEnabled),
@@ -488,9 +478,9 @@ export function createStudioController(opts = {}) {
       payload.mode !== undefined ||
       payload.pairBody !== undefined;
 
-    let resolved;
+    let baseResolved;
     if (hasExplicitOverrides) {
-      const baseResolved = convId || wsPath
+      const inheritedResolved = convId || wsPath
         ? resolveEffectiveConfig({
             conversationId: convId,
             workspacePath: wsPath,
@@ -503,9 +493,9 @@ export function createStudioController(opts = {}) {
       const charId =
         payload.characterId !== undefined
           ? payload.characterId || null
-          : baseResolved?.characterId ?? null;
+          : inheritedResolved?.characterId ?? null;
       const userId =
-        payload.userId !== undefined ? payload.userId || null : baseResolved?.userId ?? null;
+        payload.userId !== undefined ? payload.userId || null : inheritedResolved?.userId ?? null;
 
       const character = typeof charId === 'string' && charId ? getCard('character', charId, storeOpts) : null;
       const user = typeof userId === 'string' && userId ? getCard('user', userId, storeOpts) : null;
@@ -514,8 +504,8 @@ export function createStudioController(opts = {}) {
           ? payload.mode
           : payload.mode === null
             ? character.defaultMode || 'companion'
-            : baseResolved?.mode && payload.characterId === undefined
-              ? baseResolved.mode
+            : inheritedResolved?.mode && payload.characterId === undefined
+              ? inheritedResolved.mode
               : character.defaultMode || 'companion'
         : 'companion';
 
@@ -529,7 +519,7 @@ export function createStudioController(opts = {}) {
       }
 
       const active = Boolean(character || user);
-      resolved = {
+      baseResolved = {
         active,
         paused: false,
         conversationId: convId,
@@ -545,7 +535,7 @@ export function createStudioController(opts = {}) {
         warnings: [],
       };
     } else {
-      resolved = resolveEffectiveConfig({
+      baseResolved = resolveEffectiveConfig({
         conversationId: convId,
         workspacePath: wsPath || defaultWorkspacePath,
         bindings,
@@ -559,72 +549,35 @@ export function createStudioController(opts = {}) {
         ? payload.includeTemporal
         : settings.temporalAwareness;
 
-    const previewSettings =
-      payload.includeMemory === false ? { ...settings, memoryEnabled: false } : settings;
-    const memorySnapshot = resolved.active
-      ? buildMemorySnapshot({ resolved, settings: previewSettings, opts: storeOpts })
-      : {
-          enabled: Boolean(previewSettings.memoryEnabled),
-          memoryBlock: '',
-          memorySnapshotHash: '',
-          includedIds: [],
-          charCount: 0,
-          truncated: false,
-          stats: {
-            sharedIncluded: false,
-            coreIncluded: false,
-            pinnedIncluded: 0,
-            recentIncluded: 0,
-          },
-        };
-
-    const promptText = resolved.active
-      ? compileFullPrompt(resolved, {
-          lastInteractionAt: runtime?.lastInteractionAt || null,
-          temporalAwareness,
-          reunionGapMinutes: settings.reunionGapMinutes,
-          memoryBlock: memorySnapshot.memoryBlock || '',
-        })
-      : '';
-    const charCount = promptText.length;
-    const estimatedTokens = estimateTokens(promptText);
-    const tokenLevel = classifyTokenBudget(estimatedTokens);
-    const badgeMarkdown = resolved.active
-      ? compileBadgeMarkdown({
-          type: 'full',
-          resolved,
-          reason: 'init',
-          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
-          lang: settings.language,
-        })
-      : compileBadgeMarkdown({
-          type: 'clear',
-          resolved,
-          reason: resolved.paused ? 'paused' : 'default',
-          lang: settings.language,
-        });
+    const compiled = compilePromptBundle({
+      resolved: baseResolved,
+      settings,
+      runtime,
+      temporalAwareness,
+      includeMemory: payload.includeMemory !== false,
+    });
 
     return {
       ok: true,
-      active: resolved.active,
-      paused: Boolean(resolved.paused),
-      promptText,
-      charCount,
-      estimatedTokens,
-      tokenLevel,
-      badgeMarkdown,
+      active: compiled.resolved.active,
+      paused: Boolean(compiled.resolved.paused),
+      promptText: compiled.promptText,
+      charCount: compiled.charCount,
+      estimatedTokens: compiled.estimatedTokens,
+      tokenLevel: compiled.tokenLevel,
+      badgeMarkdown: compiled.badgeMarkdown,
       memorySnapshot: {
-        enabled: memorySnapshot.enabled,
-        charCount: memorySnapshot.charCount,
-        includedIds: memorySnapshot.includedIds,
-        truncated: memorySnapshot.truncated,
-        memorySnapshotHash: memorySnapshot.memorySnapshotHash,
-        stats: memorySnapshot.stats,
+        enabled: compiled.memorySnapshot.enabled,
+        charCount: compiled.memorySnapshot.charCount,
+        includedIds: compiled.memorySnapshot.includedIds,
+        truncated: compiled.memorySnapshot.truncated,
+        memorySnapshotHash: compiled.memorySnapshot.memorySnapshotHash,
+        stats: compiled.memorySnapshot.stats,
       },
       resolved: {
-        ...resolved,
-        character: decorateCard(resolved.character),
-        user: decorateCard(resolved.user),
+        ...compiled.resolved,
+        character: decorateCard(compiled.resolved.character),
+        user: decorateCard(compiled.resolved.user),
       },
     };
   }
@@ -817,6 +770,26 @@ export function createStudioController(opts = {}) {
           url: `/api/avatar?file=${encodeURIComponent(result.fileName)}`,
           card: decorateCard(result.card),
           cards: listDecoratedCards(storeOpts),
+        };
+      },
+    ],
+    [
+      '/api/cards/stage-reference',
+      (body = {}) => {
+        const result = stageReferenceImage(
+          {
+            mimeType: body?.mimeType ?? '',
+            base64: body?.base64,
+          },
+          storeOpts,
+        );
+        return {
+          ok: true,
+          fileName: result.fileName,
+          filePath: result.filePath,
+          mimeType: result.mimeType,
+          size: result.size,
+          url: `/api/reference?file=${encodeURIComponent(result.fileName)}`,
         };
       },
     ],
@@ -1088,20 +1061,20 @@ export function createStudioController(opts = {}) {
     }
   }
 
-  function handleAvatar(fileName) {
+  function serveSafeImageFile(fileName, { validateName, resolvePath, label }) {
     const rawName = typeof fileName === 'string' ? fileName : '';
-    if (!rawName || !isSafeAvatarFilename(rawName)) {
+    if (!rawName || !validateName(rawName)) {
       return jsonResponse(400, {
         ok: false,
-        error: 'Invalid avatar filename',
+        error: `Invalid ${label} filename`,
         code: 'INVALID_AVATAR',
       });
     }
-    const resolvedPath = resolveAvatarPath(rawName, storeOpts);
+    const resolvedPath = resolvePath(rawName, storeOpts);
     if (!resolvedPath) {
       return jsonResponse(400, {
         ok: false,
-        error: 'Avatar path rejected',
+        error: `${label} path rejected`,
         code: 'INVALID_AVATAR',
       });
     }
@@ -1109,7 +1082,7 @@ export function createStudioController(opts = {}) {
     if (!stat || !stat.isFile()) {
       return jsonResponse(404, {
         ok: false,
-        error: 'Avatar file not found',
+        error: `${label} file not found`,
         code: 'NOT_FOUND',
       });
     }
@@ -1118,7 +1091,7 @@ export function createStudioController(opts = {}) {
     if (!contentType) {
       return jsonResponse(400, {
         ok: false,
-        error: 'Unsupported avatar file extension',
+        error: `Unsupported ${label} file extension`,
         code: 'INVALID_AVATAR',
       });
     }
@@ -1128,7 +1101,7 @@ export function createStudioController(opts = {}) {
     } catch {
       return jsonResponse(404, {
         ok: false,
-        error: 'Avatar file not found',
+        error: `${label} file not found`,
         code: 'NOT_FOUND',
       });
     }
@@ -1146,6 +1119,22 @@ export function createStudioController(opts = {}) {
       headers,
       body: buf,
     };
+  }
+
+  function handleAvatar(fileName) {
+    return serveSafeImageFile(fileName, {
+      validateName: isSafeAvatarFilename,
+      resolvePath: resolveAvatarPath,
+      label: 'Avatar',
+    });
+  }
+
+  function handleReference(fileName) {
+    return serveSafeImageFile(fileName, {
+      validateName: isSafeReferenceFilename,
+      resolvePath: resolveReferencePath,
+      label: 'Reference',
+    });
   }
 
   async function dispatchPost(routePath, body) {
@@ -1198,12 +1187,12 @@ export function createStudioController(opts = {}) {
         };
       }
 
-      if (pathname === '/api/avatar') {
+      if (pathname === '/api/avatar' || pathname === '/api/reference') {
         const fileParam =
           req.query && typeof req.query.file === 'string'
             ? req.query.file
             : parsedUrl.searchParams.get('file') || '';
-        const res = handleAvatar(fileParam);
+        const res = pathname === '/api/reference' ? handleReference(fileParam) : handleAvatar(fileParam);
         if (method === 'HEAD') {
           return { ...res, body: '' };
         }
@@ -1281,6 +1270,7 @@ export function createStudioController(opts = {}) {
     postRoutes,
     handleStatic,
     handleAvatar,
+    handleReference,
     dispatchPost,
     handleRequest,
     buildBootstrapSnapshot,
@@ -1303,31 +1293,6 @@ export function createStudioController(opts = {}) {
 export async function handleStudioRequest(req, opts = {}) {
   const controller = createStudioController(opts);
   return controller.handleRequest(req);
-}
-
-function readHttpBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    let rejected = false;
-    req.on('data', (chunk) => {
-      if (rejected) return;
-      total += chunk.length;
-      if (total > maxBytes) {
-        rejected = true;
-        reject(Object.assign(new Error('Request body too large'), { status: 413, code: 'PAYLOAD_TOO_LARGE' }));
-        req.resume();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      if (!rejected) resolve(Buffer.concat(chunks));
-    });
-    req.on('error', (err) => {
-      if (!rejected) reject(err);
-    });
-  });
 }
 
 /**
@@ -1507,7 +1472,7 @@ export async function startManagedSidecar({
     app.pillBridge = activePillBridge;
   }
 
-  for (const pagePath of ['/', '/index.html', '/studio']) {
+  for (const pagePath of ['/', '/index.html']) {
     app.page(pagePath, () => toSdkResponse(Response, controller.handleStatic(pagePath)));
   }
 
@@ -1522,6 +1487,12 @@ export async function startManagedSidecar({
   app.api(
     '/api/avatar',
     (data = {}) => toSdkResponse(Response, controller.handleAvatar(data?.file)),
+    'GET',
+  );
+
+  app.api(
+    '/api/reference',
+    (data = {}) => toSdkResponse(Response, controller.handleReference(data?.file)),
     'GET',
   );
 
@@ -1591,36 +1562,25 @@ export async function startManagedSidecar({
 }
 
 function parseCliArgs(argv) {
-  const args = {
-    dev: false,
-    port: 4731,
-    host: '127.0.0.1',
-    dataDir: '',
-    token: '',
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    strict: false,
+    options: {
+      dev: { type: 'boolean', default: false },
+      port: { type: 'string' },
+      host: { type: 'string' },
+      'data-dir': { type: 'string' },
+      token: { type: 'string' },
+    },
+  });
+  return {
+    dev: Boolean(values.dev),
+    port: values.port !== undefined ? Number(values.port) : 4731,
+    host: typeof values.host === 'string' && values.host ? values.host : '127.0.0.1',
+    dataDir: typeof values['data-dir'] === 'string' ? values['data-dir'] : '',
+    token: typeof values.token === 'string' ? values.token : '',
   };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--dev') {
-      args.dev = true;
-    } else if (arg === '--port' && argv[i + 1]) {
-      args.port = Number(argv[++i]);
-    } else if (arg.startsWith('--port=')) {
-      args.port = Number(arg.slice('--port='.length));
-    } else if (arg === '--host' && argv[i + 1]) {
-      args.host = argv[++i];
-    } else if (arg.startsWith('--host=')) {
-      args.host = arg.slice('--host='.length);
-    } else if (arg === '--data-dir' && argv[i + 1]) {
-      args.dataDir = argv[++i];
-    } else if (arg.startsWith('--data-dir=')) {
-      args.dataDir = arg.slice('--data-dir='.length);
-    } else if (arg === '--token' && argv[i + 1]) {
-      args.token = argv[++i];
-    } else if (arg.startsWith('--token=')) {
-      args.token = arg.slice('--token='.length);
-    }
-  }
-  return args;
 }
 
 const isMain = (() => {

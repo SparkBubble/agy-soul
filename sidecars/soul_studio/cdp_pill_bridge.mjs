@@ -5,38 +5,21 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveAppDataDir } from '../../core/paths.mjs';
 import { buildHostPillScript } from './host_pill_script.mjs';
+import {
+  getHeaderCaseInsensitive,
+  readHttpBody,
+  safeTokenEquals,
+} from './http_utils.mjs';
 
 const DEFAULT_FALLBACK_CDP_PORT = 9339;
 const DEFAULT_REATTACH_INTERVAL_MS = 15_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 25_000;
 const DEFAULT_INTENT_TTL_MS = 20_000;
 const MAX_RPC_BODY_BYTES = 256 * 1024;
-const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-
-function safeTokenEquals(a, b) {
-  const sa = String(a ?? '');
-  const sb = String(b ?? '');
-  if (!sa || !sb) return false;
-  const ba = Buffer.from(sa, 'utf8');
-  const bb = Buffer.from(sb, 'utf8');
-  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
-}
-
-function getHeaderCaseInsensitive(headers, name) {
-  if (!headers || typeof headers !== 'object') return '';
-  const target = name.toLowerCase();
-  for (const [key, val] of Object.entries(headers)) {
-    if (key.toLowerCase() === target) {
-      return Array.isArray(val) ? String(val[0] ?? '') : String(val ?? '');
-    }
-  }
-  return '';
-}
 
 function isValidPort(port) {
   const n = Number(port);
@@ -321,55 +304,23 @@ export function selectHubTargets(targets = [], { hubPorts = null, bridgeOrigin =
   return candidates.sort((a, b) => b.score - a.score).map((c) => c.target);
 }
 
-// ------------------------------------------------ Raw RFC-6455 Loopback WebSocket (node:net + node:crypto)
-
-function encodeWsClientFrame(opcode, payloadBuf) {
-  const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(String(payloadBuf || ''), 'utf8');
-  const len = payload.length;
-  const mask = crypto.randomBytes(4);
-  let header;
-  if (len < 126) {
-    header = Buffer.alloc(6);
-    header[0] = 0x80 | (opcode & 0x0f);
-    header[1] = 0x80 | len;
-    mask.copy(header, 2);
-  } else if (len < 65536) {
-    header = Buffer.alloc(8);
-    header[0] = 0x80 | (opcode & 0x0f);
-    header[1] = 0x80 | 126;
-    header.writeUInt16BE(len, 2);
-    mask.copy(header, 4);
-  } else {
-    header = Buffer.alloc(14);
-    header[0] = 0x80 | (opcode & 0x0f);
-    header[1] = 0x80 | 127;
-    header.writeBigUInt64BE(BigInt(len), 2);
-    mask.copy(header, 10);
-  }
-  const masked = Buffer.allocUnsafe(len);
-  for (let i = 0; i < len; i += 1) {
-    masked[i] = payload[i] ^ mask[i & 3];
-  }
-  return Buffer.concat([header, masked]);
-}
+// ------------------------------------------------ Ephemeral Loopback WebSocket (Node 22 WebSocket)
 
 /**
- * Minimal raw RFC-6455 loopback WebSocket client using `node:net` + `node:crypto`.
- * Strictly zero persistent listeners, zero `Runtime.enable` / `Page.enable`, designed
- * for single-shot ephemeral `Runtime.evaluate` followed by immediate close.
+ * Minimal loopback CDP WebSocket client using Node's built-in `WebSocket`.
+ * Strictly zero `Runtime.enable` / `Page.enable`, designed for single-shot
+ * ephemeral `Runtime.evaluate` followed by immediate close.
  */
 export class CdpSession {
-  constructor(socket, initialHead = Buffer.alloc(0)) {
-    this.socket = socket;
+  constructor(ws) {
+    this.ws = ws;
     this.nextId = 1;
     this.pending = new Map();
     this.closed = false;
-    this._rxBuf = initialHead.length > 0 ? Buffer.from(initialHead) : Buffer.alloc(0);
-    this._fragChunks = [];
 
-    socket.on('data', (chunk) => {
-      this._rxBuf = this._rxBuf.length === 0 ? chunk : Buffer.concat([this._rxBuf, chunk]);
-      this._drainFrames();
+    ws.addEventListener('message', (event) => {
+      const text = typeof event.data === 'string' ? event.data : String(event.data ?? '');
+      this._dispatch(text);
     });
 
     const onEnd = () => {
@@ -381,65 +332,8 @@ export class CdpSession {
       this.pending.clear();
     };
 
-    socket.on('close', onEnd);
-    socket.on('end', onEnd);
-    socket.on('error', () => {});
-  }
-
-  _drainFrames() {
-    while (this._rxBuf.length >= 2) {
-      const b0 = this._rxBuf[0];
-      const b1 = this._rxBuf[1];
-      const fin = (b0 & 0x80) !== 0;
-      const opcode = b0 & 0x0f;
-      const isMasked = (b1 & 0x80) !== 0;
-      let payloadLen = b1 & 0x7f;
-      let offset = 2;
-
-      if (payloadLen === 126) {
-        if (this._rxBuf.length < 4) return;
-        payloadLen = this._rxBuf.readUInt16BE(2);
-        offset = 4;
-      } else if (payloadLen === 127) {
-        if (this._rxBuf.length < 10) return;
-        payloadLen = Number(this._rxBuf.readBigUInt64BE(2));
-        offset = 10;
-      }
-
-      const maskLen = isMasked ? 4 : 0;
-      if (this._rxBuf.length < offset + maskLen + payloadLen) return;
-
-      let body = this._rxBuf.subarray(offset + maskLen, offset + maskLen + payloadLen);
-      if (isMasked) {
-        const mask = this._rxBuf.subarray(offset, offset + 4);
-        const unmasked = Buffer.allocUnsafe(payloadLen);
-        for (let i = 0; i < payloadLen; i += 1) unmasked[i] = body[i] ^ mask[i & 3];
-        body = unmasked;
-      }
-      this._rxBuf = this._rxBuf.subarray(offset + maskLen + payloadLen);
-
-      if (opcode === 0x08) {
-        this.close();
-        return;
-      }
-      if (opcode === 0x09) {
-        try {
-          this.socket.write(encodeWsClientFrame(0x0a, body.subarray(0, 125)));
-        } catch {
-          // Ignore pong write error
-        }
-        continue;
-      }
-      if (opcode === 0x0a) continue;
-
-      if (opcode === 0x01 || opcode === 0x00) {
-        this._fragChunks.push(Buffer.from(body));
-        if (!fin) continue;
-        const text = Buffer.concat(this._fragChunks).toString('utf8');
-        this._fragChunks = [];
-        this._dispatch(text);
-      }
-    }
+    ws.addEventListener('close', onEnd);
+    ws.addEventListener('error', onEnd);
   }
 
   _dispatch(text) {
@@ -458,92 +352,57 @@ export class CdpSession {
   }
 
   static connect(wsUrl, timeoutMs = 2800) {
-    const u = new URL(wsUrl);
+    let u;
+    try {
+      u = new URL(wsUrl);
+    } catch (err) {
+      return Promise.reject(err);
+    }
     if (u.protocol !== 'ws:' || (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost')) {
       return Promise.reject(new Error(`Refusing non-loopback CDP WebSocket URL: ${wsUrl}`));
     }
-    const port = Number(u.port || 80);
-    const host = u.hostname === 'localhost' ? '127.0.0.1' : u.hostname;
-    const pathAndQuery = `${u.pathname || '/'}${u.search || ''}`;
-    const wsKey = crypto.randomBytes(16).toString('base64');
-    const expectedAccept = crypto.createHash('sha1').update(`${wsKey}${WS_GUID}`).digest('base64');
 
     return new Promise((resolve, reject) => {
       let settled = false;
-      let headerBuf = Buffer.alloc(0);
-      const socket = net.createConnection({ host, port });
+      const ws = new WebSocket(wsUrl);
 
       const fail = (err) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        try { socket.destroy(); } catch { /* ignore */ }
+        try {
+          ws.close();
+        } catch {
+          // Ignore close errors during failed connect
+        }
         reject(err);
       };
 
       const timer = setTimeout(() => fail(new Error(`CDP WebSocket timeout: ${wsUrl}`)), timeoutMs);
 
-      const onData = (chunk) => {
-        headerBuf = headerBuf.length === 0 ? chunk : Buffer.concat([headerBuf, chunk]);
-        const sepIdx = headerBuf.indexOf('\r\n\r\n');
-        if (sepIdx < 0) {
-          if (headerBuf.length > 16384) fail(new Error('CDP handshake header too large'));
-          return;
-        }
-        const headText = headerBuf.subarray(0, sepIdx).toString('latin1');
-        const remainder = headerBuf.subarray(sepIdx + 4);
-        const lines = headText.split('\r\n');
-        const statusLine = lines[0] || '';
-        if (!/^HTTP\/1\.1\s+101\b/i.test(statusLine)) {
-          fail(new Error(`CDP upgrade rejected: ${statusLine}`));
-          return;
-        }
-        let acceptHeader = '';
-        for (let i = 1; i < lines.length; i += 1) {
-          const colon = lines[i].indexOf(':');
-          if (colon > 0 && lines[i].slice(0, colon).trim().toLowerCase() === 'sec-websocket-accept') {
-            acceptHeader = lines[i].slice(colon + 1).trim();
-            break;
-          }
-        }
-        if (acceptHeader && acceptHeader !== expectedAccept) {
-          fail(new Error('CDP Sec-WebSocket-Accept mismatch'));
-          return;
-        }
+      const onOpen = () => {
+        if (settled) return;
         settled = true;
         clearTimeout(timer);
-        socket.off('data', onData);
-        socket.off('error', onErr);
-        socket.off('close', onPrematureClose);
-        socket.setNoDelay?.(true);
-        const session = new CdpSession(socket, remainder);
-        if (remainder.length > 0) session._drainFrames();
-        resolve(session);
+        ws.removeEventListener('open', onOpen);
+        ws.removeEventListener('error', onError);
+        ws.removeEventListener('close', onPrematureClose);
+        resolve(new CdpSession(ws));
       };
 
-      const onErr = (err) => fail(err);
+      const onError = (ev) => fail(ev?.error || new Error(`CDP WebSocket error: ${wsUrl}`));
       const onPrematureClose = () => fail(new Error('CDP socket closed during handshake'));
 
-      socket.on('data', onData);
-      socket.on('error', onErr);
-      socket.on('close', onPrematureClose);
-      socket.on('connect', () => {
-        const reqLines = [
-          `GET ${pathAndQuery} HTTP/1.1`,
-          `Host: ${host}:${port}`,
-          'Upgrade: websocket',
-          'Connection: Upgrade',
-          `Sec-WebSocket-Key: ${wsKey}`,
-          'Sec-WebSocket-Version: 13',
-          '\r\n',
-        ];
-        socket.write(reqLines.join('\r\n'));
-      });
+      ws.addEventListener('open', onOpen);
+      ws.addEventListener('error', onError);
+      ws.addEventListener('close', onPrematureClose);
     });
   }
 
   send(method, params = {}, timeoutMs = 4000) {
-    if (this.closed) return Promise.reject(new Error('CDP session closed'));
+    if (this.closed || this.ws.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error('CDP session closed'));
+    }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -561,7 +420,7 @@ export class CdpSession {
         },
       });
       try {
-        this.socket.write(encodeWsClientFrame(0x01, JSON.stringify({ id, method, params })));
+        this.ws.send(JSON.stringify({ id, method, params }));
       } catch (err) {
         clearTimeout(timer);
         this.pending.delete(id);
@@ -595,17 +454,9 @@ export class CdpSession {
     }
     this.pending.clear();
     try {
-      this.socket.write(encodeWsClientFrame(0x08, Buffer.alloc(0)));
+      this.ws.close(1000, 'done');
     } catch {
-      // Ignore write error on closing socket
-    }
-    try {
-      this.socket.end();
-      setTimeout(() => {
-        try { this.socket.destroy(); } catch { /* ignore */ }
-      }, 40).unref?.();
-    } catch {
-      // Ignore
+      // Ignore close errors
     }
   }
 }
@@ -678,6 +529,7 @@ function buildCompactStateSnapshot(snapshot) {
     conversationId: String(snapshot?.conversationId || ''),
     workspacePath: String(snapshot?.workspacePath || ''),
     resolved,
+    deliveryStatus: snapshot?.deliveryStatus || null,
     favorites: Array.isArray(snapshot?.favorites) ? snapshot.favorites : [],
     cards: {
       characters: Array.isArray(snapshot?.cards?.characters)
@@ -690,31 +542,6 @@ function buildCompactStateSnapshot(snapshot) {
     bindings: snapshot?.bindings || { version: 1, global: {}, workspaces: {}, conversations: {}, favorites: [] },
     memorySummary: snapshot?.memorySummary || { enabled: false, pendingReflection: false },
   };
-}
-
-function readRequestBody(req, maxBytes = MAX_RPC_BODY_BYTES) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let total = 0;
-    let failed = false;
-    req.on('data', (chunk) => {
-      if (failed) return;
-      total += chunk.length;
-      if (total > maxBytes) {
-        failed = true;
-        reject(Object.assign(new Error('Request body too large'), { status: 413, code: 'PAYLOAD_TOO_LARGE' }));
-        req.resume();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      if (!failed) resolve(Buffer.concat(chunks).toString('utf8'));
-    });
-    req.on('error', (err) => {
-      if (!failed) reject(err);
-    });
-  });
 }
 
 /**
@@ -1138,7 +965,7 @@ export function createPillBridge({
 
       let rawBody = '';
       try {
-        rawBody = await readRequestBody(req, MAX_RPC_BODY_BYTES);
+        rawBody = (await readHttpBody(req, MAX_RPC_BODY_BYTES)).toString('utf8');
       } catch (err) {
         sendJson(
           res,

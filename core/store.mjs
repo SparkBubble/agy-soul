@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -6,25 +5,70 @@ import {
   atomicWriteFileSync,
   atomicWriteJsonSync,
   ensureDirSync,
-  safeReadJsonSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
+import {
+  MAX_AVATAR_BYTES,
+  resolveAvatarPath,
+  resolveReferencePath,
+  stageReferenceImage,
+  writeAvatarFile,
+} from './avatars.mjs';
+import {
+  DEFAULT_BINDINGS,
+  INHERIT_SENTINEL,
+  MAX_FAVORITES,
+  bumpReanchorToken,
+  createDefaultBindings,
+  manageFavorite,
+  readBindings,
+  setBindingScope,
+  writeBindings,
+} from './bindings.mjs';
+import { normalizeTags } from './hook-io.mjs';
 import {
   getPairFilename,
   getPaths,
   isSafeAvatarFilename,
   isValidId,
-  normalizeWorkspacePath,
-  safeConversationFilename,
   slugifyId,
 } from './paths.mjs';
+import {
+  DEFAULT_SETTINGS,
+  createDefaultRuntime,
+  pruneRuntimeFiles,
+  readRuntime,
+  readSettings,
+  saveSettings,
+  writeRuntime,
+} from './settings-runtime.mjs';
 import { parseYamlMd, serializeYamlMd } from './yaml-md.mjs';
+
+export {
+  DEFAULT_BINDINGS,
+  DEFAULT_SETTINGS,
+  INHERIT_SENTINEL,
+  MAX_AVATAR_BYTES,
+  MAX_FAVORITES,
+  bumpReanchorToken,
+  createDefaultBindings,
+  createDefaultRuntime,
+  manageFavorite,
+  pruneRuntimeFiles,
+  readBindings,
+  readRuntime,
+  readSettings,
+  resolveAvatarPath,
+  resolveReferencePath,
+  saveSettings,
+  setBindingScope,
+  stageReferenceImage,
+  writeBindings,
+  writeRuntime,
+};
 
 export const CARD_KINDS = Object.freeze(['character', 'user']);
 export const VALID_MODES = Object.freeze(['companion', 'immersive']);
-export const MAX_FAVORITES = 12;
-export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-export const INHERIT_SENTINEL = '__inherit__';
 
 export const CHARACTER_FIELD_ORDER = Object.freeze([
   'schemaVersion',
@@ -59,88 +103,6 @@ export const PAIR_FIELD_ORDER = Object.freeze([
   'updatedAt',
 ]);
 
-export const DEFAULT_SETTINGS = Object.freeze({
-  version: 1,
-  language: 'zh-CN',
-  chatBadgeStyle: 'inline_badge',
-  reinjectOnCompact: true,
-  periodicAnchorTurns: 0,
-  temporalAwareness: true,
-  reunionGapMinutes: 240,
-  applyToSubagents: false,
-  seededExamples: false,
-  // Phase 2 defaults
-  memoryEnabled: true,
-  memoryMaxChars: 3200,
-  memoryRecentJournalCount: 5,
-  memoryFlashbackEnabled: true,
-  reflectionSuggestTurns: 10,
-  // Composer status bar pill (Option B)
-  composerPillEnabled: true,
-});
-
-export const DEFAULT_BINDINGS = Object.freeze({
-  version: 1,
-  global: Object.freeze({
-    characterId: null,
-    userId: null,
-    mode: null,
-  }),
-  workspaces: Object.freeze({}),
-  conversations: Object.freeze({}),
-  favorites: Object.freeze([]),
-});
-
-/**
- * Create a fresh mutable default bindings object.
- */
-export function createDefaultBindings() {
-  return {
-    version: 1,
-    global: {
-      characterId: null,
-      userId: null,
-      mode: null,
-    },
-    workspaces: {},
-    conversations: {},
-    favorites: [],
-  };
-}
-
-/**
- * Create a fresh mutable default runtime state object for one conversation.
- *
- * @param {string} [conversationId='']
- * @param {string} [workspacePath='']
- */
-export function createDefaultRuntime(conversationId = '', workspacePath = '') {
-  return {
-    version: 1,
-    conversationId: String(conversationId || ''),
-    workspacePath: workspacePath ? normalizeWorkspacePath(workspacePath) : '',
-    hash: '',
-    active: false,
-    characterId: null,
-    userId: null,
-    mode: 'companion',
-    lastStepCount: 0,
-    lastInvocationNum: 0,
-    userTurnCount: 0,
-    turnsSinceAnchor: 0,
-    lastReanchorToken: 0,
-    lastInteractionAt: null,
-    lastCompactMarker: '',
-    lastUserInput: '',
-    // Phase 2 fields
-    flashedMemoryIds: [],
-    turnsSinceReflection: 0,
-    pendingReflection: false,
-    pendingReflectionAt: '',
-    updatedAt: null,
-  };
-}
-
 function assertValidKind(kind) {
   if (kind !== 'character' && kind !== 'user') {
     throw new Error(`Invalid card kind: ${String(kind)}. Expected "character" or "user".`);
@@ -150,25 +112,6 @@ function assertValidKind(kind) {
 function getCardDir(kind, paths) {
   assertValidKind(kind);
   return kind === 'character' ? paths.charactersDir : paths.usersDir;
-}
-
-function normalizeTags(input) {
-  if (Array.isArray(input)) {
-    const out = [];
-    const seen = new Set();
-    for (const item of input) {
-      const s = String(item ?? '').trim();
-      if (s && !seen.has(s)) {
-        seen.add(s);
-        out.push(s);
-      }
-    }
-    return out;
-  }
-  if (typeof input === 'string' && input.trim()) {
-    return normalizeTags(input.split(/[,，]/));
-  }
-  return [];
 }
 
 function normalizeCard(kind, id, parsed, filePath, rawMarkdown) {
@@ -210,6 +153,7 @@ export function ensureDataStore(opts = {}) {
   ensureDirSync(paths.usersDir);
   ensureDirSync(paths.pairsDir);
   ensureDirSync(paths.avatarsDir);
+  ensureDirSync(paths.referencesDir);
   ensureDirSync(paths.memoriesDir);
   ensureDirSync(paths.sharedMemoriesDir);
   ensureDirSync(paths.pairMemoriesDir);
@@ -656,78 +600,6 @@ export function savePair(characterId, userId, body = '', opts = {}) {
   };
 }
 
-function normalizeDeclaredMime(mimeType) {
-  if (typeof mimeType !== 'string' || !mimeType.trim()) return '';
-  const base = mimeType.split(';')[0].trim().toLowerCase();
-  if (base === 'image/jpg') return 'image/jpeg';
-  return base;
-}
-
-function detectSafeImageFormat(buf) {
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    buf.length >= 8 &&
-    buf[0] === 0x89 &&
-    buf[1] === 0x50 &&
-    buf[2] === 0x4e &&
-    buf[3] === 0x47 &&
-    buf[4] === 0x0d &&
-    buf[5] === 0x0a &&
-    buf[6] === 0x1a &&
-    buf[7] === 0x0a
-  ) {
-    return { ext: 'png', mimeType: 'image/png' };
-  }
-
-  // JPEG: FF D8 FF
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return { ext: 'jpg', mimeType: 'image/jpeg' };
-  }
-
-  // WebP: RIFF....WEBP
-  if (
-    buf.length >= 12 &&
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
-  ) {
-    return { ext: 'webp', mimeType: 'image/webp' };
-  }
-
-  // Safe SVG XML (strictly disallow scripts, foreignObject, inline event handlers, javascript:/data:text/html)
-  if (!buf.includes(0x00)) {
-    const text = buf.toString('utf8');
-    const stripped = text
-      .replace(/^\uFEFF/, '')
-      .replace(/^\s*(?:<\?xml[\s\S]*?\?>\s*)?/i, '')
-      .replace(/^\s*(?:<!--[\s\S]*?-->\s*)*/g, '')
-      .replace(/^\s*(?:<!DOCTYPE\s+svg[^>]*>\s*)?/i, '')
-      .replace(/^\s*(?:<!--[\s\S]*?-->\s*)*/g, '')
-      .trim();
-
-    if (/^<svg\b/i.test(stripped) && /<\/svg>\s*$/i.test(stripped)) {
-      const unsafePatterns = [
-        /<\s*script\b/i,
-        /<\s*foreignObject\b/i,
-        /<\s*iframe\b/i,
-        /<\s*object\b/i,
-        /<\s*embed\b/i,
-        /\bon[a-z]+\s*=/i,
-        /javascript\s*:/i,
-        /vbscript\s*:/i,
-        /data\s*:\s*text\/html/i,
-      ];
-      for (const pattern of unsafePatterns) {
-        if (pattern.test(text)) {
-          throw new Error('Unsafe SVG content rejected (active scripts or event handlers are forbidden)');
-        }
-      }
-      return { ext: 'svg', mimeType: 'image/svg+xml' };
-    }
-  }
-
-  throw new Error('Unsupported or invalid avatar image format (expected PNG, JPEG, WebP, or safe SVG)');
-}
-
 /**
  * Validate and atomically save an avatar for a card, cleaning stale extensions
  * and updating the card frontmatter `avatar` field.
@@ -744,581 +616,20 @@ export function saveAvatar({ kind, id, mimeType = '', base64 }, opts = {}) {
   if (!card) {
     throw new Error(`Card not found: ${kind}/${id}`);
   }
-  if (typeof base64 !== 'string' || !base64.trim()) {
-    throw new Error('Avatar base64 payload is required');
-  }
 
-  let dataPart = base64.trim();
-  let embeddedMime = '';
-  const dataUrlMatch = /^data:([^;,]+);base64,([\s\S]*)$/i.exec(dataPart);
-  if (dataUrlMatch) {
-    embeddedMime = dataUrlMatch[1];
-    dataPart = dataUrlMatch[2];
-  }
-  const cleanB64 = dataPart.replace(/\s+/g, '');
-  if (cleanB64.length > Math.ceil((MAX_AVATAR_BYTES * 4) / 3) + 16) {
-    throw new Error(`Avatar exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB)`);
-  }
-
-  const buf = Buffer.from(cleanB64, 'base64');
-  if (buf.length === 0) {
-    throw new Error('Avatar payload decoded to empty buffer');
-  }
-  if (buf.length > MAX_AVATAR_BYTES) {
-    throw new Error(`Avatar exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB)`);
-  }
-
-  const detected = detectSafeImageFormat(buf);
-  const declared = normalizeDeclaredMime(mimeType || embeddedMime);
-  if (declared && declared !== detected.mimeType) {
-    throw new Error(`Avatar MIME type mismatch: declared ${declared}, detected ${detected.mimeType}`);
-  }
-
-  const paths = getPaths(opts);
-  ensureDirSync(paths.avatarsDir);
-  const fileName = `${kind}-${id}.${detected.ext}`;
-  const filePath = assertPathInside(paths.avatarsDir, path.join(paths.avatarsDir, fileName));
-  atomicWriteFileSync(filePath, buf);
-
-  // Clean stale extensions for <kind>-<id>.*
-  const exts = ['png', 'jpg', 'jpeg', 'webp', 'svg'];
-  for (const otherExt of exts) {
-    if (otherExt === detected.ext) continue;
-    const stalePath = assertPathInside(paths.avatarsDir, path.join(paths.avatarsDir, `${kind}-${id}.${otherExt}`));
-    if (fs.existsSync(stalePath)) {
-      try {
-        fs.unlinkSync(stalePath);
-      } catch {
-        // Best-effort cleanup
-      }
-    }
-  }
-
+  const written = writeAvatarFile({ kind, id, mimeType, base64 }, opts);
   const updatedCard = saveCard(
     kind,
     {
       id,
-      meta: { avatar: fileName },
+      meta: { avatar: written.fileName },
       body: card.body,
     },
     opts,
   );
 
   return {
-    fileName,
-    mimeType: detected.mimeType,
-    size: buf.length,
-    filePath,
+    ...written,
     card: updatedCard,
   };
-}
-
-/**
- * Resolve an avatar filename to a verified path inside avatarsDir.
- * Returns null if the filename fails whitelist validation or escapes avatarsDir.
- *
- * @param {string} fileName
- * @param {object} [opts]
- * @returns {string | null}
- */
-export function resolveAvatarPath(fileName, opts = {}) {
-  if (!isSafeAvatarFilename(fileName)) {
-    return null;
-  }
-  const paths = getPaths(opts);
-  try {
-    const candidate = assertPathInside(paths.avatarsDir, path.join(paths.avatarsDir, fileName));
-    if (fs.existsSync(candidate) && fs.existsSync(paths.avatarsDir)) {
-      const realRoot = fs.realpathSync(paths.avatarsDir);
-      const realTarget = fs.realpathSync(candidate);
-      assertPathInside(realRoot, realTarget);
-    }
-    return candidate;
-  } catch {
-    return null;
-  }
-}
-
-function normalizeScopeMap(rawMap) {
-  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return {};
-  const out = {};
-  for (const [k, v] of Object.entries(rawMap)) {
-    if (v && typeof v === 'object' && !Array.isArray(v)) {
-      out[k] = { ...v };
-    }
-  }
-  return out;
-}
-
-function normalizeBindings(raw) {
-  const base = createDefaultBindings();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return base;
-  }
-  const g = raw.global && typeof raw.global === 'object' ? raw.global : {};
-  base.global = {
-    characterId: typeof g.characterId === 'string' && isValidId(g.characterId) ? g.characterId : null,
-    userId: typeof g.userId === 'string' && isValidId(g.userId) ? g.userId : null,
-    mode: g.mode === 'companion' || g.mode === 'immersive' ? g.mode : null,
-  };
-  base.workspaces = normalizeScopeMap(raw.workspaces);
-  base.conversations = normalizeScopeMap(raw.conversations);
-  base.favorites = Array.isArray(raw.favorites)
-    ? raw.favorites
-        .filter((f) => f && typeof f === 'object' && typeof f.id === 'string' && f.id)
-        .slice(0, MAX_FAVORITES)
-        .map((f) => ({
-          id: String(f.id),
-          label: typeof f.label === 'string' ? f.label : '',
-          characterId: typeof f.characterId === 'string' && isValidId(f.characterId) ? f.characterId : null,
-          userId: typeof f.userId === 'string' && isValidId(f.userId) ? f.userId : null,
-          mode: f.mode === 'companion' || f.mode === 'immersive' ? f.mode : null,
-        }))
-    : [];
-  return base;
-}
-
-/**
- * Read bindings.json (Fail-Open; never creates or mutates files on disk).
- *
- * @param {object} [opts]
- */
-export function readBindings(opts = {}) {
-  const paths = getPaths(opts);
-  const raw = safeReadJsonSync(paths.bindingsFile, null);
-  return normalizeBindings(raw);
-}
-
-/**
- * Atomically write bindings.json (Sidecar / CLI writer only).
- *
- * @param {object} bindings
- * @param {object} [opts]
- */
-export function writeBindings(bindings, opts = {}) {
-  const paths = getPaths(opts);
-  const normalized = normalizeBindings(bindings);
-  atomicWriteJsonSync(paths.bindingsFile, normalized);
-  return normalized;
-}
-
-function applyTriStateField(target, key, value, isGlobal) {
-  if (value === INHERIT_SENTINEL || value === undefined) {
-    if (isGlobal) {
-      target[key] = null;
-    } else {
-      delete target[key];
-    }
-    return;
-  }
-  if (value === null) {
-    target[key] = null;
-    return;
-  }
-  if (key === 'characterId' || key === 'userId') {
-    if (!isValidId(value)) {
-      throw new Error(`Invalid ${key}: ${String(value)}`);
-    }
-    target[key] = value;
-    return;
-  }
-  if (key === 'mode') {
-    if (value !== 'companion' && value !== 'immersive') {
-      throw new Error(`Invalid mode: ${String(value)}`);
-    }
-    target.mode = value;
-  }
-}
-
-/**
- * Update a single binding scope (`global` | `workspace` | `conversation`) with tri-state patch semantics:
- * - Only keys present on `patch` are modified.
- * - Value `'__inherit__'` or `undefined` deletes the override on workspace/conversation (sets `null` on global).
- * - Value `null` explicitly overrides to vanilla (`characterId`/`userId`) or card default (`mode`).
- * - String value sets the explicit card ID or mode.
- *
- * @param {{ scope: 'global' | 'workspace' | 'conversation', conversationId?: string, workspacePath?: string, patch?: Record<string, unknown> }} params
- * @param {object} [opts]
- */
-export function setBindingScope({ scope, conversationId, workspacePath, patch = {} }, opts = {}) {
-  if (scope !== 'global' && scope !== 'workspace' && scope !== 'conversation') {
-    throw new Error(`Invalid binding scope: ${String(scope)}`);
-  }
-  if (!patch || typeof patch !== 'object') {
-    throw new Error('patch must be an object');
-  }
-
-  const bindings = readBindings(opts);
-  const nowIso = new Date().toISOString();
-
-  if (scope === 'global') {
-    for (const key of ['characterId', 'userId', 'mode']) {
-      if (Object.prototype.hasOwnProperty.call(patch, key)) {
-        applyTriStateField(bindings.global, key, patch[key], true);
-      }
-    }
-    return writeBindings(bindings, opts);
-  }
-
-  if (scope === 'workspace') {
-    const normalizedWs = normalizeWorkspacePath(workspacePath);
-    if (!normalizedWs) {
-      throw new Error('workspacePath is required for workspace scope');
-    }
-    const entry = bindings.workspaces[normalizedWs] ? { ...bindings.workspaces[normalizedWs] } : {};
-    for (const key of ['characterId', 'userId', 'mode']) {
-      if (Object.prototype.hasOwnProperty.call(patch, key)) {
-        applyTriStateField(entry, key, patch[key], false);
-      }
-    }
-    entry.updatedAt = nowIso;
-    bindings.workspaces[normalizedWs] = entry;
-    return writeBindings(bindings, opts);
-  }
-
-  // scope === 'conversation'
-  const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
-  if (!convId) {
-    throw new Error('conversationId is required for conversation scope');
-  }
-  const entry = bindings.conversations[convId] ? { ...bindings.conversations[convId] } : {};
-  for (const key of ['characterId', 'userId', 'mode']) {
-    if (Object.prototype.hasOwnProperty.call(patch, key)) {
-      applyTriStateField(entry, key, patch[key], false);
-    }
-  }
-  if (Object.prototype.hasOwnProperty.call(patch, 'paused')) {
-    if (patch.paused === INHERIT_SENTINEL || patch.paused === undefined) {
-      delete entry.paused;
-    } else {
-      entry.paused = Boolean(patch.paused);
-    }
-  }
-  if (Object.prototype.hasOwnProperty.call(patch, 'reanchorToken')) {
-    const n = Number(patch.reanchorToken);
-    if (!Number.isInteger(n) || n < 0) {
-      throw new Error(`Invalid reanchorToken: ${String(patch.reanchorToken)}`);
-    }
-    entry.reanchorToken = n;
-  }
-  if (Object.prototype.hasOwnProperty.call(patch, 'reflectionAckAt')) {
-    if (
-      patch.reflectionAckAt === INHERIT_SENTINEL ||
-      patch.reflectionAckAt === undefined ||
-      patch.reflectionAckAt === null
-    ) {
-      delete entry.reflectionAckAt;
-    } else if (typeof patch.reflectionAckAt === 'string') {
-      entry.reflectionAckAt = patch.reflectionAckAt;
-    } else {
-      throw new Error(`Invalid reflectionAckAt: ${String(patch.reflectionAckAt)}`);
-    }
-  }
-  entry.updatedAt = nowIso;
-  bindings.conversations[convId] = entry;
-  return writeBindings(bindings, opts);
-}
-
-/**
- * Monotonically increment `bindings.conversations[conversationId].reanchorToken`
- * so the PreInvocation Hook re-injects the full soul package on the next turn
- * without violating the single-writer boundary (never writes `runtime/`).
- *
- * @param {string} conversationId
- * @param {object} [opts]
- */
-export function bumpReanchorToken(conversationId, opts = {}) {
-  const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
-  if (!convId) {
-    throw new Error('conversationId is required for bumpReanchorToken');
-  }
-  const bindings = readBindings(opts);
-  const prev = bindings.conversations[convId] ? { ...bindings.conversations[convId] } : {};
-  const nextToken = (Number.isInteger(prev.reanchorToken) ? prev.reanchorToken : 0) + 1;
-  prev.reanchorToken = nextToken;
-  prev.updatedAt = new Date().toISOString();
-  bindings.conversations[convId] = prev;
-  const saved = writeBindings(bindings, opts);
-  return {
-    conversationId: convId,
-    reanchorToken: nextToken,
-    bindings: saved,
-  };
-}
-
-/**
- * Manage favorite soul presets (max 12): `add`, `delete`, or `apply`.
- *
- * @param {{ action: 'add' | 'delete' | 'apply', favorite?: object, id?: string, scope?: 'global' | 'workspace' | 'conversation', conversationId?: string, workspacePath?: string }} params
- * @param {object} [opts]
- */
-export function manageFavorite(
-  { action, favorite, id, scope, conversationId, workspacePath } = {},
-  opts = {},
-) {
-  const bindings = readBindings(opts);
-
-  if (action === 'add') {
-    if (!favorite || typeof favorite !== 'object') {
-      throw new Error('favorite object is required for action "add"');
-    }
-    const charId = favorite.characterId ?? null;
-    const userId = favorite.userId ?? null;
-    const mode = favorite.mode ?? null;
-    if (charId !== null && !isValidId(charId)) {
-      throw new Error(`Invalid favorite characterId: ${String(charId)}`);
-    }
-    if (userId !== null && !isValidId(userId)) {
-      throw new Error(`Invalid favorite userId: ${String(userId)}`);
-    }
-    if (mode !== null && mode !== 'companion' && mode !== 'immersive') {
-      throw new Error(`Invalid favorite mode: ${String(mode)}`);
-    }
-
-    const favId =
-      typeof favorite.id === 'string' && favorite.id.trim()
-        ? favorite.id.trim()
-        : `fav_${crypto.randomBytes(4).toString('hex')}`;
-    const label =
-      typeof favorite.label === 'string' && favorite.label.trim() ? favorite.label.trim() : '常用搭配';
-
-    const entry = {
-      id: favId,
-      label,
-      characterId: charId,
-      userId,
-      mode,
-    };
-
-    const existingIdx = bindings.favorites.findIndex((f) => f.id === favId);
-    if (existingIdx >= 0) {
-      bindings.favorites[existingIdx] = entry;
-    } else {
-      if (bindings.favorites.length >= MAX_FAVORITES) {
-        throw new Error(`Favorites limit reached (max ${MAX_FAVORITES})`);
-      }
-      bindings.favorites.push(entry);
-    }
-
-    const saved = writeBindings(bindings, opts);
-    return { bindings: saved, favorite: entry };
-  }
-
-  if (action === 'delete') {
-    const targetId = String(id || favorite?.id || '').trim();
-    if (!targetId) {
-      throw new Error('id is required for action "delete"');
-    }
-    const before = bindings.favorites.length;
-    bindings.favorites = bindings.favorites.filter((f) => f.id !== targetId);
-    const deleted = bindings.favorites.length < before;
-    const saved = writeBindings(bindings, opts);
-    return { bindings: saved, deleted, id: targetId };
-  }
-
-  if (action === 'apply') {
-    const targetId = String(id || favorite?.id || '').trim();
-    const found = bindings.favorites.find((f) => f.id === targetId);
-    if (!found) {
-      throw new Error(`Favorite not found: ${targetId}`);
-    }
-    const targetScope =
-      scope || (conversationId ? 'conversation' : workspacePath ? 'workspace' : 'global');
-    const updated = setBindingScope(
-      {
-        scope: targetScope,
-        conversationId,
-        workspacePath,
-        patch: {
-          characterId: found.characterId ?? null,
-          userId: found.userId ?? null,
-          mode: found.mode ?? null,
-        },
-      },
-      opts,
-    );
-    return { bindings: updated, favorite: found, scope: targetScope };
-  }
-
-  throw new Error(`Invalid manageFavorite action: ${String(action)}`);
-}
-
-function normalizeSettings(raw) {
-  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const intOr = (val, fallback, min) => {
-    const n = Number(val);
-    return Number.isInteger(n) && n >= min ? n : fallback;
-  };
-  const boolOr = (val, fallback) => (typeof val === 'boolean' ? val : fallback);
-
-  return {
-    version: 1,
-    language: typeof src.language === 'string' && src.language.trim() ? src.language.trim() : DEFAULT_SETTINGS.language,
-    chatBadgeStyle:
-      src.chatBadgeStyle === 'native_collapsible' || src.chatBadgeStyle === 'inline_badge'
-        ? src.chatBadgeStyle
-        : DEFAULT_SETTINGS.chatBadgeStyle,
-    reinjectOnCompact: boolOr(src.reinjectOnCompact, DEFAULT_SETTINGS.reinjectOnCompact),
-    periodicAnchorTurns: intOr(src.periodicAnchorTurns, DEFAULT_SETTINGS.periodicAnchorTurns, 0),
-    temporalAwareness: boolOr(src.temporalAwareness, DEFAULT_SETTINGS.temporalAwareness),
-    reunionGapMinutes: intOr(src.reunionGapMinutes, DEFAULT_SETTINGS.reunionGapMinutes, 1),
-    applyToSubagents: boolOr(src.applyToSubagents, DEFAULT_SETTINGS.applyToSubagents),
-    seededExamples: boolOr(src.seededExamples, DEFAULT_SETTINGS.seededExamples),
-    // Phase 2 settings
-    memoryEnabled: boolOr(src.memoryEnabled, DEFAULT_SETTINGS.memoryEnabled),
-    memoryMaxChars: intOr(src.memoryMaxChars, DEFAULT_SETTINGS.memoryMaxChars, 200),
-    memoryRecentJournalCount: intOr(src.memoryRecentJournalCount, DEFAULT_SETTINGS.memoryRecentJournalCount, 0),
-    memoryFlashbackEnabled: boolOr(src.memoryFlashbackEnabled, DEFAULT_SETTINGS.memoryFlashbackEnabled),
-    reflectionSuggestTurns: intOr(src.reflectionSuggestTurns, DEFAULT_SETTINGS.reflectionSuggestTurns, 1),
-    composerPillEnabled: boolOr(src.composerPillEnabled, DEFAULT_SETTINGS.composerPillEnabled),
-  };
-}
-
-/**
- * Read settings.json merged over DEFAULT_SETTINGS (Fail-Open; never writes).
- *
- * @param {object} [opts]
- */
-export function readSettings(opts = {}) {
-  const paths = getPaths(opts);
-  const raw = safeReadJsonSync(paths.settingsFile, null);
-  return normalizeSettings(raw);
-}
-
-/**
- * Merge patch into settings.json and save atomically.
- *
- * @param {Record<string, unknown>} [patch={}]
- * @param {object} [opts]
- */
-export function saveSettings(patch = {}, opts = {}) {
-  const paths = getPaths(opts);
-  const current = readSettings(opts);
-  const merged = normalizeSettings({ ...current, ...(patch && typeof patch === 'object' ? patch : {}) });
-  atomicWriteJsonSync(paths.settingsFile, merged);
-  return merged;
-}
-
-function normalizeRuntime(conversationId, raw) {
-  const base = createDefaultRuntime(conversationId);
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return base;
-  }
-  const numOr = (val, fallback) => (Number.isFinite(Number(val)) ? Number(val) : fallback);
-  return {
-    version: 1,
-    conversationId: String(conversationId || raw.conversationId || ''),
-    workspacePath: raw.workspacePath ? normalizeWorkspacePath(raw.workspacePath) : '',
-    hash: typeof raw.hash === 'string' ? raw.hash : '',
-    active: Boolean(raw.active),
-    characterId: typeof raw.characterId === 'string' ? raw.characterId : null,
-    userId: typeof raw.userId === 'string' ? raw.userId : null,
-    mode: raw.mode === 'immersive' ? 'immersive' : 'companion',
-    lastStepCount: numOr(raw.lastStepCount, 0),
-    lastInvocationNum: numOr(raw.lastInvocationNum, 0),
-    userTurnCount: numOr(raw.userTurnCount, 0),
-    turnsSinceAnchor: numOr(raw.turnsSinceAnchor, 0),
-    lastReanchorToken: numOr(raw.lastReanchorToken, 0),
-    lastInteractionAt: typeof raw.lastInteractionAt === 'string' ? raw.lastInteractionAt : null,
-    lastCompactMarker: typeof raw.lastCompactMarker === 'string' ? raw.lastCompactMarker : '',
-    lastUserInput: typeof raw.lastUserInput === 'string' ? raw.lastUserInput : '',
-    flashedMemoryIds: Array.isArray(raw.flashedMemoryIds)
-      ? raw.flashedMemoryIds.map(String).filter(Boolean)
-      : [],
-    turnsSinceReflection: numOr(raw.turnsSinceReflection, 0),
-    pendingReflection: Boolean(raw.pendingReflection),
-    pendingReflectionAt: typeof raw.pendingReflectionAt === 'string' ? raw.pendingReflectionAt : '',
-    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
-  };
-}
-
-/**
- * Read per-conversation runtime state (Fail-Open; never writes).
- *
- * @param {string} conversationId
- * @param {object} [opts]
- */
-export function readRuntime(conversationId, opts = {}) {
-  if (typeof conversationId !== 'string' || !conversationId.trim()) {
-    return createDefaultRuntime('');
-  }
-  const paths = getPaths(opts);
-  const filePath = assertPathInside(paths.runtimeDir, path.join(paths.runtimeDir, safeConversationFilename(conversationId)));
-  const raw = safeReadJsonSync(filePath, null);
-  return normalizeRuntime(conversationId.trim(), raw);
-}
-
-/**
- * Atomically write per-conversation runtime state (Hook writer only).
- *
- * @param {string} conversationId
- * @param {Record<string, unknown>} state
- * @param {object} [opts]
- */
-export function writeRuntime(conversationId, state, opts = {}) {
-  const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
-  if (!convId) {
-    throw new Error('conversationId is required for writeRuntime');
-  }
-  const paths = getPaths(opts);
-  ensureDirSync(paths.runtimeDir);
-  const filePath = assertPathInside(paths.runtimeDir, path.join(paths.runtimeDir, safeConversationFilename(convId)));
-  const normalized = normalizeRuntime(convId, {
-    ...(state && typeof state === 'object' ? state : {}),
-    conversationId: convId,
-    updatedAt: state?.updatedAt || new Date().toISOString(),
-  });
-  atomicWriteJsonSync(filePath, normalized);
-  return normalized;
-}
-
-/**
- * Evict oldest runtime JSON files by mtime so at most `maxFiles` remain.
- *
- * @param {object} [opts]
- * @param {number} [maxFiles=200]
- * @returns {{ pruned: number, remaining: number }}
- */
-export function pruneRuntimeFiles(opts = {}, maxFiles = 200) {
-  const paths = getPaths(opts);
-  const limit = Number.isInteger(maxFiles) && maxFiles >= 0 ? maxFiles : 200;
-  let names;
-  try {
-    names = fs.readdirSync(paths.runtimeDir);
-  } catch {
-    return { pruned: 0, remaining: 0 };
-  }
-
-  const files = [];
-  for (const name of names) {
-    if (!name.endsWith('.json')) continue;
-    const fullPath = assertPathInside(paths.runtimeDir, path.join(paths.runtimeDir, name));
-    try {
-      const stat = fs.statSync(fullPath);
-      if (stat.isFile()) {
-        files.push({ name, fullPath, mtimeMs: stat.mtimeMs });
-      }
-    } catch {
-      // Ignore files removed concurrently
-    }
-  }
-
-  if (files.length <= limit) {
-    return { pruned: 0, remaining: files.length };
-  }
-
-  files.sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
-  const toRemove = files.length - limit;
-  let pruned = 0;
-
-  for (let i = 0; i < toRemove; i += 1) {
-    try {
-      fs.unlinkSync(files[i].fullPath);
-      pruned += 1;
-    } catch {
-      // Ignore concurrent removal
-    }
-  }
-
-  return { pruned, remaining: files.length - pruned };
 }
