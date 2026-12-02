@@ -354,7 +354,10 @@ describe('core/memory', () => {
     assert.equal(snap.memoryBlock.includes('最近日记二'), false);
     assert.equal(snap.memoryBlock.includes(recent2.content.slice(0, 10)), false);
 
-    // Pinned entry appears before recent entry in block
+    // Pinned entry appears before recent entry in block, with clean English section headers
+    assert.ok(snap.memoryBlock.includes('### Shared User Facts'));
+    assert.ok(snap.memoryBlock.includes('### Core Impressions & Agreements'));
+    assert.ok(snap.memoryBlock.includes('### First-Person Journal'));
     assert.ok(
       snap.memoryBlock.indexOf('置顶约定') < snap.memoryBlock.indexOf('最近日记一'),
     );
@@ -425,6 +428,7 @@ describe('core/memory', () => {
     assert.equal(fb1.ids.includes(eLoaded.id), false);
     assert.equal(fb1.ids[0], eTagMatch.id); // highest score (2 tag matches + keywords)
     assert.ok(fb1.text.startsWith('<soul_flashback>'));
+    assert.ok(fb1.text.includes('Related memories from past journal entries'));
     assert.ok(fb1.text.endsWith('</soul_flashback>'));
 
     // Once those IDs are in runtime.flashedMemoryIds, they will NOT flash again

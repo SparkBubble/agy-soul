@@ -1,6 +1,6 @@
 # `agy-soul` · Soul Studio 灵魂人格插件
 
-[![Release](https://img.shields.io/badge/release-v0.2.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v0.2.2-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#核心特性)

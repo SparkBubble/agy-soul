@@ -10,30 +10,30 @@ import {
 } from '../core/temporal.mjs';
 
 describe('core/temporal', () => {
-  it('maps all 24 hours to the exact 7 Chinese time bands', () => {
+  it('maps all 24 hours to the exact 7 English time bands', () => {
     const expected = [
-      '深夜', '深夜', '深夜', '深夜', '深夜', // 0..4
-      '清晨', '清晨', '清晨',                 // 5..7
-      '上午', '上午', '上午', '上午',         // 8..11
-      '中午', '中午',                         // 12..13
-      '下午', '下午', '下午', '下午',         // 14..17
-      '傍晚', '傍晚',                         // 18..19
-      '夜晚', '夜晚', '夜晚', '夜晚',         // 20..23
+      'late night', 'late night', 'late night', 'late night', 'late night', // 0..4
+      'early morning', 'early morning', 'early morning',                     // 5..7
+      'morning', 'morning', 'morning', 'morning',                            // 8..11
+      'noon', 'noon',                                                        // 12..13
+      'afternoon', 'afternoon', 'afternoon', 'afternoon',                    // 14..17
+      'evening', 'evening',                                                  // 18..19
+      'night', 'night', 'night', 'night',                                    // 20..23
     ];
     for (let h = 0; h < 24; h += 1) {
       assert.equal(getTimePeriod(h), expected[h], `hour ${h}`);
     }
-    assert.equal(getTimePeriod(24), '深夜');
-    assert.equal(getTimePeriod(-1), '夜晚');
+    assert.equal(getTimePeriod(24), 'late night');
+    assert.equal(getTimePeriod(-1), 'night');
   });
 
-  it('formats local time with Chinese weekday, padded HH:MM, and period', () => {
+  it('formats local time with ISO date, weekday, padded HH:MM, and period', () => {
     // Construct local Date: Sunday 2026-11-29 01:35
     const d = new Date(2026, 10, 29, 1, 35, 0);
-    assert.equal(formatLocalTime(d), '周日 01:35（深夜）');
+    assert.equal(formatLocalTime(d), '2026-11-29 Sun 01:35 (late night)');
 
     const d2 = new Date(2026, 10, 30, 18, 5, 0);
-    assert.equal(formatLocalTime(d2), '周一 18:05（傍晚）');
+    assert.equal(formatLocalTime(d2), '2026-11-30 Mon 18:05 (evening)');
   });
 
   it('evaluates reunion threshold for same-day and cross-day boundaries accurately', () => {
@@ -64,7 +64,16 @@ describe('core/temporal', () => {
     });
     assert.equal(rExact.isReunion, true);
     assert.equal(rExact.gapMinutes, 240);
-    assert.equal(rExact.gapLabel, '约 4 小时');
+    assert.equal(rExact.gapLabel, '~4 hours');
+
+    // Localized Chinese gapLabel for zh-CN badges
+    const rExactZh = evaluateReunion({
+      now: new Date(2026, 10, 29, 15, 0),
+      lastInteractionAt: new Date(2026, 10, 29, 11, 0),
+      reunionGapMinutes: 240,
+      lang: 'zh-CN',
+    });
+    assert.equal(rExactZh.gapLabel, '约 4 小时');
 
     // Crossed day, 119 minutes (23:01 -> 01:00 next day) -> false
     const rCrossShort = evaluateReunion({
@@ -86,29 +95,44 @@ describe('core/temporal', () => {
     assert.equal(rCrossExact.gapMinutes, 120);
   });
 
-  it('formats gap labels and generates context_time blocks and reunion whispers', () => {
-    assert.equal(formatGapLabel(45), '约 45 分钟');
-    assert.equal(formatGapLabel(150), '约 2 小时 30 分钟');
-    assert.equal(formatGapLabel(48 * 60), '约 2 天');
+  it('formats bilingual gap labels and generates English context_time blocks and graduated reunion whispers', () => {
+    assert.equal(formatGapLabel(45), '~45 min');
+    assert.equal(formatGapLabel(150), '~2 hours 30 min');
+    assert.equal(formatGapLabel(48 * 60), '~2 days');
+    assert.equal(formatGapLabel(45, 'zh-CN'), '约 45 分钟');
+    assert.equal(formatGapLabel(150, 'zh-CN'), '约 2 小时 30 分钟');
+    assert.equal(formatGapLabel(48 * 60, 'zh-CN'), '约 2 天');
 
     const now = new Date(2026, 10, 29, 21, 10);
     const recent = new Date(2026, 10, 29, 20, 30);
-    const old = new Date(2026, 10, 28, 20, 0);
+    const sameDayGap = new Date(2026, 10, 29, 15, 0);
+    const nextDayGap = new Date(2026, 10, 28, 20, 0);
+    const multiDayGap = new Date(2026, 10, 25, 20, 0);
 
     const blockRecent = buildContextTimeBlock({ now, lastInteractionAt: recent });
     assert.ok(blockRecent.startsWith('<context_time>'));
-    assert.ok(blockRecent.includes('周日 21:10（夜晚）'));
-    assert.ok(blockRecent.includes('切勿机械报时'));
-    assert.equal(blockRecent.includes('距上次交流'), false);
+    assert.ok(blockRecent.includes('2026-11-29 Sun 21:10 (night)'));
+    assert.ok(blockRecent.includes('never announce the clock mechanically'));
+    assert.equal(blockRecent.includes('since last interaction'), false);
 
-    const blockOld = buildContextTimeBlock({ now, lastInteractionAt: old });
-    assert.ok(blockOld.includes('距上次交流已过'));
-    assert.ok(blockOld.includes('已跨日'));
+    const blockOld = buildContextTimeBlock({ now, lastInteractionAt: nextDayGap });
+    assert.ok(blockOld.includes('since last interaction'));
+    assert.ok(blockOld.includes('(crossed day)'));
 
     assert.equal(buildReunionWhisper({ now, lastInteractionAt: recent }), '');
-    const whisper = buildReunionWhisper({ now, lastInteractionAt: old });
-    assert.ok(whisper.startsWith('<context_time>'));
-    assert.ok(whisper.includes('距上次交流已过'));
-    assert.equal(whisper.includes('\n'), false);
+
+    const whisperSameDay = buildReunionWhisper({ now, lastInteractionAt: sameDayGap });
+    assert.ok(whisperSameDay.startsWith('<context_time>'));
+    assert.ok(whisperSameDay.includes('reflect the pause lightly'));
+    assert.equal(whisperSameDay.includes('\n'), false);
+
+    const whisperNextDay = buildReunionWhisper({ now, lastInteractionAt: nextDayGap });
+    assert.ok(whisperNextDay.includes('A new day has passed'));
+    assert.ok(whisperNextDay.includes('(crossed day)'));
+    assert.equal(whisperNextDay.includes('\n'), false);
+
+    const whisperMultiDay = buildReunionWhisper({ now, lastInteractionAt: multiDayGap });
+    assert.ok(whisperMultiDay.includes('It has been several days'));
+    assert.equal(whisperMultiDay.includes('\n'), false);
   });
 });

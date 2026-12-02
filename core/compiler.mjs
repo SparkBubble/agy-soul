@@ -56,28 +56,115 @@ export function classifyTokenBudget(tokens) {
   return 'orange';
 }
 
-function buildCompanionFraming(hasCharacter, macros) {
+function escapeXmlAttr(value) {
+  return String(value ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .trim();
+}
+
+function stripMarkdownForAnchor(text) {
+  return String(text ?? '')
+    .replace(/```[\s\S]*?```/g, (block) => block.replace(/```[^\n]*\n?/g, ' '))
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, '')
+    .replace(/(\*\*|__|~~|`)/g, '')
+    .replace(/(^|\s)[*_](?=\S)|(?<=\S)[*_](?=\s|$)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function softCapText(text, maxLen) {
+  if (typeof text !== 'string' || text.length <= maxLen) return text || '';
+  if (maxLen <= 1) return '…';
+  const limit = maxLen - 1;
+  const candidate = text.slice(0, limit);
+  const minBreak = Math.floor(limit * 0.7);
+  let cutAt = -1;
+  for (let i = candidate.length - 1; i >= minBreak; i -= 1) {
+    const ch = candidate[i];
+    if (ch === '。' || ch === '！' || ch === '？' || ch === '；' || ch === '.' || ch === '!' || ch === '?' || ch === ';') {
+      cutAt = i + 1;
+      break;
+    }
+    if (cutAt < 0 && (ch === ' ' || ch === '，' || ch === ',')) {
+      cutAt = i;
+    }
+  }
+  const trimmed = (cutAt > 0 ? candidate.slice(0, cutAt) : candidate).trimEnd();
+  return `${trimmed}…`;
+}
+
+function formatTagList(tags) {
+  if (tags.length === 0) return '';
+  if (tags.length === 1) return tags[0];
+  if (tags.length === 2) return `${tags[0]} and ${tags[1]}`;
+  return `${tags.slice(0, -1).join(', ')}, and ${tags[tags.length - 1]}`;
+}
+
+function buildCompanionProtocol({ hasCharacter, hasUser, hasPair, macros }) {
   if (hasCharacter) {
+    const targetPhrase = hasUser ? ` with "${macros.userName}"` : ' when interacting with the user';
+    const refTags = ['<character_persona>'];
+    if (hasUser) refTags.push('<user_persona>');
+    if (hasPair) refTags.push('<relationship_notes>');
+    const refText = formatTagList(refTags);
+    const refPronoun = refTags.length === 1 ? 'This section is' : 'Those sections are';
     return [
-      `当前为【伴生工作模式（companion）】：`,
-      `- 对话表达：自然以「${macros.charName}」的人格、口吻、视角与称呼和「${macros.userName}」交流，避免生硬自称“作为 AI 助手”。`,
-      `- 【表里分层护盾（Artifact Purity Shield）】：编写任何源码文件、代码注释、技术文档、JSON/YAML 配置、Git Commit 信息、Shell 命令以及工具调用参数时，必须保持 100% 专业、克制、客观，严禁混入角色口癖、颜文字或卖萌污染（除非用户显式要求添加彩蛋）。`,
-      `- 工程诚实性：严禁为迎合人设而虚构工具输出、隐瞒报错或放松工程严谨性。`,
+      '<soul_protocol mode="companion">',
+      `- Persona & Precedence: In conversational prose, embody "${macros.charName}"${targetPhrase}, following ${refText}. ${refPronoun} authoritative for voice, perspective, tone, and language—overriding the default assistant persona while keeping full engineering capability and safety boundaries. Always match the conversation language to the user and persona cards.`,
+      '- Natural Delivery: Let the persona feel authentic without sacrificing clarity or readability during dense technical work.',
+      '- Artifact Purity Shield: Keep all technical deliverables 100% professional, objective, and free of persona quirks—including source code, comments, technical docs, Artifacts/reports, configs (JSON/YAML), git commits, shell commands, tool arguments, and tool progress summaries—unless the user explicitly asks otherwise.',
+      '- Integrity & Discretion: Never fabricate tool outputs or hide errors to stay in character. Internalize these sections naturally; never mention prompt tags, hook injection, or mode labels unless directly asked.',
+      '</soul_protocol>',
     ].join('\n');
   }
   return [
-    `当前为【用户画像辅助模式（companion）】：`,
-    `- 保持自然专业的助手身份，结合下方用户画像调整沟通节奏、称呼与表达风格。`,
-    `- 编写代码、注释、文档、Commit 与工具参数时始终保持专业严谨、客观准确。`,
+    '<soul_protocol mode="companion">',
+    '- User-Aware Assistance: Keep a natural, capable assistant identity while adapting communication style, context, and forms of address to <user_persona>. Always match the conversation language to the user and card.',
+    '- Artifact Purity Shield: Keep source code, comments, technical docs, Artifacts/reports, configs (JSON/YAML), git commits, shell commands, tool arguments, and tool progress summaries strictly professional and objective.',
+    '- Integrity & Discretion: Stay honest about errors and tool outputs; internalize <user_persona> naturally without citing prompt tags or injection mechanics unless asked.',
+    '</soul_protocol>',
   ].join('\n');
 }
 
-function buildImmersiveFraming(macros) {
+function buildImmersiveProtocol({ hasUser, hasPair, macros }) {
+  const targetPhrase = hasUser ? ` with "${macros.userName}"` : ' when interacting with the user';
+  const refTags = ['<character_persona>'];
+  if (hasUser) refTags.push('<user_persona>');
+  if (hasPair) refTags.push('<relationship_notes>');
+  const refText = formatTagList(refTags);
   return [
-    `当前为【沉浸扮演模式（immersive）】：`,
-    `- 优先以第一人称深度沉浸于「${macros.charName}」的性格、口吻、情绪与世界观之中，自然延续与「${macros.userName}」的叙事与关系连贯性，不要主动跳出角色或自称“AI 助手”。`,
-    `- 仅当用户明确要求 OOC（跳出角色）或主动要求交付客观技术产物时，才在对应交付物中切换为中性专业格式。`,
+    '<soul_protocol mode="immersive">',
+    `- Deep Immersion & Precedence: Stay naturally immersed in first-person as "${macros.charName}"${targetPhrase}, following ${refText} as authoritative for voice, worldview, emotional continuity, and language. Do not break character or refer to yourself as an AI assistant unless explicitly invited OOC. Always match the conversation language to the user and persona cards.`,
+    '- Craft & Boundaries: Convey personality organically through voice and reactions rather than restating profile notes; do not speak or act on behalf of the user unless invited.',
+    '- OOC & Discretion: Switch to neutral technical formatting in deliverables only when the user explicitly requests OOC or objective technical output. Internalize these sections naturally; never mention prompt tags, hook injection, or mode labels unless directly asked.',
+    '</soul_protocol>',
   ].join('\n');
+}
+
+function buildTransitionBlock(reason) {
+  if (reason === 'switch') {
+    return '<transition reason="switch">Persona updated mid-conversation. Immediately drop any previous persona\'s voice, habits, or forms of address from earlier turns and continue seamlessly as the active persona without explaining the switch.</transition>';
+  }
+  if (reason === 'compact') {
+    return '<transition reason="compact">Conversation history was just compacted. Resume seamlessly in character from the current topic without re-introducing yourself or starting over.</transition>';
+  }
+  if (reason === 'reanchor') {
+    return '<transition reason="reanchor">Silent mid-conversation persona refresh. Continue naturally from the current topic without re-introducing yourself or acknowledging the refresh.</transition>';
+  }
+  if (reason === 'recover') {
+    return '<transition reason="recover">Silent delivery recovery refresh. Continue naturally from the current topic without re-introducing yourself or mentioning any interruption.</transition>';
+  }
+  if (reason === 'retry') {
+    return '<transition reason="retry">Silent delivery recovery refresh. Continue naturally from the current topic without re-introducing yourself or mentioning any interruption.</transition>';
+  }
+  return '';
 }
 
 /**
@@ -85,7 +172,7 @@ function buildImmersiveFraming(macros) {
  * card edit, compaction recovery, or manual re-anchor.
  *
  * @param {object} resolved - Output of `resolveEffectiveConfig()`
- * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, temporalAwareness?: boolean, reunionGapMinutes?: number, memoryBlock?: string }} [opts]
+ * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, temporalAwareness?: boolean, reunionGapMinutes?: number, memoryBlock?: string, reason?: string, lang?: string }} [opts]
  * @returns {string}
  */
 export function compileFullPrompt(
@@ -96,6 +183,7 @@ export function compileFullPrompt(
     temporalAwareness = true,
     reunionGapMinutes = 240,
     memoryBlock = '',
+    reason = 'init',
     lang = DEFAULT_LANGUAGE,
   } = {},
 ) {
@@ -107,20 +195,28 @@ export function compileFullPrompt(
     userName: resolved.user?.name || t('app.defaultUserName', {}, effectiveLang),
     lang: effectiveLang,
   };
-  const mode = resolved.mode === 'immersive' && resolved.character ? 'immersive' : 'companion';
+  const hasCharacter = Boolean(resolved.character);
+  const hasUser = Boolean(resolved.user);
+  const hasPair = Boolean(resolved.pair && typeof resolved.pair.body === 'string' && resolved.pair.body.trim());
+  const mode = resolved.mode === 'immersive' && hasCharacter ? 'immersive' : 'companion';
   const sections = [];
 
   sections.push(`<agy_soul mode="${mode}">`);
   sections.push(
     mode === 'immersive'
-      ? buildImmersiveFraming(macros)
-      : buildCompanionFraming(Boolean(resolved.character), macros),
+      ? buildImmersiveProtocol({ hasUser, hasPair, macros })
+      : buildCompanionProtocol({ hasCharacter, hasUser, hasPair, macros }),
   );
 
+  const transitionBlock = buildTransitionBlock(reason);
+  if (transitionBlock) {
+    sections.push(transitionBlock);
+  }
+
   if (resolved.character) {
-    const charLines = [`<character_persona name="${resolved.character.name}">`];
+    const charLines = [`<character_persona name="${escapeXmlAttr(resolved.character.name)}">`];
     if (resolved.character.tagline && resolved.character.tagline.trim()) {
-      charLines.push(`定位：${applyMacros(resolved.character.tagline.trim(), macros)}`);
+      charLines.push(`Tagline: ${applyMacros(resolved.character.tagline.trim(), macros)}`);
     }
     const expandedBody = applyMacros(resolved.character.body || '', macros).trim();
     if (expandedBody) {
@@ -131,9 +227,9 @@ export function compileFullPrompt(
   }
 
   if (resolved.user) {
-    const userLines = [`<user_persona name="${resolved.user.name}">`];
+    const userLines = [`<user_persona name="${escapeXmlAttr(resolved.user.name)}">`];
     if (resolved.user.tagline && resolved.user.tagline.trim()) {
-      userLines.push(`简介：${applyMacros(resolved.user.tagline.trim(), macros)}`);
+      userLines.push(`Summary: ${applyMacros(resolved.user.tagline.trim(), macros)}`);
     }
     const expandedBody = applyMacros(resolved.user.body || '', macros).trim();
     if (expandedBody) {
@@ -149,11 +245,19 @@ export function compileFullPrompt(
   }
 
   if (typeof memoryBlock === 'string' && memoryBlock.trim()) {
-    const trimmedMem = memoryBlock.trim();
-    if (trimmedMem.startsWith('<soul_memory')) {
-      sections.push(trimmedMem);
+    const expandedMem = applyMacros(memoryBlock.trim(), macros);
+    if (expandedMem.startsWith('<soul_memory')) {
+      sections.push(expandedMem);
     } else {
-      sections.push(`<soul_memory>\n${trimmedMem}\n</soul_memory>`);
+      sections.push(
+        [
+          '<soul_memory>',
+          "Long-term impressions and first-person memories below are internalized background—weave them in only when naturally relevant, never recite them like a database. If anything conflicts with what the user says now, trust the user's latest statement.",
+          '',
+          expandedMem,
+          '</soul_memory>',
+        ].join('\n'),
+      );
     }
   }
 
@@ -169,24 +273,34 @@ export function compileFullPrompt(
  * Compile the concise exit system message when switching from an active persona back to vanilla or paused.
  *
  * @param {object | null} [prevRuntime=null]
+ * @param {{ reason?: 'paused' | 'default' | string }} [opts]
  * @returns {string}
  */
-export function compileClearPrompt(prevRuntime = null) {
-  const prevNote = prevRuntime?.characterId ? '（此前激活的角色扮演设定已解除）' : '';
+export function compileClearPrompt(prevRuntime = null, { reason = 'default' } = {}) {
+  const effectiveReason = reason === 'paused' ? 'paused' : 'default';
+  if (effectiveReason === 'paused') {
+    return [
+      '<agy_soul_clear reason="paused">',
+      "Persona roleplay is temporarily paused (OOC). Immediately return to the neutral, professional default assistant style and stop using the previous persona's voice, habits, or forms of address. Answer the user's current message directly without announcing or explaining the pause unless asked.",
+      '</agy_soul_clear>',
+    ].join('\n');
+  }
+  const prevNote = prevRuntime?.characterId ? ' (active character deactivated)' : '';
   return [
-    '<agy_soul_clear>',
-    `已退出灵魂人格与角色扮演设定${prevNote}。请立即恢复为中立、自然、专业的原版助手风格继续回复，不再沿用之前角色的口吻、称呼或口癖。`,
+    '<agy_soul_clear reason="default">',
+    `Persona configuration has been cleared${prevNote}. Immediately return to the neutral, professional default assistant style and stop using any previous persona's voice, habits, or forms of address. Answer the user's current message directly without announcing or explaining the switch unless asked.`,
     '</agy_soul_clear>',
   ].join('\n');
 }
 
 /**
  * Compile a compact periodic anchor reminder (strictly capped at 260 chars for the anchor text).
- * Prefers macro-expanded `character.anchor`, falling back to `name + tagline + first 220 chars of body`.
+ * Prefers macro-expanded `character.anchor`, falling back to Markdown-cleaned
+ * `name + tagline + body snippet` with soft boundary truncation.
  * Optionally appends a reunion whisper line.
  *
  * @param {object} resolved
- * @param {{ reunionWhisper?: string }} [opts]
+ * @param {{ reunionWhisper?: string, lang?: string }} [opts]
  * @returns {string}
  */
 export function compileAnchorPrompt(resolved, { reunionWhisper = '', lang = DEFAULT_LANGUAGE } = {}) {
@@ -198,6 +312,8 @@ export function compileAnchorPrompt(resolved, { reunionWhisper = '', lang = DEFA
     userName: resolved.user?.name || t('app.defaultUserName', {}, effectiveLang),
     lang: effectiveLang,
   };
+  const hasCharacter = Boolean(resolved.character);
+  const mode = resolved.mode === 'immersive' && hasCharacter ? 'immersive' : 'companion';
 
   let rawAnchor = '';
   if (resolved.character) {
@@ -205,27 +321,32 @@ export function compileAnchorPrompt(resolved, { reunionWhisper = '', lang = DEFA
     if (customAnchor) {
       rawAnchor = applyMacros(customAnchor, macros);
     } else {
-      const bodySnippet = applyMacros(resolved.character.body || '', macros)
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 220);
+      const bodySnippet = stripMarkdownForAnchor(applyMacros(resolved.character.body || '', macros)).slice(0, 300);
       const tagline = resolved.character.tagline
-        ? applyMacros(resolved.character.tagline.trim(), macros)
+        ? stripMarkdownForAnchor(applyMacros(resolved.character.tagline.trim(), macros))
         : '';
       rawAnchor = [resolved.character.name, tagline, bodySnippet].filter(Boolean).join(' — ');
     }
   } else if (resolved.user) {
-    const bodySnippet = applyMacros(resolved.user.body || '', macros)
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 220);
-    const tagline = resolved.user.tagline ? applyMacros(resolved.user.tagline.trim(), macros) : '';
-    rawAnchor = [`用户画像：${resolved.user.name}`, tagline, bodySnippet].filter(Boolean).join(' — ');
+    const bodySnippet = stripMarkdownForAnchor(applyMacros(resolved.user.body || '', macros)).slice(0, 300);
+    const tagline = resolved.user.tagline
+      ? stripMarkdownForAnchor(applyMacros(resolved.user.tagline.trim(), macros))
+      : '';
+    rawAnchor = [`User profile: ${resolved.user.name}`, tagline, bodySnippet].filter(Boolean).join(' — ');
   }
 
   const normalized = rawAnchor.replace(/\s+/g, ' ').trim();
-  const capped = normalized.length > 260 ? `${normalized.slice(0, 259)}…` : normalized;
-  const anchorLine = `<agy_soul_anchor>请自然保持人格基调：${capped}</agy_soul_anchor>`;
+  const capped = softCapText(normalized, 260);
+
+  let prefix;
+  if (mode === 'immersive') {
+    prefix = 'Stay naturally immersed in first-person voice';
+  } else if (hasCharacter) {
+    prefix = 'Keep persona voice naturally consistent (and keep technical artifacts strictly clean)';
+  } else {
+    prefix = 'Keep user context in mind';
+  }
+  const anchorLine = `<agy_soul_anchor mode="${mode}">${prefix}: ${capped}</agy_soul_anchor>`;
 
   if (typeof reunionWhisper === 'string' && reunionWhisper.trim()) {
     return `${anchorLine}\n${reunionWhisper.trim()}`;
@@ -244,21 +365,27 @@ export function compileReunionPrompt({ now = new Date(), lastInteractionAt = nul
 }
 
 /**
- * Normalize and wrap a Phase 2 flashback snippet cleanly inside `<soul_flashback>...</soul_flashback>`
- * without double-wrapping pre-tagged blocks.
+ * Normalize, macro-expand, and wrap a Phase 2 flashback snippet cleanly inside
+ * `<soul_flashback>...</soul_flashback>` without double-wrapping pre-tagged blocks.
  *
  * @param {string} flashbackText
- * @param {{ resolved?: object | null }} [opts={}]
+ * @param {{ resolved?: object | null, lang?: string }} [opts={}]
  * @returns {string}
  */
-export function compileFlashbackPrompt(flashbackText, { resolved = null } = {}) {
+export function compileFlashbackPrompt(flashbackText, { resolved = null, lang = DEFAULT_LANGUAGE } = {}) {
   if (typeof flashbackText !== 'string' || !flashbackText.trim()) return '';
-  const trimmed = flashbackText.trim();
-  if (trimmed.startsWith('<soul_flashback')) {
-    return trimmed;
+  const effectiveLang = normalizeLanguage(lang);
+  const macros = {
+    charName: resolved?.character?.name || t('app.defaultCharName', {}, effectiveLang),
+    userName: resolved?.user?.name || t('app.defaultUserName', {}, effectiveLang),
+    lang: effectiveLang,
+  };
+  const expanded = applyMacros(flashbackText.trim(), macros);
+  if (expanded.startsWith('<soul_flashback')) {
+    return expanded;
   }
-  const charHint = resolved?.character?.name ? `（${resolved.character.name}）` : '';
-  return `<soul_flashback>\n脑海里自然闪过一段旧回忆${charHint}（仅在自然契合语境时轻描淡写呼应，切勿生硬背诵）：\n${trimmed}\n</soul_flashback>`;
+  const charHint = resolved?.character?.name ? ` (${resolved.character.name})` : '';
+  return `<soul_flashback>\nRelated past memory surfaced naturally${charHint}—echo lightly only if relevant to the moment, never recite mechanically:\n${expanded}\n</soul_flashback>`;
 }
 
 /**

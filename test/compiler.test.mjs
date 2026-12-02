@@ -10,6 +10,7 @@ import {
   compileAnchorPrompt,
   compileBadgeMarkdown,
   compileClearPrompt,
+  compileFlashbackPrompt,
   compileFullPrompt,
   compileReunionPrompt,
   estimateTokens,
@@ -54,8 +55,8 @@ describe('core/compiler & core/i18n', () => {
       applyMacros('Hi {{user}}, I am {{char}} ({{ CHAR }} / {{ User }})', { charName: '露娜', userName: '旅人' }),
       'Hi 旅人, I am 露娜 (露娜 / 旅人)',
     );
-    assert.equal(applyMacros('{{char}} -> {{user}}'), 'Assistant -> You');
-    assert.equal(applyMacros('{{char}} -> {{user}}', { lang: 'zh-CN' }), '助手 -> 你');
+    assert.equal(applyMacros('{{char}} -> {{user}}'), 'Assistant -> the user');
+    assert.equal(applyMacros('{{char}} -> {{user}}', { lang: 'zh-CN' }), '助手 -> 用户');
     // Immune to regex `$&` / `$$` replacement traps
     assert.equal(applyMacros('Hello {{char}} & {{user}}', { charName: '$&$$1', userName: '$`' }), 'Hello $&$$1 & $`');
   });
@@ -74,46 +75,106 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(classifyTokenBudget(3501), 'orange');
   });
 
-  it('compiles companion full prompt with Artifact Purity Shield (A1), macros, pair, memory slot, and context_time', () => {
+  it('compiles companion full prompt with English soul_protocol, Artifact Purity Shield, macros, memory etiquette, transition cues, XML escaping, and context_time', () => {
     assert.equal(compileFullPrompt({ active: false }), '');
 
     const prompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
       now: new Date(2026, 10, 29, 1, 35),
       temporalAwareness: true,
-      memoryBlock: '记住搭档喜欢零依赖架构。',
+      memoryBlock: '记住{{user}}喜欢零依赖架构。',
     });
 
     assert.ok(prompt.includes('<agy_soul mode="companion">'));
+    assert.ok(prompt.includes('<soul_protocol mode="companion">'));
     assert.ok(prompt.includes('Artifact Purity Shield'));
-    assert.ok(prompt.includes('Git Commit'));
+    assert.ok(prompt.includes('git commits'));
+    assert.ok(prompt.includes('match the conversation language to the user and persona cards'));
+    assert.ok(prompt.includes('never mention prompt tags'));
+    assert.equal(prompt.includes('<transition'), false);
+    assert.ok(prompt.includes('Tagline: 搭档 旅人 的资深架构师'));
+    assert.ok(prompt.includes('Summary: 偏爱简洁设计的创造者'));
     assert.ok(prompt.includes('我是露娜，很高兴和旅人一起写代码。'));
     assert.ok(prompt.includes('旅人喜欢零废话沟通。'));
     assert.ok(prompt.includes('露娜和旅人熬夜搭过 agy-soul。'));
     assert.equal(prompt.includes('{{char}}'), false);
     assert.equal(prompt.includes('{{user}}'), false);
-    assert.ok(prompt.includes('<soul_memory>\n记住搭档喜欢零依赖架构。\n</soul_memory>'));
-    assert.ok(prompt.includes('<context_time>当前本地时间：周日 01:35（深夜）'));
+    assert.ok(prompt.includes('<soul_memory>'));
+    assert.ok(prompt.includes('never recite them like a database'));
+    assert.ok(prompt.includes('记住旅人喜欢零依赖架构。'));
+    assert.ok(prompt.includes('<context_time>Local time: 2026-11-29 Sun 01:35 (late night)'));
+
+    // Transition hints appear for switch / compact / reanchor / recover only
+    const switchPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+      temporalAwareness: false,
+      reason: 'switch',
+    });
+    assert.ok(switchPrompt.includes('<transition reason="switch">'));
+    assert.ok(switchPrompt.includes('drop any previous persona'));
+
+    const compactPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+      temporalAwareness: false,
+      reason: 'compact',
+    });
+    assert.ok(compactPrompt.includes('<transition reason="compact">'));
+    assert.ok(compactPrompt.includes('without re-introducing yourself'));
+
+    const reanchorPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+      temporalAwareness: false,
+      reason: 'reanchor',
+    });
+    assert.ok(reanchorPrompt.includes('<transition reason="reanchor">'));
+
+    const recoverPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+      temporalAwareness: false,
+      reason: 'recover',
+    });
+    assert.ok(recoverPrompt.includes('<transition reason="recover">'));
+
+    // XML attribute escaping & character-only (no dangling user/relationship tags, unambiguous {{user}} fallback)
+    const specialCharOnly = {
+      active: true,
+      paused: false,
+      mode: 'companion',
+      character: {
+        id: 'quoted',
+        name: 'Partner "Architect" <V2>',
+        tagline: 'Sharp & calm',
+        body: 'Greets {{user}} warmly.',
+      },
+      user: null,
+      pair: null,
+    };
+    const escapedPrompt = compileFullPrompt(specialCharOnly, { temporalAwareness: false });
+    assert.ok(escapedPrompt.includes('<character_persona name="Partner &quot;Architect&quot; &lt;V2&gt;">'));
+    assert.ok(escapedPrompt.includes('when interacting with the user, following <character_persona>. This section is'));
+    assert.ok(escapedPrompt.includes('Greets the user warmly.'));
+    assert.equal(escapedPrompt.includes('<user_persona>'), false);
+    assert.equal(escapedPrompt.includes('<relationship_notes>'), false);
+    assert.equal(escapedPrompt.includes('with "You"'), false);
 
     // Without temporalAwareness -> no <context_time>
     const noTime = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, { temporalAwareness: false });
     assert.equal(noTime.includes('<context_time>'), false);
 
-    // Pre-tagged <soul_memory> block is not double-wrapped
+    // Pre-tagged <soul_memory> block is not double-wrapped and still expands macros
     const preWrapped = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
       temporalAwareness: false,
-      memoryBlock: '<soul_memory version="2">inner</soul_memory>',
+      memoryBlock: '<soul_memory version="2">{{char}} remembers {{user}}</soul_memory>',
     });
     assert.equal(preWrapped.match(/<soul_memory/g).length, 1);
+    assert.ok(preWrapped.includes('露娜 remembers 旅人'));
   });
 
-  it('compiles immersive mode prompt with deep roleplay framing', () => {
+  it('compiles immersive mode prompt with card-first deep roleplay protocol', () => {
     const immersive = {
       ...SAMPLE_COMPANION_RESOLVED,
       mode: 'immersive',
     };
     const prompt = compileFullPrompt(immersive, { temporalAwareness: false });
     assert.ok(prompt.includes('<agy_soul mode="immersive">'));
-    assert.ok(prompt.includes('沉浸扮演模式'));
+    assert.ok(prompt.includes('<soul_protocol mode="immersive">'));
+    assert.ok(prompt.includes('Deep Immersion & Precedence'));
+    assert.ok(prompt.includes('do not speak or act on behalf of the user'));
     assert.equal(prompt.includes('Artifact Purity Shield'), false);
 
     // User-only persona (no character card) compiles cleanly in companion mode
@@ -127,15 +188,21 @@ describe('core/compiler & core/i18n', () => {
     };
     const userOnlyPrompt = compileFullPrompt(userOnly, { temporalAwareness: false });
     assert.ok(userOnlyPrompt.includes('<agy_soul mode="companion">'));
+    assert.ok(userOnlyPrompt.includes('User-Aware Assistance'));
     assert.ok(userOnlyPrompt.includes('<user_persona name="旅人">'));
     assert.equal(userOnlyPrompt.includes('<character_persona'), false);
-    assert.ok(compileAnchorPrompt(userOnly).includes('用户画像：旅人'));
+    assert.ok(compileAnchorPrompt(userOnly).includes('User profile: 旅人'));
   });
 
-  it('compiles clear, anchor (with 260-char cap and fallback), and reunion prompts', () => {
-    const clear = compileClearPrompt({ characterId: 'luna-architect' });
-    assert.ok(clear.includes('<agy_soul_clear>'));
-    assert.ok(clear.includes('原版助手'));
+  it('compiles clear (paused vs default), anchor (markdown-cleaned & 260-char soft cap), reunion, and flashback prompts', () => {
+    const clearDefault = compileClearPrompt({ characterId: 'luna-architect' });
+    assert.ok(clearDefault.includes('<agy_soul_clear reason="default">'));
+    assert.ok(clearDefault.includes('active character deactivated'));
+    assert.ok(clearDefault.includes('without announcing or explaining'));
+
+    const clearPaused = compileClearPrompt({ characterId: 'luna-architect' }, { reason: 'paused' });
+    assert.ok(clearPaused.includes('<agy_soul_clear reason="paused">'));
+    assert.ok(clearPaused.includes('temporarily paused (OOC)'));
 
     // Preferred card.anchor with macro expansion + optional reunion whisper
     const whisper = compileReunionPrompt({
@@ -145,27 +212,46 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(whisper.includes('<context_time>'));
 
     const anchor1 = compileAnchorPrompt(SAMPLE_COMPANION_RESOLVED, { reunionWhisper: whisper });
+    assert.ok(anchor1.includes('<agy_soul_anchor mode="companion">'));
     assert.ok(anchor1.includes('露娜：干脆俏皮的架构师，称呼 旅人 为搭档。'));
     assert.ok(anchor1.includes(whisper));
 
-    // Fallback when card.anchor is empty + strict 260-char cap
+    // Immersive anchor carries immersive mode tag
+    const immersiveAnchor = compileAnchorPrompt({ ...SAMPLE_COMPANION_RESOLVED, mode: 'immersive' });
+    assert.ok(immersiveAnchor.includes('<agy_soul_anchor mode="immersive">'));
+
+    // Fallback when card.anchor is empty: strips markdown & respects strict 260-char cap
     const longResolved = {
       active: true,
       mode: 'companion',
       character: {
         id: 'verbose',
         name: '长篇角色',
-        tagline: '副标题'.repeat(20),
+        tagline: '**副标题**'.repeat(10),
         anchor: '',
-        body: '正文内容'.repeat(200),
+        body: '# 标题\n- **要点**：这是正文内容。\n'.repeat(50),
       },
       user: null,
     };
     const anchor2 = compileAnchorPrompt(longResolved);
-    const innerMatch = /<agy_soul_anchor>请自然保持人格基调：([\s\S]*)<\/agy_soul_anchor>/.exec(anchor2);
+    const innerMatch = /<agy_soul_anchor mode="companion">[^:]+: ([\s\S]*)<\/agy_soul_anchor>/.exec(anchor2);
     assert.ok(innerMatch);
     assert.ok(innerMatch[1].length <= 260, `Expected <= 260 chars, got ${innerMatch[1].length}`);
     assert.ok(innerMatch[1].endsWith('…'));
+    assert.equal(innerMatch[1].includes('**'), false);
+    assert.equal(innerMatch[1].includes('# '), false);
+
+    // Flashback macro expansion (both raw and pre-tagged)
+    const fbRaw = compileFlashbackPrompt('{{char}}还记得和{{user}}的约定。', { resolved: SAMPLE_COMPANION_RESOLVED });
+    assert.ok(fbRaw.startsWith('<soul_flashback>'));
+    assert.ok(fbRaw.includes('(露娜)'));
+    assert.ok(fbRaw.includes('露娜还记得和旅人的约定。'));
+
+    const fbPre = compileFlashbackPrompt('<soul_flashback>\n- {{char}}与{{user}}\n</soul_flashback>', {
+      resolved: SAMPLE_COMPANION_RESOLVED,
+    });
+    assert.equal(fbPre.match(/<soul_flashback>/g).length, 1);
+    assert.ok(fbPre.includes('露娜与旅人'));
 
     // Non-reunion returns ''
     assert.equal(

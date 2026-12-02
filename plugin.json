@@ -1,7 +1,7 @@
 {
   "name": "agy-soul",
   "displayName": "Soul Studio · 灵魂人格",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Antigravity 原生灵魂人格插件：零依赖纯 Markdown 角色/用户人格卡、零 Token Soul Studio 侧栏面板、表里分层代码护盾与灵魂记忆手账。",
   "author": "SparkBubble",
   "homepage": "https://github.com/SparkBubble/agy-soul",

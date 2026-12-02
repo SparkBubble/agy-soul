@@ -1,10 +1,5 @@
 # `agy-soul` · Soul Studio Persona Plugin
 
-[![Release](https://img.shields.io/badge/release-v0.2.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
-[![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#key-features)
-
 English · **[简体中文](./README.zh-CN.md)**
 
 A **zero-dependency, zero-bundler, zero persistent MCP token overhead** native persona and soul-memory plugin built for **Google Antigravity**.

@@ -691,6 +691,8 @@ export function runPreInvocation(payload, options = {}) {
         temporalAwareness: settings.temporalAwareness,
         reunionGapMinutes: settings.reunionGapMinutes,
         memoryBlock,
+        reason,
+        lang,
       });
       const badge = compileBadgeMarkdown({
         type: 'full',
@@ -736,11 +738,12 @@ export function runPreInvocation(payload, options = {}) {
     };
 
     const emitClear = () => {
-      const prompt = compileClearPrompt(runtime);
+      const clearReason = resolved.paused ? 'paused' : 'default';
+      const prompt = compileClearPrompt(runtime, { reason: clearReason });
       const badge = compileBadgeMarkdown({
         type: 'clear',
         resolved,
-        reason: resolved.paused ? 'paused' : 'default',
+        reason: clearReason,
         lang,
       });
       const usedMetadata = willUseMetadata(badge, effectiveAllowMetadata);
@@ -885,6 +888,7 @@ export function runPreInvocation(payload, options = {}) {
           now: nowDate,
           lastInteractionAt: runtime.lastInteractionAt,
           reunionGapMinutes: settings.reunionGapMinutes,
+          lang,
         })
       : { isReunion: false, gapMinutes: 0, crossedDay: false, gapLabel: '' };
 
@@ -918,7 +922,7 @@ export function runPreInvocation(payload, options = {}) {
           storeOpts,
         });
         if (fb && typeof fb === 'object' && typeof fb.text === 'string' && fb.text.trim()) {
-          flashbackText = compileFlashbackPrompt(fb.text, { resolved });
+          flashbackText = compileFlashbackPrompt(fb.text, { resolved, lang });
           flashbackIds = Array.isArray(fb.ids) ? fb.ids.map(String).filter(Boolean) : [];
           flashbackCount =
             Number.isInteger(fb.count) && fb.count > 0 ? fb.count : flashbackIds.length;
@@ -933,7 +937,7 @@ export function runPreInvocation(payload, options = {}) {
     let finalTurnsSinceAnchor = nextTurnsSinceAnchor;
 
     if (anchorTriggered) {
-      prompt = compileAnchorPrompt(resolved, { reunionWhisper });
+      prompt = compileAnchorPrompt(resolved, { reunionWhisper, lang });
       if (flashbackText) {
         prompt = `${prompt}\n${flashbackText}`;
       }

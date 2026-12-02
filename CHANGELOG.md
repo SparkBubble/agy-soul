@@ -15,6 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **macOS `2.36.0` Metadata Shield & Quiet Hook Execution (`core/host-compat.mjs`, `hooks.json`)**: Automatically shields `2.36.0` on `darwin` (where `hub-2.36.0` triggers `ScrubInternalFields` panics on non-empty `metadata`) while preserving Linux `2.36.x` inline badges, and invokes `PreInvocation` with `node --no-warnings=ExperimentalWarning` to eliminate Node 22 SQLite stderr log spam.
 
+## [0.2.2] - 2026-12-02
+
+### Added
+- **Project Contributor & Agent Documentation (`AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/WORKFLOW.md`)**: Added a concise root `AGENTS.md` capturing `agy-soul`'s design philosophy and engineering conventions, paired with living architecture and development/release workflow guides in `docs/` (marking `docs/PLAN.md` as the historical `v0.1.0` blueprint).
+
+### Changed
+- **Restrained English Hook Prompt Protocol (`core/compiler.mjs`, `hooks/inject.mjs`, `sidecars/soul_studio/main.mjs`)**: Upgraded injected `<soul_protocol>`, `<soul_memory>`, `<agy_soul_anchor>`, and `<agy_soul_clear>` templates to concise, card-first English framing aligned with Antigravity's system prompt, and wired explicit transition/clear reasons (`switch`, `compact`, `reanchor`, `recover`, `paused`, `default`) from `hooks/inject.mjs` into prompt compilation while preserving the `companion` Artifact Purity Shield.
+- **English Memory Framing & Temporal Reunion Cues (`core/memory.mjs`, `core/temporal.mjs`)**: Updated memory snapshot headers and `<soul_flashback>` framing to concise English, included ISO date context in `<context_time>`, and introduced graduated English reunion cues across inactivity durations.
+- **Neutral Studio Editor Placeholders (`sidecars/soul_studio/web/app.mjs`)**: Neutralized leftover character names in card editor placeholders to keep all default copy generic and neutral.
+
+### Fixed
+- **Windows Lock-Safe Self-Updater & Crash-Recovery Journal (`core/updater.mjs`, `core/atomic-fs.mjs`, `scripts/install.mjs`, `sidecars/soul_studio/main.mjs`)**: Replaced directory-level swaps with in-place file-level lock-safe synchronization (`syncDirectoryLockSafe`) so in-panel updates and pure-copy installs never rename or delete active Windows directory handles (such as `sidecars/soul_studio/`). Added transient lock retries, `.old.<ts>` file retirement with startup sweeping, and an `fsync`-persisted crash-recovery journal for forward completion or lock-safe rollback.
+- **Character-Only Prompt Tag & Macro Safety (`core/compiler.mjs`, `core/i18n.mjs`)**: Prevented dangling `<user_persona>` references and `{{user}}` pronoun inversion when a character card is active without a user card.
+
 ## [0.2.1] - 2026-12-01
 
 ### Added

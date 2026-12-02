@@ -1,0 +1,59 @@
+# AGENTS.md — `agy-soul`
+
+`agy-soul` (Soul Studio) is a zero-dependency, zero-bundler native persona and soul-memory plugin for **Google Antigravity** (Node.js `>= 22.5` ESM built-ins only).
+
+This guide summarizes our design philosophy, engineering conventions, and verification workflow so agents and contributors stay aligned. Deeper reference material lives in `docs/` (see the index below).
+
+---
+
+## Design Philosophy
+
+- **Zero overhead**: Use Node.js built-ins only (`node:test`, `node:sqlite`, `node:http`, etc.), no `npm install`, no frontend build step, no persistent MCP tools, and do not modify Layer 0 workspace rules.
+- **Pure free-form Markdown cards**: Card bodies (`characters/<id>.md`, `users/<id>.md`, `pairs/<char>__<user>.md`) impose no rigid section template. Preserve `---` horizontal rules inside body text, JSON-quote YAML frontmatter scalars, and treat card `id` slugs (`^[a-z0-9][a-z0-9_-]{0,63}$`) as immutable once created.
+- **Minimal, neutral defaults**: Keep seeded example cards, editor placeholders, and code examples neutral and generic—avoid opinionated personal character names or hard-coded pet personas.
+- **Clean UI & scope boundaries**:
+  - Two surfaces only: the **right-hand half-screen Aux Pane (`/`)** and the optional **Composer Status-Bar Pill** (the left full-screen sidebar `/studio` was intentionally retired).
+  - The **Composer Pill** is scoped strictly to the current conversation (including `pendingDraft` pre-selection before message #1 in a blank chat); workspace and global defaults live in the half-screen Aux Pane. Keep both surfaces in two-way sync.
+  - Keep **Soul Studio decoupled from chat orchestration**: treat the sidecar as a pure configuration, state, and journal surface rather than triggering or sending Antigravity chat messages from sidebar buttons. AI-assisted workflows (creating/refining cards, writing journals) fit better as zero-dependency CLIs (`scripts/*-cli.mjs`) paired with `skills/soul/SKILL.md`, initiated naturally by the user in chat (backing up existing cards before edits and confirming satisfaction afterward).
+- **Restrained, English-first hook prompts**: Keep injected hook protocol text concise and in English (matching Antigravity's system prompt). Avoid adding stylistic or tone rules that might fight user-authored persona cards; let the card and user dictate voice and language. Preserve the **Artifact Purity Shield** in `companion` mode (in-character prose, strictly clean technical artifacts) and handle character-only / user-only combinations gracefully without dangling tags or pronoun inversion.
+- **Respect host boundaries**: Do not patch `app.asar` or rely on fragile host hacks. Handle host regressions (such as Antigravity `2.37.0` `metadata.user_markdown`) with lightweight, Fail-Open compatibility shields (`core/host-compat.mjs`) that preserve working behavior on other versions.
+
+---
+
+## Engineering Conventions
+
+- **Single-Writer storage isolation**: `bindings.json`, `settings.json`, and `host-env.json` are written by Sidecar/CLI (hooks read-only); `runtime/<convId>.json` is written by that conversation's hooks (Sidecar/CLI read-only). Signal hooks from the UI via monotonic tokens/timestamps in `bindings.json` (e.g., `reanchorToken`, `reflectionAckAt`). Never delete or mutate user data under `~/.gemini/config/agy-soul/` during install, update, or uninstall.
+- **KV-Cache & hook hot path**: Exclude volatile values (timestamps, turn counters) from the config fingerprint `hash`. In steady state on same-turn tool loops (`invocationNum > 0`), emit `{}` with zero disk writes. Hooks should stay Fail-Open (`try/catch` → `{}` + exit `0`), fast (`< 35ms` PreInvocation / `< 20ms` Stop), and keep `stdout` strictly reserved for the protocol JSON payload.
+- **Cross-platform parity (Linux / macOS / Windows)**: Normalize and compare workspace paths through `core/paths.mjs` (`normalizeWorkspacePath`, `isSameWorkspacePath`, `findWorkspaceBindingEntry`) and avoid hardcoding `/` in path assertions. Use `core/atomic-fs.mjs` for atomic writes and keep installer/updater operations Windows lock-safe (`syncDirectoryLockSafe`, relative `tar` paths with `cwd: workDir`).
+- **Bilingual i18n parity (`en` default + `zh-CN`)**: English (`en`) is the default UI language with zero CJK leakage; keep the header `中/EN` toggle working. Update all relevant dictionaries in lockstep (`core/i18n.mjs`, `sidecars/soul_studio/web/app.mjs` `UI_I18N`, `sidecars/soul_studio/host_pill_script.mjs`) as well as `README.md` and `README.zh-CN.md`.
+- **Scoped install & runtime packaging**: Resolve the installed plugin name dynamically (`resolveInstalledPluginName` / `buildSoulStudioBadgeLink`) instead of hardcoding `'agy-soul'` in `sidecar://` links or DOM matchers. Whenever adding a new top-level runtime file or directory, update `RUNTIME_ENTRIES` in `core/updater.mjs`.
+- **Sidecar & CDP hygiene**: Keep business/mutating Sidecar routes on `POST` (SDK skips `X-Sidecar-Token` on `GET`), import `sidecar_sdk` dynamically, install `installAsyncHostRoutes(app)` + `installEpipeGuard()`, guard dirty frontend drafts against background polling refreshes, and keep the optional Composer Pill strictly Zero-Enable Ephemeral CDP (no `Runtime.enable`/`Page.enable`, no persistent WebSockets, loopback-only, Fail-Open standby).
+- **Manifest & hygiene**: Keep `hooks.json` at the repo root with relative `./hooks/...` commands (no `${PLUGIN_ROOT}`), `plugin.json` limited to valid fields and `<= 3` `suggestedPrompts`, `skills/soul/SKILL.md` `name: soul`, no personal absolute paths in committed files/docs, and leave `promo/` untouched unless asked.
+
+---
+
+## Verification, PR Review & Release Summary
+
+Before finishing any code change:
+```bash
+node --test
+# Validate the pure-copy runtime bundle (expect exit 0 and "findings": [])
+node scripts/install.mjs --copy --plugins-dir /tmp/agy-soul-val && agy plugin validate /tmp/agy-soul-val/agy-soul --strict --json
+```
+*(Note: running `agy plugin validate . --strict` directly on the source repo root emits one expected warning about root `AGENTS.md`—keep `AGENTS.md` at the repo root and never move it into `rules/`, which would load developer rules into end users' Layer 0 context.)*
+- **Isolate tests**: Always use `AGY_SOUL_DATA_DIR`, `AGY_SOUL_DB_DIR`, and `fs.mkdtempSync(os.tmpdir(), ...)`—never touch real user data in `~/.gemini/`.
+- **Align before large changes**: Discuss architectural trade-offs, UX boundaries, or public communications (such as PR reviews) with the maintainer before executing.
+- **Commits**: Group changes logically by feature/fix using Conventional Commits (`feat(scope):`, `fix(scope):`, `chore(scope):`, `docs:`). Respect the repository's configured commit/tag signing settings.
+- **PR reviews**: Inspect external PRs in an isolated `git worktree`, run `node --test`, and draft constructive, polite feedback for confirmation before posting (for Chinese-speaking contributors, English body + `<details>` Chinese translation works well; prefer **Squash and merge** for messy branch histories).
+- **Releases**: Sync `plugin.json` version, `CHANGELOG.md`, and `README.md` / `README.zh-CN.md` badges; run `node --test`, pure-copy install (`node scripts/install.mjs`), and strict validation on the installed copy; create an annotated tag (`git tag -a vX.Y.Z -m "..."`); attach a clean `.tar.gz` archive containing only `RUNTIME_ENTRIES` for GitHub Releases / AGY Market / in-panel auto-update.
+
+---
+
+## Reference Docs Index
+
+Read only the guide relevant to your task:
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Current module map, data layout, Single-Writer matrix, Hook state machine, Sidecar/Pill sync, Host compatibility shield, and Updater architecture.
+- [`docs/WORKFLOW.md`](docs/WORKFLOW.md) — Testing & local hot-reload verification, PR review workflow, Release & AGY Market packaging checklist, and parallel/Swarm ownership tips.
+- [`docs/SPIKE_NOTES.md`](docs/SPIKE_NOTES.md) — Empirical Antigravity `2.36.0` / `2.37.0` host contracts (Locks L1–L11, SQLite schemas, Sidecar preload/CSS tokens, DOM selectors).
+- [`docs/PLAN.md`](docs/PLAN.md) — Historical `v0.1.0` design blueprint (archived reference; defer to `docs/ARCHITECTURE.md` and `docs/SPIKE_NOTES.md` for current contracts).

@@ -923,7 +923,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
     const shared = getSharedMemory(userId, opts);
     const sharedClean = normalizeBody(shared.content);
     if (sharedClean) {
-      const header = '### 用户基础事实（跨角色共享）\n';
+      const header = '### Shared User Facts\n';
       const sep = sections.length > 0 ? 2 : 0;
       const sectionCap = Math.min(sharedCap, maxChars - usedChars - sep);
       const bodyCap = sectionCap - header.length;
@@ -945,7 +945,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
     const core = getPairCoreMemory(characterId, userId, opts);
     const coreClean = normalizeBody(core.content);
     if (coreClean) {
-      const header = '### 核心印象与约定\n';
+      const header = '### Core Impressions & Agreements\n';
       const sep = sections.length > 0 ? 2 : 0;
       const sectionCap = Math.min(coreCap, maxChars - usedChars - sep);
       const bodyCap = sectionCap - header.length;
@@ -974,7 +974,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
       ];
 
       if (candidates.length > 0) {
-        const header = '### 角色第一人称日记\n';
+        const header = '### First-Person Journal\n';
         const sep = sections.length > 0 ? 2 : 0;
         const availableForJournal = maxChars - usedChars - sep;
         const journalLines = [];
@@ -1085,10 +1085,10 @@ function doesTagMatchInput(tag, inputLower, queryRawWords) {
 function formatFlashbackBlock(entries) {
   const lines = [
     '<soul_flashback>',
-    '脑海里自然闪过与当前话题相关的旧日记回忆（仅在自然契合语境时轻描淡写呼应，切勿生硬背诵）：',
+    'Related memories from past journal entries surfaced naturally—echo them lightly only if relevant to the moment, never recite them like a database:',
   ];
   for (const entry of entries) {
-    const datePart = entry.date ? `[${entry.date}]` : '[旧日记]';
+    const datePart = entry.date ? `[${entry.date}]` : '[undated]';
     const tagPart =
       Array.isArray(entry.tags) && entry.tags.length > 0
         ? ` (${entry.tags.map((tag) => `#${tag}`).join(' ')})`

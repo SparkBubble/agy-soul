@@ -1,5 +1,8 @@
 # `agy-soul` 完整架构设计与确定性实施规划（Phase 1 + Phase 2 · Swarm Ready）
 
+> [!NOTE]
+> **Historical Blueprint (`v0.1.0`)**: This document records the initial `v0.1.0` design and Swarm build plan. Several defaults and components have evolved since then (e.g., default language `en`, default `chatBadgeStyle: "native_collapsible"`, pure-copy-only installation, removal of `/studio`, `pendingDraft`, `core/host-compat.mjs`, `core/updater.mjs`, and the optional Composer Pill). For the **current** architecture and workflows, see [`AGENTS.md`](../AGENTS.md), [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md), [`docs/WORKFLOW.md`](./WORKFLOW.md), and [`docs/SPIKE_NOTES.md`](./SPIKE_NOTES.md).
+
 > **项目愿景**：为 Google Antigravity (`hub-2.36.0`) 打造的原生灵魂插件——以**零外部依赖、零前端打包、零 DOM/CDP 侵入、零常驻 MCP Token 开销**的极简架构，让 AGY 中的 Gemini 拥有鲜活稳定的扮演人格（Model Persona）、用户画像（User Persona）与持续生长的长期灵魂记忆（Soul Memory & First-Person Journal）。
 >
 > 本文档作为 `/swarm` 多智能体并行开发的**唯一确定性契约基线（Source of Truth）**。

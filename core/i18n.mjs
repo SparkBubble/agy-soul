@@ -29,7 +29,7 @@ export const MESSAGES = {
     'app.brand': 'agy-soul',
     'app.vanilla': 'Vanilla',
     'app.defaultCharName': 'Assistant',
-    'app.defaultUserName': 'You',
+    'app.defaultUserName': 'the user',
 
     // Language
     'lang.label': 'Language',
@@ -154,7 +154,7 @@ export const MESSAGES = {
     'app.brand': 'agy-soul',
     'app.vanilla': '原版',
     'app.defaultCharName': '助手',
-    'app.defaultUserName': '你',
+    'app.defaultUserName': '用户',
 
     // Language
     'lang.label': '界面语言',

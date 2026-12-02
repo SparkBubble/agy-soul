@@ -1,4 +1,6 @@
-const WEEKDAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+import { DEFAULT_LANGUAGE, normalizeLanguage } from './i18n.mjs';
+
+const WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /**
  * Coerce a Date, ISO string, or epoch millisecond number into a valid Date (or null).
@@ -18,8 +20,9 @@ function toDate(input) {
 }
 
 /**
- * Map a local hour (0-23) to one of the 7 Chinese time bands per PLAN.md §4.2:
- *   深夜 00-05 | 清晨 05-08 | 上午 08-12 | 中午 12-14 | 下午 14-18 | 傍晚 18-20 | 夜晚 20-24
+ * Map a local hour (0-23) to one of the 7 English time bands:
+ *   late night 00-05 | early morning 05-08 | morning 08-12 | noon 12-14 |
+ *   afternoon 14-18 | evening 18-20 | night 20-24
  *
  * @param {number} hour
  * @returns {string}
@@ -27,66 +30,91 @@ function toDate(input) {
 export function getTimePeriod(hour) {
   const n = Number(hour);
   const h = Number.isFinite(n) ? ((Math.floor(n) % 24) + 24) % 24 : 0;
-  if (h < 5) return '深夜';
-  if (h < 8) return '清晨';
-  if (h < 12) return '上午';
-  if (h < 14) return '中午';
-  if (h < 18) return '下午';
-  if (h < 20) return '傍晚';
-  return '夜晚';
+  if (h < 5) return 'late night';
+  if (h < 8) return 'early morning';
+  if (h < 12) return 'morning';
+  if (h < 14) return 'noon';
+  if (h < 18) return 'afternoon';
+  if (h < 20) return 'evening';
+  return 'night';
 }
 
 /**
- * Format a Date into compact local Chinese time: e.g. `周日 01:35（深夜）`.
+ * Format a Date into compact local ISO-date + weekday + time + period:
+ * e.g. `2026-11-29 Sun 01:35 (late night)`.
+ * Including the ISO date lets the model align `[YYYY-MM-DD]` journal entries accurately.
  *
  * @param {Date | string | number} [now=new Date()]
  * @returns {string}
  */
 export function formatLocalTime(now = new Date()) {
   const d = toDate(now) ?? new Date();
-  const weekday = WEEKDAYS_ZH[d.getDay()];
+  const yyyy = String(d.getFullYear()).padStart(4, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const weekday = WEEKDAYS_EN[d.getDay()];
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   const period = getTimePeriod(d.getHours());
-  return `${weekday} ${hh}:${mm}（${period}）`;
+  return `${yyyy}-${mo}-${dd} ${weekday} ${hh}:${mm} (${period})`;
 }
 
 /**
- * Format an elapsed duration in minutes as a natural Chinese phrase.
+ * Format an elapsed duration in minutes as a natural phrase.
+ * Defaults to English (used inside injected prompts); pass `'zh-CN'` for Chinese UI badges.
  *
  * @param {number} gapMinutes
+ * @param {string} [lang='en']
  * @returns {string}
  */
-export function formatGapLabel(gapMinutes) {
+export function formatGapLabel(gapMinutes, lang = DEFAULT_LANGUAGE) {
   if (!Number.isFinite(gapMinutes) || gapMinutes < 1) return '';
   const minsTotal = Math.floor(gapMinutes);
+  const isZh = normalizeLanguage(lang) === 'zh-CN';
+
   if (minsTotal < 60) {
-    return `约 ${minsTotal} 分钟`;
+    return isZh ? `约 ${minsTotal} 分钟` : `~${minsTotal} min`;
   }
   if (minsTotal < 24 * 60) {
     const hours = Math.floor(minsTotal / 60);
     const remMins = minsTotal % 60;
-    if (remMins < 10) return `约 ${hours} 小时`;
-    return `约 ${hours} 小时 ${remMins} 分钟`;
+    if (isZh) {
+      if (remMins < 10) return `约 ${hours} 小时`;
+      return `约 ${hours} 小时 ${remMins} 分钟`;
+    }
+    const hourUnit = hours === 1 ? 'hour' : 'hours';
+    if (remMins < 10) return `~${hours} ${hourUnit}`;
+    return `~${hours} ${hourUnit} ${remMins} min`;
   }
   if (minsTotal < 7 * 24 * 60) {
     const days = Math.floor(minsTotal / (24 * 60));
     const remHours = Math.floor((minsTotal % (24 * 60)) / 60);
-    if (remHours === 0) return `约 ${days} 天`;
-    return `约 ${days} 天 ${remHours} 小时`;
+    if (isZh) {
+      if (remHours === 0) return `约 ${days} 天`;
+      return `约 ${days} 天 ${remHours} 小时`;
+    }
+    const dayUnit = days === 1 ? 'day' : 'days';
+    if (remHours === 0) return `~${days} ${dayUnit}`;
+    const hourUnit = remHours === 1 ? 'hour' : 'hours';
+    return `~${days} ${dayUnit} ${remHours} ${hourUnit}`;
   }
   const days = Math.round(minsTotal / (24 * 60));
-  return `约 ${days} 天`;
+  return isZh ? `约 ${days} 天` : `~${days} days`;
 }
 
 /**
  * Evaluate whether enough silence has passed since lastInteractionAt to trigger a reunion whisper.
  * Rule: isReunion = gapMinutes >= reunionGapMinutes || (crossedDay && gapMinutes >= 120)
  *
- * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, reunionGapMinutes?: number }} [params]
+ * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, reunionGapMinutes?: number, lang?: string }} [params]
  * @returns {{ isReunion: boolean, gapMinutes: number, crossedDay: boolean, gapLabel: string }}
  */
-export function evaluateReunion({ now = new Date(), lastInteractionAt = null, reunionGapMinutes = 240 } = {}) {
+export function evaluateReunion({
+  now = new Date(),
+  lastInteractionAt = null,
+  reunionGapMinutes = 240,
+  lang = DEFAULT_LANGUAGE,
+} = {}) {
   if (!lastInteractionAt) {
     return { isReunion: false, gapMinutes: 0, crossedDay: false, gapLabel: '' };
   }
@@ -116,7 +144,7 @@ export function evaluateReunion({ now = new Date(), lastInteractionAt = null, re
     isReunion,
     gapMinutes,
     crossedDay,
-    gapLabel: formatGapLabel(gapMinutes),
+    gapLabel: formatGapLabel(gapMinutes, lang),
   };
 }
 
@@ -128,27 +156,39 @@ export function evaluateReunion({ now = new Date(), lastInteractionAt = null, re
  */
 export function buildContextTimeBlock({ now = new Date(), lastInteractionAt = null, reunionGapMinutes = 240 } = {}) {
   const timeStr = formatLocalTime(now);
-  const reunion = evaluateReunion({ now, lastInteractionAt, reunionGapMinutes });
+  const reunion = evaluateReunion({ now, lastInteractionAt, reunionGapMinutes, lang: 'en' });
 
-  let detail = `当前本地时间：${timeStr}`;
+  let detail = `Local time: ${timeStr}`;
   if (reunion.isReunion && reunion.gapLabel) {
-    detail += `；距上次交流已过${reunion.gapLabel}${reunion.crossedDay ? '（已跨日）' : ''}`;
+    detail += `; ${reunion.gapLabel} since last interaction${reunion.crossedDay ? ' (crossed day)' : ''}`;
+    return `<context_time>${detail}. Let time awareness and the gap color your tone only when natural; never announce timestamps mechanically.</context_time>`;
   }
-  return `<context_time>${detail}。仅在自然契合语境时轻描淡写体现时间感，切勿机械报时。</context_time>`;
+  return `<context_time>${detail}. Let time awareness color your tone only when natural; never announce the clock mechanically.</context_time>`;
 }
 
 /**
- * Build a lightweight 1-line reunion whisper for steady-state turns after a long absence.
+ * Build a lightweight 1-line reunion whisper for steady-state turns after a long absence,
+ * graduating the cue by elapsed gap (same-day hours / crossed day / multi-day).
  * Returns empty string if reunion conditions are not met.
  *
  * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, reunionGapMinutes?: number }} [params]
  * @returns {string}
  */
 export function buildReunionWhisper({ now = new Date(), lastInteractionAt = null, reunionGapMinutes = 240 } = {}) {
-  const reunion = evaluateReunion({ now, lastInteractionAt, reunionGapMinutes });
+  const reunion = evaluateReunion({ now, lastInteractionAt, reunionGapMinutes, lang: 'en' });
   if (!reunion.isReunion) return '';
 
   const timeStr = formatLocalTime(now);
-  const crossNote = reunion.crossedDay ? '（已跨日）' : '';
-  return `<context_time>当前本地时间：${timeStr}；距上次交流已过${reunion.gapLabel}${crossNote}。如语境自然，可用角色口吻轻描淡写寒暄一句，切勿生硬报时。</context_time>`;
+  const crossNote = reunion.crossedDay ? ' (crossed day)' : '';
+
+  let cue;
+  if (reunion.gapMinutes >= 48 * 60) {
+    cue = 'It has been several days—if the moment fits, acknowledge the reunion briefly in character without announcing exact timestamps.';
+  } else if (reunion.crossedDay || reunion.gapMinutes >= 12 * 60) {
+    cue = 'A new day has passed—if the moment fits, acknowledge the gap lightly in character without announcing exact timestamps.';
+  } else {
+    cue = 'If the moment fits, reflect the pause lightly in character without announcing exact timestamps.';
+  }
+
+  return `<context_time>Local time: ${timeStr}; ${reunion.gapLabel} since last interaction${crossNote}. ${cue}</context_time>`;
 }

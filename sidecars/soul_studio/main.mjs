@@ -671,6 +671,7 @@ export function createStudioController(opts = {}) {
           temporalAwareness: settings.temporalAwareness,
           reunionGapMinutes: settings.reunionGapMinutes,
           memoryBlock: memorySnapshot.memoryBlock || '',
+          lang: settings.language,
         })
       : '';
     const charCount = promptText.length;
@@ -887,6 +888,7 @@ export function createStudioController(opts = {}) {
           temporalAwareness,
           reunionGapMinutes: settings.reunionGapMinutes,
           memoryBlock: memorySnapshot.memoryBlock || '',
+          lang: settings.language,
         })
       : '';
     const charCount = promptText.length;
