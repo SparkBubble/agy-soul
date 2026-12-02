@@ -11,6 +11,7 @@ import {
   compileFullPrompt,
   estimateTokens,
 } from '../../core/compiler.mjs';
+import { computeDeliveryStatus } from '../../core/delivery.mjs';
 import {
   detectHostVersion,
   resolveHostCompat,
@@ -34,6 +35,7 @@ import {
   isSafeAvatarFilename,
   isValidId,
   normalizeWorkspacePath,
+  resolveTranscriptPath,
   safeConversationFilename,
 } from '../../core/paths.mjs';
 import { computeConfigHash, resolveEffectiveConfig } from '../../core/resolver.mjs';
@@ -334,7 +336,25 @@ export function createStudioController(opts = {}) {
         dirFilesTag(paths.charactersDir),
         dirFilesTag(paths.usersDir),
         statTag(paths.pairsDir),
+        statTag(paths.runtimeDir),
       ].join('|');
+    } catch {
+      return '';
+    }
+  }
+
+  function computeConversationDeliveryFingerprint(convId, runtime = null) {
+    if (!convId) return '';
+    try {
+      const paths = getPaths(storeOpts);
+      const rtFile = path.join(paths.runtimeDir, safeConversationFilename(convId));
+      const rtTag = statTag(rtFile);
+      let trTag = '';
+      if (runtime?.active && !runtime?.lastFullInjectVerified) {
+        const trPath = resolveTranscriptPath(convId, {}, env);
+        if (trPath) trTag = statTag(trPath);
+      }
+      return `${rtTag}|${trTag}`;
     } catch {
       return '';
     }
@@ -680,6 +700,13 @@ export function createStudioController(opts = {}) {
 
     const pillStatus = getCurrentPillStatus(settings);
     const hostCompat = getHostCompat(settings);
+    const deliveryStatus = computeDeliveryStatus({
+      resolved,
+      runtime,
+      transcriptPath: convId ? resolveTranscriptPath(convId, {}, env) : '',
+      lang: settings.language,
+    });
+    const deliveryFingerprint = computeConversationDeliveryFingerprint(convId, runtime);
     const updateStatus = getCurrentUpdateStatus();
     const currentRevision = getStateRevision();
     let hasPendingIntent = false;
@@ -692,6 +719,7 @@ export function createStudioController(opts = {}) {
     return {
       ok: true,
       stateRevision: currentRevision,
+      deliveryFingerprint,
       conversationId: convId,
       workspacePath: effWorkspacePath,
       resolved: decoratedResolved,
@@ -703,6 +731,7 @@ export function createStudioController(opts = {}) {
       favorites: bindings.favorites,
       settings,
       hostCompat,
+      deliveryStatus,
       updateStatus,
       pillStatus,
       hasPendingIntent,
@@ -938,6 +967,7 @@ export function createStudioController(opts = {}) {
         return {
           ok: true,
           stateRevision: getStateRevision(),
+          deliveryFingerprint: computeConversationDeliveryFingerprint(convId, runtime),
           hasPendingIntent,
           hasPendingDraft,
         };

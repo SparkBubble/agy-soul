@@ -700,7 +700,7 @@ function compactCardForPill(card) {
   };
 }
 
-function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
+export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
   const resolved = snapshot?.resolved
     ? {
         active: Boolean(snapshot.resolved.active),
@@ -737,6 +737,10 @@ function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
     snapshot?.hostCompat && typeof snapshot.hostCompat === 'object'
       ? { ...snapshot.hostCompat }
       : null;
+  const deliveryStatus =
+    snapshot?.deliveryStatus && typeof snapshot.deliveryStatus === 'object'
+      ? { ...snapshot.deliveryStatus }
+      : null;
   const rawLanguage =
     typeof snapshot?.settings?.language === 'string' && snapshot.settings.language.trim()
       ? snapshot.settings.language.trim()
@@ -754,6 +758,7 @@ function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
     isDraft,
     pendingDraft,
     hostCompat,
+    deliveryStatus,
     resolved,
     favorites: Array.isArray(snapshot?.favorites) ? snapshot.favorites : [],
     cards: {

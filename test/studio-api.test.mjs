@@ -3495,4 +3495,107 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       }
     }
   });
+
+  it('exposes live deliveryStatus in bootstrap and deliveryFingerprint changes in /api/sync/status', async () => {
+    const dataDir = makeTempDir();
+    const brainDir = makeTempDir();
+    const convId = 'conv-delivery-ux';
+    const transcriptFile = path.join(brainDir, convId, '.system_generated', 'logs', 'transcript_full.jsonl');
+    fs.mkdirSync(path.dirname(transcriptFile), { recursive: true });
+
+    const studio = createStudioServer({
+      dataDir,
+      token: 'delivery-tok',
+      env: { AGY_SOUL_BRAIN_DIR: brainDir },
+    });
+    const headers = { 'X-Sidecar-Token': 'delivery-tok' };
+
+    // 1. Initial vanilla -> inactive
+    const bootVanilla = await studio.inject({
+      method: 'POST',
+      url: '/api/bootstrap',
+      headers,
+      body: { conversationId: convId },
+    });
+    assert.equal(bootVanilla.status, 200);
+    assert.equal(bootVanilla.json.deliveryStatus.state, 'inactive');
+    assert.equal(bootVanilla.json.deliveryStatus.tone, 'muted');
+
+    // 2. Bind character -> pending_inject
+    await studio.inject({
+      method: 'POST',
+      url: '/api/cards/save',
+      headers,
+      body: { id: 'luna', kind: 'character', createNew: true, meta: { name: 'Luna' }, body: 'Hi' },
+    });
+    const bound = await studio.inject({
+      method: 'POST',
+      url: '/api/binding/set',
+      headers,
+      body: { scope: 'conversation', conversationId: convId, patch: { characterId: 'luna' } },
+    });
+    assert.equal(bound.json.deliveryStatus.state, 'pending_inject');
+    assert.equal(bound.json.deliveryStatus.tone, 'pending');
+
+    const syncBeforeHook = await studio.inject({
+      method: 'POST',
+      url: '/api/sync/status',
+      headers,
+      body: { conversationId: convId },
+    });
+    const fpBefore = syncBeforeHook.json.deliveryFingerprint;
+
+    // 3. Simulate hook runtime write + transcript flush -> deliveryFingerprint changes & state becomes verified
+    const { writeRuntime } = await import('../core/store.mjs');
+    const resolvedHash = bound.json.resolved.hash;
+    writeRuntime(
+      convId,
+      {
+        active: true,
+        hash: resolvedHash,
+        characterId: 'luna',
+        lastFullInjectStep: 1,
+        lastFullInjectVerified: false,
+        userTurnCount: 1,
+      },
+      { dataDir },
+    );
+    fs.writeFileSync(
+      transcriptFile,
+      `${JSON.stringify({ step_index: 1, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">Luna</agy_soul>' })}\n`,
+      'utf8',
+    );
+
+    const syncAfterHook = await studio.inject({
+      method: 'POST',
+      url: '/api/sync/status',
+      headers,
+      body: { conversationId: convId },
+    });
+    assert.notEqual(syncAfterHook.json.deliveryFingerprint, fpBefore);
+
+    const bootVerified = await studio.inject({
+      method: 'POST',
+      url: '/api/bootstrap',
+      headers,
+      body: { conversationId: convId },
+    });
+    assert.equal(bootVerified.json.deliveryStatus.state, 'verified');
+    assert.equal(bootVerified.json.deliveryStatus.tone, 'ok');
+
+    // 4. Missing <agy_soul> in transcript >= step 1 -> drop_detected
+    fs.writeFileSync(
+      transcriptFile,
+      `${JSON.stringify({ step_index: 2, type: 'PLANNER_RESPONSE', content: 'no persona here' })}\n`,
+      'utf8',
+    );
+    const bootDropped = await studio.inject({
+      method: 'POST',
+      url: '/api/bootstrap',
+      headers,
+      body: { conversationId: convId },
+    });
+    assert.equal(bootDropped.json.deliveryStatus.state, 'drop_detected');
+    assert.equal(bootDropped.json.deliveryStatus.tone, 'error');
+  });
 });

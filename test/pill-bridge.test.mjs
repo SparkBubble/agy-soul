@@ -19,6 +19,7 @@ import {
   seedExamplesIfNeeded,
 } from '../core/store.mjs';
 import {
+  buildCompactStateSnapshot,
   buildMicroLoaderExpression,
   createPillBridge,
   discoverCdpPort,
@@ -2216,5 +2217,43 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.doesNotThrow(() => new vm.Script(script));
     assert.ok(script.includes('sparkbubble--agy-soul'));
     assert.ok(script.includes('PLUGIN_PATTERN'));
+  });
+
+  it('forwards deliveryStatus in pill state snapshots and renders delivery feedback in buildHostPillScript', () => {
+    const compact = buildCompactStateSnapshot({
+      stateRevision: 7,
+      conversationId: 'conv-pill-delivery',
+      deliveryStatus: {
+        state: 'pending_inject',
+        tone: 'pending',
+        shortLabel: 'Pending',
+        label: 'Pending · Next message',
+        detail: 'Injects on next message',
+        stepIndex: -1,
+      },
+      resolved: { active: true, paused: false, mode: 'companion', source: 'conversation' },
+      cards: { characters: [], users: [] },
+      favorites: [],
+      bindings: { version: 1, global: {}, workspaces: {}, conversations: {}, favorites: [] },
+    });
+    assert.deepEqual(compact.deliveryStatus, {
+      state: 'pending_inject',
+      tone: 'pending',
+      shortLabel: 'Pending',
+      label: 'Pending · Next message',
+      detail: 'Injects on next message',
+      stepIndex: -1,
+    });
+
+    const script = buildHostPillScript({
+      bridgeOrigin: 'http://127.0.0.1:45556',
+      capToken: 'c'.repeat(64),
+      rpcToken: 'r'.repeat(64),
+    });
+    assert.doesNotThrow(() => new vm.Script(script));
+    assert.ok(script.includes('pill-delivery-dot'));
+    assert.ok(script.includes('delivery-pill'));
+    assert.ok(script.includes('buildMutationHint'));
+    assert.ok(script.includes('hintPendingInject'));
   });
 });

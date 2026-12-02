@@ -116,6 +116,7 @@ const UI_I18N = {
     'header.syncFailedBanner': '同步失败：{msg}',
     'header.syncFailedFallback': '同步当前会话状态失败',
     'header.bootFailed': '界面初始化失败',
+    'header.deliveryDefault': '原版 · 零注入',
 
     // API errors
     'error.requestTimeout': '请求超时，请点击重试',
@@ -383,8 +384,20 @@ const UI_I18N = {
 
     // Compat & Updater
     'compat.badgeDegraded':
-      '检测到 {version} 宿主 metadata 缺陷，已自动降级为原生折叠块以确保人格正常注入（2.36.x 或后续宿主修复后将自动生效）。',
+      '检测到 {version} 宿主 metadata 缺陷，已自动降级为原生折叠块以确保人格正常注入（2.36.x Linux 或后续宿主修复后将自动生效）。',
+    'compat.badgeInlineAdvisory':
+      '兼容性提示：行内轻徽章会附带非空 metadata.user_markdown，在 Antigravity 2.37.0 或 macOS 2.36.0 上会触发宿主 ScrubInternalFields panic。如遇未注入请切回「原生折叠块」（插件检测到丢弃时亦会自动降级重试一次）。',
     'compat.currentHost': '当前 Antigravity 版本',
+    'feedback.savedToOverridden': '已保存至{scope}（当前对话已被更高作用域覆盖，暂未影响本对话）',
+    'feedback.revertedInherit': '已恢复继承上级',
+    'feedback.clearedChar': '已切换为无卡原版',
+    'feedback.clearedUser': '已清除用户卡',
+    'feedback.selectedCard': '已选择「{name}」',
+    'feedback.suffixPendingInject': ' · 将在下条消息注入',
+    'feedback.suffixPendingClear': ' · 将在下条消息回归原版',
+    'feedback.suffixPendingReinject': ' · 将在下条消息重注',
+    'feedback.suffixVerified': ' · 当前对话已核验',
+    'feedback.suffixDraft': ' · 新对话首轮生效',
     'update.title': '插件版本与更新',
     'update.applyingShort': '更新中',
     'update.tooltipApplying': '正在更新 Soul Studio…',
@@ -475,6 +488,7 @@ const UI_I18N = {
     'header.syncFailedBanner': 'Sync failed: {msg}',
     'header.syncFailedFallback': 'Failed to sync current conversation state',
     'header.bootFailed': 'UI initialization failed',
+    'header.deliveryDefault': 'Vanilla · Zero Inject',
 
     // API errors
     'error.requestTimeout': 'Request timed out; please retry',
@@ -742,8 +756,20 @@ const UI_I18N = {
 
     // Compat & Updater
     'compat.badgeDegraded':
-      'Detected {version} host metadata issue; automatically fell back to native collapsible block so persona injection succeeds (inline badge remains available on 2.36.x or fixed hosts).',
+      'Detected {version} host metadata issue; automatically fell back to native collapsible block so persona injection succeeds (inline badge remains available on Linux 2.36.x or fixed hosts).',
+    'compat.badgeInlineAdvisory':
+      'Compatibility advisory: inline badge attaches non-empty metadata.user_markdown, which can trigger a ScrubInternalFields panic on Antigravity 2.37.0 or macOS 2.36.0. Switch to Native Collapsible if injection drops (auto-retry also falls back once safely).',
     'compat.currentHost': 'current Antigravity host',
+    'feedback.savedToOverridden': 'Saved to {scope} (currently overridden for this chat)',
+    'feedback.revertedInherit': 'Reverted to inherit parent',
+    'feedback.clearedChar': 'Switched to Vanilla (no card)',
+    'feedback.clearedUser': 'Cleared user card',
+    'feedback.selectedCard': 'Selected "{name}"',
+    'feedback.suffixPendingInject': ' · Injects on next message',
+    'feedback.suffixPendingClear': ' · Reverts to vanilla on next message',
+    'feedback.suffixPendingReinject': ' · Re-injects on next message',
+    'feedback.suffixVerified': ' · Verified active',
+    'feedback.suffixDraft': ' · Applies on turn 1 of new chat',
     'update.title': 'Plugin Version & Updates',
     'update.applyingShort': 'Updating',
     'update.tooltipApplying': 'Updating Soul Studio…',
@@ -947,6 +973,7 @@ const state = {
   },
   lastPreviewPrompt: '',
   lastStateRevision: 0,
+  lastDeliveryFingerprint: '',
   toastTimer: null,
   syncTimer: null,
   syncing: false,
@@ -1290,6 +1317,9 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   if (Number.isInteger(data?.stateRevision)) {
     state.lastStateRevision = data.stateRevision;
   }
+  if (typeof data?.deliveryFingerprint === 'string') {
+    state.lastDeliveryFingerprint = data.deliveryFingerprint;
+  }
   if (data.conversationId) {
     state.conversationId = data.conversationId;
   }
@@ -1524,8 +1554,9 @@ async function checkConversationSync() {
       workspacePath: state.workspacePath,
     });
     if (
-      Number.isInteger(sync?.stateRevision) &&
-      sync.stateRevision !== state.lastStateRevision
+      (Number.isInteger(sync?.stateRevision) && sync.stateRevision !== state.lastStateRevision) ||
+      (typeof sync?.deliveryFingerprint === 'string' &&
+        sync.deliveryFingerprint !== state.lastDeliveryFingerprint)
     ) {
       await fetchBootstrap({ silent: true, preservePairDraft: true });
     }
@@ -1607,6 +1638,19 @@ function renderHeader() {
     sourcePill.classList.toggle('is-draft', isDraftActive);
   }
 
+  const ds = data.deliveryStatus || {
+    state: resolved.active ? 'pending_inject' : 'inactive',
+    tone: resolved.active ? 'pending' : 'muted',
+    label: resolved.active ? uiT('feedback.suffixPendingInject').replace(/^ · /, '') : uiT('header.deliveryDefault'),
+    detail: '',
+  };
+  const deliveryPill = $('header-delivery-pill');
+  if (deliveryPill) {
+    deliveryPill.textContent = ds.label || uiT('header.deliveryDefault');
+    deliveryPill.dataset.tone = ds.tone || 'muted';
+    deliveryPill.title = ds.detail || ds.label || '';
+  }
+
   // Subline
   const subParts = [];
   if (resolved.active) {
@@ -1662,7 +1706,10 @@ function renderHeader() {
   btnReanchor.disabled = !hasConv || !resolved.active;
 
   // Warnings
-  const warnings = Array.isArray(resolved.warnings) ? resolved.warnings : [];
+  const warnings = Array.isArray(resolved.warnings) ? [...resolved.warnings] : [];
+  if (ds.state === 'drop_detected' && ds.detail) {
+    warnings.push({ message: ds.detail });
+  }
   const warnEl = $('warning-strip');
   if (warnings.length > 0) {
     warnEl.hidden = false;
@@ -2673,6 +2720,9 @@ function renderSettingsTab() {
       const verLabel = compat.version ? `Antigravity ${compat.version}` : uiT('compat.currentHost');
       noticeEl.textContent = uiT('compat.badgeDegraded', { version: verLabel });
       noticeEl.hidden = false;
+    } else if (settings.chatBadgeStyle === 'inline_badge') {
+      noticeEl.textContent = uiT('compat.badgeInlineAdvisory');
+      noticeEl.hidden = false;
     } else {
       noticeEl.hidden = true;
       noticeEl.textContent = '';
@@ -2965,22 +3015,57 @@ async function handleClearDraft() {
   }
 }
 
+function getDeliveryTimingSuffix({ reinject = false } = {}) {
+  const ds = state.bootstrap?.deliveryStatus;
+  if (ds?.state === 'pending_clear') return uiT('feedback.suffixPendingClear');
+  if (ds?.state === 'pending_inject') {
+    if (!state.conversationId) return uiT('feedback.suffixDraft');
+    return reinject ? uiT('feedback.suffixPendingReinject') : uiT('feedback.suffixPendingInject');
+  }
+  if (ds?.state === 'verified') return uiT('feedback.suffixVerified');
+  return '';
+}
+
+function describeBindingFeedback(scope, kind, rawVal, chosenName) {
+  const data = state.bootstrap;
+  const resolved = data?.resolved || {};
+  const sourceKey = kind === 'user' ? 'user' : 'character';
+  const effectiveSource = resolved.sources?.[sourceKey];
+
+  if (
+    (scope === 'global' && (state.conversationId || state.workspacePath) && effectiveSource && effectiveSource !== 'global' && effectiveSource !== 'none') ||
+    (scope === 'workspace' && state.conversationId && effectiveSource === 'conversation')
+  ) {
+    const scopeLabel = scope === 'global' ? uiT('scope.global') : uiT('scope.workspace');
+    return uiT('feedback.savedToOverridden', { scope: scopeLabel });
+  }
+
+  let subject;
+  if (rawVal === INHERIT_SENTINEL) {
+    subject = uiT('feedback.revertedInherit');
+  } else if (rawVal === '__none__' || rawVal === null) {
+    subject = kind === 'character' ? uiT('feedback.clearedChar') : uiT('feedback.clearedUser');
+  } else {
+    subject = uiT('feedback.selectedCard', { name: chosenName || rawVal });
+  }
+
+  return `${subject}${getDeliveryTimingSuffix()}`;
+}
+
 async function handleModeSwitch(mode) {
   try {
     if (state.conversationId) {
       await setBinding('conversation', { mode });
-      showToast(
-        uiT('toast.modeSwitched', {
-          mode: mode === 'immersive' ? uiT('header.modeImmersiveFull') : uiT('header.modeCompanionFull'),
-        }),
-      );
+      const base = uiT('toast.modeSwitched', {
+        mode: mode === 'immersive' ? uiT('header.modeImmersiveFull') : uiT('header.modeCompanionFull'),
+      });
+      showToast(`${base}${getDeliveryTimingSuffix()}`);
     } else {
       await setDraft({ mode });
-      showToast(
-        uiT('toast.draftModeSet', {
-          mode: mode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'),
-        }),
-      );
+      const base = uiT('toast.draftModeSet', {
+        mode: mode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'),
+      });
+      showToast(`${base}${getDeliveryTimingSuffix()}`);
     }
   } catch (err) {
     showToast(err.message, true);
@@ -2992,35 +3077,35 @@ async function handleScopeModeClick(rawMode) {
     if (state.scope === 'global') {
       const val = rawMode === '__default__' || rawMode === INHERIT_SENTINEL ? null : rawMode;
       await setBinding('global', { mode: val });
-      showToast(
+      const base =
         val === null
           ? uiT('toast.globalModeDefault')
           : uiT('toast.globalModeSet', {
               mode: val === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'),
-            }),
-      );
+            });
+      showToast(`${base}${getDeliveryTimingSuffix()}`);
       return;
     }
     const val = rawMode === INHERIT_SENTINEL ? INHERIT_SENTINEL : rawMode;
     const modeLabel = val === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort');
     if (isDraftScope()) {
       await setDraft({ mode: val });
-      showToast(
+      const base =
         val === INHERIT_SENTINEL
           ? uiT('toast.scopeModeInherit', { scope: uiT('scope.newChatDraft') })
-          : uiT('toast.draftModeSet', { mode: modeLabel }),
-      );
+          : uiT('toast.draftModeSet', { mode: modeLabel });
+      showToast(`${base}${getDeliveryTimingSuffix()}`);
     } else {
       await setBinding(state.scope, { mode: val });
       const scopeLabel =
         state.scope === 'workspace'
           ? uiT('scopeLabel.workspace')
           : uiT('scopeLabel.conversation');
-      showToast(
+      const base =
         val === INHERIT_SENTINEL
           ? uiT('toast.scopeModeInherit', { scope: scopeLabel })
-          : uiT('toast.scopeModeSet', { scope: scopeLabel, mode: modeLabel }),
-      );
+          : uiT('toast.scopeModeSet', { scope: scopeLabel, mode: modeLabel });
+      showToast(`${base}${getDeliveryTimingSuffix()}`);
     }
   } catch (err) {
     showToast(err.message, true);
@@ -3032,7 +3117,8 @@ async function handlePauseToggle() {
   const nextPaused = !state.bootstrap?.resolved?.paused;
   try {
     await setBinding('conversation', { paused: nextPaused });
-    showToast(nextPaused ? uiT('toast.paused') : uiT('toast.resumed'));
+    const base = nextPaused ? uiT('toast.paused') : uiT('toast.resumed');
+    showToast(`${base}${getDeliveryTimingSuffix({ reinject: !nextPaused })}`);
   } catch (err) {
     showToast(err.message, true);
   }
@@ -3604,7 +3690,8 @@ function bindEvents() {
           workspacePath: state.workspacePath,
         });
         applyBootstrapData(data, { preservePairDraft: true });
-        showToast(targetScope === 'draft' ? uiT('toast.draftFavApplied') : uiT('toast.favApplied'));
+        const favBase = targetScope === 'draft' ? uiT('toast.draftFavApplied') : uiT('toast.favApplied');
+        showToast(`${favBase}${getDeliveryTimingSuffix()}`);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -3653,11 +3740,14 @@ function bindEvents() {
     const rawVal = tile.dataset.bindValue;
     const field = kind === 'character' ? 'characterId' : 'userId';
     const val = rawVal === '__none__' ? null : rawVal;
+    const chosenName = tile.querySelector('.tile-name')?.textContent || '';
     try {
       if (isDraftScope()) {
         await setDraft({ [field]: val });
+        showToast(describeBindingFeedback('conversation', kind, rawVal, chosenName));
       } else {
         await setBinding(state.scope, { [field]: val });
+        showToast(describeBindingFeedback(state.scope, kind, rawVal, chosenName));
       }
     } catch (err) {
       showToast(err.message, true);

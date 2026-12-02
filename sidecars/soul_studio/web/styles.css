@@ -216,6 +216,64 @@ body,
   border-color: var(--accent-ring);
 }
 
+.delivery-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--fg-muted);
+}
+
+.delivery-pill::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+}
+
+.delivery-pill[data-tone="ok"] {
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  border-color: color-mix(in srgb, var(--ok) 38%, transparent);
+  color: var(--ok);
+}
+
+.delivery-pill[data-tone="ok"]::before {
+  background: var(--ok);
+}
+
+.delivery-pill[data-tone="pending"] {
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+  color: var(--warn);
+}
+
+.delivery-pill[data-tone="pending"]::before {
+  background: var(--warn);
+}
+
+.delivery-pill[data-tone="error"] {
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+  color: var(--danger);
+}
+
+.delivery-pill[data-tone="error"]::before {
+  background: var(--danger);
+}
+
 .identity-sub {
   font-size: 11px;
   color: var(--fg-muted);

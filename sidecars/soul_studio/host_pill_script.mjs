@@ -178,6 +178,24 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       btnSidePanel: '⚙ 半屏面板',
       tipSidePanel: '打开右侧半屏 Soul Studio（管理项目默认、全局默认与完整记忆）',
       tipLangToggle: '切换界面语言 (中/EN)',
+      deliveryVanilla: '原版',
+      deliveryPending: '待注入',
+      deliveryVerified: '已核验',
+      deliveryDrop: '未落盘',
+      hintPendingInject: ' · 将在下条消息注入',
+      hintPendingClear: ' · 将在下条消息回归原版',
+      hintVerified: ' · 当前对话已核验',
+      actionModeCompanion: '已切换为伴生工作',
+      actionModeImmersive: '已切换为沉浸扮演',
+      actionPaused: '已暂停扮演 (OOC)',
+      actionResumed: '已恢复灵魂扮演',
+      actionFavApplied: '已切换常用搭配',
+      actionCharInherit: '角色卡已恢复继承上级',
+      actionCharVanilla: '已切换为无卡原版',
+      actionCharSelected: '已切换角色：',
+      actionUserInherit: '用户卡已恢复继承上级',
+      actionUserVanilla: '已清除用户卡',
+      actionUserSelected: '已切换用户：',
     },
     en: {
       srcDraft: 'New Chat Draft',
@@ -231,6 +249,24 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       btnSidePanel: '⚙ Side Panel',
       tipSidePanel: 'Open Soul Studio side panel (workspace/global defaults & memory)',
       tipLangToggle: 'Switch interface language (中/EN)',
+      deliveryVanilla: 'Vanilla',
+      deliveryPending: 'Pending',
+      deliveryVerified: 'Verified',
+      deliveryDrop: 'Dropped',
+      hintPendingInject: ' · Injects on next message',
+      hintPendingClear: ' · Reverts on next message',
+      hintVerified: ' · Verified active',
+      actionModeCompanion: 'Switched to Companion',
+      actionModeImmersive: 'Switched to Immersive',
+      actionPaused: 'Persona paused (OOC)',
+      actionResumed: 'Persona resumed',
+      actionFavApplied: 'Applied favorite',
+      actionCharInherit: 'Character reverted to inherit',
+      actionCharVanilla: 'Character set to vanilla',
+      actionCharSelected: 'Character: ',
+      actionUserInherit: 'User reverted to inherit',
+      actionUserVanilla: 'User card cleared',
+      actionUserSelected: 'User: ',
     },
   };
 
@@ -532,6 +568,13 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px;',
     '  background: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);',
     '}',
+    '.pill-delivery-dot {',
+    '  flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px;',
+    '  background: var(--muted-foreground, #94a3b8);',
+    '}',
+    '.pill-delivery-dot[data-tone="ok"] { background: #34c77b; box-shadow: 0 0 0 2px rgba(52, 199, 123, 0.22); }',
+    '.pill-delivery-dot[data-tone="pending"] { background: #eab308; box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.25); }',
+    '.pill-delivery-dot[data-tone="error"] { background: #ef4444; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25); }',
   ].join('\\n');
 
   var POPOVER_CSS = [
@@ -560,6 +603,22 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  font-size: 10px; font-weight: 600;',
     '  background: var(--secondary, rgba(148, 163, 184, 0.16));',
     '  color: var(--foreground, #e5e7eb);',
+    '}',
+    '.delivery-pill {',
+    '  display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 999px;',
+    '  font-size: 10px; font-weight: 600;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.22));',
+    '  background: var(--secondary, rgba(148, 163, 184, 0.12));',
+    '  color: var(--muted-foreground, #94a3b8);',
+    '}',
+    '.delivery-pill[data-tone="ok"] { color: #34c77b; border-color: rgba(52, 199, 123, 0.4); background: rgba(52, 199, 123, 0.12); }',
+    '.delivery-pill[data-tone="pending"] { color: #eab308; border-color: rgba(234, 179, 8, 0.42); background: rgba(234, 179, 8, 0.12); }',
+    '.delivery-pill[data-tone="error"] { color: #ef4444; border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.12); }',
+    '.pop-warn {',
+    '  margin: 0 12px 6px; padding: 6px 8px; border-radius: 7px;',
+    '  background: rgba(239, 68, 68, 0.12);',
+    '  border: 1px solid rgba(239, 68, 68, 0.35);',
+    '  color: #fca5a5; font-size: 10.5px; line-height: 1.4;',
     '}',
     '.reflect-tag { color: #f59e0b; font-weight: 500; }',
     '.lang-toggle-btn {',
@@ -664,6 +723,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     var isImmersive = Boolean(isActive && resolved.mode === 'immersive');
     var isVanilla = !isActive && !isPaused;
     var primaryCard = (resolved && (resolved.character || resolved.user)) || null;
+    var ds = snap && snap.deliveryStatus ? snap.deliveryStatus : null;
 
     btn.className = 'pill-btn' +
       (isImmersive ? ' is-immersive' : '') +
@@ -673,6 +733,14 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     while (btn.firstChild) btn.removeChild(btn.firstChild);
 
     btn.appendChild(buildAvatarElement(primaryCard, 16, isVanilla));
+
+    if (ds && (ds.tone === 'pending' || ds.tone === 'ok' || ds.tone === 'error')) {
+      var deliveryDot = document.createElement('span');
+      deliveryDot.className = 'pill-delivery-dot';
+      deliveryDot.setAttribute('data-tone', ds.tone);
+      if (ds.label) deliveryDot.setAttribute('aria-label', ds.label);
+      btn.appendChild(deliveryDot);
+    }
 
     var labelEl = document.createElement('span');
     labelEl.className = 'pill-label';
@@ -702,6 +770,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     if (isPaused) tipParts.push(tr(snap, 'tipPaused'));
     else if (isActive) tipParts.push(isImmersive ? tr(snap, 'tipImmersive') : tr(snap, 'tipCompanion'));
     tipParts.push(tr(snap, 'tipSourcePrefix') + sourceLabel(resolved && resolved.source, snap));
+    if (ds && ds.label) tipParts.push(ds.label);
     if (mem && mem.pendingReflection) tipParts.push(tr(snap, 'tipReflect'));
     btn.title = tipParts.join(' · ');
   }
@@ -1251,7 +1320,25 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     fetchEntryState(entry, true);
   }
 
-  function runPopoverMutation(entry, promiseFactory, successHint) {
+  function buildMutationHint(actionLabel, data, fallbackSnap) {
+    var ds = data && data.deliveryStatus ? data.deliveryStatus : null;
+    var snap = data && data.resolved ? data : fallbackSnap;
+    if (ds && ds.state === 'pending_inject') {
+      return actionLabel + tr(snap, 'hintPendingInject');
+    }
+    if (ds && ds.state === 'pending_clear') {
+      return actionLabel + tr(snap, 'hintPendingClear');
+    }
+    if (ds && ds.state === 'verified') {
+      return actionLabel + tr(snap, 'hintVerified');
+    }
+    if (ds && ds.label) {
+      return actionLabel + ' · ' + ds.label;
+    }
+    return actionLabel;
+  }
+
+  function runPopoverMutation(entry, promiseFactory, hintOrBuilder) {
     if (popoverBusy) return;
     popoverBusy = true;
     renderPopover();
@@ -1288,8 +1375,9 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         } else {
           fetchEntryState(entry, true);
         }
-        if (successHint) {
-          setPopoverHint(successHint, 2600);
+        var resolvedHint = typeof hintOrBuilder === 'function' ? hintOrBuilder(data) : hintOrBuilder;
+        if (resolvedHint) {
+          setPopoverHint(resolvedHint, 3200);
         } else if (popoverOpen) {
           renderPopover();
         }
@@ -1386,6 +1474,18 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         : tr(snap, 'vanillaAssistant');
     subEl.appendChild(stateText);
 
+    var ds = (snap && snap.deliveryStatus) || null;
+    if (ds && (ds.shortLabel || ds.label)) {
+      var delPill = document.createElement('span');
+      delPill.className = 'delivery-pill';
+      delPill.setAttribute('data-tone', ds.tone || 'muted');
+      delPill.textContent = ds.shortLabel || ds.label;
+      if (ds.detail || ds.label) {
+        delPill.title = ds.detail || ds.label;
+      }
+      subEl.appendChild(delPill);
+    }
+
     if (mem && mem.pendingReflection) {
       var refTag = document.createElement('span');
       refTag.className = 'reflect-tag';
@@ -1444,9 +1544,16 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     modeBtn.title = isImmersive ? tr(snap, 'tipToCompanion') : tr(snap, 'tipToImmersive');
     modeBtn.addEventListener('click', function () {
       var nextMode = isImmersive ? 'companion' : 'immersive';
-      runPopoverMutation(entry, function () {
-        return applyCurrentScopePatch({ mode: nextMode });
-      });
+      runPopoverMutation(
+        entry,
+        function () {
+          return applyCurrentScopePatch({ mode: nextMode });
+        },
+        function (data) {
+          var lbl = nextMode === 'immersive' ? tr(data || snap, 'actionModeImmersive') : tr(data || snap, 'actionModeCompanion');
+          return buildMutationHint(lbl, data, snap);
+        }
+      );
     });
     actionsRow.appendChild(modeBtn);
 
@@ -1457,14 +1564,22 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     pauseBtn.textContent = isPaused ? tr(snap, 'btnResume') : tr(snap, 'btnPause');
     pauseBtn.title = convId ? (isPaused ? tr(snap, 'tipResume') : tr(snap, 'tipPause')) : tr(snap, 'tipPauseDraft');
     pauseBtn.addEventListener('click', function () {
-      runPopoverMutation(entry, function () {
-        return callRpc('binding.set', {
-          scope: 'conversation',
-          conversationId: convId,
-          workspacePath: workspacePath,
-          patch: { paused: !isPaused },
-        });
-      });
+      var nextPaused = !isPaused;
+      runPopoverMutation(
+        entry,
+        function () {
+          return callRpc('binding.set', {
+            scope: 'conversation',
+            conversationId: convId,
+            workspacePath: workspacePath,
+            patch: { paused: nextPaused },
+          });
+        },
+        function (data) {
+          var lbl = nextPaused ? tr(data || snap, 'actionPaused') : tr(data || snap, 'actionResumed');
+          return buildMutationHint(lbl, data, snap);
+        }
+      );
     });
     actionsRow.appendChild(pauseBtn);
 
@@ -1516,14 +1631,21 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
           txt.textContent = fav.label || tr(snap, 'favFallback');
           chip.appendChild(txt);
           chip.addEventListener('click', function () {
-            runPopoverMutation(entry, function () {
-              return callRpc('favorites.apply', {
-                id: fav.id,
-                scope: isDraftMode ? 'draft' : 'conversation',
-                conversationId: convId,
-                workspacePath: workspacePath,
-              });
-            });
+            runPopoverMutation(
+              entry,
+              function () {
+                return callRpc('favorites.apply', {
+                  id: fav.id,
+                  scope: isDraftMode ? 'draft' : 'conversation',
+                  conversationId: convId,
+                  workspacePath: workspacePath,
+                });
+              },
+              function (data) {
+                var label = fav.label || tr(data || snap, 'actionFavApplied');
+                return buildMutationHint(label, data, snap);
+              }
+            );
           });
           favGrid.appendChild(chip);
         })(favorites[fi]);
@@ -1553,9 +1675,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     inhChar.disabled = popoverBusy;
     inhChar.textContent = tr(snap, 'chipInherit');
     inhChar.addEventListener('click', function () {
-      runPopoverMutation(entry, function () {
-        return applyCurrentScopePatch({ characterId: INHERIT_SENTINEL });
-      });
+      runPopoverMutation(
+        entry,
+        function () {
+          return applyCurrentScopePatch({ characterId: INHERIT_SENTINEL });
+        },
+        function (data) {
+          return buildMutationHint(tr(data || snap, 'actionCharInherit'), data, snap);
+        }
+      );
     });
     charGrid.appendChild(inhChar);
 
@@ -1566,9 +1694,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     noneChar.disabled = popoverBusy;
     noneChar.textContent = tr(snap, 'chipVanilla');
     noneChar.addEventListener('click', function () {
-      runPopoverMutation(entry, function () {
-        return applyCurrentScopePatch({ characterId: null });
-      });
+      runPopoverMutation(
+        entry,
+        function () {
+          return applyCurrentScopePatch({ characterId: null });
+        },
+        function (data) {
+          return buildMutationHint(tr(data || snap, 'actionCharVanilla'), data, snap);
+        }
+      );
     });
     charGrid.appendChild(noneChar);
 
@@ -1587,9 +1721,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         txt.textContent = card.name || card.id;
         chip.appendChild(txt);
         chip.addEventListener('click', function () {
-          runPopoverMutation(entry, function () {
-            return applyCurrentScopePatch({ characterId: card.id });
-          });
+          runPopoverMutation(
+            entry,
+            function () {
+              return applyCurrentScopePatch({ characterId: card.id });
+            },
+            function (data) {
+              return buildMutationHint(tr(data || snap, 'actionCharSelected') + (card.name || card.id), data, snap);
+            }
+          );
         });
         charGrid.appendChild(chip);
       })(charList[ci]);
@@ -1614,9 +1754,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     inhUser.disabled = popoverBusy;
     inhUser.textContent = tr(snap, 'chipInherit');
     inhUser.addEventListener('click', function () {
-      runPopoverMutation(entry, function () {
-        return applyCurrentScopePatch({ userId: INHERIT_SENTINEL });
-      });
+      runPopoverMutation(
+        entry,
+        function () {
+          return applyCurrentScopePatch({ userId: INHERIT_SENTINEL });
+        },
+        function (data) {
+          return buildMutationHint(tr(data || snap, 'actionUserInherit'), data, snap);
+        }
+      );
     });
     userGrid.appendChild(inhUser);
 
@@ -1627,9 +1773,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     noneUser.disabled = popoverBusy;
     noneUser.textContent = tr(snap, 'chipVanilla');
     noneUser.addEventListener('click', function () {
-      runPopoverMutation(entry, function () {
-        return applyCurrentScopePatch({ userId: null });
-      });
+      runPopoverMutation(
+        entry,
+        function () {
+          return applyCurrentScopePatch({ userId: null });
+        },
+        function (data) {
+          return buildMutationHint(tr(data || snap, 'actionUserVanilla'), data, snap);
+        }
+      );
     });
     userGrid.appendChild(noneUser);
 
@@ -1648,9 +1800,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         txt.textContent = card.name || card.id;
         chip.appendChild(txt);
         chip.addEventListener('click', function () {
-          runPopoverMutation(entry, function () {
-            return applyCurrentScopePatch({ userId: card.id });
-          });
+          runPopoverMutation(
+            entry,
+            function () {
+              return applyCurrentScopePatch({ userId: card.id });
+            },
+            function (data) {
+              return buildMutationHint(tr(data || snap, 'actionUserSelected') + (card.name || card.id), data, snap);
+            }
+          );
         });
         userGrid.appendChild(chip);
       })(userList[ui]);
@@ -1660,7 +1818,14 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     body.appendChild(userSec);
     cardEl.appendChild(body);
 
-    // Optional inline status hint
+    // Optional inline drop warning or status hint
+    if (ds && ds.state === 'drop_detected' && ds.detail) {
+      var warnEl = document.createElement('div');
+      warnEl.className = 'pop-warn';
+      warnEl.textContent = ds.detail;
+      cardEl.appendChild(warnEl);
+    }
+
     if (popoverHint) {
       var hintEl = document.createElement('div');
       hintEl.className = 'pop-hint';
