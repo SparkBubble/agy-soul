@@ -301,11 +301,13 @@ export function compileBadgeMarkdown({
         ? 'badge.full.compact'
         : reason === 'reanchor'
           ? 'badge.full.reanchor'
-          : reason === 'recover'
-            ? 'badge.full.recover'
-            : reason === 'switch' || reason === 'change'
-              ? 'badge.full.switch'
-              : 'badge.full.init';
+          : reason === 'retry'
+            ? 'badge.full.retry'
+            : reason === 'recover'
+              ? 'badge.full.recover'
+              : reason === 'switch' || reason === 'change'
+                ? 'badge.full.switch'
+                : 'badge.full.init';
     const memSuffix = extra?.memoryIncluded ? t('badge.full.memorySuffix', {}, effectiveLang) : '';
     return `${t(reasonKey, { pair, mode, extra: memSuffix }, effectiveLang)} · ${studioBadgeLink}`;
   }

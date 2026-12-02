@@ -404,3 +404,46 @@ export function resolveConversationDbPath(conversationId, payload = {}, env = pr
   }
   return candidate;
 }
+
+/**
+ * Resolve the conversation transcript JSONL path safely for read-only delivery verification.
+ * Prefers explicit `payload.transcriptPath`, then `<brainDir>/<convId>/.system_generated/logs/transcript_full.jsonl`
+ * (or `transcript.jsonl` if present). Honors `env.AGY_SOUL_BRAIN_DIR` override for deterministic testing.
+ *
+ * @param {string} conversationId
+ * @param {{ artifactDirectoryPath?: string, conversationId?: string, transcriptPath?: string }} [payload]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string}
+ */
+export function resolveTranscriptPath(conversationId, payload = {}, env = process.env) {
+  if (typeof payload?.transcriptPath === 'string' && payload.transcriptPath.trim()) {
+    return payload.transcriptPath.trim();
+  }
+
+  const convId = String(conversationId || payload?.conversationId || env?.ANTIGRAVITY_CONVERSATION_ID || '').trim();
+  if (!convId || convId.includes('/') || convId.includes('\\') || convId.includes('..') || convId.includes('\0')) {
+    return '';
+  }
+
+  const baseDir =
+    typeof env?.AGY_SOUL_BRAIN_DIR === 'string' && env.AGY_SOUL_BRAIN_DIR.trim()
+      ? path.resolve(env.AGY_SOUL_BRAIN_DIR.trim())
+      : path.join(resolveAppDataDir(payload, env), 'brain');
+
+  const convDir = path.resolve(baseDir, convId);
+  const rel = path.relative(baseDir, convDir);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    return '';
+  }
+
+  const logsDir = path.join(convDir, '.system_generated', 'logs');
+  const fullPath = path.join(logsDir, 'transcript_full.jsonl');
+  if (fs.existsSync(fullPath)) {
+    return fullPath;
+  }
+  const compactPath = path.join(logsDir, 'transcript.jsonl');
+  if (fs.existsSync(compactPath)) {
+    return compactPath;
+  }
+  return fullPath;
+}

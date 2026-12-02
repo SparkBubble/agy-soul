@@ -298,8 +298,9 @@ Verified from `agy-capsule` (`server.mjs`, `host_bridge.mjs`, `sidebar_ui.mjs`),
 - **Regression on `2.37.0`**: Returning `systemMessage.metadata.user_markdown` from `PreInvocation` triggers a host-side `utils.ScrubInternalFields` panic on `map<string, string>`, dropping the entire injected step even though `hooks/inject.mjs` already wrote `runtime/<convId>.json` (`active: true`, `hash`).
 - **Contract Amendment (overrides L4 default)**:
   - Default `settings.chatBadgeStyle` is now `'native_collapsible'` (omits `metadata` completely).
-  - `core/host-compat.mjs` automatically enforces `allowMetadata = false` on `2.37.0` even when legacy `settings.json` has `chatBadgeStyle: 'inline_badge'`, while preserving `'inline_badge'` on `2.36.x`.
-  - `runtime/<convId>.json` tracks `lastDeliveryMode` (`'' | 'plain' | 'metadata'`) so active legacy sessions upgraded onto `2.37.0` automatically self-heal with one recovery injection (`reason = 'recover'`).
+  - `core/host-compat.mjs` automatically enforces `allowMetadata = false` on `2.37.0` (all platforms) and `2.36.0` on macOS (`darwin`, verified `hub-2.36.0` `ScrubInternalFields` panic) even when legacy `settings.json` has `chatBadgeStyle: 'inline_badge'`, while preserving `'inline_badge'` on non-darwin `2.36.x`.
+  - `runtime/<convId>.json` tracks `lastDeliveryMode` (`'' | 'plain' | 'metadata'`), `lastFullInjectStep`, `lastFullInjectVerified`, and `dropRetryCount`: active legacy sessions upgraded onto affected hosts self-heal (`reason = 'recover'`), and any unverified injection confirmed `'missing'` in `transcriptPath` triggers one bounded metadata-free auto-retry (`reason = 'retry'`).
+  - `hooks.json` launches `PreInvocation` with `node --no-warnings=ExperimentalWarning ./hooks/inject.mjs` to keep `language_server.log` free of Node 22 SQLite `ExperimentalWarning` noise on every step.
 - **SQLite Invariants Confirmed Unchanged on `2.37.0`**:
   - `steps.step_type = 23` still marks `/compact` checkpoints (Lock L2).
   - `trajectory_metadata_blob` (`id = 'main'`) still uses protobuf field `5` (`parent_conversation_id`) and field `8` (`subagent_spec`) for subagent detection (Lock L6).

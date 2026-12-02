@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -283,7 +283,7 @@ describe('hooks/inject', () => {
     assert.equal(rtNative.active, true);
     assert.equal(rtNative.lastDeliveryMode, 'plain');
 
-    // Switch chatBadgeStyle to inline_badge on 2.36.0 -> metadata.user_markdown is emitted
+    // Switch chatBadgeStyle to inline_badge on Linux 2.36.0 -> metadata.user_markdown is emitted
     saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
     const out1 = invoke(
       {
@@ -293,7 +293,7 @@ describe('hooks/inject', () => {
         initialNumSteps: 1,
         lastUserInput: '帮我设计状态机',
       },
-      { now: t1, hostVersion: '2.36.0' },
+      { now: t1, hostVersion: '2.36.0', platform: 'linux' },
     );
 
     assert.equal(out1.injectSteps.length, 1);
@@ -302,7 +302,7 @@ describe('hooks/inject', () => {
     assert.match(msg1.metadata.user_markdown, /露娜 × 旅人/);
     assert.match(msg1.metadata.user_markdown, /Active/);
 
-    // Explicit zh-CN language emits Chinese badge on 2.36.0
+    // Explicit zh-CN language emits Chinese badge on Linux 2.36.0
     saveSettings({ chatBadgeStyle: 'inline_badge', language: 'zh-CN' }, storeOpts);
     const outZh = invoke(
       {
@@ -312,7 +312,7 @@ describe('hooks/inject', () => {
         initialNumSteps: 1,
         lastUserInput: '你好',
       },
-      { now: t1, hostVersion: '2.36.0' },
+      { now: t1, hostVersion: '2.36.0', platform: 'linux' },
     );
     assert.match(outZh.injectSteps[0].systemMessage.metadata.user_markdown, /已激活/);
 
@@ -1192,35 +1192,44 @@ describe('hooks/inject', () => {
     assert.equal('metadata' in outCache.injectSteps[0].systemMessage, false);
     assert.equal(readRuntime('conv-237-cache', storeOpts).lastDeliveryMode, 'plain');
 
-    // 4. Explicit 2.36.0 still preserves inline_badge metadata and records lastDeliveryMode='metadata'
+    // 4. Explicit Linux 2.36.0 still preserves inline_badge metadata and records lastDeliveryMode='metadata'
     const out236 = invoke(
       { conversationId: 'conv-236-ok', cwd: '/ws/p', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'hi' },
-      { now: t1, hostVersion: '2.36.0' },
+      { now: t1, hostVersion: '2.36.0', platform: 'linux' },
     );
     assert.equal(out236.injectSteps.length, 1);
     assert.match(out236.injectSteps[0].systemMessage.metadata.user_markdown, /露娜 × 旅人/);
     assert.equal(readRuntime('conv-236-ok', storeOpts).lastDeliveryMode, 'metadata');
+
+    // 5. macOS (darwin) 2.36.0 activates shield and omits metadata to avoid ScrubInternalFields panic
+    const out236Mac = invoke(
+      { conversationId: 'conv-236-mac', cwd: '/ws/p', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'hi' },
+      { now: t1, hostVersion: '2.36.0', platform: 'darwin' },
+    );
+    assert.equal(out236Mac.injectSteps.length, 1);
+    assert.equal('metadata' in out236Mac.injectSteps[0].systemMessage, false);
+    assert.equal(readRuntime('conv-236-mac', storeOpts).lastDeliveryMode, 'plain');
   });
 
   it('self-heals stuck legacy sessions on 2.37.0 without double-triggering on subsequent turns', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
 
-    // Simulate a legacy session initialized under 2.36.0 / pre-fix 2.37.0 panic
+    // Simulate a legacy session initialized under Linux 2.36.0 / pre-fix 2.37.0 panic
     // where runtime has active=true + matching hash, and lastDeliveryMode is '' (missing) or 'metadata'
     const convId = 'conv-enening-greeting';
     const outInit236 = invoke(
       { conversationId: convId, cwd: '/ws/p', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'evening' },
-      { now: '2026-12-01T08:00:00.000Z', hostVersion: '2.36.0' },
+      { now: '2026-12-01T08:00:00.000Z', hostVersion: '2.36.0', platform: 'linux' },
     );
     assert.equal(outInit236.injectSteps.length, 1);
     const legacyRt = readRuntime(convId, storeOpts);
     assert.equal(legacyRt.lastDeliveryMode, 'metadata');
 
-    // On 2.36.0 steady turn -> no re-inject
+    // On Linux 2.36.0 steady turn -> no re-inject
     const steady236 = invoke(
       { conversationId: convId, cwd: '/ws/p', invocationNum: 0, initialNumSteps: 3, lastUserInput: 'still 236' },
-      { now: '2026-12-01T08:05:00.000Z', hostVersion: '2.36.0' },
+      { now: '2026-12-01T08:05:00.000Z', hostVersion: '2.36.0', platform: 'linux' },
     );
     assert.deepEqual(steady236, {});
 
@@ -1374,5 +1383,111 @@ describe('hooks/inject', () => {
       detectCompactMarker({ conversationId: 'conv-no-db', transcriptPath: fakeTranscript }, { env: hookEnv }),
       'checkpoint:99',
     );
+  });
+
+  it('recovers from silent host drop via bounded metadata-free retry and latches verification once landed', () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
+
+    const convId = 'conv-drop-recover';
+    const transcriptPath = path.join(tmpRoot, 'drop-recover-transcript.jsonl');
+
+    // Turn 1: initial inject emits metadata on unshielded host version
+    const out1 = invoke(
+      {
+        conversationId: convId,
+        cwd: '/ws/p',
+        invocationNum: 0,
+        initialNumSteps: 1,
+        transcriptPath,
+        lastUserInput: 'first turn',
+      },
+      { now: '2026-12-01T09:00:00.000Z', hostVersion: '2.36.0', platform: 'linux' },
+    );
+    assert.equal(out1.injectSteps.length, 1);
+    assert.ok(out1.injectSteps[0].systemMessage.metadata);
+    assert.equal(readRuntime(convId, storeOpts).dropRetryCount, 0);
+
+    // Host panics & drops step 1 -> transcript has step 1 & 2 WITHOUT <agy_soul>
+    fs.writeFileSync(
+      transcriptPath,
+      [
+        JSON.stringify({ step_index: 1, type: 'USER_INPUT', content: 'first turn' }),
+        JSON.stringify({ step_index: 2, type: 'PLANNER_RESPONSE', content: 'generic reply' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+
+    // Turn 2: verifies transcript -> 'missing' -> emits bounded retry WITHOUT metadata
+    const retryOut = invoke(
+      {
+        conversationId: convId,
+        cwd: '/ws/p',
+        invocationNum: 0,
+        initialNumSteps: 3,
+        transcriptPath,
+        lastUserInput: 'second turn',
+      },
+      { now: '2026-12-01T09:05:00.000Z', hostVersion: '2.36.0', platform: 'linux' },
+    );
+    assert.equal(retryOut.injectSteps.length, 1);
+    assert.match(retryOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
+    assert.equal('metadata' in retryOut.injectSteps[0].systemMessage, false);
+    const rtAfterRetry = readRuntime(convId, storeOpts);
+    assert.equal(rtAfterRetry.dropRetryCount, 1);
+    assert.equal(rtAfterRetry.lastFullInjectStep, 3);
+    assert.equal(rtAfterRetry.lastFullInjectVerified, false);
+
+    // Turn 3a: even if step 3 still didn't land, does NOT loop past MAX_DROP_RETRIES = 1
+    fs.appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({ step_index: 3, type: 'PLANNER_RESPONSE', content: 'still missing' })}\n`,
+      'utf8',
+    );
+    const exhaustedOut = invoke(
+      {
+        conversationId: convId,
+        cwd: '/ws/p',
+        invocationNum: 0,
+        initialNumSteps: 4,
+        transcriptPath,
+        lastUserInput: 'third turn',
+      },
+      { now: '2026-12-01T09:06:00.000Z', hostVersion: '2.36.0', platform: 'linux' },
+    );
+    assert.deepEqual(exhaustedOut, {});
+    assert.equal(readRuntime(convId, storeOpts).lastFullInjectVerified, false);
+
+    // Turn 3b: once <agy_soul> appears at/after step 3, latches lastFullInjectVerified = true
+    fs.appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({ step_index: 4, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">luna</agy_soul>' })}\n`,
+      'utf8',
+    );
+    const verifiedOut = invoke(
+      {
+        conversationId: convId,
+        cwd: '/ws/p',
+        invocationNum: 0,
+        initialNumSteps: 5,
+        transcriptPath,
+        lastUserInput: 'fourth turn',
+      },
+      { now: '2026-12-01T09:07:00.000Z', hostVersion: '2.36.0', platform: 'linux' },
+    );
+    assert.deepEqual(verifiedOut, {});
+    assert.equal(readRuntime(convId, storeOpts).lastFullInjectVerified, true);
+  });
+
+  it('hooks/inject.mjs outputs {} with zero stderr warnings under --no-warnings=ExperimentalWarning', () => {
+    const injectScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../hooks/inject.mjs');
+    const res = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', injectScript], {
+      input: '{}',
+      env: hookEnv,
+      encoding: 'utf8',
+    });
+    assert.equal(res.status, 0);
+    assert.equal(res.stdout, '{}\n');
+    assert.equal(res.stderr, '');
   });
 });

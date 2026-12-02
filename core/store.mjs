@@ -140,6 +140,9 @@ export function createDefaultRuntime(conversationId = '', workspacePath = '') {
     lastCompactMarker: '',
     lastUserInput: '',
     lastDeliveryMode: '',
+    lastFullInjectStep: -1,
+    lastFullInjectVerified: false,
+    dropRetryCount: 0,
     claimedDraftToken: '',
     // Phase 2 fields
     flashedMemoryIds: [],
@@ -1568,6 +1571,15 @@ function normalizeRuntime(conversationId, raw) {
       raw.lastDeliveryMode === 'plain' || raw.lastDeliveryMode === 'metadata'
         ? raw.lastDeliveryMode
         : '',
+    lastFullInjectStep:
+      Number.isInteger(Number(raw.lastFullInjectStep)) && Number(raw.lastFullInjectStep) >= -1
+        ? Number(raw.lastFullInjectStep)
+        : -1,
+    lastFullInjectVerified: Boolean(raw.lastFullInjectVerified),
+    dropRetryCount:
+      Number.isInteger(Number(raw.dropRetryCount)) && Number(raw.dropRetryCount) >= 0
+        ? Number(raw.dropRetryCount)
+        : 0,
     claimedDraftToken: typeof raw.claimedDraftToken === 'string' ? raw.claimedDraftToken : '',
     flashedMemoryIds: Array.isArray(raw.flashedMemoryIds)
       ? raw.flashedMemoryIds.map(String).filter(Boolean)

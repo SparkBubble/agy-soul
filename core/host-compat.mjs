@@ -21,14 +21,16 @@ export function normalizeHostVersion(raw) {
 /**
  * Determine whether `PreInvocation` `metadata.user_markdown` is safe on the given Antigravity host version.
  *
- * - Returns `false` for known affected versions (`2.37.0`, affected by `utils.ScrubInternalFields` panic on `map<string, string>`).
- * - Returns `true` for known safe versions (`2.36.x`).
+ * - Returns `false` for known affected versions (`2.37.0` on all platforms, and `2.36.0` on macOS/`darwin`,
+ *   affected by `utils.ScrubInternalFields` panic on `map<string, string>`).
+ * - Returns `true` for known safe versions (`2.36.x` on non-darwin platforms, and `2.36.1+` on darwin).
  * - Returns `null` when the version is unknown or unverified.
  *
  * @param {unknown} version
+ * @param {{ platform?: string }} [options]
  * @returns {boolean | null}
  */
-export function isMetadataUserMarkdownSafe(version) {
+export function isMetadataUserMarkdownSafe(version, { platform = process.platform } = {}) {
   const normalized = normalizeHostVersion(version);
   if (!normalized) return null;
   const parts = normalized.split('.').map((n) => Number.parseInt(n, 10));
@@ -40,6 +42,9 @@ export function isMetadataUserMarkdownSafe(version) {
     return false;
   }
   if (major === 2 && minor === 36) {
+    if (patch === 0 && platform === 'darwin') {
+      return false;
+    }
     return true;
   }
   return null;
@@ -58,7 +63,7 @@ function readVersionFromPackageJson(pkgPath) {
   return '';
 }
 
-function detectVersionFromExe(exePath) {
+function detectVersionFromExe(exePath, platform = process.platform) {
   if (typeof exePath !== 'string' || !exePath.trim()) return null;
   try {
     const resolvedExe = path.resolve(exePath.trim());
@@ -82,7 +87,7 @@ function detectVersionFromExe(exePath) {
             version: normalized,
             rawVersion: rawVer,
             source: `exe:${path.basename(candidate)}`,
-            metadataSafe: isMetadataUserMarkdownSafe(normalized),
+            metadataSafe: isMetadataUserMarkdownSafe(normalized, { platform }),
           };
         }
       }
@@ -145,7 +150,7 @@ function isPidAlive(pid) {
   }
 }
 
-function detectVersionFromDaemonDir(appDataDir, lsAddress = '') {
+function detectVersionFromDaemonDir(appDataDir, lsAddress = '', platform = process.platform) {
   if (typeof appDataDir !== 'string' || !appDataDir.trim()) return null;
   try {
     const daemonDir = path.join(path.resolve(appDataDir.trim()), 'daemon');
@@ -162,7 +167,7 @@ function detectVersionFromDaemonDir(appDataDir, lsAddress = '') {
           version: extracted.version,
           rawVersion: extracted.rawVersion,
           source: `daemon:${exactName}`,
-          metadataSafe: isMetadataUserMarkdownSafe(extracted.version),
+          metadataSafe: isMetadataUserMarkdownSafe(extracted.version, { platform }),
         };
       }
     }
@@ -204,7 +209,7 @@ function detectVersionFromDaemonDir(appDataDir, lsAddress = '') {
           version: extracted.version,
           rawVersion: extracted.rawVersion,
           source: `daemon:${file.name}`,
-          metadataSafe: isMetadataUserMarkdownSafe(extracted.version),
+          metadataSafe: isMetadataUserMarkdownSafe(extracted.version, { platform }),
         };
       }
       if (pidState === null && !noPidFallback) {
@@ -212,7 +217,7 @@ function detectVersionFromDaemonDir(appDataDir, lsAddress = '') {
           version: extracted.version,
           rawVersion: extracted.rawVersion,
           source: `daemon:${file.name}`,
-          metadataSafe: isMetadataUserMarkdownSafe(extracted.version),
+          metadataSafe: isMetadataUserMarkdownSafe(extracted.version, { platform }),
         };
       }
       // pidState === false -> stale dead daemon file; skip!
@@ -234,10 +239,10 @@ function detectVersionFromDaemonDir(appDataDir, lsAddress = '') {
  *  2. `env.ANTIGRAVITY_AGENTAPI_EXE` adjacent `package.json` / `version.json`
  *  3. `<appDataDir>/daemon/hub_<port>.json` (matching `env.ANTIGRAVITY_LS_ADDRESS`) -> live-PID `hub_*.json`
  *
- * @param {{ env?: Record<string, string | undefined>, appDataDir?: string }} [params]
+ * @param {{ env?: Record<string, string | undefined>, appDataDir?: string, platform?: string }} [params]
  * @returns {{ version: string, rawVersion: string, source: string, metadataSafe: boolean | null }}
  */
-export function detectHostVersion({ env = process.env, appDataDir = '' } = {}) {
+export function detectHostVersion({ env = process.env, appDataDir = '', platform = process.platform } = {}) {
   try {
     const safeEnv = env && typeof env === 'object' ? env : {};
 
@@ -250,14 +255,14 @@ export function detectHostVersion({ env = process.env, appDataDir = '' } = {}) {
           version,
           rawVersion,
           source: 'env:ANTIGRAVITY_LS_VERSION',
-          metadataSafe: isMetadataUserMarkdownSafe(version),
+          metadataSafe: isMetadataUserMarkdownSafe(version, { platform }),
         };
       }
     }
 
     // 2. env.ANTIGRAVITY_AGENTAPI_EXE adjacent package.json / version.json
     if (typeof safeEnv.ANTIGRAVITY_AGENTAPI_EXE === 'string' && safeEnv.ANTIGRAVITY_AGENTAPI_EXE.trim()) {
-      const fromExe = detectVersionFromExe(safeEnv.ANTIGRAVITY_AGENTAPI_EXE);
+      const fromExe = detectVersionFromExe(safeEnv.ANTIGRAVITY_AGENTAPI_EXE, platform);
       if (fromExe) {
         return fromExe;
       }
@@ -270,7 +275,11 @@ export function detectHostVersion({ env = process.env, appDataDir = '' } = {}) {
         : typeof safeEnv.ANTIGRAVITY_APP_DATA_DIR === 'string' && safeEnv.ANTIGRAVITY_APP_DATA_DIR.trim()
           ? safeEnv.ANTIGRAVITY_APP_DATA_DIR.trim()
           : resolveAppDataDir({}, safeEnv);
-    const fromDaemon = detectVersionFromDaemonDir(effectiveAppDataDir, safeEnv.ANTIGRAVITY_LS_ADDRESS || '');
+    const fromDaemon = detectVersionFromDaemonDir(
+      effectiveAppDataDir,
+      safeEnv.ANTIGRAVITY_LS_ADDRESS || '',
+      platform,
+    );
     if (fromDaemon) {
       return fromDaemon;
     }
@@ -295,6 +304,7 @@ export function detectHostVersion({ env = process.env, appDataDir = '' } = {}) {
  */
 export function writeHostEnvCache(info, opts = {}) {
   const paths = getPaths(opts);
+  const platform = opts?.platform || process.platform;
   const rawVersion =
     typeof info?.rawVersion === 'string' && info.rawVersion.trim()
       ? info.rawVersion.trim()
@@ -303,7 +313,7 @@ export function writeHostEnvCache(info, opts = {}) {
         : '';
   const version = normalizeHostVersion(info?.version || rawVersion);
   const metadataSafe = version
-    ? isMetadataUserMarkdownSafe(version)
+    ? isMetadataUserMarkdownSafe(version, { platform })
     : typeof info?.metadataSafe === 'boolean'
       ? info.metadataSafe
       : null;
@@ -328,9 +338,10 @@ export function writeHostEnvCache(info, opts = {}) {
  * Returns `null` if the file does not exist or cannot be parsed.
  *
  * @param {object} [opts]
+ * @param {{ platform?: string }} [options]
  * @returns {{ version: string, rawVersion: string, source: string, metadataSafe: boolean | null, detectedAt: string } | null}
  */
-export function readHostEnvCache(opts = {}) {
+export function readHostEnvCache(opts = {}, { platform = opts?.platform || process.platform } = {}) {
   try {
     const paths = getPaths(opts);
     const raw = safeReadJsonSync(paths.hostEnvFile, null);
@@ -352,7 +363,7 @@ export function readHostEnvCache(opts = {}) {
       rawVersion,
       source: typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : 'cache',
       metadataSafe: version
-        ? isMetadataUserMarkdownSafe(version)
+        ? isMetadataUserMarkdownSafe(version, { platform })
         : typeof raw.metadataSafe === 'boolean'
           ? raw.metadataSafe
           : null,
@@ -368,8 +379,8 @@ export function readHostEnvCache(opts = {}) {
  *
  * Precedence for host version:
  *  1. Explicit `hostVersion` override (deterministic tests)
- *  2. Live detection via `detectHostVersion({ env, appDataDir })`
- *  3. Cached `<dataDir>/host-env.json` via `readHostEnvCache(opts)`
+ *  2. Live detection via `detectHostVersion({ env, appDataDir, platform })`
+ *  3. Cached `<dataDir>/host-env.json` via `readHostEnvCache(opts, { platform })`
  *
  * Policy for `allowMetadata`:
  *  - If `allowMetadata` is explicitly a boolean, use it directly.
@@ -382,6 +393,7 @@ export function readHostEnvCache(opts = {}) {
  *   opts?: object,
  *   hostVersion?: string,
  *   allowMetadata?: boolean,
+ *   platform?: string,
  * }} [params]
  * @returns {{ version: string, rawVersion: string, source: string, metadataSafe: boolean | null, allowMetadata: boolean }}
  */
@@ -391,6 +403,7 @@ export function resolveHostCompat({
   opts = {},
   hostVersion,
   allowMetadata,
+  platform = process.platform,
 } = {}) {
   let detected;
 
@@ -401,14 +414,14 @@ export function resolveHostCompat({
       version,
       rawVersion,
       source: 'override',
-      metadataSafe: isMetadataUserMarkdownSafe(version),
+      metadataSafe: isMetadataUserMarkdownSafe(version, { platform }),
     };
   } else {
-    const live = detectHostVersion({ env, appDataDir });
+    const live = detectHostVersion({ env, appDataDir, platform });
     if (live.version) {
       detected = live;
     } else {
-      const cached = readHostEnvCache(opts);
+      const cached = readHostEnvCache(opts, { platform });
       if (cached && cached.version) {
         detected = {
           version: cached.version,

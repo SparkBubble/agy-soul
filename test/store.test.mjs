@@ -480,26 +480,49 @@ describe('core/store', () => {
     assert.equal(saveSettings({ language: 'zh' }, opts).language, 'zh-CN');
   });
 
-  it('persists and normalizes runtime lastDeliveryMode and claimedDraftToken', () => {
+  it('persists and normalizes runtime lastDeliveryMode, claimedDraftToken, and delivery verification fields', () => {
     const defRt = createDefaultRuntime('conv-compat');
     assert.equal(defRt.lastDeliveryMode, '');
     assert.equal(defRt.claimedDraftToken, '');
+    assert.equal(defRt.lastFullInjectStep, -1);
+    assert.equal(defRt.lastFullInjectVerified, false);
+    assert.equal(defRt.dropRetryCount, 0);
 
     const saved = writeRuntime(
       'conv-compat',
-      { active: true, hash: 'h1', lastDeliveryMode: 'plain', claimedDraftToken: 'draft_abc123' },
+      {
+        active: true,
+        hash: 'h1',
+        lastDeliveryMode: 'plain',
+        claimedDraftToken: 'draft_abc123',
+        lastFullInjectStep: 12,
+        lastFullInjectVerified: true,
+        dropRetryCount: 1,
+      },
       opts,
     );
     assert.equal(saved.lastDeliveryMode, 'plain');
     assert.equal(saved.claimedDraftToken, 'draft_abc123');
+    assert.equal(saved.lastFullInjectStep, 12);
+    assert.equal(saved.lastFullInjectVerified, true);
+    assert.equal(saved.dropRetryCount, 1);
 
     const readBack = readRuntime('conv-compat', opts);
     assert.equal(readBack.lastDeliveryMode, 'plain');
     assert.equal(readBack.claimedDraftToken, 'draft_abc123');
+    assert.equal(readBack.lastFullInjectStep, 12);
+    assert.equal(readBack.lastFullInjectVerified, true);
+    assert.equal(readBack.dropRetryCount, 1);
 
-    // Invalid lastDeliveryMode is sanitized to ''
-    const sanitized = writeRuntime('conv-compat', { lastDeliveryMode: 'invalid' }, opts);
+    // Invalid lastDeliveryMode / negative counters are sanitized
+    const sanitized = writeRuntime(
+      'conv-compat',
+      { lastDeliveryMode: 'invalid', lastFullInjectStep: -5, dropRetryCount: -2 },
+      opts,
+    );
     assert.equal(sanitized.lastDeliveryMode, '');
+    assert.equal(sanitized.lastFullInjectStep, -1);
+    assert.equal(sanitized.dropRetryCount, 0);
   });
 
   it('manages pendingDraft lifecycle (tri-state, TTL, workspace match, atomic claim, anti-double-claim, deleteCard prune)', () => {
@@ -642,7 +665,8 @@ describe('core/host-compat', () => {
 
     assert.equal(isMetadataUserMarkdownSafe('2.37.0'), false);
     assert.equal(isMetadataUserMarkdownSafe('hub-2.37.0'), false);
-    assert.equal(isMetadataUserMarkdownSafe('2.36.0'), true);
+    assert.equal(isMetadataUserMarkdownSafe('2.36.0', { platform: 'linux' }), true);
+    assert.equal(isMetadataUserMarkdownSafe('2.36.0', { platform: 'darwin' }), false);
     assert.equal(isMetadataUserMarkdownSafe('hub-2.36.5'), true);
     assert.equal(isMetadataUserMarkdownSafe('2.38.0'), null);
     assert.equal(isMetadataUserMarkdownSafe(''), null);
@@ -673,9 +697,18 @@ describe('core/host-compat', () => {
     const fromExe = detectHostVersion({
       env: { ANTIGRAVITY_AGENTAPI_EXE: path.join(exeDir, 'agentapi') },
       appDataDir: emptyAppData,
+      platform: 'linux',
     });
     assert.equal(fromExe.version, '2.36.0');
     assert.equal(fromExe.metadataSafe, true);
+
+    const fromExeDarwin = detectHostVersion({
+      env: { ANTIGRAVITY_AGENTAPI_EXE: path.join(exeDir, 'agentapi') },
+      appDataDir: emptyAppData,
+      platform: 'darwin',
+    });
+    assert.equal(fromExeDarwin.version, '2.36.0');
+    assert.equal(fromExeDarwin.metadataSafe, false);
 
     // 3. <appDataDir>/daemon/hub_*.json: matches ANTIGRAVITY_LS_ADDRESS port first & filters stale dead-PID files
     const daemonDir = path.join(tmpDir, 'appdata-daemon', 'daemon');
@@ -749,10 +782,28 @@ describe('core/host-compat', () => {
     assert.equal(fromCache.allowMetadata, false);
 
     // Explicit hostVersion override wins over cache
-    const override236 = resolveHostCompat({ env: {}, appDataDir: emptyAppData, opts, hostVersion: '2.36.0' });
+    const override236 = resolveHostCompat({
+      env: {},
+      appDataDir: emptyAppData,
+      opts,
+      hostVersion: '2.36.0',
+      platform: 'linux',
+    });
     assert.equal(override236.version, '2.36.0');
     assert.equal(override236.metadataSafe, true);
     assert.equal(override236.allowMetadata, true);
+
+    // macOS 2.36.0 is shielded automatically (hub-2.36.0 ScrubInternalFields panic)
+    const darwin236 = resolveHostCompat({
+      env: {},
+      appDataDir: emptyAppData,
+      opts,
+      hostVersion: '2.36.0',
+      platform: 'darwin',
+    });
+    assert.equal(darwin236.version, '2.36.0');
+    assert.equal(darwin236.metadataSafe, false);
+    assert.equal(darwin236.allowMetadata, false);
 
     // Explicit boolean allowMetadata wins over version detection
     const forcedAllow = resolveHostCompat({

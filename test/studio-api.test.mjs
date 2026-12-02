@@ -2497,12 +2497,13 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(save237.json.hostCompat.degraded, true);
     assert.equal(save237.json.hostCompat.effectiveChatBadgeStyle, 'native_collapsible');
 
-    // 2.36.0 with inline_badge -> degraded: false & effectiveChatBadgeStyle: 'inline_badge'
+    // Linux 2.36.0 with inline_badge -> degraded: false & effectiveChatBadgeStyle: 'inline_badge'
     const dataDir236 = makeTempDir();
     const studio236 = createStudioServer({
       dataDir: dataDir236,
       token: 'compat-tok',
       env: { ANTIGRAVITY_LS_VERSION: 'hub-2.36.0' },
+      platform: 'linux',
     });
     await studio236.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
     const save236 = await studio236.inject({
@@ -2516,6 +2517,27 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(save236.json.hostCompat.metadataSafe, true);
     assert.equal(save236.json.hostCompat.degraded, false);
     assert.equal(save236.json.hostCompat.effectiveChatBadgeStyle, 'inline_badge');
+
+    // macOS (darwin) 2.36.0 with inline_badge -> degraded: true & effectiveChatBadgeStyle: 'native_collapsible'
+    const dataDir236Mac = makeTempDir();
+    const studio236Mac = createStudioServer({
+      dataDir: dataDir236Mac,
+      token: 'compat-tok',
+      env: { ANTIGRAVITY_LS_VERSION: 'hub-2.36.0' },
+      platform: 'darwin',
+    });
+    await studio236Mac.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    const save236Mac = await studio236Mac.inject({
+      method: 'POST',
+      url: '/api/settings/save',
+      headers,
+      body: { patch: { chatBadgeStyle: 'inline_badge' } },
+    });
+    assert.equal(save236Mac.status, 200);
+    assert.equal(save236Mac.json.hostCompat.version, '2.36.0');
+    assert.equal(save236Mac.json.hostCompat.metadataSafe, false);
+    assert.equal(save236Mac.json.hostCompat.degraded, true);
+    assert.equal(save236Mac.json.hostCompat.effectiveChatBadgeStyle, 'native_collapsible');
   });
 
   it('supports /api/draft/set, /api/draft/clear, /api/draft/claim, favorite draft apply, and race-claim auto-materialization', async () => {

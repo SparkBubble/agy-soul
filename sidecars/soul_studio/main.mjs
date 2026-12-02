@@ -253,6 +253,7 @@ export function createStudioController(opts = {}) {
   const serveDevPreload = Boolean(opts.serveDevPreload);
   const hostVersionOverride = opts.hostVersion;
   const allowMetadataOverride = opts.allowMetadata;
+  const platformOverride = typeof opts.platform === 'string' && opts.platform.trim() ? opts.platform.trim() : undefined;
   const appDataDirOverride = typeof opts.appDataDir === 'string' ? opts.appDataDir : '';
   const onSelfRestart = typeof opts.onSelfRestart === 'function' ? opts.onSelfRestart : null;
   let activePillBridge = opts.pillBridge ?? null;
@@ -397,6 +398,7 @@ export function createStudioController(opts = {}) {
   }
 
   function refreshHostEnvCache() {
+    const platOpts = platformOverride ? { platform: platformOverride } : {};
     try {
       if (typeof hostVersionOverride === 'string' && hostVersionOverride.trim()) {
         const compat = resolveHostCompat({
@@ -405,15 +407,16 @@ export function createStudioController(opts = {}) {
           opts: storeOpts,
           hostVersion: hostVersionOverride,
           allowMetadata: allowMetadataOverride,
+          ...platOpts,
         });
         if (compat.version) {
-          writeHostEnvCache(compat, storeOpts);
+          writeHostEnvCache(compat, { ...storeOpts, ...platOpts });
         }
         return compat;
       }
-      const detected = detectHostVersion({ env, appDataDir: appDataDirOverride });
+      const detected = detectHostVersion({ env, appDataDir: appDataDirOverride, ...platOpts });
       if (detected.version) {
-        writeHostEnvCache(detected, storeOpts);
+        writeHostEnvCache(detected, { ...storeOpts, ...platOpts });
       }
       return detected;
     } catch {
@@ -428,6 +431,7 @@ export function createStudioController(opts = {}) {
       opts: storeOpts,
       hostVersion: hostVersionOverride,
       allowMetadata: allowMetadataOverride,
+      ...(platformOverride ? { platform: platformOverride } : {}),
     });
     const configuredStyle =
       settings?.chatBadgeStyle === 'inline_badge' ? 'inline_badge' : 'native_collapsible';
