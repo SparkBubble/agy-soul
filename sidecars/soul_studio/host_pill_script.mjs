@@ -1,11 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HOST_PILL_PATH = path.join(__dirname, 'web', 'host_pill.js');
-
-let cachedPillSource = null;
+// Host-DOM Shadow-DOM Composer Status Bar Persona Pill & Quick-Switch Popover for agy-soul.
+// Zero npm dependencies. Emits a self-contained classic-JS IIFE safe for `new vm.Script(...)`
+// and Antigravity Hub main-frame injection via ephemeral CDP micro-loader.
 
 function safeJsonLiteral(value) {
   return JSON.stringify(value)
@@ -16,24 +11,2032 @@ function safeJsonLiteral(value) {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function readHostPillSource() {
-  if (cachedPillSource === null) {
-    cachedPillSource = fs.readFileSync(HOST_PILL_PATH, 'utf8');
-  }
-  return cachedPillSource;
-}
-
 /**
  * Build the classic-JS IIFE served at `GET /host/<capToken>/pill.js`.
  *
- * @param {{ bridgeOrigin?: string, capToken?: string, rpcToken?: string }} [params]
+ * @param {{ bridgeOrigin?: string, capToken?: string, rpcToken?: string, pluginName?: string }} [params]
  * @returns {string}
  */
-export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken = '' } = {}) {
-  const cfgLit = safeJsonLiteral({
-    bridgeOrigin: String(bridgeOrigin || '').replace(/\/+$/, ''),
-    capToken: String(capToken || ''),
-    rpcToken: String(rpcToken || ''),
-  });
-  return `;window.__AGY_SOUL_PILL_CFG__=${cfgLit};\n${readHostPillSource()}`;
+export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken = '', pluginName = '' } = {}) {
+  const cleanOrigin = String(bridgeOrigin || '').replace(/\/+$/, '');
+  const cleanCap = String(capToken || '');
+  const cleanRpc = String(rpcToken || '');
+  const rawPluginName = typeof pluginName === 'string' && pluginName.trim() ? pluginName.trim() : 'agy-soul';
+  const cleanPluginName = /^[a-z0-9][a-z0-9._-]{0,127}$/.test(rawPluginName) ? rawPluginName : 'agy-soul';
+  const escapedPluginPattern = cleanPluginName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  return `;(function () {
+  'use strict';
+
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (window.top && window !== window.top) return;
+
+  // Clean up any previous agy-soul pill instance before mounting fresh.
+  try {
+    if (typeof window.__AGY_SOUL_PILL_CLEANUP__ === 'function') {
+      window.__AGY_SOUL_PILL_CLEANUP__();
+    }
+  } catch (_) {}
+
+  var BRIDGE_ORIGIN = ${safeJsonLiteral(cleanOrigin)};
+  var CAP_TOKEN = ${safeJsonLiteral(cleanCap)};
+  var RPC_TOKEN = ${safeJsonLiteral(cleanRpc)};
+  var PLUGIN_NAME = ${safeJsonLiteral(cleanPluginName)};
+  var PLUGIN_PATTERN = ${safeJsonLiteral(escapedPluginPattern)};
+  var BASE_URL = BRIDGE_ORIGIN + '/host/' + encodeURIComponent(CAP_TOKEN);
+  var RPC_URL = BASE_URL + '/rpc';
+  var EVENTS_URL = BASE_URL + '/events';
+  var AVATAR_URL_PREFIX = BASE_URL + '/avatar?file=';
+
+  var PILL_HOST_ID = 'agy-soul-pill-host';
+  var PILL_HOST_ATTR = 'data-agy-soul-pill-host';
+  var POPOVER_HOST_ID = 'agy-soul-pill-popover-host';
+  var LOADER_SCRIPT_ID = 'agy-soul-pill-loader';
+  var INHERIT_SENTINEL = '__inherit__';
+  var NON_MAIN_COMPOSER_SELECTOR =
+    '[data-side-panel-composer], [data-testid="side-question-tab-content"], [data-testid="subagent-tab-composer"], [data-testid="voice-dock-composer"]';
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var SAFE_AVATAR_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\\.(png|jpg|jpeg|webp|svg)$/;
+
+  var destroyed = false;
+  var eventSource = null;
+  var domObserver = null;
+  var syncDebounceTimer = null;
+  var pathPollTimer = null;
+  var hintClearTimer = null;
+  var lastLocationPath = String((window.location && window.location.pathname) || '');
+
+  // Map<HTMLElement footer, { host, shadow, btn, view, primary, conversationId, snapshot, loading, reqSeq }>
+  var mountedPills = new Map();
+  // Cache latest snapshot per conversationId (empty string = new-chat draft/no-conv)
+  var snapshotCache = new Map();
+  // Track pending new-chat draft for auto-claim when '' -> newConvId
+  var lastPendingDraft = null;
+  var hadEmptyConvPane = false;
+  var knownConvIds = new Set();
+  var claimingDraftKey = '';
+  var activationInFlight = null;
+
+  // Shared popover state
+  var popoverHost = null;
+  var popoverShadow = null;
+  var popoverOpen = false;
+  var popoverAnchorPill = null;
+  var popoverBusy = false;
+  var popoverHint = '';
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function hashColor(seed) {
+    var palette = [
+      '#7c3aed',
+      '#2563eb',
+      '#0d9488',
+      '#db2777',
+      '#d97706',
+      '#4f46e5',
+      '#059669',
+      '#e11d48',
+    ];
+    var s = String(seed || 'soul');
+    var h = 0;
+    for (var i = 0; i < s.length; i += 1) {
+      h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    }
+    return palette[h % palette.length];
+  }
+
+  function firstGlyph(name, fallback) {
+    var s = String(name || '').trim();
+    if (!s) return fallback || '✦';
+    return Array.from(s)[0] || fallback || '✦';
+  }
+
+  function safeAvatarUrl(fileName) {
+    var f = String(fileName || '').trim();
+    if (!SAFE_AVATAR_RE.test(f)) return '';
+    return AVATAR_URL_PREFIX + encodeURIComponent(f);
+  }
+
+  var I18N = {
+    'zh-CN': {
+      srcDraft: '新对话预选',
+      srcConv: '本对话',
+      srcWs: '继承项目',
+      srcGlobal: '继承全局',
+      srcNone: '原版',
+      vanillaAssistant: '原版助手',
+      vanillaShort: '原版',
+      badgeImmersive: '沉',
+      badgeCompanion: '伴',
+      pendingReflectAria: '有待记录的记忆反思',
+      tipPaused: '已暂停',
+      tipImmersive: '沉浸模式',
+      tipCompanion: '伴生模式',
+      tipSourcePrefix: '来源：',
+      tipReflect: '有待整理的记忆手账',
+      statusPaused: '已暂停 (OOC)',
+      statusImmersive: '沉浸扮演',
+      statusCompanion: '伴生工作',
+      reflectTag: '● 待反思',
+      btnImmersive: '🎭 沉浸',
+      btnCompanion: '🤝 伴生',
+      tipToCompanion: '切换为伴生工作模式',
+      tipToImmersive: '切换为沉浸扮演模式',
+      btnResume: '▶ 恢复',
+      btnPause: '⏸ 暂停',
+      tipResume: '恢复当前对话灵魂扮演',
+      tipPause: '临时暂停当前对话 (OOC)',
+      tipPauseDraft: '发送首条消息进入对话后可暂停',
+      btnReanchor: '🔄 巩固',
+      tipReanchor: '在下一轮重新注入完整灵魂包',
+      tipReanchorDraft: '发送首条消息进入对话后可巩固',
+      hintReanchored: '已安排下一轮重新巩固灵魂',
+      secFavorites: '⭐ 常用搭配',
+      favFallback: '常用搭配',
+      secCharacter: '角色卡',
+      scopeDraft: '新对话预选 · 仅作用于本次对话',
+      scopeConv: '作用：本对话',
+      secUser: '用户卡',
+      chipInherit: '↩ 继承上级',
+      chipVanilla: '✦ 无卡原版',
+      scopeNote: '项目/全局默认配置请在右侧半屏面板中修改',
+      errPrefix: '操作失败：',
+      errRetry: '请稍后重试',
+      tier3Hint: '已就绪：点击右上角 ··· → Plugins → Soul Studio（2.36 点击右侧 +）即可直达',
+      btnEditCard: '✏️ 编辑当前卡',
+      tipEditCard: '在右侧半屏面板中编辑当前生效卡片',
+      btnNewCard: '＋ 添加新卡',
+      tipNewCard: '在右侧半屏面板中创建新角色卡或用户卡',
+      btnSidePanel: '⚙ 半屏面板',
+      tipSidePanel: '打开右侧半屏 Soul Studio（管理项目默认、全局默认与完整记忆）',
+      tipLangToggle: '切换界面语言 (中/EN)',
+    },
+    en: {
+      srcDraft: 'New Chat Draft',
+      srcConv: 'This Chat',
+      srcWs: 'Workspace',
+      srcGlobal: 'Global',
+      srcNone: 'Vanilla',
+      vanillaAssistant: 'Vanilla Assistant',
+      vanillaShort: 'Vanilla',
+      badgeImmersive: 'Imm',
+      badgeCompanion: 'Cmp',
+      pendingReflectAria: 'Pending memory reflection',
+      tipPaused: 'Paused',
+      tipImmersive: 'Immersive mode',
+      tipCompanion: 'Companion mode',
+      tipSourcePrefix: 'Source: ',
+      tipReflect: 'Pending memory reflection',
+      statusPaused: 'Paused (OOC)',
+      statusImmersive: 'Immersive',
+      statusCompanion: 'Companion',
+      reflectTag: '● Reflect',
+      btnImmersive: '🎭 Immersive',
+      btnCompanion: '🤝 Companion',
+      tipToCompanion: 'Switch to Companion mode',
+      tipToImmersive: 'Switch to Immersive mode',
+      btnResume: '▶ Resume',
+      btnPause: '⏸ Pause',
+      tipResume: 'Resume persona for this chat',
+      tipPause: 'Pause persona for this chat (OOC)',
+      tipPauseDraft: 'Available after sending the first message',
+      btnReanchor: '🔄 Re-anchor',
+      tipReanchor: 'Re-inject full persona package on next turn',
+      tipReanchorDraft: 'Available after sending the first message',
+      hintReanchored: 'Scheduled full persona re-anchor for next turn',
+      secFavorites: '⭐ Favorites',
+      favFallback: 'Favorite',
+      secCharacter: 'Character',
+      scopeDraft: 'New Chat Draft · This chat only',
+      scopeConv: 'Scope: This chat',
+      secUser: 'User',
+      chipInherit: '↩ Inherit',
+      chipVanilla: '✦ Vanilla',
+      scopeNote: 'Edit workspace & global defaults in the side panel',
+      errPrefix: 'Action failed: ',
+      errRetry: 'Please try again',
+      tier3Hint: 'Ready: click ··· → Plugins → Soul Studio at top-right (or + on 2.36) to open',
+      btnEditCard: '✏️ Edit Card',
+      tipEditCard: 'Edit active card in the side panel',
+      btnNewCard: '＋ New Card',
+      tipNewCard: 'Create a new character or user card in the side panel',
+      btnSidePanel: '⚙ Side Panel',
+      tipSidePanel: 'Open Soul Studio side panel (workspace/global defaults & memory)',
+      tipLangToggle: 'Switch interface language (中/EN)',
+    },
+  };
+
+  function resolveLang(snap) {
+    var raw =
+      (snap && typeof snap.language === 'string' && snap.language) ||
+      (snap && snap.settings && typeof snap.settings.language === 'string' && snap.settings.language) ||
+      '';
+    var norm = String(raw || '').trim().toLowerCase();
+    if (norm === 'zh' || norm.indexOf('zh-') === 0 || norm.indexOf('zh_') === 0) {
+      return 'zh-CN';
+    }
+    return 'en';
+  }
+
+  function tr(snap, key) {
+    var lang = resolveLang(snap);
+    var dict = I18N[lang] || I18N.en;
+    return dict[key] || I18N.en[key] || I18N['zh-CN'][key] || key;
+  }
+
+  function sourceLabel(source, snap) {
+    if (source === 'draft') return tr(snap, 'srcDraft');
+    if (source === 'conversation') return tr(snap, 'srcConv');
+    if (source === 'workspace') return tr(snap, 'srcWs');
+    if (source === 'global') return tr(snap, 'srcGlobal');
+    return tr(snap, 'srcNone');
+  }
+
+  function extractValidPendingDraft(snap) {
+    if (!snap || typeof snap !== 'object') return null;
+    var draft = Object.prototype.hasOwnProperty.call(snap, 'pendingDraft')
+      ? snap.pendingDraft
+      : (snap.bindings && snap.bindings.pendingDraft) || null;
+    if (!draft || typeof draft !== 'object') return null;
+    if (draft.expiresAt) {
+      var expTs = Date.parse(draft.expiresAt);
+      if (!isNaN(expTs) && expTs <= Date.now()) return null;
+    }
+    return draft;
+  }
+
+  function updateDraftTracker(snap) {
+    if (!snap || typeof snap !== 'object') return;
+    var draft = extractValidPendingDraft(snap);
+    if (draft) {
+      lastPendingDraft = {
+        token: String(draft.token || ''),
+        workspacePath: String(draft.workspacePath || snap.workspacePath || ''),
+      };
+    } else if (
+      Object.prototype.hasOwnProperty.call(snap, 'pendingDraft') ||
+      (snap.bindings && Object.prototype.hasOwnProperty.call(snap.bindings, 'pendingDraft'))
+    ) {
+      lastPendingDraft = null;
+    }
+  }
+
+  function buildPairTitle(resolved, snap) {
+    if (!resolved) return tr(snap, 'vanillaAssistant');
+    var charName = resolved.character && resolved.character.name ? String(resolved.character.name) : '';
+    var userName = resolved.user && resolved.user.name ? String(resolved.user.name) : '';
+    if (charName && userName) return charName + ' × ' + userName;
+    if (charName) return charName;
+    if (userName) return userName;
+    return tr(snap, 'vanillaAssistant');
+  }
+
+  function buildCompactPillLabel(resolved, snap) {
+    if (!resolved || (!resolved.active && !resolved.paused)) return tr(snap, 'vanillaShort');
+    var charName = resolved.character && resolved.character.name ? String(resolved.character.name).trim() : '';
+    var userName = resolved.user && resolved.user.name ? String(resolved.user.name).trim() : '';
+    if (charName && userName) {
+      var combined = charName + ' × ' + userName;
+      return combined.length <= 9 ? combined : charName;
+    }
+    if (charName) return charName;
+    if (userName) return userName;
+    return tr(snap, 'vanillaShort');
+  }
+
+  function callRpc(action, payload) {
+    return window
+      .fetch(RPC_URL, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Soul-Token': RPC_TOKEN,
+        },
+        body: JSON.stringify({
+          action: action,
+          payload: payload && typeof payload === 'object' ? payload : {},
+        }),
+      })
+      .then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok || (data && data.ok === false)) {
+            throw new Error((data && data.error) || 'HTTP ' + res.status);
+          }
+          return data;
+        });
+      });
+  }
+
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    try {
+      if (typeof el.checkVisibility === 'function') {
+        if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+          return false;
+        }
+      }
+    } catch (_) {}
+    try {
+      var rect = el.getBoundingClientRect();
+      if (rect && (rect.width > 0 || rect.height > 0)) {
+        var vw = window.innerWidth || 0;
+        var vh = window.innerHeight || 0;
+        if (vw > 0 && vh > 0) {
+          if (Math.min(rect.bottom, vh) <= Math.max(rect.top, 0)) return false;
+          if (Math.min(rect.right, vw) <= Math.max(rect.left, 0)) return false;
+        }
+        return true;
+      }
+      // Fallback for synthetic/headless DOMs without layout metrics
+      var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function extractConversationIdFromPath() {
+    try {
+      var pathname = String((window.location && window.location.pathname) || '');
+      var m = pathname.match(/\\/c\\/([0-9a-f-]{36})/i);
+      return m ? m[1] : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function extractConversationIdFromView(view) {
+    if (!view || typeof view.getAttribute !== 'function') return '';
+    var id = String(view.getAttribute('data-cascade-id') || '').trim();
+    if (UUID_RE.test(id)) return id;
+    return id && /^[A-Za-z0-9._-]{4,128}$/.test(id) ? id : '';
+  }
+
+  function findMainFooters() {
+    var candidates = [];
+    var seen = new Set();
+
+    function collect(selector) {
+      var nodes = document.querySelectorAll(selector);
+      for (var i = 0; i < nodes.length; i += 1) {
+        var el = nodes[i];
+        if (!el || seen.has(el)) continue;
+        if (el.closest && el.closest(NON_MAIN_COMPOSER_SELECTOR)) continue;
+        if (!isElementVisible(el)) continue;
+        seen.add(el);
+        var view = el.closest ? el.closest('[data-testid="conversation-view"]') : null;
+        var pane = (view && view.closest ? view.closest('[data-pane-id]') : null) ||
+          (el.closest ? el.closest('[data-pane-id]') : null);
+        candidates.push({
+          footer: el,
+          view: view || null,
+          pane: pane || null,
+          hasView: Boolean(view),
+          focused: !(pane && pane.hasAttribute && pane.hasAttribute('data-pane-unfocused')),
+        });
+      }
+    }
+
+    collect('.agy-composer-footer > div:first-child');
+    if (candidates.length === 0) {
+      collect('.agy-composer-footer');
+    }
+    if (candidates.length === 0) {
+      collect('[data-testid="agent-input-box"] footer');
+    }
+
+    if (candidates.length === 0) return [];
+
+    var primaryIdx = -1;
+    for (var j = 0; j < candidates.length; j += 1) {
+      if (candidates[j].pane && candidates[j].focused) {
+        primaryIdx = j;
+        break;
+      }
+    }
+    if (primaryIdx < 0) {
+      for (var k = 0; k < candidates.length; k += 1) {
+        if (candidates[k].hasView) {
+          primaryIdx = k;
+          break;
+        }
+      }
+    }
+    if (primaryIdx < 0) primaryIdx = 0;
+
+    return candidates.map(function (item, idx) {
+      item.primary = idx === primaryIdx;
+      return item;
+    });
+  }
+
+  function resolveConversationIdForEntry(item) {
+    var fromView = extractConversationIdFromView(item.view);
+    if (fromView) return fromView;
+    if (item.primary) {
+      var activeView = document.querySelector('[data-testid="conversation-view"][data-cascade-id]');
+      var fromActive = extractConversationIdFromView(activeView);
+      if (fromActive) return fromActive;
+      var fromPath = extractConversationIdFromPath();
+      if (fromPath) return fromPath;
+    }
+    return '';
+  }
+
+  function buildAvatarElement(card, sizePx, isVanilla) {
+    var wrap = document.createElement('span');
+    wrap.className = 'soul-av';
+    wrap.style.width = sizePx + 'px';
+    wrap.style.height = sizePx + 'px';
+    wrap.style.fontSize = Math.max(9, Math.floor(sizePx * 0.6)) + 'px';
+
+    if (isVanilla || !card) {
+      wrap.classList.add('soul-av-vanilla');
+      wrap.textContent = '✦';
+      return wrap;
+    }
+
+    var color = hashColor(card.id || card.name || 'soul');
+    wrap.style.background = color;
+    var url = safeAvatarUrl(card.avatar);
+    if (url) {
+      var img = document.createElement('img');
+      img.src = url;
+      img.alt = '';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.onerror = function () {
+        try {
+          img.remove();
+          wrap.textContent = firstGlyph(card.name, '✦');
+        } catch (_) {}
+      };
+      wrap.appendChild(img);
+    } else {
+      wrap.textContent = firstGlyph(card.name, '✦');
+    }
+    return wrap;
+  }
+
+  var PILL_CSS = [
+    ':host { all: initial; display: inline-flex; align-items: center; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif); }',
+    '.pill-btn {',
+    '  appearance: none; box-sizing: border-box;',
+    '  display: inline-flex; align-items: center; gap: 5px;',
+    '  height: 24px; max-width: 168px; padding: 0 8px 0 4px;',
+    '  border-radius: 999px;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));',
+    '  background: var(--secondary, rgba(127, 127, 145, 0.14));',
+    '  color: var(--foreground, #e5e7eb);',
+    '  font-size: 11.5px; font-weight: 500; line-height: 1;',
+    '  cursor: pointer; user-select: none; white-space: nowrap;',
+    '  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;',
+    '}',
+    '.pill-btn:hover {',
+    '  border-color: var(--primary, rgba(139, 92, 246, 0.65));',
+    '  background: var(--card, rgba(139, 92, 246, 0.14));',
+    '}',
+    '.pill-btn:focus-visible { outline: 2px solid var(--primary, #8b5cf6); outline-offset: 1px; }',
+    '.pill-btn.is-immersive { border-color: color-mix(in srgb, var(--primary, #8b5cf6) 55%, var(--border, rgba(148,163,184,0.3))); }',
+    '.pill-btn.is-paused { opacity: 0.72; border-style: dashed; }',
+    '.pill-btn.is-vanilla { color: var(--muted-foreground, #94a3b8); }',
+    '.soul-av {',
+    '  position: relative; flex-shrink: 0;',
+    '  display: inline-flex; align-items: center; justify-content: center;',
+    '  border-radius: 999px; overflow: hidden;',
+    '  color: #ffffff; font-weight: 600; line-height: 1;',
+    '}',
+    '.soul-av img { width: 100%; height: 100%; object-fit: cover; display: block; }',
+    '.soul-av-vanilla { background: transparent !important; color: var(--muted-foreground, #94a3b8); }',
+    '.pill-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }',
+    '.pill-badge {',
+    '  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;',
+    '  height: 15px; padding: 0 4px; border-radius: 999px;',
+    '  font-size: 10px; font-weight: 600; line-height: 1;',
+    '  background: color-mix(in srgb, var(--primary, #8b5cf6) 18%, transparent);',
+    '  color: var(--primary, #a78bfa);',
+    '}',
+    '.pill-badge.is-paused { background: rgba(148, 163, 184, 0.2); color: var(--muted-foreground, #94a3b8); }',
+    '.pill-dot {',
+    '  flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px;',
+    '  background: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);',
+    '}',
+  ].join('\\n');
+
+  var POPOVER_CSS = [
+    ':host { all: initial; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif); color: var(--foreground, #e5e7eb); }',
+    '.pop-card {',
+    '  box-sizing: border-box; width: 316px; max-width: calc(100vw - 16px);',
+    '  max-height: min(468px, calc(100vh - 28px));',
+    '  display: flex; flex-direction: column;',
+    '  border-radius: 12px;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.26));',
+    '  background: var(--card, var(--background, #18181b));',
+    '  color: var(--foreground, #e5e7eb);',
+    '  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.2);',
+    '  overflow: hidden; font-size: 12px; line-height: 1.4;',
+    '}',
+    '.pop-header {',
+    '  padding: 10px 12px; border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.18));',
+    '  display: flex; flex-direction: column; gap: 8px;',
+    '}',
+    '.pop-status-row { display: flex; align-items: center; gap: 8px; min-width: 0; }',
+    '.pop-title-col { flex: 1; min-width: 0; }',
+    '.pop-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    '.pop-sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 11px; color: var(--muted-foreground, #94a3b8); }',
+    '.src-pill {',
+    '  display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px;',
+    '  font-size: 10px; font-weight: 600;',
+    '  background: var(--secondary, rgba(148, 163, 184, 0.16));',
+    '  color: var(--foreground, #e5e7eb);',
+    '}',
+    '.reflect-tag { color: #f59e0b; font-weight: 500; }',
+    '.lang-toggle-btn {',
+    '  appearance: none; box-sizing: border-box; flex-shrink: 0;',
+    '  display: inline-flex; align-items: center; gap: 1px;',
+    '  height: 22px; padding: 1px 2px; border-radius: 999px;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));',
+    '  background: var(--secondary, rgba(148, 163, 184, 0.14));',
+    '  color: var(--muted-foreground, #94a3b8);',
+    '  font-size: 10px; font-weight: 600; line-height: 1; cursor: pointer;',
+    '  transition: border-color 120ms ease, background-color 120ms ease;',
+    '}',
+    '.lang-toggle-btn:hover:not(:disabled) { border-color: var(--primary, #8b5cf6); }',
+    '.lang-toggle-btn:disabled { opacity: 0.45; cursor: not-allowed; }',
+    '.lang-seg {',
+    '  display: inline-flex; align-items: center; justify-content: center;',
+    '  padding: 2px 5px; border-radius: 999px;',
+    '  color: var(--muted-foreground, #94a3b8);',
+    '  transition: background-color 120ms ease, color 120ms ease;',
+    '}',
+    '.lang-seg.is-active {',
+    '  background: var(--primary, #8b5cf6); color: var(--primary-foreground, #ffffff); font-weight: 700;',
+    '}',
+    '.lang-sep { opacity: 0.45; font-size: 9px; padding: 0 1px; }',
+    '.pop-quick-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }',
+    '.act-btn {',
+    '  appearance: none; box-sizing: border-box; flex: 1; min-width: 72px;',
+    '  display: inline-flex; align-items: center; justify-content: center; gap: 4px;',
+    '  height: 26px; padding: 0 8px; border-radius: 7px;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.24));',
+    '  background: var(--secondary, rgba(148, 163, 184, 0.12));',
+    '  color: var(--foreground, #e5e7eb);',
+    '  font-size: 11.5px; font-weight: 500; cursor: pointer; white-space: nowrap;',
+    '  transition: border-color 120ms ease, background-color 120ms ease;',
+    '}',
+    '.act-btn:hover:not(:disabled) { border-color: var(--primary, #8b5cf6); background: color-mix(in srgb, var(--primary, #8b5cf6) 14%, transparent); }',
+    '.act-btn.is-active { border-color: var(--primary, #8b5cf6); background: color-mix(in srgb, var(--primary, #8b5cf6) 20%, transparent); color: var(--foreground, #ffffff); }',
+    '.act-btn:disabled { opacity: 0.45; cursor: not-allowed; }',
+    '.pop-body { padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }',
+    '.sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-size: 11px; font-weight: 600; color: var(--muted-foreground, #94a3b8); }',
+    '.chip-grid { display: flex; flex-wrap: wrap; gap: 5px; }',
+    '.chip {',
+    '  appearance: none; box-sizing: border-box; max-width: 100%;',
+    '  display: inline-flex; align-items: center; gap: 5px;',
+    '  height: 26px; padding: 0 8px 0 6px; border-radius: 8px;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.22));',
+    '  background: var(--secondary, rgba(148, 163, 184, 0.1));',
+    '  color: var(--foreground, #e5e7eb);',
+    '  font-size: 11.5px; cursor: pointer; white-space: nowrap; overflow: hidden;',
+    '  transition: border-color 120ms ease, background-color 120ms ease;',
+    '}',
+    '.chip:hover:not(:disabled) { border-color: var(--primary, #8b5cf6); }',
+    '.chip.is-selected { border-color: var(--primary, #8b5cf6); background: color-mix(in srgb, var(--primary, #8b5cf6) 22%, transparent); font-weight: 600; }',
+    '.chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 118px; }',
+    '.chip.is-fav { padding-left: 8px; }',
+    '.soul-av {',
+    '  position: relative; flex-shrink: 0;',
+    '  display: inline-flex; align-items: center; justify-content: center;',
+    '  border-radius: 999px; overflow: hidden;',
+    '  color: #ffffff; font-weight: 600; line-height: 1;',
+    '}',
+    '.soul-av img { width: 100%; height: 100%; object-fit: cover; display: block; }',
+    '.soul-av-vanilla { background: var(--secondary, rgba(148, 163, 184, 0.18)) !important; color: var(--muted-foreground, #94a3b8); }',
+    '.pop-hint {',
+    '  margin: 0 12px 8px; padding: 6px 8px; border-radius: 7px;',
+    '  background: color-mix(in srgb, var(--primary, #8b5cf6) 14%, transparent);',
+    '  border: 1px solid color-mix(in srgb, var(--primary, #8b5cf6) 35%, transparent);',
+    '  color: var(--foreground, #e5e7eb); font-size: 11px; line-height: 1.45;',
+    '}',
+    '.pop-scope-note {',
+    '  padding: 5px 12px 6px; font-size: 10.5px; line-height: 1.35;',
+    '  color: var(--muted-foreground, #94a3b8);',
+    '  border-top: 1px solid var(--border, rgba(148, 163, 184, 0.12));',
+    '}',
+    '.pop-footer {',
+    '  padding: 8px 10px; border-top: 1px solid var(--border, rgba(148, 163, 184, 0.18));',
+    '  display: flex; align-items: center; gap: 6px;',
+    '  background: color-mix(in srgb, var(--secondary, rgba(148, 163, 184, 0.08)) 65%, transparent);',
+    '}',
+    '.jump-btn {',
+    '  appearance: none; box-sizing: border-box; flex: 1;',
+    '  display: inline-flex; align-items: center; justify-content: center; gap: 4px;',
+    '  height: 27px; padding: 0 6px; border-radius: 7px;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.22));',
+    '  background: var(--card, transparent);',
+    '  color: var(--foreground, #e5e7eb);',
+    '  font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap;',
+    '}',
+    '.jump-btn:hover { border-color: var(--primary, #8b5cf6); color: var(--primary, #a78bfa); }',
+    '.jump-btn.is-primary { background: color-mix(in srgb, var(--primary, #8b5cf6) 18%, transparent); border-color: color-mix(in srgb, var(--primary, #8b5cf6) 45%, transparent); }',
+  ].join('\\n');
+
+  function renderPillEntry(entry) {
+    if (!entry || !entry.btn) return;
+    var btn = entry.btn;
+    var snap = entry.snapshot;
+    var resolved = snap && snap.resolved ? snap.resolved : null;
+    var mem = snap && snap.memorySummary ? snap.memorySummary : null;
+
+    var isActive = Boolean(resolved && resolved.active);
+    var isPaused = Boolean(resolved && resolved.paused);
+    var isImmersive = Boolean(isActive && resolved.mode === 'immersive');
+    var isVanilla = !isActive && !isPaused;
+    var primaryCard = (resolved && (resolved.character || resolved.user)) || null;
+
+    btn.className = 'pill-btn' +
+      (isImmersive ? ' is-immersive' : '') +
+      (isPaused ? ' is-paused' : '') +
+      (isVanilla ? ' is-vanilla' : '');
+
+    while (btn.firstChild) btn.removeChild(btn.firstChild);
+
+    btn.appendChild(buildAvatarElement(primaryCard, 16, isVanilla));
+
+    var labelEl = document.createElement('span');
+    labelEl.className = 'pill-label';
+    labelEl.textContent = buildCompactPillLabel(resolved, snap);
+    btn.appendChild(labelEl);
+
+    if (isPaused) {
+      var pauseBadge = document.createElement('span');
+      pauseBadge.className = 'pill-badge is-paused';
+      pauseBadge.textContent = '⏸';
+      btn.appendChild(pauseBadge);
+    } else if (isActive) {
+      var modeBadge = document.createElement('span');
+      modeBadge.className = 'pill-badge';
+      modeBadge.textContent = isImmersive ? tr(snap, 'badgeImmersive') : tr(snap, 'badgeCompanion');
+      btn.appendChild(modeBadge);
+    }
+
+    if (mem && mem.pendingReflection) {
+      var dot = document.createElement('span');
+      dot.className = 'pill-dot';
+      dot.setAttribute('aria-label', tr(snap, 'pendingReflectAria'));
+      btn.appendChild(dot);
+    }
+
+    var tipParts = ['agy-soul · ' + buildPairTitle(resolved, snap)];
+    if (isPaused) tipParts.push(tr(snap, 'tipPaused'));
+    else if (isActive) tipParts.push(isImmersive ? tr(snap, 'tipImmersive') : tr(snap, 'tipCompanion'));
+    tipParts.push(tr(snap, 'tipSourcePrefix') + sourceLabel(resolved && resolved.source, snap));
+    if (mem && mem.pendingReflection) tipParts.push(tr(snap, 'tipReflect'));
+    btn.title = tipParts.join(' · ');
+  }
+
+  function fetchEntryState(entry, force) {
+    if (destroyed || !entry) return Promise.resolve(null);
+    var convId = entry.conversationId || '';
+    if (!force && snapshotCache.has(convId)) {
+      entry.snapshot = snapshotCache.get(convId);
+      renderPillEntry(entry);
+    }
+    var seq = (entry.reqSeq || 0) + 1;
+    entry.reqSeq = seq;
+    entry.loading = true;
+    return callRpc('state.resolve', { conversationId: convId })
+      .then(function (data) {
+        if (destroyed || entry.reqSeq !== seq) return null;
+        entry.loading = false;
+        entry.snapshot = data;
+        snapshotCache.set(convId, data);
+        updateDraftTracker(data);
+        renderPillEntry(entry);
+        if (popoverOpen && popoverAnchorPill === entry) {
+          renderPopover();
+        }
+        return data;
+      })
+      .catch(function () {
+        if (entry.reqSeq === seq) entry.loading = false;
+        return null;
+      });
+  }
+
+  function claimDraftForEntry(entry, newConvId, workspacePath) {
+    if (destroyed || !entry || !newConvId) return Promise.resolve(null);
+    var token = (lastPendingDraft && lastPendingDraft.token) || '';
+    var claimKey = newConvId + '::' + token;
+    if (claimingDraftKey === claimKey) return Promise.resolve(null);
+    claimingDraftKey = claimKey;
+    var seq = (entry.reqSeq || 0) + 1;
+    entry.reqSeq = seq;
+    entry.loading = true;
+    var ws = workspacePath || (lastPendingDraft && lastPendingDraft.workspacePath) || '';
+    return callRpc('draft.claim', {
+      conversationId: newConvId,
+      workspacePath: ws,
+    })
+      .then(function (data) {
+        if (claimingDraftKey === claimKey) claimingDraftKey = '';
+        if (destroyed || entry.reqSeq !== seq) return null;
+        entry.loading = false;
+        if (data && data.resolved) {
+          entry.snapshot = data;
+          snapshotCache.set(newConvId, data);
+          updateDraftTracker(data);
+          renderPillEntry(entry);
+          if (popoverOpen && popoverAnchorPill === entry) {
+            renderPopover();
+          }
+          return data;
+        }
+        return fetchEntryState(entry, true);
+      })
+      .catch(function () {
+        if (claimingDraftKey === claimKey) claimingDraftKey = '';
+        if (entry.reqSeq === seq) entry.loading = false;
+        return fetchEntryState(entry, true);
+      });
+  }
+
+  function refreshAllPills(force) {
+    if (force) snapshotCache.clear();
+    mountedPills.forEach(function (entry) {
+      fetchEntryState(entry, Boolean(force));
+    });
+  }
+
+  function setPopoverHint(msg, autoClearMs) {
+    popoverHint = String(msg || '');
+    if (hintClearTimer) {
+      clearTimeout(hintClearTimer);
+      hintClearTimer = null;
+    }
+    if (popoverOpen) renderPopover();
+    if (popoverHint && autoClearMs > 0) {
+      hintClearTimer = setTimeout(function () {
+        hintClearTimer = null;
+        popoverHint = '';
+        if (popoverOpen) renderPopover();
+      }, autoClearMs);
+    }
+  }
+
+  function waitForDomMatch(finderFn, timeoutMs) {
+    return new Promise(function (resolve) {
+      try {
+        var immediate = finderFn();
+        if (immediate) {
+          resolve(immediate);
+          return;
+        }
+      } catch (_) {}
+
+      var settled = false;
+      var observer = null;
+      var pollTimer = null;
+      var timeoutTimer = null;
+
+      function finish(found) {
+        if (settled) return;
+        settled = true;
+        if (observer) {
+          try { observer.disconnect(); } catch (_) {}
+          observer = null;
+        }
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        if (timeoutTimer) {
+          clearTimeout(timeoutTimer);
+          timeoutTimer = null;
+        }
+        resolve(found || null);
+      }
+
+      function check() {
+        if (destroyed) {
+          finish(null);
+          return;
+        }
+        try {
+          var hit = finderFn();
+          if (hit) finish(hit);
+        } catch (_) {}
+      }
+
+      if (typeof window.MutationObserver === 'function') {
+        var obsRoot = document.body || document.documentElement;
+        if (obsRoot) {
+          try {
+            observer = new window.MutationObserver(check);
+            observer.observe(obsRoot, {
+              childList: true,
+              subtree: true,
+              attributes: true,
+            });
+          } catch (_) {
+            observer = null;
+          }
+        }
+      }
+
+      pollTimer = setInterval(check, 25);
+      timeoutTimer = setTimeout(function () {
+        check();
+        finish(null);
+      }, timeoutMs || 480);
+    });
+  }
+
+  function dismissMenuWithEscape() {
+    try {
+      var target = document.activeElement || document.body || document;
+      if (target && typeof target.dispatchEvent === 'function') {
+        var ev = null;
+        if (typeof window.KeyboardEvent === 'function') {
+          ev = new window.KeyboardEvent('keydown', {
+            key: 'Escape',
+            code: 'Escape',
+            keyCode: 27,
+            bubbles: true,
+            cancelable: true,
+          });
+        } else {
+          ev = { type: 'keydown', key: 'Escape', code: 'Escape', keyCode: 27 };
+        }
+        target.dispatchEvent(ev);
+      }
+    } catch (_) {}
+  }
+
+  function triggerElementHoverAndClick(el) {
+    if (!el) return;
+    try {
+      if (typeof el.dispatchEvent === 'function' && typeof window.MouseEvent === 'function') {
+        el.dispatchEvent(new window.MouseEvent('pointerenter', { bubbles: true }));
+        el.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true }));
+        el.dispatchEvent(new window.MouseEvent('mouseenter', { bubbles: true }));
+        el.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
+      }
+    } catch (_) {}
+    try {
+      if (typeof el.click === 'function') el.click();
+    } catch (_) {}
+  }
+
+  function activateSoulStudioSurface(entry) {
+    if (activationInFlight) return activationInFlight;
+
+    var soulTitleRe = /soul\\s*studio/i;
+    var soulIdRe = new RegExp('(' + PLUGIN_PATTERN + '|agy-soul|soul_studio)', 'i');
+    var sidecarUriRe = new RegExp('^sidecar:\\/\\/(?:' + PLUGIN_PATTERN + '|agy-soul)\\/soul_studio', 'i');
+    var sidecarDataIdRe = new RegExp('^(?:' + PLUGIN_PATTERN + '|agy-soul)\\/soul_studio(?:$|[:\\/])', 'i');
+    var pluginsMenuRe = /^\\s*(?:plugins|插件)(?:\\s*[›▸>→]|\\s*\\(\\d+\\)|\\s+\\d+)?\\s*$/i;
+
+    var strictAuxExcluded =
+      '[data-testid="conversation-view"], [data-testid="overview-panel"], [data-testid="agent-response"], [data-testid="user-message"], #' +
+      POPOVER_HOST_ID +
+      ', [' +
+      PILL_HOST_ATTR +
+      ']';
+    var messageContentExcluded =
+      '[data-testid="overview-panel"], [data-testid="agent-response"], [data-testid="user-message"], .agy-composer-footer, #' +
+      POPOVER_HOST_ID +
+      ', [' +
+      PILL_HOST_ATTR +
+      ']';
+
+    function isFileLinkElement(el) {
+      if (!el || typeof el.getAttribute !== 'function') return false;
+      var dataUri = String(el.getAttribute('data-uri') || '').trim();
+      if (/^file:\\/\\//i.test(dataUri)) return true;
+      var href = String(el.getAttribute('href') || '').trim();
+      if (/^file:\\/\\//i.test(href)) return true;
+      return false;
+    }
+
+    function isExcludedFromAux(el) {
+      return Boolean(!el || isFileLinkElement(el) || (el.closest && el.closest(strictAuxExcluded)));
+    }
+
+    function isExcludedFromChatContent(el) {
+      return Boolean(!el || isFileLinkElement(el) || (el.closest && el.closest(messageContentExcluded)));
+    }
+
+    function isOutsideMenuPortalInChat(el) {
+      return Boolean(
+        el &&
+          el.closest &&
+          el.closest('[data-testid="conversation-view"]') &&
+          !el.closest('[role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')
+      );
+    }
+
+    function matchSoulStudioElement(el, excludeAllConversationView) {
+      if (!el || !isElementVisible(el)) return false;
+      if (excludeAllConversationView ? isExcludedFromAux(el) : isExcludedFromChatContent(el)) return false;
+
+      var sidecarId = String((el.getAttribute && el.getAttribute('data-sidecar-id')) || '').trim();
+      if (sidecarId && sidecarDataIdRe.test(sidecarId)) return true;
+
+      var dataUri = String((el.getAttribute && el.getAttribute('data-uri')) || '').trim();
+      if (dataUri) {
+        if (/^file:\\/\\//i.test(dataUri)) return false;
+        if (sidecarUriRe.test(dataUri)) return true;
+      }
+
+      var href = String((el.getAttribute && el.getAttribute('href')) || '').trim();
+      if (href && /sidecar/i.test(href) && soulIdRe.test(href)) return true;
+
+      var text = String(el.textContent || '').trim();
+      var aria = String((el.getAttribute && el.getAttribute('aria-label')) || '').trim();
+      var title = String((el.getAttribute && el.getAttribute('title')) || '').trim();
+      return soulTitleRe.test(text) || soulTitleRe.test(aria) || soulTitleRe.test(title);
+    }
+
+    function findMenuSoulStudioItem() {
+      var items = document.querySelectorAll(
+        '[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemcheckbox"], [role="menu"] [role="menuitemradio"], [role="menu"] button, [role="menu"] a, [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [data-radix-collection-item]'
+      );
+      for (var i = 0; i < items.length; i += 1) {
+        var el = items[i];
+        if (isExcludedFromChatContent(el) || isOutsideMenuPortalInChat(el)) continue;
+        if (matchSoulStudioElement(el, false)) return el;
+      }
+      return null;
+    }
+
+    function findPluginsSubmenuTrigger() {
+      var items = document.querySelectorAll(
+        '[role="menu"] [role="menuitem"], [role="menu"] button, [role="menuitem"], [data-radix-collection-item]'
+      );
+      for (var i = 0; i < items.length; i += 1) {
+        var el = items[i];
+        if (isExcludedFromChatContent(el) || isOutsideMenuPortalInChat(el) || !isElementVisible(el)) continue;
+        var text = String(el.textContent || '').trim();
+        var aria = String((el.getAttribute && el.getAttribute('aria-label')) || '').trim();
+        var tid = String((el.getAttribute && el.getAttribute('data-testid')) || '').trim();
+        if (pluginsMenuRe.test(text) || pluginsMenuRe.test(aria) || /plugins/i.test(tid)) {
+          return el;
+        }
+      }
+      return null;
+    }
+
+    function findMoreMenuButton237() {
+      var roots = [];
+      if (entry && entry.view && entry.view.closest) {
+        var pane = entry.view.closest('[data-pane-id]');
+        if (pane) roots.push(pane);
+        var split = entry.view.closest('[data-testid="aux-pane-split"]');
+        if (split && split !== pane) roots.push(split);
+        roots.push(entry.view);
+      }
+      roots.push(document);
+
+      // Exact verified Antigravity 2.37.0 selector first, then safe fallbacks
+      var exactSelectors =
+        '[data-testid="pane-titlebar-toolbar"] button[data-testid="titlebar-more-actions"], button[data-testid="titlebar-more-actions"], [data-testid="titlebar-more-actions"]';
+      var fallbackSelectors = [
+        '[data-testid="pane-titlebar-toolbar"] button[aria-haspopup="menu"]',
+        '[data-testid="conversation-more-menu-button"]',
+        '[data-testid="pane-more-menu-button"]',
+        '[data-testid="more-options-button"]',
+        'button[aria-label="More actions"]',
+        'button[aria-label="More options"]',
+        'button[aria-label="More"]',
+        'button[aria-label="更多操作"]',
+        'button[aria-label="更多"]',
+        'button[title="More actions"]',
+        'button[title="More options"]',
+      ].join(', ');
+
+      for (var pass = 0; pass < 2; pass += 1) {
+        var sel = pass === 0 ? exactSelectors : fallbackSelectors;
+        for (var r = 0; r < roots.length; r += 1) {
+          var rootNode = roots[r];
+          if (!rootNode || typeof rootNode.querySelectorAll !== 'function') continue;
+          var btns = rootNode.querySelectorAll(sel);
+          for (var i = 0; i < btns.length; i += 1) {
+            var b = btns[i];
+            if (isExcludedFromChatContent(b) || !isElementVisible(b)) continue;
+            return b;
+          }
+        }
+      }
+      return null;
+    }
+
+    function findAuxAddButton236() {
+      var addSelectors = [
+        '[data-testid="aux-pane-add-button"]',
+        '[data-testid="add-panel-button"]',
+        '[data-testid*="add-tab"]',
+        'button[aria-label="Add panel"]',
+        'button[aria-label="New tab"]',
+        'button[aria-label="Open panel"]',
+        'button[aria-label="添加面板"]',
+        'button[title="Add panel"]',
+        'button[title="添加面板"]',
+      ].join(', ');
+      var btns = document.querySelectorAll(addSelectors);
+      for (var i = 0; i < btns.length; i += 1) {
+        var b = btns[i];
+        if (isExcludedFromAux(b) || !isElementVisible(b)) continue;
+        return b;
+      }
+      return null;
+    }
+
+    var run = Promise.resolve()
+      .then(function () {
+        // Tier 1: Already-open Soul Studio tab in Aux Pane tab bar
+        var auxTabs = document.querySelectorAll(
+          '[role="tab"], [role="tablist"] button, [data-testid*="tab-bar"] button, [data-testid*="aux"] button'
+        );
+        for (var i = 0; i < auxTabs.length; i += 1) {
+          var tabEl = auxTabs[i];
+          if (matchSoulStudioElement(tabEl, true)) {
+            try {
+              tabEl.click();
+              closePopover();
+              return 'aux-tab';
+            } catch (_) {}
+          }
+        }
+        return null;
+      })
+      .then(function (hit) {
+        if (hit) return hit;
+
+        // Tier 2A (Antigravity 2.37.0): Top-right ··· (More) -> Plugins -> Soul Studio
+        var moreBtn = findMoreMenuButton237();
+        if (!moreBtn) return null;
+
+        var moreAlreadyOpen =
+          moreBtn.getAttribute && String(moreBtn.getAttribute('aria-expanded') || '').toLowerCase() === 'true';
+        if (!moreAlreadyOpen) {
+          try {
+            moreBtn.click();
+          } catch (_) {
+            return null;
+          }
+        }
+
+        return waitForDomMatch(function () {
+          return findMenuSoulStudioItem() || findPluginsSubmenuTrigger();
+        }, 480).then(function (firstMatch) {
+          if (!firstMatch) {
+            dismissMenuWithEscape();
+            return null;
+          }
+          var directSoul = findMenuSoulStudioItem();
+          if (directSoul) {
+            try {
+              directSoul.click();
+              closePopover();
+              return 'menu-237';
+            } catch (_) {
+              dismissMenuWithEscape();
+              return null;
+            }
+          }
+          // Expand Plugins submenu and wait for Soul Studio item
+          triggerElementHoverAndClick(firstMatch);
+          return waitForDomMatch(findMenuSoulStudioItem, 480).then(function (soulItem) {
+            if (soulItem) {
+              try {
+                soulItem.click();
+                closePopover();
+                return 'menu-237';
+              } catch (_) {}
+            }
+            dismissMenuWithEscape();
+            return null;
+          });
+        });
+      })
+      .then(function (hit) {
+        if (hit) return hit;
+
+        // Tier 2B (Antigravity 2.36.0): Aux Pane + (Add panel) -> Soul Studio
+        var addBtn = findAuxAddButton236();
+        if (!addBtn) return null;
+
+        try {
+          addBtn.click();
+        } catch (_) {
+          return null;
+        }
+
+        return waitForDomMatch(findMenuSoulStudioItem, 480).then(function (soulItem) {
+          if (soulItem) {
+            try {
+              soulItem.click();
+              closePopover();
+              return 'menu-236';
+            } catch (_) {}
+          }
+          dismissMenuWithEscape();
+          return null;
+        });
+      })
+      .then(function (hit) {
+        if (hit) return hit;
+        // Tier 3: Fail-Open hint inside popover
+        var activeSnap = (entry && entry.snapshot) || (popoverAnchorPill && popoverAnchorPill.snapshot) || null;
+        setPopoverHint(tr(activeSnap, 'tier3Hint'), 6500);
+        return 'hint';
+      })
+      .finally(function () {
+        activationInFlight = null;
+      });
+
+    activationInFlight = run;
+    return run;
+  }
+
+  function ensurePopoverHost() {
+    if (popoverHost && popoverHost.isConnected && popoverShadow) return;
+    var existing = document.getElementById(POPOVER_HOST_ID);
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+    popoverHost = document.createElement('div');
+    popoverHost.id = POPOVER_HOST_ID;
+    popoverHost.setAttribute('translate', 'no');
+    popoverHost.setAttribute('data-no-translate', 'true');
+    popoverHost.setAttribute('data-ag-no-i18n', '1');
+    popoverHost.style.cssText = 'position:fixed;left:-9999px;top:-9999px;z-index:2147483640;display:none;';
+    popoverShadow = popoverHost.attachShadow({ mode: 'open' });
+
+    var styleEl = document.createElement('style');
+    styleEl.textContent = POPOVER_CSS;
+    popoverShadow.appendChild(styleEl);
+
+    var container = document.createElement('div');
+    container.className = 'pop-root';
+    popoverShadow.appendChild(container);
+
+    (document.body || document.documentElement).appendChild(popoverHost);
+  }
+
+  function positionPopover() {
+    if (!popoverOpen || !popoverHost || !popoverAnchorPill || !popoverAnchorPill.host) return;
+    var rect = popoverAnchorPill.host.getBoundingClientRect();
+    var vw = window.innerWidth || 1024;
+    var vh = window.innerHeight || 768;
+    var margin = 8;
+
+    popoverHost.style.display = 'block';
+    popoverHost.style.visibility = 'hidden';
+    popoverHost.style.left = margin + 'px';
+    popoverHost.style.top = margin + 'px';
+
+    var popRect = popoverHost.getBoundingClientRect();
+    var popW = popRect.width || 316;
+    var popH = popRect.height || 320;
+
+    var left = rect.left;
+    if (left + popW > vw - margin) {
+      left = Math.max(margin, vw - popW - margin);
+    }
+    if (left < margin) left = margin;
+
+    var top = rect.top - popH - 8;
+    if (top < margin) {
+      top = Math.min(vh - popH - margin, rect.bottom + 8);
+      if (top < margin) top = margin;
+    }
+
+    popoverHost.style.left = Math.round(left) + 'px';
+    popoverHost.style.top = Math.round(top) + 'px';
+    popoverHost.style.visibility = 'visible';
+  }
+
+  function closePopover() {
+    popoverOpen = false;
+    popoverAnchorPill = null;
+    popoverHint = '';
+    if (popoverHost) {
+      popoverHost.style.display = 'none';
+    }
+  }
+
+  function openPopoverForEntry(entry) {
+    ensurePopoverHost();
+    if (popoverOpen && popoverAnchorPill === entry) {
+      closePopover();
+      return;
+    }
+    popoverAnchorPill = entry;
+    popoverOpen = true;
+    popoverHint = '';
+    renderPopover();
+    positionPopover();
+    fetchEntryState(entry, true);
+  }
+
+  function runPopoverMutation(entry, promiseFactory, successHint) {
+    if (popoverBusy) return;
+    popoverBusy = true;
+    renderPopover();
+    Promise.resolve()
+      .then(promiseFactory)
+      .then(function (data) {
+        popoverBusy = false;
+        if (data && data.resolved) {
+          var convId = entry.conversationId || '';
+          entry.snapshot = data;
+          snapshotCache.set(convId, data);
+          updateDraftTracker(data);
+          renderPillEntry(entry);
+          if (typeof data.language === 'string' && data.language) {
+            mountedPills.forEach(function (other) {
+              if (other !== entry && other.snapshot) {
+                other.snapshot.language = data.language;
+                renderPillEntry(other);
+              }
+            });
+          }
+        } else if (data && typeof data.language === 'string' && data.language) {
+          if (entry.snapshot) {
+            entry.snapshot.language = data.language;
+            renderPillEntry(entry);
+          }
+          mountedPills.forEach(function (other) {
+            if (other !== entry && other.snapshot) {
+              other.snapshot.language = data.language;
+              renderPillEntry(other);
+            }
+          });
+          fetchEntryState(entry, true);
+        } else {
+          fetchEntryState(entry, true);
+        }
+        if (successHint) {
+          setPopoverHint(successHint, 2600);
+        } else if (popoverOpen) {
+          renderPopover();
+        }
+      })
+      .catch(function (err) {
+        popoverBusy = false;
+        var errSnap = (entry && entry.snapshot) || null;
+        setPopoverHint(tr(errSnap, 'errPrefix') + ((err && err.message) || tr(errSnap, 'errRetry')), 3500);
+      });
+  }
+
+  function renderPopover() {
+    if (!popoverOpen || !popoverShadow || !popoverAnchorPill) return;
+    var root = popoverShadow.querySelector('.pop-root');
+    if (!root) return;
+
+    var entry = popoverAnchorPill;
+    var snap = entry.snapshot || null;
+    var resolved = (snap && snap.resolved) || null;
+    var cards = (snap && snap.cards) || { characters: [], users: [] };
+    var favorites = (snap && Array.isArray(snap.favorites) && snap.favorites) || [];
+    var bindings = (snap && snap.bindings) || {};
+    var mem = (snap && snap.memorySummary) || {};
+    var convId = entry.conversationId || (snap && snap.conversationId) || '';
+    var workspacePath = (snap && snap.workspacePath) || '';
+    var isDraftMode = !convId;
+    var convBinding = (convId && bindings.conversations && bindings.conversations[convId]) || null;
+    var activeDraft = isDraftMode ? extractValidPendingDraft(snap) : null;
+    var activeBinding = isDraftMode ? activeDraft : convBinding;
+
+    var hasActiveCharOverride = Boolean(
+      activeBinding && Object.prototype.hasOwnProperty.call(activeBinding, 'characterId')
+    );
+    var hasActiveUserOverride = Boolean(
+      activeBinding && Object.prototype.hasOwnProperty.call(activeBinding, 'userId')
+    );
+    var currentCharId = resolved ? resolved.characterId : null;
+    var isActive = Boolean(resolved && resolved.active);
+    var isPaused = Boolean(resolved && resolved.paused);
+    var isImmersive = Boolean(resolved && resolved.mode === 'immersive');
+
+    function applyCurrentScopePatch(patch) {
+      if (isDraftMode) {
+        return callRpc('draft.set', {
+          workspacePath: workspacePath,
+          patch: patch,
+        });
+      }
+      return callRpc('binding.set', {
+        scope: 'conversation',
+        conversationId: convId,
+        workspacePath: workspacePath,
+        patch: patch,
+      });
+    }
+
+    while (root.firstChild) root.removeChild(root.firstChild);
+
+    var cardEl = document.createElement('div');
+    cardEl.className = 'pop-card';
+
+    // --- Header ---
+    var header = document.createElement('div');
+    header.className = 'pop-header';
+
+    var statusRow = document.createElement('div');
+    statusRow.className = 'pop-status-row';
+    statusRow.appendChild(
+      buildAvatarElement((resolved && (resolved.character || resolved.user)) || null, 28, !isActive && !isPaused)
+    );
+
+    var titleCol = document.createElement('div');
+    titleCol.className = 'pop-title-col';
+
+    var titleEl = document.createElement('div');
+    titleEl.className = 'pop-title';
+    titleEl.textContent = buildPairTitle(resolved, snap);
+    titleCol.appendChild(titleEl);
+
+    var subEl = document.createElement('div');
+    subEl.className = 'pop-sub';
+    var srcPill = document.createElement('span');
+    srcPill.className = 'src-pill';
+    srcPill.textContent = isDraftMode && activeDraft
+      ? tr(snap, 'srcDraft')
+      : sourceLabel(resolved && resolved.source, snap);
+    subEl.appendChild(srcPill);
+
+    var stateText = document.createElement('span');
+    stateText.textContent = isPaused
+      ? tr(snap, 'statusPaused')
+      : isActive
+        ? (isImmersive ? tr(snap, 'statusImmersive') : tr(snap, 'statusCompanion'))
+        : tr(snap, 'vanillaAssistant');
+    subEl.appendChild(stateText);
+
+    if (mem && mem.pendingReflection) {
+      var refTag = document.createElement('span');
+      refTag.className = 'reflect-tag';
+      refTag.textContent = tr(snap, 'reflectTag');
+      subEl.appendChild(refTag);
+    }
+
+    titleCol.appendChild(subEl);
+    statusRow.appendChild(titleCol);
+
+    var curLang = resolveLang(snap);
+    var langBtn = document.createElement('button');
+    langBtn.type = 'button';
+    langBtn.className = 'lang-toggle-btn';
+    langBtn.setAttribute('data-testid', 'pill-lang-toggle');
+    langBtn.setAttribute('data-lang', curLang);
+    langBtn.disabled = popoverBusy;
+    langBtn.title = tr(snap, 'tipLangToggle');
+    langBtn.setAttribute('aria-label', tr(snap, 'tipLangToggle'));
+    var zhSeg = document.createElement('span');
+    zhSeg.className = 'lang-seg' + (curLang === 'zh-CN' ? ' is-active' : '');
+    zhSeg.textContent = '中';
+    var langSep = document.createElement('span');
+    langSep.className = 'lang-sep';
+    langSep.setAttribute('aria-hidden', 'true');
+    langSep.textContent = '/';
+    var enSeg = document.createElement('span');
+    enSeg.className = 'lang-seg' + (curLang === 'en' ? ' is-active' : '');
+    enSeg.textContent = 'EN';
+    langBtn.appendChild(zhSeg);
+    langBtn.appendChild(langSep);
+    langBtn.appendChild(enSeg);
+    langBtn.addEventListener('click', function () {
+      var nextLang = resolveLang(entry.snapshot) === 'zh-CN' ? 'en' : 'zh-CN';
+      runPopoverMutation(entry, function () {
+        return callRpc('settings.setLanguage', {
+          language: nextLang,
+          conversationId: convId,
+          workspacePath: workspacePath,
+        });
+      });
+    });
+    statusRow.appendChild(langBtn);
+
+    header.appendChild(statusRow);
+
+    // Quick action buttons
+    var actionsRow = document.createElement('div');
+    actionsRow.className = 'pop-quick-actions';
+
+    var modeBtn = document.createElement('button');
+    modeBtn.type = 'button';
+    modeBtn.className = 'act-btn' + (isImmersive ? ' is-active' : '');
+    modeBtn.disabled = popoverBusy || !currentCharId;
+    modeBtn.textContent = isImmersive ? tr(snap, 'btnImmersive') : tr(snap, 'btnCompanion');
+    modeBtn.title = isImmersive ? tr(snap, 'tipToCompanion') : tr(snap, 'tipToImmersive');
+    modeBtn.addEventListener('click', function () {
+      var nextMode = isImmersive ? 'companion' : 'immersive';
+      runPopoverMutation(entry, function () {
+        return applyCurrentScopePatch({ mode: nextMode });
+      });
+    });
+    actionsRow.appendChild(modeBtn);
+
+    var pauseBtn = document.createElement('button');
+    pauseBtn.type = 'button';
+    pauseBtn.className = 'act-btn' + (isPaused ? ' is-active' : '');
+    pauseBtn.disabled = popoverBusy || !convId;
+    pauseBtn.textContent = isPaused ? tr(snap, 'btnResume') : tr(snap, 'btnPause');
+    pauseBtn.title = convId ? (isPaused ? tr(snap, 'tipResume') : tr(snap, 'tipPause')) : tr(snap, 'tipPauseDraft');
+    pauseBtn.addEventListener('click', function () {
+      runPopoverMutation(entry, function () {
+        return callRpc('binding.set', {
+          scope: 'conversation',
+          conversationId: convId,
+          workspacePath: workspacePath,
+          patch: { paused: !isPaused },
+        });
+      });
+    });
+    actionsRow.appendChild(pauseBtn);
+
+    var reanchorBtn = document.createElement('button');
+    reanchorBtn.type = 'button';
+    reanchorBtn.className = 'act-btn';
+    reanchorBtn.disabled = popoverBusy || !convId || !isActive;
+    reanchorBtn.textContent = tr(snap, 'btnReanchor');
+    reanchorBtn.title = convId ? tr(snap, 'tipReanchor') : tr(snap, 'tipReanchorDraft');
+    reanchorBtn.addEventListener('click', function () {
+      runPopoverMutation(
+        entry,
+        function () {
+          return callRpc('conversation.reanchor', {
+            conversationId: convId,
+            workspacePath: workspacePath,
+          });
+        },
+        tr(snap, 'hintReanchored')
+      );
+    });
+    actionsRow.appendChild(reanchorBtn);
+
+    header.appendChild(actionsRow);
+    cardEl.appendChild(header);
+
+    // --- Body ---
+    var body = document.createElement('div');
+    body.className = 'pop-body';
+
+    // 1. Favorites row
+    if (favorites.length > 0) {
+      var favSec = document.createElement('div');
+      var favHead = document.createElement('div');
+      favHead.className = 'sec-head';
+      favHead.textContent = tr(snap, 'secFavorites');
+      favSec.appendChild(favHead);
+
+      var favGrid = document.createElement('div');
+      favGrid.className = 'chip-grid';
+      for (var fi = 0; fi < favorites.length; fi += 1) {
+        (function (fav) {
+          var chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'chip is-fav';
+          chip.disabled = popoverBusy;
+          var txt = document.createElement('span');
+          txt.className = 'chip-text';
+          txt.textContent = fav.label || tr(snap, 'favFallback');
+          chip.appendChild(txt);
+          chip.addEventListener('click', function () {
+            runPopoverMutation(entry, function () {
+              return callRpc('favorites.apply', {
+                id: fav.id,
+                scope: isDraftMode ? 'draft' : 'conversation',
+                conversationId: convId,
+                workspacePath: workspacePath,
+              });
+            });
+          });
+          favGrid.appendChild(chip);
+        })(favorites[fi]);
+      }
+      favSec.appendChild(favGrid);
+      body.appendChild(favSec);
+    }
+
+    // 2. Character cards grid
+    var charSec = document.createElement('div');
+    var charHead = document.createElement('div');
+    charHead.className = 'sec-head';
+    var charHeadLeft = document.createElement('span');
+    charHeadLeft.textContent = tr(snap, 'secCharacter');
+    var charHeadRight = document.createElement('span');
+    charHeadRight.textContent = isDraftMode ? tr(snap, 'scopeDraft') : tr(snap, 'scopeConv');
+    charHead.appendChild(charHeadLeft);
+    charHead.appendChild(charHeadRight);
+    charSec.appendChild(charHead);
+
+    var charGrid = document.createElement('div');
+    charGrid.className = 'chip-grid';
+
+    var inhChar = document.createElement('button');
+    inhChar.type = 'button';
+    inhChar.className = 'chip' + (!hasActiveCharOverride ? ' is-selected' : '');
+    inhChar.disabled = popoverBusy;
+    inhChar.textContent = tr(snap, 'chipInherit');
+    inhChar.addEventListener('click', function () {
+      runPopoverMutation(entry, function () {
+        return applyCurrentScopePatch({ characterId: INHERIT_SENTINEL });
+      });
+    });
+    charGrid.appendChild(inhChar);
+
+    var noneChar = document.createElement('button');
+    noneChar.type = 'button';
+    var isExplicitNoneChar = hasActiveCharOverride && activeBinding.characterId === null;
+    noneChar.className = 'chip' + (isExplicitNoneChar ? ' is-selected' : '');
+    noneChar.disabled = popoverBusy;
+    noneChar.textContent = tr(snap, 'chipVanilla');
+    noneChar.addEventListener('click', function () {
+      runPopoverMutation(entry, function () {
+        return applyCurrentScopePatch({ characterId: null });
+      });
+    });
+    charGrid.appendChild(noneChar);
+
+    var charList = Array.isArray(cards.characters) ? cards.characters : [];
+    for (var ci = 0; ci < charList.length; ci += 1) {
+      (function (card) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        var selected = hasActiveCharOverride && activeBinding.characterId === card.id;
+        chip.className = 'chip' + (selected ? ' is-selected' : '');
+        chip.disabled = popoverBusy;
+        chip.title = card.tagline ? card.name + ' — ' + card.tagline : card.name;
+        chip.appendChild(buildAvatarElement(card, 16, false));
+        var txt = document.createElement('span');
+        txt.className = 'chip-text';
+        txt.textContent = card.name || card.id;
+        chip.appendChild(txt);
+        chip.addEventListener('click', function () {
+          runPopoverMutation(entry, function () {
+            return applyCurrentScopePatch({ characterId: card.id });
+          });
+        });
+        charGrid.appendChild(chip);
+      })(charList[ci]);
+    }
+
+    charSec.appendChild(charGrid);
+    body.appendChild(charSec);
+
+    // 3. User cards grid
+    var userSec = document.createElement('div');
+    var userHead = document.createElement('div');
+    userHead.className = 'sec-head';
+    userHead.textContent = tr(snap, 'secUser');
+    userSec.appendChild(userHead);
+
+    var userGrid = document.createElement('div');
+    userGrid.className = 'chip-grid';
+
+    var inhUser = document.createElement('button');
+    inhUser.type = 'button';
+    inhUser.className = 'chip' + (!hasActiveUserOverride ? ' is-selected' : '');
+    inhUser.disabled = popoverBusy;
+    inhUser.textContent = tr(snap, 'chipInherit');
+    inhUser.addEventListener('click', function () {
+      runPopoverMutation(entry, function () {
+        return applyCurrentScopePatch({ userId: INHERIT_SENTINEL });
+      });
+    });
+    userGrid.appendChild(inhUser);
+
+    var noneUser = document.createElement('button');
+    noneUser.type = 'button';
+    var isExplicitNoneUser = hasActiveUserOverride && activeBinding.userId === null;
+    noneUser.className = 'chip' + (isExplicitNoneUser ? ' is-selected' : '');
+    noneUser.disabled = popoverBusy;
+    noneUser.textContent = tr(snap, 'chipVanilla');
+    noneUser.addEventListener('click', function () {
+      runPopoverMutation(entry, function () {
+        return applyCurrentScopePatch({ userId: null });
+      });
+    });
+    userGrid.appendChild(noneUser);
+
+    var userList = Array.isArray(cards.users) ? cards.users : [];
+    for (var ui = 0; ui < userList.length; ui += 1) {
+      (function (card) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        var selected = hasActiveUserOverride && activeBinding.userId === card.id;
+        chip.className = 'chip' + (selected ? ' is-selected' : '');
+        chip.disabled = popoverBusy;
+        chip.title = card.tagline ? card.name + ' — ' + card.tagline : card.name;
+        chip.appendChild(buildAvatarElement(card, 16, false));
+        var txt = document.createElement('span');
+        txt.className = 'chip-text';
+        txt.textContent = card.name || card.id;
+        chip.appendChild(txt);
+        chip.addEventListener('click', function () {
+          runPopoverMutation(entry, function () {
+            return applyCurrentScopePatch({ userId: card.id });
+          });
+        });
+        userGrid.appendChild(chip);
+      })(userList[ui]);
+    }
+
+    userSec.appendChild(userGrid);
+    body.appendChild(userSec);
+    cardEl.appendChild(body);
+
+    // Optional inline status hint
+    if (popoverHint) {
+      var hintEl = document.createElement('div');
+      hintEl.className = 'pop-hint';
+      hintEl.textContent = popoverHint;
+      cardEl.appendChild(hintEl);
+    }
+
+    // Subtle scope boundary caption
+    var scopeNoteEl = document.createElement('div');
+    scopeNoteEl.className = 'pop-scope-note';
+    scopeNoteEl.textContent = tr(snap, 'scopeNote');
+    cardEl.appendChild(scopeNoteEl);
+
+    // --- Bottom Jump Bar ---
+    var footerBar = document.createElement('div');
+    footerBar.className = 'pop-footer';
+
+    var activeEditCard = (resolved && (resolved.character || resolved.user)) || null;
+    if (activeEditCard && activeEditCard.id) {
+      var editKind = resolved && resolved.character ? 'character' : 'user';
+      var editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'jump-btn';
+      editBtn.textContent = tr(snap, 'btnEditCard');
+      editBtn.title = tr(snap, 'tipEditCard');
+      editBtn.addEventListener('click', function () {
+        callRpc('studio.intent', {
+          tab: 'library',
+          action: 'edit',
+          kind: editKind,
+          id: activeEditCard.id,
+          conversationId: convId,
+        })
+          .catch(function () {})
+          .finally(function () {
+            activateSoulStudioSurface(entry);
+          });
+      });
+      footerBar.appendChild(editBtn);
+    }
+
+    var newBtn = document.createElement('button');
+    newBtn.type = 'button';
+    newBtn.className = 'jump-btn';
+    newBtn.textContent = tr(snap, 'btnNewCard');
+    newBtn.title = tr(snap, 'tipNewCard');
+    newBtn.addEventListener('click', function () {
+      callRpc('studio.intent', {
+        tab: 'library',
+        action: 'new',
+        kind: 'character',
+        conversationId: convId,
+      })
+        .catch(function () {})
+        .finally(function () {
+          activateSoulStudioSurface(entry);
+        });
+    });
+    footerBar.appendChild(newBtn);
+
+    var openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'jump-btn is-primary';
+    openBtn.textContent = tr(snap, 'btnSidePanel');
+    openBtn.title = tr(snap, 'tipSidePanel');
+    openBtn.addEventListener('click', function () {
+      callRpc('studio.intent', {
+        tab: 'stage',
+        conversationId: convId,
+      })
+        .catch(function () {})
+        .finally(function () {
+          activateSoulStudioSurface(entry);
+        });
+    });
+    footerBar.appendChild(openBtn);
+
+    cardEl.appendChild(footerBar);
+    root.appendChild(cardEl);
+
+    positionPopover();
+  }
+
+  function removePillEntry(footer, entry) {
+    if (popoverAnchorPill === entry) {
+      closePopover();
+    }
+    try {
+      if (entry && entry.host && entry.host.parentNode) {
+        entry.host.parentNode.removeChild(entry.host);
+      }
+    } catch (_) {}
+    mountedPills.delete(footer);
+  }
+
+  function mountPillIntoFooter(item) {
+    var footer = item.footer;
+    // Ensure zero duplicates inside the same footer
+    var stale = footer.querySelectorAll(':scope > [' + PILL_HOST_ATTR + ']');
+    for (var i = 0; i < stale.length; i += 1) {
+      if (stale[i].parentNode) stale[i].parentNode.removeChild(stale[i]);
+    }
+
+    var host = document.createElement('div');
+    host.setAttribute(PILL_HOST_ATTR, '1');
+    host.setAttribute('translate', 'no');
+    host.setAttribute('data-no-translate', 'true');
+    host.setAttribute('data-ag-no-i18n', '1');
+    host.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin-left:4px;flex-shrink:0;';
+
+    var shadow = host.attachShadow({ mode: 'open' });
+    var styleEl = document.createElement('style');
+    styleEl.textContent = PILL_CSS;
+    shadow.appendChild(styleEl);
+
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pill-btn is-vanilla';
+    shadow.appendChild(btn);
+
+    var convId = resolveConversationIdForEntry(item);
+    var entry = {
+      host: host,
+      shadow: shadow,
+      btn: btn,
+      footer: footer,
+      view: item.view,
+      primary: item.primary,
+      conversationId: convId,
+      snapshot: snapshotCache.get(convId) || null,
+      loading: false,
+      reqSeq: 0,
+    };
+
+    btn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openPopoverForEntry(entry);
+    });
+
+    footer.appendChild(host);
+    mountedPills.set(footer, entry);
+    renderPillEntry(entry);
+    if (!convId) {
+      hadEmptyConvPane = true;
+      fetchEntryState(entry, false);
+    } else if (hadEmptyConvPane && lastPendingDraft && !knownConvIds.has(convId)) {
+      hadEmptyConvPane = false;
+      knownConvIds.add(convId);
+      claimDraftForEntry(entry, convId, lastPendingDraft.workspacePath || '');
+    } else {
+      knownConvIds.add(convId);
+      fetchEntryState(entry, false);
+    }
+    return entry;
+  }
+
+  function syncMount() {
+    if (destroyed) return;
+    var footers = findMainFooters();
+    var activeSet = new Set(footers.map(function (it) { return it.footer; }));
+
+    // Remove pills whose footers disappeared or moved out of main composer
+    Array.from(mountedPills.entries()).forEach(function (pair) {
+      var footer = pair[0];
+      var entry = pair[1];
+      if (!activeSet.has(footer) || !footer.isConnected || !entry.host.isConnected) {
+        removePillEntry(footer, entry);
+      }
+    });
+
+    var primaryHost = null;
+    for (var i = 0; i < footers.length; i += 1) {
+      var item = footers[i];
+      var entry = mountedPills.get(item.footer);
+      if (!entry) {
+        entry = mountPillIntoFooter(item);
+      } else {
+        var nextConvId = resolveConversationIdForEntry(item);
+        entry.view = item.view;
+        entry.primary = item.primary;
+        if (entry.conversationId !== nextConvId) {
+          var prevConvId = entry.conversationId;
+          var prevSnap = entry.snapshot;
+          entry.conversationId = nextConvId;
+          entry.snapshot = snapshotCache.get(nextConvId) || null;
+          renderPillEntry(entry);
+          if (!nextConvId) {
+            hadEmptyConvPane = true;
+            fetchEntryState(entry, true);
+          } else if (!prevConvId && (lastPendingDraft || extractValidPendingDraft(prevSnap))) {
+            hadEmptyConvPane = false;
+            knownConvIds.add(nextConvId);
+            var wsForClaim =
+              (lastPendingDraft && lastPendingDraft.workspacePath) ||
+              (prevSnap && prevSnap.workspacePath) ||
+              '';
+            claimDraftForEntry(entry, nextConvId, wsForClaim);
+          } else {
+            knownConvIds.add(nextConvId);
+            fetchEntryState(entry, true);
+          }
+        }
+      }
+      if (item.primary) primaryHost = entry.host;
+    }
+
+    // Keep #agy-soul-pill-host strictly unique on the primary pane
+    var allHosts = document.querySelectorAll('[' + PILL_HOST_ATTR + ']');
+    for (var j = 0; j < allHosts.length; j += 1) {
+      var h = allHosts[j];
+      if (h === primaryHost) {
+        if (h.id !== PILL_HOST_ID) h.id = PILL_HOST_ID;
+      } else if (h.id === PILL_HOST_ID) {
+        h.removeAttribute('id');
+      }
+    }
+  }
+
+  function scheduleSync() {
+    if (destroyed || syncDebounceTimer) return;
+    syncDebounceTimer = setTimeout(function () {
+      syncDebounceTimer = null;
+      syncMount();
+    }, 110);
+  }
+
+  function onDocumentPointerDown(ev) {
+    if (!popoverOpen) return;
+    var path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+    for (var i = 0; i < path.length; i += 1) {
+      var node = path[i];
+      if (node === popoverHost) return;
+      if (popoverAnchorPill && node === popoverAnchorPill.host) return;
+    }
+    closePopover();
+  }
+
+  function onDocumentKeyDown(ev) {
+    if (popoverOpen && ev && ev.key === 'Escape') {
+      ev.stopPropagation();
+      closePopover();
+    }
+  }
+
+  function onWindowResize() {
+    if (popoverOpen) positionPopover();
+  }
+
+  function onRouteMaybeChanged() {
+    var nextPath = String((window.location && window.location.pathname) || '');
+    if (nextPath !== lastLocationPath) {
+      lastLocationPath = nextPath;
+      scheduleSync();
+    }
+  }
+
+  function connectSse() {
+    if (destroyed || typeof window.EventSource !== 'function') return;
+    try {
+      eventSource = new window.EventSource(EVENTS_URL);
+      eventSource.onmessage = function (ev) {
+        if (destroyed) return;
+        try {
+          var msg = JSON.parse(ev.data || '{}');
+          if (msg && msg.type === 'teardown') {
+            cleanup();
+            return;
+          }
+          if (msg && msg.type === 'state-changed') {
+            refreshAllPills(true);
+          }
+        } catch (_) {}
+      };
+    } catch (_) {
+      eventSource = null;
+    }
+  }
+
+  function cleanup() {
+    if (destroyed) return;
+    destroyed = true;
+
+    if (syncDebounceTimer) {
+      clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = null;
+    }
+    if (pathPollTimer) {
+      clearInterval(pathPollTimer);
+      pathPollTimer = null;
+    }
+    if (hintClearTimer) {
+      clearTimeout(hintClearTimer);
+      hintClearTimer = null;
+    }
+    if (domObserver) {
+      try { domObserver.disconnect(); } catch (_) {}
+      domObserver = null;
+    }
+    if (eventSource) {
+      try { eventSource.close(); } catch (_) {}
+      eventSource = null;
+    }
+
+    document.removeEventListener('mousedown', onDocumentPointerDown, true);
+    document.removeEventListener('keydown', onDocumentKeyDown, true);
+    window.removeEventListener('resize', onWindowResize);
+    window.removeEventListener('popstate', onRouteMaybeChanged);
+    window.removeEventListener('hashchange', onRouteMaybeChanged);
+
+    closePopover();
+    if (popoverHost && popoverHost.parentNode) {
+      try { popoverHost.parentNode.removeChild(popoverHost); } catch (_) {}
+    }
+    popoverHost = null;
+    popoverShadow = null;
+
+    Array.from(mountedPills.entries()).forEach(function (pair) {
+      removePillEntry(pair[0], pair[1]);
+    });
+    mountedPills.clear();
+    snapshotCache.clear();
+    lastPendingDraft = null;
+    hadEmptyConvPane = false;
+    knownConvIds.clear();
+    claimingDraftKey = '';
+    activationInFlight = null;
+
+    try {
+      var leftovers = document.querySelectorAll('[' + PILL_HOST_ATTR + '], #' + PILL_HOST_ID + ', #' + POPOVER_HOST_ID + ', #' + LOADER_SCRIPT_ID);
+      for (var i = 0; i < leftovers.length; i += 1) {
+        if (leftovers[i].parentNode) leftovers[i].parentNode.removeChild(leftovers[i]);
+      }
+    } catch (_) {}
+
+    if (window.__AGY_SOUL_PILL_CLEANUP__ === cleanup) {
+      try { delete window.__AGY_SOUL_PILL_CLEANUP__; } catch (_) { window.__AGY_SOUL_PILL_CLEANUP__ = undefined; }
+    }
+  }
+
+  window.__AGY_SOUL_PILL_CLEANUP__ = cleanup;
+
+  document.addEventListener('mousedown', onDocumentPointerDown, true);
+  document.addEventListener('keydown', onDocumentKeyDown, true);
+  window.addEventListener('resize', onWindowResize);
+  window.addEventListener('popstate', onRouteMaybeChanged);
+  window.addEventListener('hashchange', onRouteMaybeChanged);
+
+  if (typeof window.MutationObserver === 'function') {
+    var rootTarget = document.body || document.documentElement;
+    if (rootTarget) {
+      domObserver = new window.MutationObserver(function (mutations) {
+        if (destroyed) return;
+        for (var i = 0; i < mutations.length; i += 1) {
+          var m = mutations[i];
+          // Ignore our own host mutations
+          if (m.target && m.target.nodeType === 1) {
+            if (m.target.id === POPOVER_HOST_ID || m.target.hasAttribute(PILL_HOST_ATTR)) continue;
+          }
+          scheduleSync();
+          break;
+        }
+      });
+      domObserver.observe(rootTarget, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-cascade-id', 'data-pane-unfocused'],
+      });
+    }
+  }
+
+  pathPollTimer = setInterval(onRouteMaybeChanged, 2200);
+
+  syncMount();
+  connectSse();
+})();
+`;
 }

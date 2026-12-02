@@ -5,21 +5,40 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveAppDataDir } from '../../core/paths.mjs';
+import { normalizeLanguage } from '../../core/i18n.mjs';
+import { resolveAppDataDir, resolveInstalledPluginName } from '../../core/paths.mjs';
 import { buildHostPillScript } from './host_pill_script.mjs';
-import {
-  getHeaderCaseInsensitive,
-  readHttpBody,
-  safeTokenEquals,
-} from './http_utils.mjs';
 
 const DEFAULT_FALLBACK_CDP_PORT = 9339;
+const DEFAULT_CDP_PROBE_TIMEOUT_MS = 600;
 const DEFAULT_REATTACH_INTERVAL_MS = 15_000;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 25_000;
 const DEFAULT_INTENT_TTL_MS = 20_000;
 const MAX_RPC_BODY_BYTES = 256 * 1024;
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+
+function safeTokenEquals(a, b) {
+  const sa = String(a ?? '');
+  const sb = String(b ?? '');
+  if (!sa || !sb) return false;
+  const ba = Buffer.from(sa, 'utf8');
+  const bb = Buffer.from(sb, 'utf8');
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
+function getHeaderCaseInsensitive(headers, name) {
+  if (!headers || typeof headers !== 'object') return '';
+  const target = name.toLowerCase();
+  for (const [key, val] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) {
+      return Array.isArray(val) ? String(val[0] ?? '') : String(val ?? '');
+    }
+  }
+  return '';
+}
 
 function isValidPort(port) {
   const n = Number(port);
@@ -106,27 +125,43 @@ export function discoverHubPorts(env = process.env) {
   return ports;
 }
 
-function getDefaultDevToolsActivePortFiles(env = process.env) {
+export function getDefaultDevToolsActivePortFiles(env = process.env, platform = process.platform) {
   const files = [];
-  const explicitFile = String(env?.AGY_BROWSER_ACTIVE_PORT_FILE || '').trim();
-  if (explicitFile) files.push(explicitFile);
+  const seen = new Set();
+  const pathImpl = platform === 'win32' ? path.win32 : platform === process.platform ? path : path.posix;
+  const pushUnique = (p) => {
+    const clean = String(p || '').trim();
+    if (!clean) return;
+    const key = platform === 'win32' ? clean.toLowerCase() : clean;
+    if (seen.has(key)) return;
+    seen.add(key);
+    files.push(clean);
+  };
 
-  const home = env?.HOME || os.homedir();
-  if (process.platform === 'win32') {
-    const roaming = env?.APPDATA || path.join(home, 'AppData', 'Roaming');
-    files.push(path.join(roaming, 'Antigravity', 'DevToolsActivePort'));
-    files.push(path.join(roaming, 'antigravity', 'DevToolsActivePort'));
-  } else if (process.platform === 'darwin') {
-    files.push(path.join(home, 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort'));
-    files.push(path.join(home, 'Library', 'Application Support', 'antigravity', 'DevToolsActivePort'));
+  const explicitFile = String(env?.AGY_BROWSER_ACTIVE_PORT_FILE || '').trim();
+  if (explicitFile) pushUnique(explicitFile);
+
+  const home = env?.HOME || env?.USERPROFILE || os.homedir();
+  if (platform === 'win32') {
+    const localAppData = env?.LOCALAPPDATA || pathImpl.join(home, 'AppData', 'Local');
+    const roaming = env?.APPDATA || pathImpl.join(home, 'AppData', 'Roaming');
+    pushUnique(pathImpl.join(localAppData, 'Antigravity', 'User Data', 'DevToolsActivePort'));
+    pushUnique(pathImpl.join(localAppData, 'antigravity', 'User Data', 'DevToolsActivePort'));
+    pushUnique(pathImpl.join(localAppData, 'Antigravity', 'DevToolsActivePort'));
+    pushUnique(pathImpl.join(roaming, 'Antigravity', 'DevToolsActivePort'));
+    pushUnique(pathImpl.join(roaming, 'antigravity', 'DevToolsActivePort'));
+  } else if (platform === 'darwin') {
+    pushUnique(pathImpl.join(home, 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort'));
+    pushUnique(pathImpl.join(home, 'Library', 'Application Support', 'antigravity', 'DevToolsActivePort'));
+    pushUnique(pathImpl.join(home, 'Library', 'Application Support', 'Antigravity', 'User Data', 'DevToolsActivePort'));
   } else {
-    const xdg = env?.XDG_CONFIG_HOME || path.join(home, '.config');
-    files.push(path.join(xdg, 'Antigravity', 'DevToolsActivePort'));
-    files.push(path.join(xdg, 'antigravity', 'DevToolsActivePort'));
-    const homeDotConfig = path.join(home, '.config');
-    if (path.resolve(homeDotConfig) !== path.resolve(xdg)) {
-      files.push(path.join(homeDotConfig, 'Antigravity', 'DevToolsActivePort'));
-      files.push(path.join(homeDotConfig, 'antigravity', 'DevToolsActivePort'));
+    const xdg = env?.XDG_CONFIG_HOME || pathImpl.join(home, '.config');
+    pushUnique(pathImpl.join(xdg, 'Antigravity', 'DevToolsActivePort'));
+    pushUnique(pathImpl.join(xdg, 'antigravity', 'DevToolsActivePort'));
+    const homeDotConfig = pathImpl.join(home, '.config');
+    if (pathImpl.resolve(homeDotConfig) !== pathImpl.resolve(xdg)) {
+      pushUnique(pathImpl.join(homeDotConfig, 'Antigravity', 'DevToolsActivePort'));
+      pushUnique(pathImpl.join(homeDotConfig, 'antigravity', 'DevToolsActivePort'));
     }
   }
   return files;
@@ -178,12 +213,16 @@ function httpGetJsonLoopback(port, pathname, timeoutMs = 1500, host = '127.0.0.1
 /**
  * Discover loopback CDP port in strict precedence order:
  * 1. `env.AGY_SOUL_CDP_PORT`
- * 2. `~/.config/Antigravity/DevToolsActivePort` (and platform equivalents)
- * 3. `~/.config/antigravity/DevToolsActivePort`
- * 4. Probe `127.0.0.1:9339` fallback
+ * 2. Platform `DevToolsActivePort` candidate files (probing each via fast loopback `/json/version` so stale files never block fallback)
+ * 3. Probe `127.0.0.1:9339` fallback
  *
  * @param {Record<string, string | undefined>} [env]
- * @param {{ devToolsPortFiles?: string[], probePort?: (port: number) => Promise<boolean> }} [opts]
+ * @param {{
+ *   devToolsPortFiles?: string[],
+ *   probePort?: (port: number) => Promise<boolean>,
+ *   probeTimeoutMs?: number,
+ *   platform?: string,
+ * }} [opts]
  * @returns {Promise<number | null>}
  */
 export async function discoverCdpPort(env = process.env, opts = {}) {
@@ -192,27 +231,49 @@ export async function discoverCdpPort(env = process.env, opts = {}) {
     return Number(envPortRaw);
   }
 
-  const files = Array.isArray(opts.devToolsPortFiles)
-    ? opts.devToolsPortFiles
-    : getDefaultDevToolsActivePortFiles(env);
-  for (const file of files) {
-    const port = readPortFromDevToolsFile(file);
-    if (port) return port;
-  }
+  const probeTimeoutMs =
+    Number.isInteger(opts.probeTimeoutMs) && opts.probeTimeoutMs >= 50
+      ? opts.probeTimeoutMs
+      : DEFAULT_CDP_PROBE_TIMEOUT_MS;
 
   const probe =
     typeof opts.probePort === 'function'
       ? opts.probePort
       : async (port) => {
           try {
-            await httpGetJsonLoopback(port, '/json/version', 750, '127.0.0.1');
+            await httpGetJsonLoopback(port, '/json/version', probeTimeoutMs, '127.0.0.1');
             return true;
           } catch {
             return false;
           }
         };
 
-  if (await probe(DEFAULT_FALLBACK_CDP_PORT)) {
+  const probedPorts = new Map();
+  const isPortLive = async (port) => {
+    if (!isValidPort(port)) return false;
+    const portNum = Number(port);
+    if (probedPorts.has(portNum)) return probedPorts.get(portNum);
+    let live = false;
+    try {
+      live = Boolean(await probe(portNum));
+    } catch {
+      live = false;
+    }
+    probedPorts.set(portNum, live);
+    return live;
+  };
+
+  const files = Array.isArray(opts.devToolsPortFiles)
+    ? opts.devToolsPortFiles
+    : getDefaultDevToolsActivePortFiles(env, opts.platform || process.platform);
+  for (const file of files) {
+    const port = readPortFromDevToolsFile(file);
+    if (port && (await isPortLive(port))) {
+      return port;
+    }
+  }
+
+  if (await isPortLive(DEFAULT_FALLBACK_CDP_PORT)) {
     return DEFAULT_FALLBACK_CDP_PORT;
   }
   return null;
@@ -304,23 +365,55 @@ export function selectHubTargets(targets = [], { hubPorts = null, bridgeOrigin =
   return candidates.sort((a, b) => b.score - a.score).map((c) => c.target);
 }
 
-// ------------------------------------------------ Ephemeral Loopback WebSocket (Node 22 WebSocket)
+// ------------------------------------------------ Raw RFC-6455 Loopback WebSocket (node:net + node:crypto)
+
+function encodeWsClientFrame(opcode, payloadBuf) {
+  const payload = Buffer.isBuffer(payloadBuf) ? payloadBuf : Buffer.from(String(payloadBuf || ''), 'utf8');
+  const len = payload.length;
+  const mask = crypto.randomBytes(4);
+  let header;
+  if (len < 126) {
+    header = Buffer.alloc(6);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 0x80 | len;
+    mask.copy(header, 2);
+  } else if (len < 65536) {
+    header = Buffer.alloc(8);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 0x80 | 126;
+    header.writeUInt16BE(len, 2);
+    mask.copy(header, 4);
+  } else {
+    header = Buffer.alloc(14);
+    header[0] = 0x80 | (opcode & 0x0f);
+    header[1] = 0x80 | 127;
+    header.writeBigUInt64BE(BigInt(len), 2);
+    mask.copy(header, 10);
+  }
+  const masked = Buffer.allocUnsafe(len);
+  for (let i = 0; i < len; i += 1) {
+    masked[i] = payload[i] ^ mask[i & 3];
+  }
+  return Buffer.concat([header, masked]);
+}
 
 /**
- * Minimal loopback CDP WebSocket client using Node's built-in `WebSocket`.
- * Strictly zero `Runtime.enable` / `Page.enable`, designed for single-shot
- * ephemeral `Runtime.evaluate` followed by immediate close.
+ * Minimal raw RFC-6455 loopback WebSocket client using `node:net` + `node:crypto`.
+ * Strictly zero persistent listeners, zero `Runtime.enable` / `Page.enable`, designed
+ * for single-shot ephemeral `Runtime.evaluate` followed by immediate close.
  */
 export class CdpSession {
-  constructor(ws) {
-    this.ws = ws;
+  constructor(socket, initialHead = Buffer.alloc(0)) {
+    this.socket = socket;
     this.nextId = 1;
     this.pending = new Map();
     this.closed = false;
+    this._rxBuf = initialHead.length > 0 ? Buffer.from(initialHead) : Buffer.alloc(0);
+    this._fragChunks = [];
 
-    ws.addEventListener('message', (event) => {
-      const text = typeof event.data === 'string' ? event.data : String(event.data ?? '');
-      this._dispatch(text);
+    socket.on('data', (chunk) => {
+      this._rxBuf = this._rxBuf.length === 0 ? chunk : Buffer.concat([this._rxBuf, chunk]);
+      this._drainFrames();
     });
 
     const onEnd = () => {
@@ -332,8 +425,65 @@ export class CdpSession {
       this.pending.clear();
     };
 
-    ws.addEventListener('close', onEnd);
-    ws.addEventListener('error', onEnd);
+    socket.on('close', onEnd);
+    socket.on('end', onEnd);
+    socket.on('error', () => {});
+  }
+
+  _drainFrames() {
+    while (this._rxBuf.length >= 2) {
+      const b0 = this._rxBuf[0];
+      const b1 = this._rxBuf[1];
+      const fin = (b0 & 0x80) !== 0;
+      const opcode = b0 & 0x0f;
+      const isMasked = (b1 & 0x80) !== 0;
+      let payloadLen = b1 & 0x7f;
+      let offset = 2;
+
+      if (payloadLen === 126) {
+        if (this._rxBuf.length < 4) return;
+        payloadLen = this._rxBuf.readUInt16BE(2);
+        offset = 4;
+      } else if (payloadLen === 127) {
+        if (this._rxBuf.length < 10) return;
+        payloadLen = Number(this._rxBuf.readBigUInt64BE(2));
+        offset = 10;
+      }
+
+      const maskLen = isMasked ? 4 : 0;
+      if (this._rxBuf.length < offset + maskLen + payloadLen) return;
+
+      let body = this._rxBuf.subarray(offset + maskLen, offset + maskLen + payloadLen);
+      if (isMasked) {
+        const mask = this._rxBuf.subarray(offset, offset + 4);
+        const unmasked = Buffer.allocUnsafe(payloadLen);
+        for (let i = 0; i < payloadLen; i += 1) unmasked[i] = body[i] ^ mask[i & 3];
+        body = unmasked;
+      }
+      this._rxBuf = this._rxBuf.subarray(offset + maskLen + payloadLen);
+
+      if (opcode === 0x08) {
+        this.close();
+        return;
+      }
+      if (opcode === 0x09) {
+        try {
+          this.socket.write(encodeWsClientFrame(0x0a, body.subarray(0, 125)));
+        } catch {
+          // Ignore pong write error
+        }
+        continue;
+      }
+      if (opcode === 0x0a) continue;
+
+      if (opcode === 0x01 || opcode === 0x00) {
+        this._fragChunks.push(Buffer.from(body));
+        if (!fin) continue;
+        const text = Buffer.concat(this._fragChunks).toString('utf8');
+        this._fragChunks = [];
+        this._dispatch(text);
+      }
+    }
   }
 
   _dispatch(text) {
@@ -352,57 +502,92 @@ export class CdpSession {
   }
 
   static connect(wsUrl, timeoutMs = 2800) {
-    let u;
-    try {
-      u = new URL(wsUrl);
-    } catch (err) {
-      return Promise.reject(err);
-    }
+    const u = new URL(wsUrl);
     if (u.protocol !== 'ws:' || (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost')) {
       return Promise.reject(new Error(`Refusing non-loopback CDP WebSocket URL: ${wsUrl}`));
     }
+    const port = Number(u.port || 80);
+    const host = u.hostname === 'localhost' ? '127.0.0.1' : u.hostname;
+    const pathAndQuery = `${u.pathname || '/'}${u.search || ''}`;
+    const wsKey = crypto.randomBytes(16).toString('base64');
+    const expectedAccept = crypto.createHash('sha1').update(`${wsKey}${WS_GUID}`).digest('base64');
 
     return new Promise((resolve, reject) => {
       let settled = false;
-      const ws = new WebSocket(wsUrl);
+      let headerBuf = Buffer.alloc(0);
+      const socket = net.createConnection({ host, port });
 
       const fail = (err) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        try {
-          ws.close();
-        } catch {
-          // Ignore close errors during failed connect
-        }
+        try { socket.destroy(); } catch { /* ignore */ }
         reject(err);
       };
 
       const timer = setTimeout(() => fail(new Error(`CDP WebSocket timeout: ${wsUrl}`)), timeoutMs);
 
-      const onOpen = () => {
-        if (settled) return;
+      const onData = (chunk) => {
+        headerBuf = headerBuf.length === 0 ? chunk : Buffer.concat([headerBuf, chunk]);
+        const sepIdx = headerBuf.indexOf('\r\n\r\n');
+        if (sepIdx < 0) {
+          if (headerBuf.length > 16384) fail(new Error('CDP handshake header too large'));
+          return;
+        }
+        const headText = headerBuf.subarray(0, sepIdx).toString('latin1');
+        const remainder = headerBuf.subarray(sepIdx + 4);
+        const lines = headText.split('\r\n');
+        const statusLine = lines[0] || '';
+        if (!/^HTTP\/1\.1\s+101\b/i.test(statusLine)) {
+          fail(new Error(`CDP upgrade rejected: ${statusLine}`));
+          return;
+        }
+        let acceptHeader = '';
+        for (let i = 1; i < lines.length; i += 1) {
+          const colon = lines[i].indexOf(':');
+          if (colon > 0 && lines[i].slice(0, colon).trim().toLowerCase() === 'sec-websocket-accept') {
+            acceptHeader = lines[i].slice(colon + 1).trim();
+            break;
+          }
+        }
+        if (acceptHeader && acceptHeader !== expectedAccept) {
+          fail(new Error('CDP Sec-WebSocket-Accept mismatch'));
+          return;
+        }
         settled = true;
         clearTimeout(timer);
-        ws.removeEventListener('open', onOpen);
-        ws.removeEventListener('error', onError);
-        ws.removeEventListener('close', onPrematureClose);
-        resolve(new CdpSession(ws));
+        socket.off('data', onData);
+        socket.off('error', onErr);
+        socket.off('close', onPrematureClose);
+        socket.setNoDelay?.(true);
+        const session = new CdpSession(socket, remainder);
+        if (remainder.length > 0) session._drainFrames();
+        resolve(session);
       };
 
-      const onError = (ev) => fail(ev?.error || new Error(`CDP WebSocket error: ${wsUrl}`));
+      const onErr = (err) => fail(err);
       const onPrematureClose = () => fail(new Error('CDP socket closed during handshake'));
 
-      ws.addEventListener('open', onOpen);
-      ws.addEventListener('error', onError);
-      ws.addEventListener('close', onPrematureClose);
+      socket.on('data', onData);
+      socket.on('error', onErr);
+      socket.on('close', onPrematureClose);
+      socket.on('connect', () => {
+        const reqLines = [
+          `GET ${pathAndQuery} HTTP/1.1`,
+          `Host: ${host}:${port}`,
+          'Upgrade: websocket',
+          'Connection: Upgrade',
+          `Sec-WebSocket-Key: ${wsKey}`,
+          'Sec-WebSocket-Version: 13',
+          '\r\n',
+        ];
+        socket.write(reqLines.join('\r\n'));
+      });
     });
   }
 
   send(method, params = {}, timeoutMs = 4000) {
-    if (this.closed || this.ws.readyState !== WebSocket.OPEN) {
-      return Promise.reject(new Error('CDP session closed'));
-    }
+    if (this.closed) return Promise.reject(new Error('CDP session closed'));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -420,7 +605,7 @@ export class CdpSession {
         },
       });
       try {
-        this.ws.send(JSON.stringify({ id, method, params }));
+        this.socket.write(encodeWsClientFrame(0x01, JSON.stringify({ id, method, params })));
       } catch (err) {
         clearTimeout(timer);
         this.pending.delete(id);
@@ -454,9 +639,17 @@ export class CdpSession {
     }
     this.pending.clear();
     try {
-      this.ws.close(1000, 'done');
+      this.socket.write(encodeWsClientFrame(0x08, Buffer.alloc(0)));
     } catch {
-      // Ignore close errors
+      // Ignore write error on closing socket
+    }
+    try {
+      this.socket.end();
+      setTimeout(() => {
+        try { this.socket.destroy(); } catch { /* ignore */ }
+      }, 40).unref?.();
+    } catch {
+      // Ignore
     }
   }
 }
@@ -507,7 +700,7 @@ function compactCardForPill(card) {
   };
 }
 
-function buildCompactStateSnapshot(snapshot) {
+function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
   const resolved = snapshot?.resolved
     ? {
         active: Boolean(snapshot.resolved.active),
@@ -519,17 +712,49 @@ function buildCompactStateSnapshot(snapshot) {
         mode: snapshot.resolved.mode === 'immersive' ? 'immersive' : 'companion',
         source: String(snapshot.resolved.source || 'none'),
         sources: snapshot.resolved.sources || { character: 'none', user: 'none', mode: 'none' },
+        isDraft: Boolean(snapshot.resolved.isDraft),
+        draftToken: String(snapshot.resolved.draftToken || ''),
         character: compactCardForPill(snapshot.resolved.character),
         user: compactCardForPill(snapshot.resolved.user),
       }
     : null;
 
+  const stateRevision =
+    Number.isInteger(snapshot?.stateRevision) && snapshot.stateRevision >= 0
+      ? snapshot.stateRevision
+      : Number.isInteger(fallbackRevision) && fallbackRevision >= 0
+        ? fallbackRevision
+        : 0;
+
+  const pendingDraft =
+    snapshot?.pendingDraft !== undefined
+      ? snapshot.pendingDraft
+      : (snapshot?.bindings?.pendingDraft ?? null);
+  const isDraft = Boolean(
+    snapshot?.isDraft !== undefined ? snapshot.isDraft : resolved?.isDraft,
+  );
+  const hostCompat =
+    snapshot?.hostCompat && typeof snapshot.hostCompat === 'object'
+      ? { ...snapshot.hostCompat }
+      : null;
+  const rawLanguage =
+    typeof snapshot?.settings?.language === 'string' && snapshot.settings.language.trim()
+      ? snapshot.settings.language.trim()
+      : typeof snapshot?.language === 'string' && snapshot.language.trim()
+        ? snapshot.language.trim()
+        : '';
+  const language = normalizeLanguage(rawLanguage);
+
   return {
     ok: true,
+    stateRevision,
+    language,
     conversationId: String(snapshot?.conversationId || ''),
     workspacePath: String(snapshot?.workspacePath || ''),
+    isDraft,
+    pendingDraft,
+    hostCompat,
     resolved,
-    deliveryStatus: snapshot?.deliveryStatus || null,
     favorites: Array.isArray(snapshot?.favorites) ? snapshot.favorites : [],
     cards: {
       characters: Array.isArray(snapshot?.cards?.characters)
@@ -539,9 +764,41 @@ function buildCompactStateSnapshot(snapshot) {
         ? snapshot.cards.users.map(compactCardForPill).filter(Boolean)
         : [],
     },
-    bindings: snapshot?.bindings || { version: 1, global: {}, workspaces: {}, conversations: {}, favorites: [] },
+    bindings: snapshot?.bindings || {
+      version: 1,
+      global: {},
+      workspaces: {},
+      conversations: {},
+      favorites: [],
+      pendingDraft: null,
+    },
     memorySummary: snapshot?.memorySummary || { enabled: false, pendingReflection: false },
   };
+}
+
+function readRequestBody(req, maxBytes = MAX_RPC_BODY_BYTES) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let failed = false;
+    req.on('data', (chunk) => {
+      if (failed) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        failed = true;
+        reject(Object.assign(new Error('Request body too large'), { status: 413, code: 'PAYLOAD_TOO_LARGE' }));
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!failed) resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', (err) => {
+      if (!failed) reject(err);
+    });
+  });
 }
 
 /**
@@ -569,9 +826,12 @@ export function createPillBridge({
   controller,
   env = process.env,
   enabled = true,
+  pluginName = '',
+  pluginRoot = '',
   onIntent = null,
   cdpDeps = null,
 } = {}) {
+  const resolvedPluginName = resolveInstalledPluginName({ pluginName, pluginRoot, env });
   const deps = cdpDeps && typeof cdpDeps === 'object' ? cdpDeps : {};
   const nowFn = typeof deps.now === 'function' ? deps.now : () => Date.now();
   const reattachIntervalMs =
@@ -600,14 +860,33 @@ export function createPillBridge({
   let lastError = '';
   let lastAttachAt = null;
   let lastTargetWsUrls = [];
+  let stateNotifyCount = 0;
 
   let reattachTimer = null;
   let heartbeatTimer = null;
   let attachInFlight = null;
   let pendingIntent = null; // { intent, expiresAt }
 
+  /** @type {Set<string>} */
+  const attachedTargetIds = new Set();
+  /** @type {Map<string, string>} */
+  const attachedTargetWsById = new Map();
+
   /** @type {Set<http.ServerResponse>} */
   const sseClients = new Set();
+
+  function getTargetKey(target) {
+    return String(target?.id || target?.webSocketDebuggerUrl || '').trim();
+  }
+
+  function getControllerRevision() {
+    try {
+      const rev = controller?.getStateRevision?.();
+      return Number.isInteger(rev) && rev >= 0 ? rev : 0;
+    } catch {
+      return 0;
+    }
+  }
 
   function getStatus() {
     return {
@@ -725,38 +1004,188 @@ export function createPillBridge({
         conversationId: data.conversationId ?? '',
         workspacePath: data.workspacePath || '',
       });
-      return { status: 200, json: buildCompactStateSnapshot(snapshot) };
+      return { status: 200, json: buildCompactStateSnapshot(snapshot, getControllerRevision()) };
     }
 
     if (action === 'binding.set') {
       if (!controller || typeof controller.dispatchPost !== 'function') {
         return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
       }
-      const res = await controller.dispatchPost('/api/binding/set', data);
+      const rawScope = typeof data.scope === 'string' ? data.scope.trim() : '';
+      if (rawScope === 'global' || rawScope === 'workspace' || rawScope !== 'conversation') {
+        return {
+          status: 400,
+          json: {
+            ok: false,
+            code: 'SCOPE_FORBIDDEN',
+            error: 'Pill only modifies current conversation scope',
+          },
+        };
+      }
+      const convId = typeof data.conversationId === 'string' ? data.conversationId.trim() : '';
+      if (!convId) {
+        return {
+          status: 400,
+          json: {
+            ok: false,
+            code: 'CONVERSATION_REQUIRED',
+            error: 'conversationId is required for conversation scope',
+          },
+        };
+      }
+      const res = await controller.dispatchPost('/api/binding/set', {
+        ...data,
+        scope: 'conversation',
+        conversationId: convId,
+      });
       if (res.status === 200) {
         notifyStateChanged({
           action: 'binding.set',
-          conversationId: typeof data.conversationId === 'string' ? data.conversationId : '',
+          conversationId: convId,
         });
-        return { status: 200, json: buildCompactStateSnapshot(res.json) };
+        return { status: 200, json: buildCompactStateSnapshot(res.json, getControllerRevision()) };
       }
       return { status: res.status || 400, json: res.json || { ok: false, error: 'binding.set failed' } };
+    }
+
+    if (action === 'draft.set') {
+      if (!controller || typeof controller.dispatchPost !== 'function') {
+        return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
+      }
+      const res = await controller.dispatchPost('/api/draft/set', data);
+      if (res.status === 200) {
+        notifyStateChanged({
+          action: 'draft.set',
+          conversationId: '',
+        });
+        return { status: 200, json: buildCompactStateSnapshot(res.json, getControllerRevision()) };
+      }
+      return { status: res.status || 400, json: res.json || { ok: false, error: 'draft.set failed' } };
+    }
+
+    if (action === 'draft.clear') {
+      if (!controller || typeof controller.dispatchPost !== 'function') {
+        return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
+      }
+      const res = await controller.dispatchPost('/api/draft/clear', data);
+      if (res.status === 200) {
+        notifyStateChanged({
+          action: 'draft.clear',
+          conversationId: '',
+        });
+        return { status: 200, json: buildCompactStateSnapshot(res.json, getControllerRevision()) };
+      }
+      return { status: res.status || 400, json: res.json || { ok: false, error: 'draft.clear failed' } };
+    }
+
+    if (action === 'draft.claim') {
+      if (!controller || typeof controller.dispatchPost !== 'function') {
+        return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
+      }
+      const convId = typeof data.conversationId === 'string' ? data.conversationId.trim() : '';
+      if (!convId) {
+        return {
+          status: 400,
+          json: {
+            ok: false,
+            code: 'CONVERSATION_REQUIRED',
+            error: 'conversationId is required for draft.claim',
+          },
+        };
+      }
+      const res = await controller.dispatchPost('/api/draft/claim', {
+        ...data,
+        conversationId: convId,
+      });
+      if (res.status === 200) {
+        notifyStateChanged({
+          action: 'draft.claim',
+          conversationId: convId,
+        });
+        const compact = buildCompactStateSnapshot(res.json, getControllerRevision());
+        return {
+          status: 200,
+          json: {
+            ...compact,
+            ...(typeof res.json?.claimed === 'boolean' ? { claimed: res.json.claimed } : {}),
+          },
+        };
+      }
+      return { status: res.status || 400, json: res.json || { ok: false, error: 'draft.claim failed' } };
     }
 
     if (action === 'favorites.apply') {
       if (!controller || typeof controller.dispatchPost !== 'function') {
         return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
       }
+      const rawScope = typeof data.scope === 'string' ? data.scope.trim() : '';
+      if (
+        rawScope === 'global' ||
+        rawScope === 'workspace' ||
+        (rawScope && rawScope !== 'conversation' && rawScope !== 'draft')
+      ) {
+        return {
+          status: 400,
+          json: {
+            ok: false,
+            code: 'SCOPE_FORBIDDEN',
+            error: 'Pill only modifies current conversation scope',
+          },
+        };
+      }
+      const convId = typeof data.conversationId === 'string' ? data.conversationId.trim() : '';
+      if (rawScope === 'draft' || !convId) {
+        if (typeof controller.buildBootstrapSnapshot !== 'function') {
+          return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
+        }
+        const targetId = String(data.id || data.favorite?.id || '').trim();
+        const snap = controller.buildBootstrapSnapshot({
+          conversationId: '',
+          workspacePath: data.workspacePath || '',
+        });
+        const favs = Array.isArray(snap?.favorites) ? snap.favorites : [];
+        const found = favs.find((f) => f && f.id === targetId);
+        if (!found) {
+          return {
+            status: 404,
+            json: {
+              ok: false,
+              code: 'FAVORITE_NOT_FOUND',
+              error: `Favorite not found: ${targetId}`,
+            },
+          };
+        }
+        const res = await controller.dispatchPost('/api/draft/set', {
+          workspacePath: data.workspacePath || '',
+          patch: {
+            characterId: found.characterId ?? null,
+            userId: found.userId ?? null,
+            mode: found.mode ?? null,
+          },
+        });
+        if (res.status === 200) {
+          notifyStateChanged({
+            action: 'favorites.apply',
+            scope: 'draft',
+            conversationId: '',
+          });
+          return { status: 200, json: buildCompactStateSnapshot(res.json, getControllerRevision()) };
+        }
+        return { status: res.status || 400, json: res.json || { ok: false, error: 'favorites.apply failed' } };
+      }
+
       const res = await controller.dispatchPost('/api/favorites/save', {
         ...data,
+        scope: 'conversation',
+        conversationId: convId,
         action: 'apply',
       });
       if (res.status === 200) {
         notifyStateChanged({
           action: 'favorites.apply',
-          conversationId: typeof data.conversationId === 'string' ? data.conversationId : '',
+          conversationId: convId,
         });
-        return { status: 200, json: buildCompactStateSnapshot(res.json) };
+        return { status: 200, json: buildCompactStateSnapshot(res.json, getControllerRevision()) };
       }
       return { status: res.status || 400, json: res.json || { ok: false, error: 'favorites.apply failed' } };
     }
@@ -771,7 +1200,7 @@ export function createPillBridge({
           action: 'conversation.reanchor',
           conversationId: typeof data.conversationId === 'string' ? data.conversationId : '',
         });
-        const compact = buildCompactStateSnapshot(res.json);
+        const compact = buildCompactStateSnapshot(res.json, getControllerRevision());
         return {
           status: 200,
           json: {
@@ -781,6 +1210,51 @@ export function createPillBridge({
         };
       }
       return { status: res.status || 400, json: res.json || { ok: false, error: 'conversation.reanchor failed' } };
+    }
+
+    if (action === 'settings.setLanguage') {
+      if (!controller || typeof controller.dispatchPost !== 'function') {
+        return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
+      }
+      const rawLang = typeof data.language === 'string' ? data.language.trim() : '';
+      if (!rawLang) {
+        return {
+          status: 400,
+          json: {
+            ok: false,
+            code: 'INVALID_LANGUAGE',
+            error: 'language string is required',
+          },
+        };
+      }
+      const language = normalizeLanguage(rawLang);
+      const res = await controller.dispatchPost('/api/settings/save', {
+        patch: { language },
+      });
+      if (res.status === 200) {
+        notifyStateChanged({
+          action: 'settings.setLanguage',
+          language,
+        });
+        const convId = typeof data.conversationId === 'string' ? data.conversationId.trim() : '';
+        const wsPath = typeof data.workspacePath === 'string' ? data.workspacePath.trim() : '';
+        if (typeof controller.buildBootstrapSnapshot === 'function') {
+          const snapshot = controller.buildBootstrapSnapshot({
+            conversationId: convId,
+            workspacePath: wsPath,
+          });
+          return { status: 200, json: buildCompactStateSnapshot(snapshot, getControllerRevision()) };
+        }
+        return {
+          status: 200,
+          json: {
+            ok: true,
+            stateRevision: getControllerRevision(),
+            language,
+          },
+        };
+      }
+      return { status: res.status || 400, json: res.json || { ok: false, error: 'settings.setLanguage failed' } };
     }
 
     if (action === 'studio.intent') {
@@ -866,6 +1340,7 @@ export function createPillBridge({
         bridgeOrigin: bridgeUrl,
         capToken,
         rpcToken,
+        pluginName: resolvedPluginName,
       });
       res.writeHead(200, {
         'Content-Type': 'application/javascript; charset=utf-8',
@@ -965,7 +1440,7 @@ export function createPillBridge({
 
       let rawBody = '';
       try {
-        rawBody = (await readHttpBody(req, MAX_RPC_BODY_BYTES)).toString('utf8');
+        rawBody = await readRequestBody(req, MAX_RPC_BODY_BYTES);
       } catch (err) {
         sendJson(
           res,

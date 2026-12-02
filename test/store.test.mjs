@@ -11,10 +11,21 @@ import {
   safeReadTextSync,
 } from '../core/atomic-fs.mjs';
 import {
+  detectHostVersion,
+  isMetadataUserMarkdownSafe,
+  normalizeHostVersion,
+  readHostEnvCache,
+  resolveHostCompat,
+  writeHostEnvCache,
+} from '../core/host-compat.mjs';
+import {
+  findWorkspaceBindingEntry,
   getDataDir,
   getPairFilename,
   getPaths,
+  getWorkspaceLookupKey,
   isSafeAvatarFilename,
+  isSameWorkspacePath,
   isValidId,
   normalizeWorkspacePath,
   resolveAppDataDir,
@@ -23,15 +34,19 @@ import {
   slugifyId,
 } from '../core/paths.mjs';
 import {
+  DEFAULT_BINDINGS,
   DEFAULT_SETTINGS,
   INHERIT_SENTINEL,
   MAX_FAVORITES,
   bumpReanchorToken,
+  claimPendingDraft,
+  clearPendingDraft,
   createDefaultRuntime,
   deleteCard,
   ensureDataStore,
   getCard,
   getPair,
+  isPendingDraftValid,
   listCards,
   manageFavorite,
   pruneRuntimeFiles,
@@ -45,6 +60,7 @@ import {
   saveSettings,
   seedExamplesIfNeeded,
   setBindingScope,
+  setPendingDraft,
   writeRuntime,
 } from '../core/store.mjs';
 
@@ -88,6 +104,7 @@ describe('core/paths & core/atomic-fs', () => {
     assert.equal(p.runtimeDir, path.join(tmpDir, 'runtime'));
     assert.equal(p.bindingsFile, path.join(tmpDir, 'bindings.json'));
     assert.equal(p.settingsFile, path.join(tmpDir, 'settings.json'));
+    assert.equal(p.hostEnvFile, path.join(tmpDir, 'host-env.json'));
   });
 
   it('validates IDs, slugs, workspace paths, pair names, conversation filenames, and avatar filenames', () => {
@@ -396,9 +413,6 @@ describe('core/store', () => {
     assert.equal(readBindings(opts).favorites.length, MAX_FAVORITES - 1);
 
     // Settings merge & validation
-    assert.equal(readSettings(opts).chatBadgeStyle, 'native_collapsible');
-    const sInline = saveSettings({ chatBadgeStyle: 'inline_badge' }, opts);
-    assert.equal(sInline.chatBadgeStyle, 'inline_badge');
     const s = saveSettings({ periodicAnchorTurns: 5, chatBadgeStyle: 'native_collapsible', reunionGapMinutes: 120 }, opts);
     assert.equal(s.periodicAnchorTurns, 5);
     assert.equal(s.chatBadgeStyle, 'native_collapsible');
@@ -410,9 +424,6 @@ describe('core/store', () => {
     assert.equal(defRt.workspacePath, '/work/demo');
     assert.equal(defRt.lastCompactMarker, '');
     assert.equal(defRt.lastUserInput, '');
-    assert.equal(defRt.lastFullInjectStep, -1);
-    assert.equal(defRt.lastFullInjectVerified, false);
-    assert.equal(defRt.dropRetryCount, 0);
     assert.deepEqual(defRt.flashedMemoryIds, []);
 
     for (let i = 0; i < 5; i += 1) {
@@ -443,5 +454,388 @@ describe('core/store', () => {
     assert.equal(rt.conversationId, 'conv-bad');
     assert.equal(rt.active, false);
     assert.equal(rt.hash, '');
+    assert.equal(rt.lastDeliveryMode, '');
+    assert.equal(rt.claimedDraftToken, '');
+  });
+
+  it('defaults chatBadgeStyle to native_collapsible and language to en while preserving legacy disk settings', () => {
+    assert.equal(DEFAULT_SETTINGS.chatBadgeStyle, 'native_collapsible');
+    assert.equal(DEFAULT_SETTINGS.language, 'en');
+    assert.equal(readSettings(opts).chatBadgeStyle, 'native_collapsible');
+    assert.equal(readSettings(opts).language, 'en');
+
+    // Existing 2.36.0 / zh-CN user settings must be preserved verbatim
+    ensureDataStore(opts);
+    atomicWriteJsonSync(path.join(tmpDir, 'settings.json'), {
+      version: 1,
+      language: 'zh-CN',
+      chatBadgeStyle: 'inline_badge',
+    });
+    const legacy = readSettings(opts);
+    assert.equal(legacy.chatBadgeStyle, 'inline_badge');
+    assert.equal(legacy.language, 'zh-CN');
+
+    // Locale variants normalize cleanly
+    assert.equal(saveSettings({ language: 'en-US' }, opts).language, 'en');
+    assert.equal(saveSettings({ language: 'zh' }, opts).language, 'zh-CN');
+  });
+
+  it('persists and normalizes runtime lastDeliveryMode and claimedDraftToken', () => {
+    const defRt = createDefaultRuntime('conv-compat');
+    assert.equal(defRt.lastDeliveryMode, '');
+    assert.equal(defRt.claimedDraftToken, '');
+
+    const saved = writeRuntime(
+      'conv-compat',
+      { active: true, hash: 'h1', lastDeliveryMode: 'plain', claimedDraftToken: 'draft_abc123' },
+      opts,
+    );
+    assert.equal(saved.lastDeliveryMode, 'plain');
+    assert.equal(saved.claimedDraftToken, 'draft_abc123');
+
+    const readBack = readRuntime('conv-compat', opts);
+    assert.equal(readBack.lastDeliveryMode, 'plain');
+    assert.equal(readBack.claimedDraftToken, 'draft_abc123');
+
+    // Invalid lastDeliveryMode is sanitized to ''
+    const sanitized = writeRuntime('conv-compat', { lastDeliveryMode: 'invalid' }, opts);
+    assert.equal(sanitized.lastDeliveryMode, '');
+  });
+
+  it('manages pendingDraft lifecycle (tri-state, TTL, workspace match, atomic claim, anti-double-claim, deleteCard prune)', () => {
+    assert.equal(DEFAULT_BINDINGS.pendingDraft, null);
+    assert.equal(readBindings(opts).pendingDraft, null);
+
+    saveCard('character', { id: 'luna', meta: { name: '露娜' }, body: 'b' }, opts);
+    saveCard('user', { id: 'traveler', meta: { name: '旅人' }, body: 'u' }, opts);
+
+    const t0 = Date.parse('2026-12-01T10:00:00.000Z');
+
+    // 1. Set character override in workspace /ws/alpha
+    const r1 = setPendingDraft(
+      { patch: { characterId: 'luna' }, workspacePath: '/ws/alpha/', ttlMs: 30 * 60 * 1000, now: t0 },
+      opts,
+    );
+    assert.ok(r1.draft);
+    assert.match(r1.draft.token, /^draft_/);
+    assert.equal(r1.draft.workspacePath, '/ws/alpha');
+    assert.equal(r1.draft.characterId, 'luna');
+    assert.equal('userId' in r1.draft, false);
+    assert.equal(isPendingDraftValid(r1.draft, { workspacePath: '/ws/alpha', now: t0 + 1000 }), true);
+    assert.equal(isPendingDraftValid(r1.draft, { workspacePath: '', now: t0 + 1000 }), true);
+    assert.equal(isPendingDraftValid(r1.draft, { workspacePath: '/ws/beta', now: t0 + 1000 }), false);
+    assert.equal(isPendingDraftValid(r1.draft, { workspacePath: '/ws/alpha', now: t0 + 30 * 60 * 1000 }), false);
+
+    // 2. Merge additional field (mode) into active draft
+    const r2 = setPendingDraft(
+      { patch: { mode: 'immersive', userId: 'traveler' }, workspacePath: '/ws/alpha', now: t0 + 2000 },
+      opts,
+    );
+    assert.equal(r2.draft.token, r1.draft.token);
+    assert.equal(r2.draft.characterId, 'luna');
+    assert.equal(r2.draft.userId, 'traveler');
+    assert.equal(r2.draft.mode, 'immersive');
+
+    // 3. Reverting all fields to inherit clears pendingDraft to null
+    const rClearViaInherit = setPendingDraft(
+      {
+        patch: { characterId: INHERIT_SENTINEL, userId: INHERIT_SENTINEL, mode: INHERIT_SENTINEL },
+        workspacePath: '/ws/alpha',
+        now: t0 + 3000,
+      },
+      opts,
+    );
+    assert.equal(rClearViaInherit.draft, null);
+    assert.equal(readBindings(opts).pendingDraft, null);
+
+    // 4. Explicit vanilla draft (null/null) stays non-null and can be cleared via clearPendingDraft
+    const rVanilla = setPendingDraft(
+      { patch: { characterId: null, userId: null }, workspacePath: '/ws/alpha', now: t0 + 4000 },
+      opts,
+    );
+    assert.equal(rVanilla.draft.characterId, null);
+    assert.equal(rVanilla.draft.userId, null);
+    const cleared = clearPendingDraft(opts);
+    assert.equal(cleared.cleared, true);
+    assert.equal(readBindings(opts).pendingDraft, null);
+    assert.equal(clearPendingDraft(opts).cleared, false);
+
+    // 5. Claim draft: rejects mismatched workspace without destroying draft; promotes on match
+    const rActive = setPendingDraft(
+      { patch: { characterId: 'luna', mode: 'immersive' }, workspacePath: '/ws/alpha', now: t0 + 5000 },
+      opts,
+    );
+    const mismatchClaim = claimPendingDraft(
+      { conversationId: 'conv-other-ws', workspacePath: '/ws/beta', now: t0 + 6000 },
+      opts,
+    );
+    assert.equal(mismatchClaim.claimed, false);
+    assert.ok(readBindings(opts).pendingDraft); // still preserved for /ws/alpha
+
+    // Existing explicit conversation binding is not overwritten when allowOverwrite=false
+    setBindingScope({ scope: 'conversation', conversationId: 'conv-existing', patch: { characterId: null } }, opts);
+    const blockedClaim = claimPendingDraft(
+      { conversationId: 'conv-existing', workspacePath: '/ws/alpha', now: t0 + 6000 },
+      opts,
+    );
+    assert.equal(blockedClaim.claimed, false);
+    assert.ok(readBindings(opts).pendingDraft);
+
+    // Atomic promotion into new conversation
+    const okClaim = claimPendingDraft(
+      { conversationId: 'conv-new-1', workspacePath: '/ws/alpha', now: t0 + 7000 },
+      opts,
+    );
+    assert.equal(okClaim.claimed, true);
+    assert.equal(okClaim.draft.token, rActive.draft.token);
+    assert.equal(okClaim.bindings.pendingDraft, null);
+    assert.equal(okClaim.bindings.conversations['conv-new-1'].characterId, 'luna');
+    assert.equal(okClaim.bindings.conversations['conv-new-1'].mode, 'immersive');
+    assert.equal(okClaim.bindings.conversations['conv-new-1'].claimedDraftToken, rActive.draft.token);
+
+    // Second claim attempt after promotion returns claimed: false
+    const secondClaim = claimPendingDraft(
+      { conversationId: 'conv-new-2', workspacePath: '/ws/alpha', now: t0 + 8000 },
+      opts,
+    );
+    assert.equal(secondClaim.claimed, false);
+
+    // 6. Expired draft is rejected and cleaned up on claimPendingDraft
+    setPendingDraft(
+      { patch: { characterId: 'luna' }, workspacePath: '/ws/alpha', ttlMs: 1000, now: t0 + 10000 },
+      opts,
+    );
+    const expClaim = claimPendingDraft(
+      { conversationId: 'conv-expired', workspacePath: '/ws/alpha', now: t0 + 12000 },
+      opts,
+    );
+    assert.equal(expClaim.claimed, false);
+    assert.equal(readBindings(opts).pendingDraft, null);
+
+    // 7. deleteCard prunes dangling card reference in pendingDraft
+    setPendingDraft({ patch: { characterId: 'luna' }, workspacePath: '/ws/alpha', now: t0 + 15000 }, opts);
+    assert.equal(readBindings(opts).pendingDraft.characterId, 'luna');
+    deleteCard('character', 'luna', opts);
+    assert.equal(readBindings(opts).pendingDraft, null);
+  });
+});
+
+describe('core/host-compat', () => {
+  let tmpDir;
+  let opts;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-compat-'));
+    opts = { dataDir: tmpDir };
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('normalizes host versions and classifies metadata.user_markdown safety accurately', () => {
+    assert.equal(normalizeHostVersion('hub-2.37.0'), '2.37.0');
+    assert.equal(normalizeHostVersion('v2.36.4-beta.1'), '2.36.4');
+    assert.equal(normalizeHostVersion('2.37.0'), '2.37.0');
+    assert.equal(normalizeHostVersion('unknown'), '');
+    assert.equal(normalizeHostVersion(null), '');
+
+    assert.equal(isMetadataUserMarkdownSafe('2.37.0'), false);
+    assert.equal(isMetadataUserMarkdownSafe('hub-2.37.0'), false);
+    assert.equal(isMetadataUserMarkdownSafe('2.36.0'), true);
+    assert.equal(isMetadataUserMarkdownSafe('hub-2.36.5'), true);
+    assert.equal(isMetadataUserMarkdownSafe('2.38.0'), null);
+    assert.equal(isMetadataUserMarkdownSafe(''), null);
+  });
+
+  it('detects host version from env, exe adjacent package.json, and daemon hub_*.json with Fail-Open fallback', () => {
+    const emptyAppData = path.join(tmpDir, 'empty-appdata');
+    fs.mkdirSync(emptyAppData, { recursive: true });
+
+    // 1. env.ANTIGRAVITY_LS_VERSION takes top precedence
+    const fromEnv = detectHostVersion({
+      env: { ANTIGRAVITY_LS_VERSION: 'hub-2.37.0' },
+      appDataDir: emptyAppData,
+    });
+    assert.equal(fromEnv.version, '2.37.0');
+    assert.equal(fromEnv.rawVersion, 'hub-2.37.0');
+    assert.equal(fromEnv.source, 'env:ANTIGRAVITY_LS_VERSION');
+    assert.equal(fromEnv.metadataSafe, false);
+
+    // 2. env.ANTIGRAVITY_AGENTAPI_EXE adjacent package.json
+    const appRoot = path.join(tmpDir, 'Antigravity');
+    const exeDir = path.join(appRoot, 'resources', 'app', 'bin');
+    fs.mkdirSync(exeDir, { recursive: true });
+    atomicWriteJsonSync(path.join(appRoot, 'resources', 'app', 'package.json'), {
+      name: 'antigravity',
+      version: '2.36.0',
+    });
+    const fromExe = detectHostVersion({
+      env: { ANTIGRAVITY_AGENTAPI_EXE: path.join(exeDir, 'agentapi') },
+      appDataDir: emptyAppData,
+    });
+    assert.equal(fromExe.version, '2.36.0');
+    assert.equal(fromExe.metadataSafe, true);
+
+    // 3. <appDataDir>/daemon/hub_*.json: matches ANTIGRAVITY_LS_ADDRESS port first & filters stale dead-PID files
+    const daemonDir = path.join(tmpDir, 'appdata-daemon', 'daemon');
+    fs.mkdirSync(daemonDir, { recursive: true });
+    const stalePath = path.join(daemonDir, 'hub_36715.json');
+    const livePath = path.join(daemonDir, 'hub_41519.json');
+    atomicWriteJsonSync(stalePath, { pid: 99999999, httpPort: 36715, lsVersion: '2.31.0' });
+    atomicWriteJsonSync(livePath, { pid: process.pid, httpPort: 41519, lsVersion: '2.37.0' });
+    // Even if stale dead-PID file has a newer mtime, live PID wins
+    const future = new Date(Date.now() + 60_000);
+    fs.utimesSync(stalePath, future, future);
+
+    const fromDaemonExact = detectHostVersion({
+      env: {
+        ANTIGRAVITY_LS_ADDRESS: 'localhost:41519',
+        ANTIGRAVITY_APP_DATA_DIR: path.join(tmpDir, 'appdata-daemon'),
+      },
+    });
+    assert.equal(fromDaemonExact.version, '2.37.0');
+    assert.equal(fromDaemonExact.source, 'daemon:hub_41519.json');
+    assert.equal(fromDaemonExact.metadataSafe, false);
+
+    const fromDaemonLivePid = detectHostVersion({
+      env: {},
+      appDataDir: path.join(tmpDir, 'appdata-daemon'),
+    });
+    assert.equal(fromDaemonLivePid.version, '2.37.0');
+    assert.equal(fromDaemonLivePid.source, 'daemon:hub_41519.json');
+    assert.equal(fromDaemonLivePid.metadataSafe, false);
+
+    // Dead-PID-only daemon directory returns unknown (ignores stale files)
+    const staleOnlyAppData = path.join(tmpDir, 'appdata-stale');
+    fs.mkdirSync(path.join(staleOnlyAppData, 'daemon'), { recursive: true });
+    atomicWriteJsonSync(path.join(staleOnlyAppData, 'daemon', 'hub_36873.json'), {
+      pid: 99999999,
+      lsVersion: '2.35.0',
+    });
+    const staleOnly = detectHostVersion({ env: {}, appDataDir: staleOnlyAppData });
+    assert.equal(staleOnly.version, '');
+    assert.equal(staleOnly.source, 'unknown');
+
+    // 4. Unknown when nothing is present
+    const unknown = detectHostVersion({ env: {}, appDataDir: emptyAppData });
+    assert.equal(unknown.version, '');
+    assert.equal(unknown.source, 'unknown');
+    assert.equal(unknown.metadataSafe, null);
+  });
+
+  it('writes and reads host-env.json cache and resolves allowMetadata precedence cleanly', () => {
+    const emptyAppData = path.join(tmpDir, 'empty-appdata');
+    fs.mkdirSync(emptyAppData, { recursive: true });
+
+    assert.equal(readHostEnvCache(opts), null);
+
+    const written = writeHostEnvCache(
+      { version: '2.37.0', rawVersion: 'hub-2.37.0', source: 'env:ANTIGRAVITY_LS_VERSION' },
+      opts,
+    );
+    assert.equal(written.version, '2.37.0');
+    assert.equal(written.metadataSafe, false);
+
+    const cached = readHostEnvCache(opts);
+    assert.equal(cached.version, '2.37.0');
+    assert.equal(cached.metadataSafe, false);
+
+    // Fallback to cache when live detection has no signal
+    const fromCache = resolveHostCompat({ env: {}, appDataDir: emptyAppData, opts });
+    assert.equal(fromCache.version, '2.37.0');
+    assert.equal(fromCache.source, 'cache');
+    assert.equal(fromCache.metadataSafe, false);
+    assert.equal(fromCache.allowMetadata, false);
+
+    // Explicit hostVersion override wins over cache
+    const override236 = resolveHostCompat({ env: {}, appDataDir: emptyAppData, opts, hostVersion: '2.36.0' });
+    assert.equal(override236.version, '2.36.0');
+    assert.equal(override236.metadataSafe, true);
+    assert.equal(override236.allowMetadata, true);
+
+    // Explicit boolean allowMetadata wins over version detection
+    const forcedAllow = resolveHostCompat({
+      env: {},
+      appDataDir: emptyAppData,
+      opts,
+      hostVersion: '2.37.0',
+      allowMetadata: true,
+    });
+    assert.equal(forcedAllow.metadataSafe, false);
+    assert.equal(forcedAllow.allowMetadata, true);
+
+    // Corrupt host-env.json fails open
+    atomicWriteFileSync(path.join(tmpDir, 'host-env.json'), '{broken');
+    assert.equal(readHostEnvCache(opts), null);
+    const failOpen = resolveHostCompat({ env: {}, appDataDir: emptyAppData, opts });
+    assert.equal(failOpen.allowMetadata, true);
+  });
+
+  it('normalizes Windows workspace paths, deduplicates case variants, and matches pendingDraft case-insensitively', () => {
+    ensureDataStore(opts);
+    saveCard('character', { id: 'luna', meta: { name: '露娜' }, body: 'Hi' }, opts);
+    saveCard('character', { id: 'sora', meta: { name: '苍' }, body: 'Hi' }, opts);
+
+    assert.equal(normalizeWorkspacePath('file:///c%3A/Users/Me/Proj/'), 'C:\\Users\\Me\\Proj');
+    assert.equal(normalizeWorkspacePath('c:\\Users\\Me\\Proj\\'), 'C:\\Users\\Me\\Proj');
+    assert.equal(normalizeWorkspacePath('C:/Users/Me/Proj/'), 'C:\\Users\\Me\\Proj');
+    assert.equal(normalizeWorkspacePath('file://fileserver/team/repo/'), '\\\\fileserver\\team\\repo');
+    assert.equal(isSameWorkspacePath('c:\\Users\\Me\\Proj', 'C:\\users\\me\\proj\\'), true);
+    assert.equal(getWorkspaceLookupKey('C:\\Users\\Me\\Proj'), 'c:\\users\\me\\proj');
+
+    // Setting binding with lowercase drive & updating via file URI + different case merges into 1 canonical entry
+    setBindingScope(
+      { scope: 'workspace', workspacePath: 'c:\\users\\me\\proj\\', patch: { characterId: 'luna' } },
+      opts,
+    );
+    setBindingScope(
+      { scope: 'workspace', workspacePath: 'file:///C%3A/Users/Me/Proj/', patch: { characterId: 'sora' } },
+      opts,
+    );
+
+    const bindings = readBindings(opts);
+    assert.equal(Object.keys(bindings.workspaces).length, 1);
+    const matched = findWorkspaceBindingEntry(bindings.workspaces, 'c:\\USERS\\ME\\PROJ');
+    assert.ok(matched);
+    assert.equal(matched.entry.characterId, 'sora');
+
+    // pendingDraft workspace match is case-insensitive for Windows paths
+    const { draft } = setPendingDraft(
+      { patch: { characterId: 'luna' }, workspacePath: 'C:\\Users\\Me\\Proj', now: '2026-12-01T10:00:00.000Z' },
+      opts,
+    );
+    assert.equal(
+      isPendingDraftValid(draft, { workspacePath: 'file:///c%3A/users/me/proj/', now: '2026-12-01T10:05:00.000Z' }),
+      true,
+    );
+  });
+
+  it('duplicates avatars on card clone and cleans up orphaned avatars when cleared or deleted', () => {
+    ensureDataStore(opts);
+    saveCard('character', { id: 'luna', meta: { name: '露娜' }, body: 'Original' }, opts);
+    saveAvatar({ kind: 'character', id: 'luna', mimeType: 'image/png', base64: VALID_PNG_BASE64 }, opts);
+    assert.equal(fs.existsSync(resolveAvatarPath('character-luna.png', opts)), true);
+
+    // Clone card passing original avatar -> creates its own owned avatar file
+    const cloned = saveCard(
+      'character',
+      { createNew: true, meta: { name: '露娜 (副本)', avatar: 'character-luna.png' }, body: 'Clone' },
+      opts,
+    );
+    assert.notEqual(cloned.id, 'luna');
+    assert.equal(cloned.avatar, `character-${cloned.id}.png`);
+    assert.equal(fs.existsSync(resolveAvatarPath(cloned.avatar, opts)), true);
+    assert.equal(fs.existsSync(resolveAvatarPath('character-luna.png', opts)), true);
+
+    // Clearing avatar on original removes original's orphaned avatar without touching clone's avatar
+    const cleared = saveCard('character', { id: 'luna', meta: { avatar: '' } }, opts);
+    assert.equal(cleared.avatar, '');
+    assert.equal(fs.existsSync(path.join(tmpDir, 'avatars', 'character-luna.png')), false);
+    assert.equal(fs.existsSync(resolveAvatarPath(cloned.avatar, opts)), true);
+
+    // Deleting clone cleans up clone's owned avatar
+    deleteCard('character', cloned.id, opts);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'avatars', cloned.avatar)), false);
   });
 });

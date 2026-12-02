@@ -7,8 +7,9 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 import vm from 'node:vm';
 
+import { readHostEnvCache } from '../core/host-compat.mjs';
 import { getPaths } from '../core/paths.mjs';
-import { saveCard, writeRuntime } from '../core/store.mjs';
+import { readBindings, saveCard, writeRuntime } from '../core/store.mjs';
 import { installAsyncHostRoutes, installEpipeGuard } from '../sidecars/soul_studio/host_bridge.mjs';
 import {
   createStudioServer,
@@ -63,6 +64,19 @@ describe('Soul Studio static assets, dev preload, and HTTP auth', () => {
 
     const studioRes = await studio.inject({ method: 'GET', url: '/studio' });
     assert.equal(studioRes.status, 404);
+
+    // Confirm sidecar.json declares ONLY SIDECAR_UI_ENTRYPOINT_AUX_PANE at "/"
+    const manifest = JSON.parse(
+      fs.readFileSync(path.resolve('sidecars/soul_studio/sidecar.json'), 'utf8'),
+    );
+    assert.ok(Array.isArray(manifest.ui_config?.views));
+    assert.equal(manifest.ui_config.views.length, 1);
+    assert.equal(manifest.ui_config.views[0].path, '/');
+    assert.equal(manifest.ui_config.views[0].entrypoint, 'SIDECAR_UI_ENTRYPOINT_AUX_PANE');
+    assert.equal(
+      manifest.ui_config.views.some((v) => v.entrypoint === 'SIDECAR_UI_ENTRYPOINT_SIDEBAR'),
+      false,
+    );
 
     const cssRes = await studio.inject({ method: 'GET', url: '/styles.css' });
     assert.equal(cssRes.status, 200);
@@ -261,9 +275,7 @@ describe('Soul Studio managed sidecar & host_bridge', () => {
     assert.equal(html.headers['Cache-Control'], 'no-cache');
     assert.match(html.body, /Soul Studio/);
     assert.ok(app.pages.get('/index.html')() instanceof MockResponse);
-
-    const studioPage = app.pages.get('/studio');
-    assert.equal(studioPage, undefined);
+    assert.equal(app.pages.has('/studio'), false, '/studio full-screen workbench must not be registered');
 
     const css = app.routes.get('GET /styles.css')();
     assert.ok(css instanceof MockResponse);
@@ -893,21 +905,7 @@ describe('Soul Studio API business endpoints', () => {
     const dataDir = makeTempDir();
     const studio = createStudioServer({ dataDir, token: 't6' });
     const headers = { 'X-Sidecar-Token': 't6' };
-    const bootRes = await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
-    assert.equal(bootRes.json.settings.chatBadgeStyle, 'native_collapsible');
-
-    const savedInline = await studio.inject({
-      method: 'POST',
-      url: '/api/settings/save',
-      headers,
-      body: {
-        patch: {
-          chatBadgeStyle: 'inline_badge',
-        },
-      },
-    });
-    assert.equal(savedInline.status, 200);
-    assert.equal(savedInline.json.settings.chatBadgeStyle, 'inline_badge');
+    await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
 
     const saved = await studio.inject({
       method: 'POST',
@@ -1154,7 +1152,7 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
     assert.ok(bootWithMem.json.memorySummary.coreChars > 0);
     assert.equal(bootWithMem.json.memorySummary.journalCount, 1);
     assert.equal(bootWithMem.json.memorySummary.pinnedCount, 1);
-    assert.match(bootWithMem.json.badgeMarkdown, /含灵魂记忆/);
+    assert.match(bootWithMem.json.badgeMarkdown, /with Soul Memory|含灵魂记忆/);
 
     const previewWithMem = await studio.inject({
       method: 'POST',
@@ -1333,19 +1331,20 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       assert.ok(referencedIds.has(pillId), `app.mjs must reference #${pillId}`);
     }
 
-    // Aux Pane single-surface view in sidecar.json (no redundant /studio left sidebar)
+    // Half-screen Aux Pane only in sidecar.json (left sidebar /studio removed)
     const sidecarManifest = JSON.parse(
       fs.readFileSync(path.resolve('sidecars/soul_studio/sidecar.json'), 'utf8'),
     );
     const views = sidecarManifest.ui_config?.views || [];
+    assert.equal(views.length, 1, 'sidecar.json must declare exactly one view (Aux Pane)');
     assert.ok(
       views.some((v) => v.path === '/' && v.entrypoint === 'SIDECAR_UI_ENTRYPOINT_AUX_PANE'),
       'sidecar.json must retain AUX_PANE view at /',
     );
     assert.equal(
-      views.some((v) => v.path === '/studio' || v.entrypoint === 'SIDECAR_UI_ENTRYPOINT_SIDEBAR'),
+      views.some((v) => v.entrypoint === 'SIDECAR_UI_ENTRYPOINT_SIDEBAR' || v.path === '/studio'),
       false,
-      'sidecar.json must not declare redundant /studio sidebar view',
+      'sidecar.json must NOT declare SIDECAR_UI_ENTRYPOINT_SIDEBAR or /studio',
     );
 
     // Regression: global [hidden] rule prevents author display:flex/inline-flex from overriding HTML hidden
@@ -1358,6 +1357,7 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       /(?:^|\n)\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/,
       'styles.css must define global [hidden] { display: none !important; }',
     );
+    assert.match(css, /@media\s*\(min-width:\s*780px\)/, 'styles.css must include responsive wide layout rules');
   });
 
   it('serves classic script (no type="module") and matches real sidecar_sdk HTTP contract end-to-end', async () => {
@@ -1588,8 +1588,8 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       for (const id of htmlIds) {
         elements.set(id, makeMockElement(id));
       }
-      elements.get('header-pair-name').textContent = '加载中…';
-      elements.get('header-subline').textContent = '正在同步当前会话状态';
+      elements.get('header-pair-name').textContent = 'Loading…';
+      elements.get('header-subline').textContent = 'Syncing current conversation state';
       elements.get('bootstrap-error-strip').hidden = true;
       elements.get('warning-strip').hidden = true;
       elements.get('preview-modal').hidden = true;
@@ -1716,8 +1716,8 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
 
       assert.equal(callsA.length, 1, 'POST /api/bootstrap must fire despite forever-pending getWorkspaceUris()');
       assert.equal(callsA[0].route, '/api/bootstrap');
-      assert.equal(harnessA.elements.get('header-pair-name').textContent, '原版 AGY');
-      assert.doesNotMatch(harnessA.elements.get('header-subline').textContent, /正在同步当前会话状态/);
+      assert.equal(harnessA.elements.get('header-pair-name').textContent, 'Vanilla AGY');
+      assert.doesNotMatch(harnessA.elements.get('header-subline').textContent, /Syncing current conversation state/);
       assert.equal(harnessA.elements.get('bootstrap-error-strip').hidden, true);
       assert.match(harnessA.elements.get('stage-character-grid').innerHTML, /example-character/);
 
@@ -1770,7 +1770,7 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       harnessB.elements.get('btn-retry-bootstrap').dispatchEvent({ type: 'click' });
       await new Promise((r) => setTimeout(r, 40));
       assert.equal(harnessB.elements.get('bootstrap-error-strip').hidden, true);
-      assert.equal(harnessB.elements.get('header-pair-name').textContent, '原版 AGY');
+      assert.equal(harnessB.elements.get('header-pair-name').textContent, 'Vanilla AGY');
       assert.match(harnessB.elements.get('stage-character-grid').innerHTML, /example-character/);
     } finally {
       harnessB.cleanup();
@@ -2302,23 +2302,8 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       // Initial bootstrap consumed pending { tab: 'library', action: 'new', kind: 'user' }
       assert.equal(elements.get('panel-library').hidden, false);
       assert.equal(elements.get('panel-stage').hidden, true);
-      assert.equal(elements.get('editor-kind-tag').textContent, '用户人格卡');
-      assert.equal(elements.get('ai-gen-card').hidden, false);
-      assert.equal(elements.get('manual-editor-body').hidden, true);
-      assert.ok(focusedIds.includes('ai-gen-prompt'), 'library new intent should focus #ai-gen-prompt');
-      assert.equal(elements.get('header-delivery-pill').textContent, '原版 · 零注入');
-
-      // Toggling manual editor reveals form and focuses #field-card-name
-      focusedIds.length = 0;
-      elements.get('btn-toggle-manual-editor').dispatchEvent({ type: 'click' });
-      assert.equal(elements.get('manual-editor-body').hidden, false);
-      assert.ok(focusedIds.includes('field-card-name'));
-
-      // Submitting AI generation calls /_sidecar/send-message (fallback to copy if unreachable)
-      elements.get('ai-gen-prompt').value = '一位严谨温柔的金融分析师';
-      elements.get('ai-gen-prompt').dispatchEvent({ type: 'input', target: elements.get('ai-gen-prompt') });
-      elements.get('btn-ai-gen-submit').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 40));
+      assert.equal(elements.get('editor-kind-tag').textContent, 'User Card');
+      assert.ok(focusedIds.includes('field-card-name'), 'library new intent should focus #field-card-name');
 
       // Focus event picks up { tab: 'library', action: 'edit', kind: 'character', id: 'example-character' }
       focusedIds.length = 0;
@@ -2327,9 +2312,7 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       await new Promise((r) => setTimeout(r, 60));
 
       assert.equal(elements.get('panel-library').hidden, false);
-      assert.equal(elements.get('ai-gen-card').hidden, true);
-      assert.equal(elements.get('manual-editor-body').hidden, false);
-      assert.equal(elements.get('editor-kind-tag').textContent, '模型人格卡');
+      assert.equal(elements.get('editor-kind-tag').textContent, 'Character Card');
       assert.equal(elements.get('editor-id-label').textContent, 'example-character');
       assert.ok(focusedIds.includes('field-card-body'), 'library edit intent should focus #field-card-body');
 
@@ -2343,13 +2326,13 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       for (const fn of winListeners.get('focus') || []) fn();
       await new Promise((r) => setTimeout(r, 60));
       assert.equal(elements.get('panel-settings').hidden, false);
-      assert.equal(elements.get('pill-status-badge').textContent, '待机（未检测到 CDP）');
+      assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
 
       // Clicking #btn-pill-reattach invokes POST /api/pill/status { action: 'reattach' } and updates badge
       elements.get('btn-pill-reattach').dispatchEvent({ type: 'click' });
       await new Promise((r) => setTimeout(r, 60));
       assert.equal(mockBridge.reattachCalls, 1);
-      assert.equal(elements.get('pill-status-badge').textContent, '已挂载（端口 36139）');
+      assert.equal(elements.get('pill-status-badge').textContent, 'Attached (port 36139)');
       assert.equal(elements.get('pill-status-badge').dataset.state, 'active');
 
       // Stage intent
@@ -2357,21 +2340,1132 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       for (const fn of winListeners.get('focus') || []) fn();
       await new Promise((r) => setTimeout(r, 60));
       assert.equal(elements.get('panel-stage').hidden, false);
+    } finally {
+      for (const t of timers) {
+        if (t.kind === 'interval') clearInterval(t.handle);
+        else clearTimeout(t.handle);
+      }
+    }
+  });
+});
 
-      // Verify /api/cards/stage-reference + /api/reference?file=...
-      const stagedRef = await studio.inject({
-        method: 'POST',
-        url: '/api/cards/stage-reference',
-        headers: { 'X-Sidecar-Token': 'ui-ab-tok' },
-        body: { mimeType: 'image/png', base64: TINY_PNG_BASE64 },
+describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Updater APIs', () => {
+  it('maintains monotonic stateRevision across mutations + external edits and serves POST /api/sync/status', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({ dataDir, token: 'sync-tok' });
+    const headers = { 'X-Sidecar-Token': 'sync-tok' };
+
+    // Auth enforced on /api/sync/status
+    const unauth = await studio.inject({ method: 'POST', url: '/api/sync/status', body: {} });
+    assert.equal(unauth.status, 401);
+
+    const boot = await studio.inject({
+      method: 'POST',
+      url: '/api/bootstrap',
+      headers,
+      body: { conversationId: 'conv-sync-1' },
+    });
+    assert.equal(boot.status, 200);
+    const rev1 = boot.json.stateRevision;
+    assert.ok(Number.isInteger(rev1) && rev1 >= 1);
+    assert.equal(studio.controller.getStateRevision(), rev1);
+
+    const status1 = await studio.inject({
+      method: 'POST',
+      url: '/api/sync/status',
+      headers,
+      body: { conversationId: 'conv-sync-1' },
+    });
+    assert.equal(status1.status, 200);
+    assert.equal(status1.json.ok, true);
+    assert.equal(status1.json.stateRevision, rev1);
+    assert.equal(status1.json.hasPendingIntent, false);
+    assert.equal(status1.json.hasPendingDraft, false);
+
+    // Mutating via binding/set bumps stateRevision
+    const bindRes = await studio.inject({
+      method: 'POST',
+      url: '/api/binding/set',
+      headers,
+      body: {
+        scope: 'conversation',
+        conversationId: 'conv-sync-1',
+        patch: { characterId: 'example-character' },
+      },
+    });
+    assert.equal(bindRes.status, 200);
+    const rev2 = bindRes.json.stateRevision;
+    assert.ok(rev2 > rev1, `Expected rev2 (${rev2}) > rev1 (${rev1})`);
+
+    // External manual/CLI edit to bindings.json also bumps stateRevision
+    const paths = getPaths({ dataDir });
+    const raw = fs.readFileSync(paths.bindingsFile, 'utf8');
+    fs.writeFileSync(paths.bindingsFile, `${raw}\n`, 'utf8');
+    const rev3 = studio.controller.getStateRevision();
+    assert.ok(rev3 > rev2, `Expected external file edit to bump rev3 (${rev3}) > rev2 (${rev2})`);
+
+    const status3 = await studio.inject({
+      method: 'POST',
+      url: '/api/sync/status',
+      headers,
+      body: { conversationId: 'conv-sync-1' },
+    });
+    assert.equal(status3.json.stateRevision, rev3);
+  });
+
+  it('caches workspacePath per conversation and lastKnownWorkspacePath for Pill consistency', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({ dataDir, token: 'ws-tok' });
+    const headers = { 'X-Sidecar-Token': 'ws-tok' };
+    const wsPath = '/tmp/agy-soul-proj-cache';
+
+    await studio.inject({
+      method: 'POST',
+      url: '/api/bootstrap',
+      headers,
+      body: { conversationId: 'conv-ws-1', workspacePath: wsPath },
+    });
+
+    await studio.inject({
+      method: 'POST',
+      url: '/api/binding/set',
+      headers,
+      body: {
+        scope: 'workspace',
+        conversationId: 'conv-ws-1',
+        workspacePath: wsPath,
+        patch: { characterId: 'example-character' },
+      },
+    });
+
+    // Subsequent call omitting workspacePath (simulating Pill state.resolve) resolves the exact same workspacePath!
+    const pillResolve = studio.controller.buildBootstrapSnapshot({
+      conversationId: 'conv-ws-1',
+      workspacePath: '',
+    });
+    assert.equal(pillResolve.workspacePath, path.resolve(wsPath));
+    assert.equal(pillResolve.resolved.characterId, 'example-character');
+    assert.equal(pillResolve.resolved.source, 'workspace');
+
+    // Blank new conversation omitting workspacePath inherits lastKnownWorkspacePath
+    const blankResolve = studio.controller.buildBootstrapSnapshot({
+      conversationId: '',
+      workspacePath: '',
+    });
+    assert.equal(blankResolve.workspacePath, path.resolve(wsPath));
+    assert.equal(blankResolve.resolved.characterId, 'example-character');
+    assert.equal(blankResolve.resolved.source, 'workspace');
+  });
+
+  it('detects host version on init, writes host-env.json, and exposes hostCompat degradation on 2.37.0 vs 2.36.0', async () => {
+    // 2.37.0 with inline_badge -> degraded: true
+    const dataDir237 = makeTempDir();
+    const studio237 = createStudioServer({
+      dataDir: dataDir237,
+      token: 'compat-tok',
+      env: { ANTIGRAVITY_LS_VERSION: 'hub-2.37.0' },
+    });
+    const headers = { 'X-Sidecar-Token': 'compat-tok' };
+
+    const cached237 = readHostEnvCache({ dataDir: dataDir237 });
+    assert.ok(cached237);
+    assert.equal(cached237.version, '2.37.0');
+    assert.equal(cached237.metadataSafe, false);
+
+    // Default chatBadgeStyle is native_collapsible -> not degraded
+    const bootDefault = await studio237.inject({
+      method: 'POST',
+      url: '/api/bootstrap',
+      headers,
+      body: {},
+    });
+    assert.equal(bootDefault.status, 200);
+    assert.equal(bootDefault.json.settings.chatBadgeStyle, 'native_collapsible');
+    assert.equal(bootDefault.json.hostCompat.version, '2.37.0');
+    assert.equal(bootDefault.json.hostCompat.metadataSafe, false);
+    assert.equal(bootDefault.json.hostCompat.effectiveChatBadgeStyle, 'native_collapsible');
+    assert.equal(bootDefault.json.hostCompat.degraded, false);
+
+    // Switching to inline_badge on 2.37.0 -> degraded: true & effectiveChatBadgeStyle: 'native_collapsible'
+    const save237 = await studio237.inject({
+      method: 'POST',
+      url: '/api/settings/save',
+      headers,
+      body: { patch: { chatBadgeStyle: 'inline_badge' } },
+    });
+    assert.equal(save237.status, 200);
+    assert.equal(save237.json.hostCompat.degraded, true);
+    assert.equal(save237.json.hostCompat.effectiveChatBadgeStyle, 'native_collapsible');
+
+    // 2.36.0 with inline_badge -> degraded: false & effectiveChatBadgeStyle: 'inline_badge'
+    const dataDir236 = makeTempDir();
+    const studio236 = createStudioServer({
+      dataDir: dataDir236,
+      token: 'compat-tok',
+      env: { ANTIGRAVITY_LS_VERSION: 'hub-2.36.0' },
+    });
+    await studio236.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    const save236 = await studio236.inject({
+      method: 'POST',
+      url: '/api/settings/save',
+      headers,
+      body: { patch: { chatBadgeStyle: 'inline_badge' } },
+    });
+    assert.equal(save236.status, 200);
+    assert.equal(save236.json.hostCompat.version, '2.36.0');
+    assert.equal(save236.json.hostCompat.metadataSafe, true);
+    assert.equal(save236.json.hostCompat.degraded, false);
+    assert.equal(save236.json.hostCompat.effectiveChatBadgeStyle, 'inline_badge');
+  });
+
+  it('supports /api/draft/set, /api/draft/clear, /api/draft/claim, favorite draft apply, and race-claim auto-materialization', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({ dataDir, token: 'draft-tok' });
+    const headers = { 'X-Sidecar-Token': 'draft-tok' };
+    const ws = '/tmp/agy-soul-draft-ws';
+
+    await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: { workspacePath: ws } });
+
+    // 1. Set pendingDraft without touching global/workspace
+    const setRes = await studio.inject({
+      method: 'POST',
+      url: '/api/draft/set',
+      headers,
+      body: {
+        workspacePath: ws,
+        patch: { characterId: 'example-character', mode: 'immersive' },
+      },
+    });
+    assert.equal(setRes.status, 200);
+    assert.ok(setRes.json.pendingDraft);
+    assert.equal(setRes.json.resolved.characterId, 'example-character');
+    assert.equal(setRes.json.resolved.mode, 'immersive');
+    assert.equal(setRes.json.resolved.isDraft, true);
+    assert.equal(setRes.json.resolved.source, 'draft');
+    assert.equal(setRes.json.bindings.global.characterId, null);
+
+    const syncRes = await studio.inject({
+      method: 'POST',
+      url: '/api/sync/status',
+      headers,
+      body: { workspacePath: ws },
+    });
+    assert.equal(syncRes.json.hasPendingDraft, true);
+
+    // 2. Claim draft into a new conversation
+    const claimRes = await studio.inject({
+      method: 'POST',
+      url: '/api/draft/claim',
+      headers,
+      body: { conversationId: 'conv-claimed-1', workspacePath: ws },
+    });
+    assert.equal(claimRes.status, 200);
+    assert.equal(claimRes.json.claimed, true);
+    assert.equal(claimRes.json.pendingDraft, null);
+    assert.equal(claimRes.json.resolved.characterId, 'example-character');
+    assert.equal(claimRes.json.resolved.mode, 'immersive');
+    assert.equal(claimRes.json.resolved.source, 'conversation');
+    assert.equal(claimRes.json.resolved.isDraft, false);
+
+    // 3. Apply a favorite to scope: 'draft' and clear via /api/draft/clear
+    const addFav = await studio.inject({
+      method: 'POST',
+      url: '/api/favorites/save',
+      headers,
+      body: {
+        action: 'add',
+        favorite: { label: '预选搭档', characterId: 'example-character', userId: 'example-user', mode: 'companion' },
+      },
+    });
+    const favId = addFav.json.favorite.id;
+    const applyDraftFav = await studio.inject({
+      method: 'POST',
+      url: '/api/favorites/save',
+      headers,
+      body: { action: 'apply', id: favId, scope: 'draft', conversationId: '', workspacePath: ws },
+    });
+    assert.equal(applyDraftFav.status, 200);
+    assert.equal(applyDraftFav.json.scope, 'draft');
+    assert.equal(applyDraftFav.json.resolved.isDraft, true);
+    assert.equal(applyDraftFav.json.resolved.userId, 'example-user');
+    assert.equal(applyDraftFav.json.bindings.global.characterId, null);
+
+    const clearRes = await studio.inject({
+      method: 'POST',
+      url: '/api/draft/clear',
+      headers,
+      body: { workspacePath: ws },
+    });
+    assert.equal(clearRes.status, 200);
+    assert.equal(clearRes.json.cleared, true);
+    assert.equal(clearRes.json.pendingDraft, null);
+    assert.equal(clearRes.json.resolved.active, false);
+
+    // 4. Auto-materialize race-claimed draft: Hook wrote claimedDraftToken in runtime before draft.claim landed
+    const setRace = await studio.inject({
+      method: 'POST',
+      url: '/api/draft/set',
+      headers,
+      body: { workspacePath: ws, patch: { characterId: 'example-character' } },
+    });
+    const raceToken = setRace.json.pendingDraft.token;
+    writeRuntime(
+      'conv-race-1',
+      { workspacePath: ws, claimedDraftToken: raceToken, active: true, hash: 'h1' },
+      { dataDir },
+    );
+
+    const raceBoot = await studio.inject({
+      method: 'POST',
+      url: '/api/bootstrap',
+      headers,
+      body: { conversationId: 'conv-race-1', workspacePath: ws },
+    });
+    assert.equal(raceBoot.status, 200);
+    assert.equal(raceBoot.json.pendingDraft, null);
+    assert.equal(raceBoot.json.resolved.characterId, 'example-character');
+    assert.equal(raceBoot.json.resolved.source, 'conversation');
+    const diskBindings = readBindings({ dataDir });
+    assert.equal(diskBindings.pendingDraft, null);
+    assert.equal(diskBindings.conversations['conv-race-1'].characterId, 'example-character');
+    assert.equal(diskBindings.conversations['conv-race-1'].claimedDraftToken, raceToken);
+  });
+
+  it('wires /api/update/status, /api/update/check, /api/update/apply with auth, error codes, and self-restart', async () => {
+    const dataDir = makeTempDir();
+    let checkCalls = 0;
+    let applyArgs = null;
+    let restartResult = null;
+    let currentStatus = {
+      repo: 'SparkBubble/agy-soul',
+      currentVersion: '0.1.0',
+      latestVersion: null,
+      latestTag: null,
+      updateAvailable: false,
+      releaseUrl: 'https://github.com/SparkBubble/agy-soul',
+      releaseNotes: '',
+      publishedAt: null,
+      source: 'none',
+      checkedAt: null,
+      canAutoUpdate: true,
+      installMode: 'copy',
+      reason: '',
+      fromCache: true,
+      offline: false,
+      rateLimited: false,
+      updateInProgress: false,
+      error: null,
+    };
+
+    const mockUpdater = {
+      getCachedStatus: () => ({ ...currentStatus }),
+      async checkForUpdates({ force }) {
+        checkCalls += 1;
+        currentStatus = {
+          ...currentStatus,
+          latestVersion: '0.2.0',
+          latestTag: 'v0.2.0',
+          updateAvailable: true,
+          checkedAt: '2026-12-01T12:00:00.000Z',
+          fromCache: !force,
+        };
+        return { ...currentStatus };
+      },
+      async applyUpdate(args) {
+        applyArgs = args;
+        if (args.targetTag === 'fail-git') {
+          const err = new Error('ERR_DEV_GIT_REPO: Cannot auto-update a git checkout');
+          err.code = 'ERR_DEV_GIT_REPO';
+          err.statusCode = 409;
+          throw err;
+        }
+        currentStatus = {
+          ...currentStatus,
+          currentVersion: '0.2.0',
+          latestVersion: '0.2.0',
+          updateAvailable: false,
+        };
+        return {
+          ok: true,
+          updated: true,
+          alreadyUpToDate: false,
+          fromVersion: '0.1.0',
+          toVersion: '0.2.0',
+          targetTag: args.targetTag || 'v0.2.0',
+          willRestart: true,
+          message: 'Updated agy-soul from v0.1.0 to v0.2.0; restarting sidecar.',
+        };
+      },
+      isUpdateInProgress: () => false,
+    };
+
+    const studio = createStudioServer({
+      dataDir,
+      token: 'upd-tok',
+      updater: mockUpdater,
+      selfRestartDelayMs: 5,
+      onSelfRestart: (res) => {
+        restartResult = res;
+      },
+    });
+    const headers = { 'X-Sidecar-Token': 'upd-tok' };
+
+    // Auth required on all /api/update/* endpoints
+    for (const route of ['/api/update/status', '/api/update/check', '/api/update/apply']) {
+      const unauth = await studio.inject({ method: 'POST', url: route, body: {} });
+      assert.equal(unauth.status, 401, `${route} must require token`);
+    }
+
+    // Bootstrap includes cached updateStatus without calling checkForUpdates
+    const boot = await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    assert.equal(boot.status, 200);
+    assert.equal(boot.json.updateStatus.currentVersion, '0.1.0');
+    assert.equal(boot.json.updateStatus.updateAvailable, false);
+    assert.equal(checkCalls, 0);
+
+    // /api/update/status returns cached status
+    const stRes = await studio.inject({ method: 'POST', url: '/api/update/status', headers, body: {} });
+    assert.equal(stRes.status, 200);
+    assert.equal(stRes.json.status.currentVersion, '0.1.0');
+
+    // /api/update/check hits upstream
+    const chkRes = await studio.inject({ method: 'POST', url: '/api/update/check', headers, body: { force: true } });
+    assert.equal(chkRes.status, 200);
+    assert.equal(checkCalls, 1);
+    assert.equal(chkRes.json.status.updateAvailable, true);
+    assert.equal(chkRes.json.status.latestVersion, '0.2.0');
+
+    // 409 error code propagated cleanly
+    const conflictRes = await studio.inject({
+      method: 'POST',
+      url: '/api/update/apply',
+      headers,
+      body: { targetTag: 'fail-git' },
+    });
+    assert.equal(conflictRes.status, 409);
+    assert.equal(conflictRes.json.code, 'ERR_DEV_GIT_REPO');
+
+    // /api/update/apply succeeds and triggers onSelfRestart
+    const applyRes = await studio.inject({
+      method: 'POST',
+      url: '/api/update/apply',
+      headers,
+      body: { expectedVersion: '0.2.0', targetTag: 'v0.2.0' },
+    });
+    assert.equal(applyRes.status, 200);
+    assert.equal(applyRes.json.updated, true);
+    assert.equal(applyRes.json.toVersion, '0.2.0');
+    assert.equal(applyRes.json.willRestart, true);
+    assert.deepEqual(applyArgs, { expectedVersion: '0.2.0', targetTag: 'v0.2.0' });
+
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(restartResult);
+    assert.equal(restartResult.toVersion, '0.2.0');
+  });
+
+  it('frontend syncs via /api/sync/status, renders 2.37.0 badge notice, handles blank-chat draft & header update button', async () => {
+    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
+    const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
+    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
+    const dataDir = makeTempDir();
+
+    let updateStatus = {
+      repo: 'SparkBubble/agy-soul',
+      currentVersion: '0.1.0',
+      latestVersion: null,
+      latestTag: null,
+      updateAvailable: false,
+      releaseUrl: 'https://github.com/SparkBubble/agy-soul',
+      releaseNotes: '',
+      publishedAt: null,
+      source: 'none',
+      checkedAt: null,
+      canAutoUpdate: true,
+      installMode: 'copy',
+      reason: '',
+      fromCache: true,
+      offline: false,
+      rateLimited: false,
+      updateInProgress: false,
+      error: null,
+    };
+    let applyCount = 0;
+    const mockUpdater = {
+      getCachedStatus: () => ({ ...updateStatus }),
+      async checkForUpdates() {
+        updateStatus = {
+          ...updateStatus,
+          latestVersion: '0.2.0',
+          latestTag: 'v0.2.0',
+          updateAvailable: true,
+          checkedAt: '2026-12-01T12:00:00.000Z',
+        };
+        return { ...updateStatus };
+      },
+      async applyUpdate() {
+        applyCount += 1;
+        updateStatus = { ...updateStatus, currentVersion: '0.2.0', updateAvailable: false };
+        return { ok: true, updated: true, fromVersion: '0.1.0', toVersion: '0.2.0', targetTag: 'v0.2.0', willRestart: false, message: 'ok' };
+      },
+      isUpdateInProgress: () => false,
+    };
+
+    const studio = createStudioServer({
+      dataDir,
+      token: 'ui-237-tok',
+      env: { ANTIGRAVITY_LS_VERSION: 'hub-2.37.0' },
+      updater: mockUpdater,
+    });
+    const headers = { 'X-Sidecar-Token': 'ui-237-tok' };
+    // Persist inline_badge so 2.37.0 degradation notice activates
+    await studio.inject({ method: 'POST', url: '/api/settings/save', headers, body: { patch: { chatBadgeStyle: 'inline_badge' } } });
+
+    function makeMockElement(id = '', dataset = {}) {
+      const classes = new Set();
+      const listeners = new Map();
+      return {
+        id,
+        hidden: false,
+        disabled: false,
+        checked: false,
+        value: '',
+        title: '',
+        textContent: '',
+        innerHTML: '',
+        dataset: { ...dataset },
+        style: { setProperty() {}, getPropertyValue: () => '' },
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+            } else if (force) classes.add(c);
+            else classes.delete(c);
+          },
+          contains: (c) => classes.has(c),
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent(evt) {
+          for (const fn of listeners.get(evt.type) || []) fn(evt);
+        },
+        setAttribute() {},
+        focus() {},
+        select() {},
+        setSelectionRange() {},
+        querySelector: () => null,
+        querySelectorAll: () => [],
+      };
+    }
+
+    const elements = new Map();
+    for (const id of htmlIds) elements.set(id, makeMockElement(id));
+    elements.get('btn-mode-immersive').dataset.mode = 'immersive';
+    elements.get('btn-mode-companion').dataset.mode = 'companion';
+    elements.get('btn-scope-conversation').dataset.scope = 'conversation';
+    elements.get('btn-scope-workspace').dataset.scope = 'workspace';
+    elements.get('btn-scope-global').dataset.scope = 'global';
+    elements.get('btn-scope-mode-inherit').dataset.scopeMode = '__inherit__';
+    elements.get('btn-scope-mode-companion').dataset.scopeMode = 'companion';
+    elements.get('btn-scope-mode-immersive').dataset.scopeMode = 'immersive';
+
+    const timers = [];
+    const winListeners = new Map();
+    const calls = [];
+    const sidecarFetch = async (route, init) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      calls.push({ route, body });
+      const res = await studio.inject({
+        method: init?.method || 'POST',
+        url: route,
+        headers: init?.headers || {},
+        body,
       });
-      assert.equal(stagedRef.status, 200);
-      assert.match(stagedRef.json.fileName, /^ref_\d+_[a-f0-9]{8}\.png$/);
-      const refGet = await studio.inject({ method: 'GET', url: stagedRef.json.url });
-      assert.equal(refGet.status, 200);
-      assert.equal(refGet.contentType, 'image/png');
-      const refBad = await studio.inject({ method: 'GET', url: '/api/reference?file=../evil.png' });
-      assert.equal(refBad.status, 400);
+      return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.json };
+    };
+
+    const documentObj = {
+      hidden: false,
+      activeElement: null,
+      documentElement: makeMockElement('html'),
+      body: { appendChild() {}, removeChild() {} },
+      getElementById: (id) => elements.get(id) || null,
+      querySelector: (sel) => (sel === '.tab-bar' ? makeMockElement('tab-bar') : null),
+      querySelectorAll: (sel) => {
+        if (sel === '#scope-selector .seg-btn') {
+          return [
+            elements.get('btn-scope-conversation'),
+            elements.get('btn-scope-workspace'),
+            elements.get('btn-scope-global'),
+          ];
+        }
+        return [];
+      },
+      createElement: () => makeMockElement('tmp'),
+      addEventListener() {},
+    };
+
+    const windowObj = {
+      innerWidth: 420,
+      innerHeight: 800,
+      location: { search: '?token=ui-237-tok', reload() {} },
+      addEventListener(type, fn) {
+        if (!winListeners.has(type)) winListeners.set(type, []);
+        winListeners.get(type).push(fn);
+      },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      sidecar: {
+        conversationId: '',
+        fetch: sidecarFetch,
+        getWorkspaceUris: () => Promise.resolve([]),
+        onWorkspaceChange: () => () => {},
+      },
+      fetch: sidecarFetch,
+    };
+
+    const ctx = vm.createContext({
+      window: windowObj,
+      document: documentObj,
+      navigator: {},
+      URL,
+      URLSearchParams,
+      Headers,
+      AbortController,
+      Event: class { constructor(type) { this.type = type; } },
+      MutationObserver: class { observe() {} },
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timers.push({ kind: 'timeout', handle: t }); return t; },
+      clearTimeout,
+      setInterval: (fn, ms) => { const t = setInterval(fn, ms); timers.push({ kind: 'interval', handle: t }); return t; },
+      clearInterval,
+      console,
+    });
+
+    try {
+      vm.runInContext(js, ctx, { filename: 'app.mjs' });
+      await new Promise((r) => setTimeout(r, 80));
+
+      // 1. 2.37.0 badge degradation notice is visible
+      assert.equal(elements.get('badge-compat-notice').hidden, false);
+      assert.match(elements.get('badge-compat-notice').textContent, /2\.37\.0/);
+
+      // 2. Blank conversation scope button shows 'New Chat Draft' (default en) and is enabled
+      assert.equal(elements.get('btn-scope-conversation').textContent, 'New Chat Draft');
+      assert.equal(elements.get('btn-scope-conversation').disabled, false);
+
+      // 3. External mutation (simulating Pill selecting draft card) -> focus sync updates header without clobbering pairDraft
+      elements.get('pair-body-input').value = 'dirty-unsaved-note';
+      elements.get('pair-body-input').dispatchEvent({ type: 'input', target: elements.get('pair-body-input') });
+
+      await studio.inject({
+        method: 'POST',
+        url: '/api/draft/set',
+        headers,
+        body: { patch: { characterId: 'example-character' } },
+      });
+
+      for (const fn of winListeners.get('focus') || []) fn();
+      await new Promise((r) => setTimeout(r, 80));
+
+      assert.ok(calls.some((c) => c.route === '/api/sync/status'), 'focus must poll /api/sync/status');
+      assert.equal(elements.get('header-pair-name').textContent, '示例角色');
+      assert.equal(elements.get('header-source-pill').textContent, 'New Chat Draft');
+      assert.equal(elements.get('btn-clear-draft').hidden, false);
+      assert.equal(elements.get('pair-body-input').value, 'dirty-unsaved-note', 'dirty pairDraft must be preserved');
+
+      // 4. Header update button: click #1 checks for updates -> lights up dot; click #2 applies update
+      assert.equal(elements.get('header-update-dot').hidden, true);
+      elements.get('btn-header-update').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 60));
+      assert.equal(elements.get('header-update-dot').hidden, false);
+      assert.equal(elements.get('header-update-label').textContent, 'v0.2.0');
+      assert.equal(elements.get('btn-apply-update').hidden, false);
+
+      elements.get('btn-header-update').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 60));
+      assert.equal(applyCount, 1);
+      assert.equal(elements.get('header-update-dot').hidden, true);
+      assert.equal(elements.get('update-version-badge').textContent, 'v0.2.0');
+    } finally {
+      for (const t of timers) {
+        if (t.kind === 'interval') clearInterval(t.handle);
+        else clearTimeout(t.handle);
+      }
+    }
+  });
+
+  it('defaults to "en" with zero CJK leakage, verifies UI_I18N parity, and syncs prominent 中/EN header toggle with Settings', async () => {
+    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
+    const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
+
+    // 1. index.html defaults to English and exposes prominent #btn-lang-toggle[data-testid="lang-toggle"]
+    assert.match(html, /<html lang="en"/);
+    assert.match(html, /id="btn-lang-toggle"/);
+    assert.match(html, /data-testid="lang-toggle"/);
+
+    // Strip intentional 中/EN toggle & 中文 option; remaining HTML must have ZERO CJK characters
+    const htmlWithoutIntentionalLangLabels = html
+      .replace(/Switch interface language \(中\/EN\)/g, 'Switch interface language (EN)')
+      .replace(/data-lang-part="zh-CN">中</g, 'data-lang-part="zh-CN">ZH<')
+      .replace(/>\s*中文\s*</g, '>ZH<');
+    assert.equal(
+      /[\u4e00-\u9fff]/.test(htmlWithoutIntentionalLangLabels),
+      false,
+      'index.html must contain zero unintended CJK characters outside the 中/EN toggle and 中文 option',
+    );
+
+    // 2. UI_I18N 100% key parity + all index.html data-i18n* keys present + zero unintended CJK in UI_I18N.en
+    const i18nMatch = js.match(/const UI_I18N = (\{[\s\S]*?\n\});/);
+    assert.ok(i18nMatch, 'Expected UI_I18N dictionary in web/app.mjs');
+    const uiI18n = new Function(`return ${i18nMatch[1]}`)();
+    const enKeys = Object.keys(uiI18n.en).sort();
+    const zhKeys = Object.keys(uiI18n['zh-CN']).sort();
+    assert.deepEqual(enKeys, zhKeys, 'UI_I18N.en and UI_I18N["zh-CN"] must have 100% key parity');
+
+    const htmlDataKeys = [...new Set([...html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)].map((m) => m[1]))];
+    const missingDictKeys = htmlDataKeys.filter((k) => !uiI18n.en[k] || !uiI18n['zh-CN'][k]);
+    assert.deepEqual(missingDictKeys, [], `Missing UI_I18N keys for index.html: ${missingDictKeys.join(', ')}`);
+
+    const intentionalEnCjkKeys = new Set(['lang.toggleTitle', 'lang.toggleAria']);
+    const leakedEnDictKeys = enKeys.filter(
+      (k) => !intentionalEnCjkKeys.has(k) && /[\u4e00-\u9fff]/.test(uiI18n.en[k]),
+    );
+    assert.deepEqual(leakedEnDictKeys, [], `Unexpected CJK in UI_I18N.en: ${leakedEnDictKeys.join(', ')}`);
+
+    // 3. Backend /api/bootstrap defaults to 'en', preserves saved 'zh-CN', and /api/settings/save normalizes + bumps revision + notifies Pill
+    const dataDir = makeTempDir();
+    const pillEvents = [];
+    const mockBridge = {
+      notifyStateChanged: (payload) => pillEvents.push(payload),
+      getStatus: () => ({ enabled: true, state: 'standby', cdpPort: null, targetCount: 0, connectedClients: 0, lastError: '' }),
+      peekIntent: () => null,
+      consumeIntent: () => null,
+    };
+    const studio = createStudioServer({ dataDir, token: 'i18n-tok', pillBridge: mockBridge });
+    const headers = { 'X-Sidecar-Token': 'i18n-tok' };
+
+    const bootEn = await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    assert.equal(bootEn.status, 200);
+    assert.equal(bootEn.json.settings.language, 'en');
+    const revBefore = bootEn.json.stateRevision;
+
+    const saveZh = await studio.inject({
+      method: 'POST',
+      url: '/api/settings/save',
+      headers,
+      body: { patch: { language: 'zh_TW' } },
+    });
+    assert.equal(saveZh.status, 200);
+    assert.equal(saveZh.json.settings.language, 'zh-CN');
+    assert.ok(saveZh.json.stateRevision > revBefore, 'language change must bump stateRevision');
+    assert.ok(
+      pillEvents.some((e) => e.route === '/api/settings/save' && e.language === 'zh-CN'),
+      'language change must notify Pill bridge SSE',
+    );
+
+    const bootPreservedZh = await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    assert.equal(bootPreservedZh.json.settings.language, 'zh-CN', 'Existing saved zh-CN must be preserved');
+
+    // Reset back to 'en' to test fresh default-en frontend boot + live toggle
+    await studio.inject({
+      method: 'POST',
+      url: '/api/settings/save',
+      headers,
+      body: { patch: { language: 'en-US' } },
+    });
+
+    // 4. Frontend VM harness: boots in 'en', clicks #btn-lang-toggle -> switches to 'zh-CN' & syncs Settings -> toggles back to 'en'
+    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
+    const elements = new Map();
+    const langSegNodes = [
+      (() => {
+        const classes = new Set();
+        return {
+          dataset: { langPart: 'zh-CN' },
+          classList: {
+            toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+            contains: (c) => classes.has(c),
+          },
+        };
+      })(),
+      (() => {
+        const classes = new Set(['is-active']);
+        return {
+          dataset: { langPart: 'en' },
+          classList: {
+            toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+            contains: (c) => classes.has(c),
+          },
+        };
+      })(),
+    ];
+
+    for (const id of htmlIds) {
+      const classes = new Set();
+      const listeners = new Map();
+      elements.set(id, {
+        id,
+        hidden: false,
+        disabled: false,
+        checked: false,
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        title: '',
+        placeholder: '',
+        dataset: {},
+        style: {},
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+            } else if (force) classes.add(c);
+            else classes.delete(c);
+          },
+          contains: (c) => classes.has(c),
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent(evt) {
+          for (const fn of listeners.get(evt.type) || []) fn(evt);
+        },
+        setAttribute() {},
+        focus() {},
+        select() {},
+        setSelectionRange() {},
+        querySelector: () => null,
+        querySelectorAll: (sel) => (id === 'btn-lang-toggle' && sel === '[data-lang-part]' ? langSegNodes : []),
+      });
+    }
+
+    const docEl = { lang: 'en', dataset: {}, style: {} };
+    const timers = [];
+    const apiCalls = [];
+    const sidecarFetch = async (route, init) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      apiCalls.push({ route, body });
+      const res = await studio.inject({
+        method: init?.method || 'POST',
+        url: route,
+        headers: init?.headers || {},
+        body,
+      });
+      return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.json };
+    };
+
+    const documentObj = {
+      hidden: false,
+      activeElement: null,
+      documentElement: docEl,
+      body: { appendChild() {}, removeChild() {} },
+      getElementById: (id) => elements.get(id) || null,
+      querySelector: (sel) => (sel === '.tab-bar' ? { addEventListener() {} } : null),
+      querySelectorAll: () => [],
+      createElement: () => ({ textContent: '', innerHTML: '' }),
+      addEventListener() {},
+    };
+
+    const windowObj = {
+      innerWidth: 420,
+      innerHeight: 800,
+      location: { search: '?token=i18n-tok&conversationId=conv-i18n', reload() {} },
+      addEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      sidecar: {
+        conversationId: 'conv-i18n',
+        fetch: sidecarFetch,
+        getWorkspaceUris: () => Promise.resolve([]),
+        onWorkspaceChange: () => () => {},
+      },
+      fetch: sidecarFetch,
+    };
+
+    const ctx = vm.createContext({
+      window: windowObj,
+      document: documentObj,
+      navigator: {},
+      URL,
+      URLSearchParams,
+      Headers,
+      AbortController,
+      Event: class { constructor(type) { this.type = type; } },
+      MutationObserver: class { observe() {} },
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timers.push({ kind: 'timeout', handle: t }); return t; },
+      clearTimeout,
+      setInterval: (fn, ms) => { const t = setInterval(fn, ms); timers.push({ kind: 'interval', handle: t }); return t; },
+      clearInterval,
+      console,
+    });
+
+    try {
+      vm.runInContext(js, ctx, { filename: 'app.mjs' });
+      await new Promise((r) => setTimeout(r, 80));
+
+      // Default 'en' state: zero CJK in rendered header/stage/settings/editor labels
+      assert.equal(docEl.lang, 'en');
+      assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'en');
+      assert.equal(langSegNodes[1].classList.contains('is-active'), true);
+      assert.equal(langSegNodes[0].classList.contains('is-active'), false);
+      assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), true);
+      assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), false);
+      assert.equal(elements.get('header-pair-name').textContent, 'Vanilla AGY');
+      assert.equal(elements.get('btn-mode-companion').textContent, 'Companion');
+      assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
+      assert.equal(elements.get('editor-kind-tag').textContent, 'Character Card');
+      for (const id of [
+        'header-pair-name',
+        'header-source-pill',
+        'header-subline',
+        'pause-btn-label',
+        'reanchor-btn-label',
+        'btn-mode-companion',
+        'btn-mode-immersive',
+        'scope-caption',
+        'pill-status-badge',
+        'editor-kind-tag',
+      ]) {
+        assert.equal(
+          /[\u4e00-\u9fff]/.test(elements.get(id).textContent),
+          false,
+          `Element #${id} must have zero CJK leakage in default en mode, got: ${elements.get(id).textContent}`,
+        );
+      }
+
+      // Click #btn-lang-toggle -> persists zh-CN and re-renders immediately
+      elements.get('btn-lang-toggle').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 80));
+
+      assert.ok(
+        apiCalls.some((c) => c.route === '/api/settings/save' && c.body?.patch?.language === 'zh-CN'),
+        'Clicking #btn-lang-toggle must POST /api/settings/save { patch: { language: "zh-CN" } }',
+      );
+      assert.equal(docEl.lang, 'zh-CN');
+      assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'zh-CN');
+      assert.equal(langSegNodes[0].classList.contains('is-active'), true);
+      assert.equal(langSegNodes[1].classList.contains('is-active'), false);
+      assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), true);
+      assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), false);
+      assert.equal(elements.get('header-pair-name').textContent, '原版 AGY');
+      assert.equal(elements.get('btn-mode-companion').textContent, '伴生');
+      assert.equal(elements.get('pill-status-badge').textContent, '待机（未检测到 CDP）');
+      assert.equal(elements.get('editor-kind-tag').textContent, '模型人格卡');
+
+      // Click #btn-lang-toggle again -> switches cleanly back to 'en'
+      elements.get('btn-lang-toggle').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 80));
+
+      assert.equal(docEl.lang, 'en');
+      assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'en');
+      assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), true);
+      assert.equal(elements.get('header-pair-name').textContent, 'Vanilla AGY');
+      assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
+    } finally {
+      for (const t of timers) {
+        if (t.kind === 'interval') clearInterval(t.handle);
+        else clearTimeout(t.handle);
+      }
+    }
+  });
+
+  it('guards unsaved library editor drafts, clones in raw mode, and intercepts Ctrl/Cmd+S cleanly', async () => {
+    const token = 'ux-guard-tok';
+    const dataDir = makeTempDir();
+    saveCard('character', { id: 'luna', meta: { name: 'Luna' }, body: 'Original Luna body' }, { dataDir });
+    saveCard('character', { id: 'sora', meta: { name: 'Sora' }, body: 'Original Sora body' }, { dataDir });
+
+    const studio = createStudioServer({ dataDir, token, pillBridge: null });
+    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
+    const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
+    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
+    const elements = new Map();
+
+    for (const id of htmlIds) {
+      const classes = new Set();
+      const listeners = new Map();
+      elements.set(id, {
+        id,
+        hidden: id === 'editor-unsaved-confirm' || id === 'editor-delete-confirm' || id === 'preview-modal',
+        disabled: false,
+        checked: false,
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        title: '',
+        placeholder: '',
+        dataset: {},
+        style: {},
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+            } else if (force) classes.add(c);
+            else classes.delete(c);
+          },
+          contains: (c) => classes.has(c),
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent(evt) {
+          for (const fn of listeners.get(evt.type) || []) fn(evt);
+        },
+        setAttribute() {},
+        focus() {},
+        select() {},
+        setSelectionRange() {},
+        scrollIntoView() {},
+        querySelector: () => null,
+        querySelectorAll: () => [],
+      });
+    }
+
+    const docEl = { lang: 'en', dataset: {}, style: {} };
+    const timers = [];
+    const docListeners = new Map();
+    const apiCalls = [];
+    const tabBarListeners = [];
+
+    const sidecarFetch = async (route, init) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      apiCalls.push({ route, body });
+      const res = await studio.inject({
+        method: init?.method || 'POST',
+        url: route,
+        headers: init?.headers || {},
+        body,
+      });
+      return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.json };
+    };
+
+    const documentObj = {
+      hidden: false,
+      activeElement: null,
+      documentElement: docEl,
+      body: { appendChild() {}, removeChild() {} },
+      getElementById: (id) => elements.get(id) || null,
+      querySelector: (sel) =>
+        sel === '.tab-bar'
+          ? {
+              addEventListener(type, fn) {
+                if (type === 'click') tabBarListeners.push(fn);
+              },
+            }
+          : null,
+      querySelectorAll: () => [],
+      createElement: () => ({ textContent: '', innerHTML: '' }),
+      addEventListener(type, fn) {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      },
+    };
+
+    const windowObj = {
+      innerWidth: 420,
+      innerHeight: 800,
+      location: { search: `?token=${token}&conversationId=conv-ux`, reload() {} },
+      addEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      sidecar: {
+        conversationId: 'conv-ux',
+        fetch: sidecarFetch,
+        getWorkspaceUris: () => Promise.resolve([]),
+        onWorkspaceChange: () => () => {},
+      },
+      fetch: sidecarFetch,
+    };
+
+    const ctx = vm.createContext({
+      window: windowObj,
+      document: documentObj,
+      navigator: {},
+      URL,
+      URLSearchParams,
+      Headers,
+      AbortController,
+      Event: class { constructor(type) { this.type = type; } },
+      MutationObserver: class { observe() {} },
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timers.push({ kind: 'timeout', handle: t }); return t; },
+      clearTimeout,
+      setInterval: (fn, ms) => { const t = setInterval(fn, ms); timers.push({ kind: 'interval', handle: t }); return t; },
+      clearInterval,
+      console,
+    });
+
+    try {
+      vm.runInContext(js, ctx, { filename: 'app.mjs' });
+      await new Promise((r) => setTimeout(r, 80));
+
+      // Switch to library tab
+      for (const fn of tabBarListeners) {
+        fn({ target: { closest: () => ({ dataset: { tab: 'library' } }) } });
+      }
+      assert.equal(elements.get('editor-unsaved-confirm').hidden, true);
+      const initialId = elements.get('editor-id-label').textContent;
+      assert.ok(
+        ['example-character', 'luna', 'sora'].includes(initialId),
+        `Expected initial editor card id to be loaded, got: ${initialId}`,
+      );
+
+      // Dirty the card body
+      elements.get('field-card-body').value = 'Unsaved draft edit';
+      elements.get('field-card-body').dispatchEvent({ type: 'input', target: elements.get('field-card-body') });
+
+      // Clicking "+ New" while dirty MUST show inline unsaved-draft confirmation instead of wiping edits
+      elements.get('btn-lib-new').dispatchEvent({ type: 'click' });
+      assert.equal(elements.get('editor-unsaved-confirm').hidden, false);
+      assert.equal(elements.get('editor-id-label').textContent, initialId);
+
+      // Clicking Cancel dismisses guard and preserves dirty edits
+      elements.get('btn-unsaved-cancel').dispatchEvent({ type: 'click' });
+      assert.equal(elements.get('editor-unsaved-confirm').hidden, true);
+      assert.equal(elements.get('field-card-body').value, 'Unsaved draft edit');
+
+      // Ctrl/Cmd+S saves the dirty card and prevents browser Save Page dialog
+      let prevented = false;
+      for (const fn of docListeners.get('keydown') || []) {
+        fn({
+          ctrlKey: true,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+          isComposing: false,
+          key: 's',
+          preventDefault() { prevented = true; },
+        });
+      }
+      await new Promise((r) => setTimeout(r, 80));
+      assert.equal(prevented, true);
+      assert.ok(
+        apiCalls.some((c) => c.route === '/api/cards/save' && c.body?.body === 'Unsaved draft edit'),
+        'Ctrl+S must save dirty card in Library tab',
+      );
+
+      // Enter raw mode and click Clone -> sends rawMarkdown + createNew: true
+      elements.get('btn-editor-raw-toggle').dispatchEvent({ type: 'click' });
+      elements.get('field-card-raw').value = '---\nname: "Raw Edited"\n---\n\nCustom raw body';
+      elements.get('field-card-raw').dispatchEvent({ type: 'input', target: elements.get('field-card-raw') });
+      elements.get('btn-editor-clone').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 80));
+
+      const cloneCall = apiCalls.find((c) => c.route === '/api/cards/save' && c.body?.createNew === true);
+      assert.ok(cloneCall, 'Clone in raw mode must POST /api/cards/save with createNew: true');
+      assert.match(cloneCall.body.rawMarkdown || '', /Custom raw body/);
+      assert.match(cloneCall.body.meta?.name || '', /Raw Edited/);
     } finally {
       for (const t of timers) {
         if (t.kind === 'interval') clearInterval(t.handle);

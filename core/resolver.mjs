@@ -1,18 +1,19 @@
 import crypto from 'node:crypto';
-import { t } from './i18n.mjs';
-import { normalizeWorkspacePath } from './paths.mjs';
+import { normalizeLanguage, t } from './i18n.mjs';
+import { findWorkspaceBindingEntry, normalizeWorkspacePath } from './paths.mjs';
 import { getCard, getPair, readBindings } from './store.mjs';
 
 const SOURCE_PRECEDENCE = {
+  draft: 4,
   conversation: 3,
   workspace: 2,
   global: 1,
   none: 0,
 };
 
-function resolveTriStateField(key, convScope, wsScope, globalScope) {
+function resolveTriStateField(key, convScope, convSource, wsScope, globalScope) {
   if (convScope && Object.prototype.hasOwnProperty.call(convScope, key) && convScope[key] !== undefined) {
-    return { value: convScope[key], source: 'conversation' };
+    return { value: convScope[key], source: convSource };
   }
   if (wsScope && Object.prototype.hasOwnProperty.call(wsScope, key) && wsScope[key] !== undefined) {
     return { value: wsScope[key], source: 'workspace' };
@@ -48,42 +49,15 @@ export function computeConfigHash(payload) {
 }
 
 /**
- * Return a copy of an active resolved config with `memorySnapshotHash` folded into `hash`.
- *
- * @param {object} resolved
- * @param {string} [memorySnapshotHash='']
- */
-export function withMemoryHash(resolved, memorySnapshotHash = '') {
-  if (!resolved?.active || typeof memorySnapshotHash !== 'string' || !memorySnapshotHash) {
-    return resolved;
-  }
-  return {
-    ...resolved,
-    hash: computeConfigHash({
-      active: true,
-      mode: resolved.mode,
-      charId: resolved.character?.id ?? null,
-      charName: resolved.character?.name ?? '',
-      charBody: resolved.character?.body ?? '',
-      userId: resolved.user?.id ?? null,
-      userName: resolved.user?.name ?? '',
-      userBody: resolved.user?.body ?? '',
-      pairBody: resolved.pair?.body ?? '',
-      memorySnapshotHash,
-    }),
-  };
-}
-
-/**
  * Resolve effective persona configuration using 3-tier tri-state inheritance:
- *   conversations[convId] > workspaces[normalizedWorkspacePath] > global
+ *   conversations[convId] (or draftOverride when unbound) > workspaces[normalizedWorkspacePath] > global
  *
  * Tri-state rules:
  * - `undefined` (key omitted): inherit from parent scope
  * - `null`: explicitly force vanilla (or card defaultMode for `mode`)
  * - `string`: activate card ID (degrades to `null` + warning if card file is missing)
  *
- * @param {{ conversationId?: string, workspacePath?: string, bindings?: object | null, settings?: object | null, memorySnapshotHash?: string, opts?: object }} [params]
+ * @param {{ conversationId?: string, workspacePath?: string, bindings?: object | null, settings?: object | null, memorySnapshotHash?: string, draftOverride?: object | null, opts?: object }} [params]
  */
 export function resolveEffectiveConfig({
   conversationId = '',
@@ -91,20 +65,31 @@ export function resolveEffectiveConfig({
   bindings = null,
   settings = null,
   memorySnapshotHash = '',
+  draftOverride = null,
   opts = {},
 } = {}) {
-  const lang = settings?.language || 'zh-CN';
+  const lang = normalizeLanguage(settings?.language);
   const effectiveBindings = bindings ?? readBindings(opts);
   const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
   const normalizedWs = normalizeWorkspacePath(workspacePath);
 
   const globalScope = effectiveBindings?.global ?? { characterId: null, userId: null, mode: null };
-  const wsScope = normalizedWs ? effectiveBindings?.workspaces?.[normalizedWs] ?? null : null;
-  const convScope = convId ? effectiveBindings?.conversations?.[convId] ?? null : null;
+  const wsScope = normalizedWs
+    ? findWorkspaceBindingEntry(effectiveBindings?.workspaces, normalizedWs)?.entry ?? null
+    : null;
+  const explicitConvScope = convId ? effectiveBindings?.conversations?.[convId] ?? null : null;
+  const usingDraft = Boolean(
+    !explicitConvScope &&
+    draftOverride &&
+    typeof draftOverride === 'object' &&
+    !Array.isArray(draftOverride),
+  );
+  const convScope = usingDraft ? draftOverride : explicitConvScope;
+  const convSourceLabel = usingDraft ? 'draft' : 'conversation';
 
-  const charRes = resolveTriStateField('characterId', convScope, wsScope, globalScope);
-  const userRes = resolveTriStateField('userId', convScope, wsScope, globalScope);
-  const modeRes = resolveTriStateField('mode', convScope, wsScope, globalScope);
+  const charRes = resolveTriStateField('characterId', convScope, convSourceLabel, wsScope, globalScope);
+  const userRes = resolveTriStateField('userId', convScope, convSourceLabel, wsScope, globalScope);
+  const modeRes = resolveTriStateField('mode', convScope, convSourceLabel, wsScope, globalScope);
 
   const warnings = [];
 
@@ -158,9 +143,13 @@ export function resolveEffectiveConfig({
   // Load pair notes only when both character and user cards exist.
   const pair = character && user ? getPair(character.id, user.id, opts) : null;
 
-  const paused = Boolean(convScope?.paused === true);
+  const paused = Boolean(explicitConvScope?.paused === true);
   const hasAnyCard = Boolean(character || user);
   const active = !paused && hasAnyCard;
+  const isDraft = Boolean(
+    usingDraft && (charRes.source === 'draft' || userRes.source === 'draft' || modeRes.source === 'draft'),
+  );
+  const draftToken = isDraft && typeof draftOverride?.token === 'string' ? draftOverride.token : '';
 
   // Summarize overall highest-precedence binding source for UI display.
   let source = 'none';
@@ -168,8 +157,11 @@ export function resolveEffectiveConfig({
     const activeSources = [];
     if (character) activeSources.push(charRes.source);
     if (user) activeSources.push(userRes.source);
+    if (modeSource === 'draft') activeSources.push('draft');
     activeSources.sort((a, b) => (SOURCE_PRECEDENCE[b] || 0) - (SOURCE_PRECEDENCE[a] || 0));
     source = activeSources[0] || 'none';
+  } else if (charRes.source === 'draft' || userRes.source === 'draft') {
+    source = 'draft';
   } else if (charRes.source === 'conversation' || userRes.source === 'conversation') {
     source = 'conversation';
   } else if (charRes.source === 'workspace' || userRes.source === 'workspace') {
@@ -209,7 +201,9 @@ export function resolveEffectiveConfig({
       user: userRes.source,
       mode: modeSource,
     },
-    reanchorToken: Number.isInteger(convScope?.reanchorToken) ? convScope.reanchorToken : 0,
+    isDraft,
+    draftToken,
+    reanchorToken: Number.isInteger(explicitConvScope?.reanchorToken) ? explicitConvScope.reanchorToken : 0,
     warnings,
   };
 }

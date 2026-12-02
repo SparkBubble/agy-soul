@@ -1,15 +1,15 @@
 {
   "name": "agy-soul",
   "displayName": "Soul Studio · 灵魂人格",
-  "version": "0.1.0",
-  "description": "Antigravity 原生灵魂人格插件：对话 + 侧栏双入口装配、从想法或图片直接由 AI 生成纯 Markdown 人格卡、实时注入核验与灵魂记忆手账。",
+  "version": "0.2.1",
+  "description": "Antigravity 原生灵魂人格插件：零依赖纯 Markdown 角色/用户人格卡、零 Token Soul Studio 侧栏面板、表里分层代码护盾与灵魂记忆手账。",
   "author": "SparkBubble",
   "homepage": "https://github.com/SparkBubble/agy-soul",
   "repository": "https://github.com/SparkBubble/agy-soul",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开 Soul Studio 灵魂人格面板",
-    "根据我的想法或图片帮我生成一张角色/用户人格卡",
+    "帮我新建一张纯 Markdown 角色人格卡",
     "查看并切换当前对话的灵魂人格设置"
   ]
 }

@@ -2,10 +2,63 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DEFAULT_PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const DEFAULT_PLUGIN_NAME = 'agy-soul';
+const SAFE_PLUGIN_NAME_REGEX = /^[a-z0-9][a-z0-9._-]{0,127}$/;
+const pluginNameCache = new Map();
+
+/**
+ * Resolve the installed plugin directory / manifest name dynamically so scoped
+ * installs (e.g. `sparkbubble--agy-soul`) keep working alongside native `agy-soul`.
+ *
+ * @param {{ pluginName?: string, pluginRoot?: string, env?: Record<string, string | undefined>, bypassCache?: boolean }} [opts]
+ * @returns {string}
+ */
+export function resolveInstalledPluginName(opts = {}) {
+  const explicit = typeof opts?.pluginName === 'string' ? opts.pluginName.trim() : '';
+  if (explicit && SAFE_PLUGIN_NAME_REGEX.test(explicit)) {
+    return explicit;
+  }
+
+  const envName = typeof opts?.env?.ANTIGRAVITY_PLUGIN_NAME === 'string' ? opts.env.ANTIGRAVITY_PLUGIN_NAME.trim() : '';
+  if (envName && SAFE_PLUGIN_NAME_REGEX.test(envName)) {
+    return envName;
+  }
+
+  const absRoot =
+    typeof opts?.pluginRoot === 'string' && opts.pluginRoot.trim()
+      ? path.resolve(opts.pluginRoot.trim())
+      : DEFAULT_PLUGIN_ROOT;
+
+  if (!opts?.bypassCache && pluginNameCache.has(absRoot)) {
+    return pluginNameCache.get(absRoot);
+  }
+
+  let resolved = DEFAULT_PLUGIN_NAME;
+  try {
+    const manifestPath = path.join(absRoot, 'plugin.json');
+    if (fs.existsSync(manifestPath)) {
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      const candidate = typeof parsed?.name === 'string' ? parsed.name.trim() : '';
+      if (candidate && SAFE_PLUGIN_NAME_REGEX.test(candidate)) {
+        resolved = candidate;
+      }
+    }
+  } catch {
+    resolved = DEFAULT_PLUGIN_NAME;
+  }
+
+  if (!opts?.bypassCache) {
+    if (pluginNameCache.size >= 32) pluginNameCache.clear();
+    pluginNameCache.set(absRoot, resolved);
+  }
+  return resolved;
+}
 
 export const ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const AVATAR_FILENAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\.(png|jpg|jpeg|webp|svg)$/;
-export const REFERENCE_FILENAME_REGEX = /^ref_[0-9]+_[a-f0-9]{8}\.(png|jpg|jpeg|webp|svg)$/;
 const SAFE_CONV_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /**
@@ -40,13 +93,13 @@ export function getPaths(opts = {}) {
     usersDir: path.join(dataDir, 'users'),
     pairsDir: path.join(dataDir, 'pairs'),
     avatarsDir: path.join(dataDir, 'avatars'),
-    referencesDir: path.join(dataDir, 'references'),
     memoriesDir,
     sharedMemoriesDir: path.join(memoriesDir, 'shared'),
     pairMemoriesDir: path.join(memoriesDir, 'pairs'),
     runtimeDir: path.join(dataDir, 'runtime'),
     bindingsFile: path.join(dataDir, 'bindings.json'),
     settingsFile: path.join(dataDir, 'settings.json'),
+    hostEnvFile: path.join(dataDir, 'host-env.json'),
   };
 }
 
@@ -98,21 +151,149 @@ export function slugifyId(input, fallbackPrefix = 'card') {
   return prefix;
 }
 
+const WINDOWS_DRIVE_PATH_REGEX = /^[a-zA-Z]:(?:[\\/]|$)/;
+const WINDOWS_UNC_PATH_REGEX = /^\\\\[^\\]+\\[^\\]+/;
+
+/**
+ * Return true if the given path string represents a Windows drive-letter or UNC path.
+ *
+ * @param {unknown} p
+ * @returns {boolean}
+ */
+export function isWindowsPath(p) {
+  if (typeof p !== 'string') return false;
+  const trimmed = p.trim();
+  return WINDOWS_DRIVE_PATH_REGEX.test(trimmed) || WINDOWS_UNC_PATH_REGEX.test(trimmed);
+}
+
+/**
+ * Decode a `file://` URI into a local filesystem path when applicable.
+ * Handles encoded Windows drive colons (`file:///c%3A/foo`) and UNC hosts (`file://server/share`).
+ *
+ * @param {string} raw
+ * @returns {string}
+ */
+function decodeFileUriIfNeeded(raw) {
+  if (!/^file:\/\//i.test(raw)) return raw;
+  try {
+    const parsed = new URL(raw);
+    let pathname = decodeURIComponent(parsed.pathname || '');
+    if (parsed.hostname && parsed.hostname.toLowerCase() !== 'localhost') {
+      const uncTail = pathname.replace(/\//g, '\\');
+      return `\\\\${parsed.hostname}${uncTail}`;
+    }
+    if (/^\/[a-zA-Z]:(?:\/|$)/.test(pathname)) {
+      pathname = pathname.slice(1);
+    }
+    return pathname || raw;
+  } catch {
+    return raw;
+  }
+}
+
 /**
  * Normalize a workspace path to a canonical absolute path without trailing slash
  * (except for the filesystem root).
  *
+ * Cross-platform guarantees:
+ * - Decodes `file://` URIs cleanly (including `file:///c%3A/...`).
+ * - Normalizes Windows drive letters to uppercase (`c:\foo` -> `C:\foo`) and uses
+ *   canonical `\` separators even when inspected across `win32` / POSIX tests.
+ *
  * @param {unknown} p
+ * @param {{ platform?: string }} [options]
  * @returns {string}
  */
-export function normalizeWorkspacePath(p) {
+export function normalizeWorkspacePath(p, options = {}) {
   if (typeof p !== 'string') return '';
-  const trimmed = p.trim();
+  let trimmed = p.trim();
   if (!trimmed) return '';
+
+  trimmed = decodeFileUriIfNeeded(trimmed);
+  if (!trimmed) return '';
+
+  const platform = options?.platform || process.platform;
+  const treatAsWindows = platform === 'win32' || isWindowsPath(trimmed);
+
+  if (treatAsWindows) {
+    // Handle bare drive like "c:" -> "C:\\"
+    const input = /^[a-zA-Z]:$/.test(trimmed) ? `${trimmed}\\` : trimmed;
+    let resolved = path.win32.resolve(input);
+    if (/^[a-z]:/.test(resolved)) {
+      resolved = resolved[0].toUpperCase() + resolved.slice(1);
+    }
+    const root = path.win32.parse(resolved).root;
+    if (resolved === root) return resolved;
+    return resolved.replace(/[/\\]+$/, '');
+  }
+
   const resolved = path.resolve(trimmed);
   const root = path.parse(resolved).root;
   if (resolved === root) return resolved;
   return resolved.replace(/[/\\]+$/, '');
+}
+
+/**
+ * Return a comparison key for workspace path matching.
+ * Case-insensitive on Windows paths (drive letter and NTFS folder casing),
+ * exact on POSIX paths.
+ *
+ * @param {unknown} p
+ * @param {{ platform?: string }} [options]
+ * @returns {string}
+ */
+export function getWorkspaceLookupKey(p, options = {}) {
+  const normalized = normalizeWorkspacePath(p, options);
+  if (!normalized) return '';
+  const platform = options?.platform || process.platform;
+  if (platform === 'win32' || isWindowsPath(normalized)) {
+    return normalized.toLowerCase();
+  }
+  return normalized;
+}
+
+/**
+ * Compare two workspace paths for canonical equality (case-insensitive for Windows paths).
+ *
+ * @param {unknown} a
+ * @param {unknown} b
+ * @param {{ platform?: string }} [options]
+ * @returns {boolean}
+ */
+export function isSameWorkspacePath(a, b, options = {}) {
+  const ka = getWorkspaceLookupKey(a, options);
+  const kb = getWorkspaceLookupKey(b, options);
+  return Boolean(ka && kb && ka === kb);
+}
+
+/**
+ * Look up a workspace binding entry from a workspaces map, trying exact normalized key
+ * first and falling back to case-insensitive Windows path matching for legacy entries.
+ *
+ * @param {Record<string, any> | null | undefined} workspacesMap
+ * @param {unknown} workspacePath
+ * @param {{ platform?: string }} [options]
+ * @returns {{ key: string, entry: any } | null}
+ */
+export function findWorkspaceBindingEntry(workspacesMap, workspacePath, options = {}) {
+  if (!workspacesMap || typeof workspacesMap !== 'object' || Array.isArray(workspacesMap)) {
+    return null;
+  }
+  const normalized = normalizeWorkspacePath(workspacePath, options);
+  if (!normalized) return null;
+
+  if (Object.prototype.hasOwnProperty.call(workspacesMap, normalized) && workspacesMap[normalized]) {
+    return { key: normalized, entry: workspacesMap[normalized] };
+  }
+
+  const targetKey = getWorkspaceLookupKey(normalized, options);
+  for (const [rawKey, entry] of Object.entries(workspacesMap)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    if (getWorkspaceLookupKey(rawKey, options) === targetKey) {
+      return { key: rawKey, entry };
+    }
+  }
+  return null;
 }
 
 /**
@@ -162,20 +343,6 @@ export function isSafeAvatarFilename(name) {
     return false;
   }
   return AVATAR_FILENAME_REGEX.test(name);
-}
-
-/**
- * Strict whitelist validation for staged AI reference image filenames.
- *
- * @param {unknown} name
- * @returns {boolean}
- */
-export function isSafeReferenceFilename(name) {
-  if (typeof name !== 'string' || !name) return false;
-  if (name.includes('..') || name.includes('/') || name.includes('\\') || name.includes('\0')) {
-    return false;
-  }
-  return REFERENCE_FILENAME_REGEX.test(name);
 }
 
 /**
@@ -236,47 +403,4 @@ export function resolveConversationDbPath(conversationId, payload = {}, env = pr
     return '';
   }
   return candidate;
-}
-
-/**
- * Resolve the conversation transcript JSONL path safely for read-only delivery verification.
- * Prefers explicit `payload.transcriptPath`, then `<brainDir>/<convId>/.system_generated/logs/transcript_full.jsonl`
- * (or `transcript.jsonl` if present). Honors `env.AGY_SOUL_BRAIN_DIR` override for deterministic testing.
- *
- * @param {string} conversationId
- * @param {{ artifactDirectoryPath?: string, conversationId?: string, transcriptPath?: string }} [payload]
- * @param {Record<string, string | undefined>} [env]
- * @returns {string}
- */
-export function resolveTranscriptPath(conversationId, payload = {}, env = process.env) {
-  if (typeof payload?.transcriptPath === 'string' && payload.transcriptPath.trim()) {
-    return payload.transcriptPath.trim();
-  }
-
-  const convId = String(conversationId || payload?.conversationId || env?.ANTIGRAVITY_CONVERSATION_ID || '').trim();
-  if (!convId || convId.includes('/') || convId.includes('\\') || convId.includes('..') || convId.includes('\0')) {
-    return '';
-  }
-
-  const baseDir =
-    typeof env?.AGY_SOUL_BRAIN_DIR === 'string' && env.AGY_SOUL_BRAIN_DIR.trim()
-      ? path.resolve(env.AGY_SOUL_BRAIN_DIR.trim())
-      : path.join(resolveAppDataDir(payload, env), 'brain');
-
-  const convDir = path.resolve(baseDir, convId);
-  const rel = path.relative(baseDir, convDir);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-    return '';
-  }
-
-  const logsDir = path.join(convDir, '.system_generated', 'logs');
-  const fullPath = path.join(logsDir, 'transcript_full.jsonl');
-  if (fs.existsSync(fullPath)) {
-    return fullPath;
-  }
-  const compactPath = path.join(logsDir, 'transcript.jsonl');
-  if (fs.existsSync(compactPath)) {
-    return compactPath;
-  }
-  return fullPath;
 }

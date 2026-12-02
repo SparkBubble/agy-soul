@@ -173,4 +173,86 @@ describe('core/resolver', () => {
     // Direct computeConfigHash on inactive returns ''
     assert.equal(computeConfigHash({ active: false }), '');
   });
+
+  it('applies draftOverride when conversationId is empty or unbound, and ignores it when conversation has explicit binding', () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, opts);
+
+    // 1. Empty conversationId (new-chat blank page) with draftOverride
+    const draft = {
+      token: 'draft_001',
+      workspacePath: '/ws/a',
+      characterId: 'sora',
+    };
+    const blankRes = resolveEffectiveConfig({
+      conversationId: '',
+      workspacePath: '/ws/a',
+      draftOverride: draft,
+      opts,
+    });
+    assert.equal(blankRes.active, true);
+    assert.equal(blankRes.characterId, 'sora');
+    assert.equal(blankRes.userId, 'traveler');
+    assert.equal(blankRes.mode, 'immersive');
+    assert.equal(blankRes.source, 'draft');
+    assert.equal(blankRes.sources.character, 'draft');
+    assert.equal(blankRes.sources.user, 'global');
+    assert.equal(blankRes.isDraft, true);
+    assert.equal(blankRes.draftToken, 'draft_001');
+
+    // 2. Unbound conversationId applies draftOverride
+    const unboundRes = resolveEffectiveConfig({
+      conversationId: 'conv-unbound',
+      workspacePath: '/ws/a',
+      draftOverride: draft,
+      opts,
+    });
+    assert.equal(unboundRes.characterId, 'sora');
+    assert.equal(unboundRes.source, 'draft');
+    assert.equal(unboundRes.isDraft, true);
+    assert.equal(unboundRes.draftToken, 'draft_001');
+
+    // 3. Explicit vanilla draftOverride forces inactive over global binding
+    const vanillaDraftRes = resolveEffectiveConfig({
+      conversationId: '',
+      workspacePath: '/ws/a',
+      draftOverride: { token: 'draft_vanilla', characterId: null, userId: null },
+      opts,
+    });
+    assert.equal(vanillaDraftRes.active, false);
+    assert.equal(vanillaDraftRes.characterId, null);
+    assert.equal(vanillaDraftRes.userId, null);
+    assert.equal(vanillaDraftRes.source, 'draft');
+    assert.equal(vanillaDraftRes.sources.character, 'draft');
+    assert.equal(vanillaDraftRes.isDraft, true);
+    assert.equal(vanillaDraftRes.draftToken, 'draft_vanilla');
+
+    // 4. Mode-only draftOverride inherits cards from global and tags mode source as 'draft'
+    const modeDraftRes = resolveEffectiveConfig({
+      conversationId: '',
+      workspacePath: '/ws/a',
+      draftOverride: { token: 'draft_mode', mode: 'immersive' },
+      opts,
+    });
+    assert.equal(modeDraftRes.active, true);
+    assert.equal(modeDraftRes.characterId, 'luna');
+    assert.equal(modeDraftRes.mode, 'immersive');
+    assert.equal(modeDraftRes.source, 'draft');
+    assert.equal(modeDraftRes.sources.character, 'global');
+    assert.equal(modeDraftRes.sources.mode, 'draft');
+    assert.equal(modeDraftRes.isDraft, true);
+    assert.equal(modeDraftRes.draftToken, 'draft_mode');
+
+    // 5. Conversation with explicit binding ignores draftOverride
+    setBindingScope({ scope: 'conversation', conversationId: 'conv-bound', patch: { characterId: 'luna' } }, opts);
+    const boundRes = resolveEffectiveConfig({
+      conversationId: 'conv-bound',
+      workspacePath: '/ws/a',
+      draftOverride: draft,
+      opts,
+    });
+    assert.equal(boundRes.characterId, 'luna');
+    assert.equal(boundRes.source, 'conversation');
+    assert.equal(boundRes.isDraft, false);
+    assert.equal(boundRes.draftToken, '');
+  });
 });

@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   compileAnchorPrompt,
   compileBadgeMarkdown,
@@ -6,23 +10,17 @@ import {
   compileFullPrompt,
   compileReunionPrompt,
 } from '../core/compiler.mjs';
-import { coerceDate, runJsonHookCli } from '../core/hook-io.mjs';
-import {
-  detectCompactMarker,
-  detectSubagent,
-  parseProtobufFields,
-  readConversationDbSignals,
-  scanTranscriptForCheckpoint,
-  verifyFullInjectionInTranscript,
-} from '../core/host-signals.mjs';
+import { resolveHostCompat } from '../core/host-compat.mjs';
+import { normalizeLanguage } from '../core/i18n.mjs';
 import {
   buildMemorySnapshot,
   findMemoryFlashback,
   isPendingReflectionEffective,
 } from '../core/memory.mjs';
-import { normalizeWorkspacePath, resolveConversationDbPath } from '../core/paths.mjs';
-import { resolveEffectiveConfig, withMemoryHash } from '../core/resolver.mjs';
+import { normalizeWorkspacePath, resolveAppDataDir, resolveConversationDbPath } from '../core/paths.mjs';
+import { computeConfigHash, resolveEffectiveConfig } from '../core/resolver.mjs';
 import {
+  isPendingDraftValid,
   pruneRuntimeFiles,
   readBindings,
   readRuntime,
@@ -31,18 +29,20 @@ import {
 } from '../core/store.mjs';
 import { evaluateReunion } from '../core/temporal.mjs';
 
-export {
-  detectCompactMarker,
-  detectSubagent,
-  parseProtobufFields,
-  verifyFullInjectionInTranscript,
-};
-
+const CHECKPOINT_STEP_TYPE = 23;
+const SQLITE_TIMEOUT_MS = 50;
+const TRANSCRIPT_FULL_SCAN_MAX_BYTES = 1024 * 1024;
+const TRANSCRIPT_TAIL_BYTES = 512 * 1024;
 const DEFAULT_MAX_RUNTIME_FILES = 200;
-const MAX_DROP_RETRIES = 1;
 
 /**
  * Phase 2 Soul Memory provider wired by default (`core/memory.mjs`).
+ *
+ * A memory hook provider implements optional synchronous callbacks:
+ * - `getSnapshot({ resolved, settings, runtime, storeOpts })`
+ *     -> `{ memorySnapshotHash?: string, memoryBlock?: string, memoryIncluded?: boolean, includedIds?: string[] }`
+ * - `findFlashback({ resolved, settings, runtime, lastUserInput, alreadyLoadedIds, storeOpts })`
+ *     -> `{ text?: string, ids?: string[], count?: number } | null`
  */
 const builtInMemoryHook = {
   getSnapshot({ resolved, settings, storeOpts }) {
@@ -77,6 +77,240 @@ export function registerMemoryHook(hook) {
   defaultMemoryHook = hook && typeof hook === 'object' ? hook : null;
 }
 
+function toBuffer(data) {
+  if (Buffer.isBuffer(data)) return data;
+  if (data instanceof Uint8Array) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  if (data instanceof ArrayBuffer) {
+    return Buffer.from(data);
+  }
+  return Buffer.alloc(0);
+}
+
+function readVarint(buf, offset) {
+  let val = 0n;
+  let shift = 0n;
+  let i = offset;
+  while (i < buf.length && i - offset < 10) {
+    const b = buf[i++];
+    if (i - offset === 10 && b > 1) {
+      throw new RangeError('Invalid 64-bit protobuf varint');
+    }
+    val |= BigInt(b & 0x7f) << shift;
+    if ((b & 0x80) === 0) {
+      return [val, i];
+    }
+    shift += 7n;
+  }
+  throw new RangeError('Truncated protobuf varint');
+}
+
+/**
+ * Minimal zero-dependency protobuf wire-format decoder.
+ * Maps fieldNumber -> array of raw field values (bigint for varint, Buffer for bytes/fixed).
+ *
+ * @param {Buffer | Uint8Array} input
+ * @returns {Map<number, Array<bigint | Buffer>>}
+ */
+export function parseProtobufFields(input) {
+  const buf = toBuffer(input);
+  const fields = new Map();
+  let i = 0;
+  while (i < buf.length) {
+    try {
+      const [tag, nextI] = readVarint(buf, i);
+      i = nextI;
+      const fn = Number(tag >> 3n);
+      const wt = Number(tag & 7n);
+      if (fn <= 0) break;
+      if (!fields.has(fn)) fields.set(fn, []);
+
+      if (wt === 0) {
+        const [val, nI] = readVarint(buf, i);
+        i = nI;
+        fields.get(fn).push(val);
+      } else if (wt === 1) {
+        if (i + 8 > buf.length) break;
+        fields.get(fn).push(buf.subarray(i, i + 8));
+        i += 8;
+      } else if (wt === 2) {
+        const [lenBig, nI] = readVarint(buf, i);
+        i = nI;
+        const len = Number(lenBig);
+        if (!Number.isSafeInteger(len) || len < 0 || i + len > buf.length) break;
+        fields.get(fn).push(buf.subarray(i, i + len));
+        i += len;
+      } else if (wt === 5) {
+        if (i + 4 > buf.length) break;
+        fields.get(fn).push(buf.subarray(i, i + 4));
+        i += 4;
+      } else {
+        break;
+      }
+    } catch {
+      break;
+    }
+  }
+  return fields;
+}
+
+function hasNonEmptyPbField(fields, fieldNumber) {
+  const values = fields.get(fieldNumber);
+  if (!values || values.length === 0) return false;
+  for (const v of values) {
+    if (Buffer.isBuffer(v) || v instanceof Uint8Array) {
+      if (v.length > 0) return true;
+    } else if (typeof v === 'bigint') {
+      if (v !== 0n) return true;
+    } else if (v) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function readConversationDbSignals(dbPath, { readSubagent = true, readCompact = true } = {}) {
+  const signals = {
+    isSubagent: false,
+    compactMarker: '',
+    sqliteCompactChecked: false,
+  };
+  if (!dbPath || typeof dbPath !== 'string') return signals;
+  if (!fs.existsSync(dbPath)) return signals;
+
+  let db = null;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true, timeout: SQLITE_TIMEOUT_MS });
+
+    if (readSubagent) {
+      try {
+        const hasMetaTable = db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='trajectory_metadata_blob'")
+          .get();
+        if (hasMetaTable) {
+          const row = db
+            .prepare("SELECT data FROM trajectory_metadata_blob WHERE id = 'main'")
+            .get();
+          if (row && row.data) {
+            const buf = toBuffer(row.data);
+            if (buf.length > 0) {
+              const fields = parseProtobufFields(buf);
+              // CortexTrajectoryMetadata: field 5 = parent_conversation_id, field 8 = subagent_spec
+              signals.isSubagent = hasNonEmptyPbField(fields, 5) || hasNonEmptyPbField(fields, 8);
+            }
+          }
+        }
+      } catch {
+        // Fail-open on metadata inspection failure
+      }
+    }
+
+    if (readCompact) {
+      try {
+        const hasStepsTable = db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='steps'")
+          .get();
+        if (hasStepsTable) {
+          const row = db
+            .prepare('SELECT idx FROM steps WHERE step_type = ? ORDER BY idx DESC LIMIT 1')
+            .get(CHECKPOINT_STEP_TYPE);
+          signals.sqliteCompactChecked = true;
+          if (row && row.idx !== null && row.idx !== undefined) {
+            const idx = Number(row.idx);
+            if (Number.isFinite(idx)) {
+              signals.compactMarker = `checkpoint:${idx}`;
+            }
+          }
+        }
+      } catch {
+        // Fail-open on steps table query failure
+      }
+    }
+  } catch {
+    // Fail-open on SQLite open / lock / corrupt DB errors
+  } finally {
+    if (db) {
+      try {
+        db.close();
+      } catch {
+        // Ignore close failure
+      }
+    }
+  }
+
+  return signals;
+}
+
+function scanTranscriptForCheckpoint(transcriptPath) {
+  if (typeof transcriptPath !== 'string' || !transcriptPath.trim()) return '';
+  let fd = null;
+  try {
+    const stat = fs.statSync(transcriptPath);
+    if (!stat.isFile() || stat.size <= 0) return '';
+
+    let text = '';
+    let isPartialTail = false;
+    if (stat.size <= TRANSCRIPT_FULL_SCAN_MAX_BYTES) {
+      const buf = fs.readFileSync(transcriptPath);
+      if (!buf.includes('CHECKPOINT')) return '';
+      text = buf.toString('utf8');
+    } else {
+      const readLen = Math.min(stat.size, TRANSCRIPT_TAIL_BYTES);
+      const startOffset = stat.size - readLen;
+      const buf = Buffer.allocUnsafe(readLen);
+      fd = fs.openSync(transcriptPath, 'r');
+      const bytesRead = fs.readSync(fd, buf, 0, readLen, startOffset);
+      fs.closeSync(fd);
+      fd = null;
+      const slice = buf.subarray(0, bytesRead);
+      if (!slice.includes('CHECKPOINT')) return '';
+      text = slice.toString('utf8');
+      isPartialTail = startOffset > 0;
+    }
+
+    const lines = text.split(/\r?\n/);
+    const startIdx = isPartialTail ? 1 : 0;
+    let highestIdx = -1;
+
+    for (let i = startIdx; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (!line || !line.includes('CHECKPOINT')) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!parsed || typeof parsed !== 'object') continue;
+      if (parsed.type !== 'CHECKPOINT') continue;
+      if (parsed.source !== undefined && parsed.source !== 'SYSTEM') continue;
+
+      let idx = i;
+      if (parsed.step_index !== undefined && parsed.step_index !== null && Number.isFinite(Number(parsed.step_index))) {
+        idx = Number(parsed.step_index);
+      } else if (parsed.stepIndex !== undefined && parsed.stepIndex !== null && Number.isFinite(Number(parsed.stepIndex))) {
+        idx = Number(parsed.stepIndex);
+      }
+      if (idx > highestIdx) {
+        highestIdx = idx;
+      }
+    }
+
+    return highestIdx >= 0 ? `checkpoint:${highestIdx}` : '';
+  } catch {
+    return '';
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close failure
+      }
+    }
+  }
+}
+
 function resolveConvId(payload, env) {
   return String(payload?.conversationId || env?.ANTIGRAVITY_CONVERSATION_ID || '').trim();
 }
@@ -89,19 +323,65 @@ function resolveDbPath(convId, payload, options, env) {
 }
 
 /**
+ * SPIKE Contract Lock L6:
+ * Detect whether the current conversation belongs to a subagent / child worker.
+ * Honors explicit boolean `payload.isSubagent` for deterministic testing; otherwise
+ * inspects `<appDataDir>/conversations/<convId>.db` read-only for protobuf field 5
+ * (`parent_conversation_id`) or field 8 (`subagent_spec`). Fail-open returns `false`.
+ *
+ * @param {object} payload
+ * @param {{ dbPath?: string, env?: Record<string, string | undefined> }} [options]
+ * @returns {boolean}
+ */
+export function detectSubagent(payload, options = {}) {
+  if (typeof payload?.isSubagent === 'boolean') {
+    return payload.isSubagent;
+  }
+  const env = options?.env ?? process.env;
+  const convId = resolveConvId(payload, env);
+  if (!convId) return false;
+  const dbPath = resolveDbPath(convId, payload, options, env);
+  return readConversationDbSignals(dbPath, { readSubagent: true, readCompact: false }).isSubagent;
+}
+
+/**
+ * SPIKE Contract Lock L2:
+ * Detect the latest `/compact` checkpoint marker `"checkpoint:<idx>"`:
+ * 1. Read-only `node:sqlite` query on `steps` (`step_type = 23`).
+ * 2. Fallback scan of `payload.transcriptPath` for JSONL `CHECKPOINT` records.
+ *
+ * @param {object} payload
+ * @param {{ dbPath?: string, env?: Record<string, string | undefined> }} [options]
+ * @returns {string}
+ */
+export function detectCompactMarker(payload, options = {}) {
+  const env = options?.env ?? process.env;
+  const convId = resolveConvId(payload, env);
+  const dbPath = convId ? resolveDbPath(convId, payload, options, env) : '';
+  if (dbPath) {
+    const dbSignals = readConversationDbSignals(dbPath, { readSubagent: false, readCompact: true });
+    if (dbSignals.sqliteCompactChecked) {
+      return dbSignals.compactMarker;
+    }
+    if (dbSignals.compactMarker) return dbSignals.compactMarker;
+  }
+  return scanTranscriptForCheckpoint(payload?.transcriptPath);
+}
+
+/**
  * SPIKE Contract Lock L4:
  * Build the `PreInvocation` stdout response object.
- * Defaults to `'native_collapsible'` (omits `metadata` to avoid Antigravity 2.36.0
- * `ScrubInternalFields` map-value panic); includes `metadata.user_markdown` ONLY
- * when `chatBadgeStyle === 'inline_badge'`.
+ * Includes `metadata.user_markdown` ONLY when `chatBadgeStyle === 'inline_badge' && allowMetadata === true`
+ * and `badgeMarkdown` is non-empty; otherwise strictly omits the `metadata` key.
  *
- * @param {{ systemMessage?: string, badgeMarkdown?: string, chatBadgeStyle?: string }} [params]
+ * @param {{ systemMessage?: string, badgeMarkdown?: string, chatBadgeStyle?: string, allowMetadata?: boolean }} [params]
  * @returns {object}
  */
 export function buildHookOutput({
   systemMessage = '',
   badgeMarkdown = '',
   chatBadgeStyle = 'native_collapsible',
+  allowMetadata = true,
 } = {}) {
   if (typeof systemMessage !== 'string' || !systemMessage.trim()) {
     return {};
@@ -109,7 +389,12 @@ export function buildHookOutput({
   const msgObj = {
     systemMessage,
   };
-  if (chatBadgeStyle === 'inline_badge' && typeof badgeMarkdown === 'string' && badgeMarkdown.trim()) {
+  if (
+    chatBadgeStyle === 'inline_badge' &&
+    allowMetadata === true &&
+    typeof badgeMarkdown === 'string' &&
+    badgeMarkdown.trim()
+  ) {
     msgObj.metadata = {
       user_markdown: badgeMarkdown,
     };
@@ -121,6 +406,17 @@ export function buildHookOutput({
       },
     ],
   };
+}
+
+function coerceDate(input) {
+  if (input instanceof Date) {
+    return Number.isNaN(input.getTime()) ? new Date() : input;
+  }
+  if (typeof input === 'string' || typeof input === 'number') {
+    const d = new Date(input);
+    return Number.isNaN(d.getTime()) ? new Date() : d;
+  }
+  return new Date();
 }
 
 function parseOptionalNumber(val) {
@@ -187,13 +483,14 @@ export function runPreInvocation(payload, options = {}) {
     // Strictly read-only on settings.json & bindings.json (Single-Writer invariant).
     const settings = readSettings(storeOpts);
     const bindings = readBindings(storeOpts);
-    const lang = settings.language || 'zh-CN';
+    const lang = normalizeLanguage(settings.language);
 
     const dbPath = resolveDbPath(convId, payload, options, env);
 
     // Subagent Guard (Lock L6) — single read-only SQLite open fetches both subagent & compact signals.
     let isSubagent = false;
     let sqliteCompactMarker = '';
+    let sqliteCompactChecked = false;
     let dbInspectedForCompact = false;
 
     if (typeof payload.isSubagent === 'boolean') {
@@ -202,6 +499,7 @@ export function runPreInvocation(payload, options = {}) {
       const dbSignals = readConversationDbSignals(dbPath, { readSubagent: true, readCompact: true });
       isSubagent = dbSignals.isSubagent;
       sqliteCompactMarker = dbSignals.compactMarker;
+      sqliteCompactChecked = dbSignals.sqliteCompactChecked;
       dbInspectedForCompact = true;
     }
 
@@ -222,13 +520,57 @@ export function runPreInvocation(payload, options = {}) {
       payload.cwd || firstWorkspacePath || runtime.workspacePath || '',
     );
 
+    // Host version compatibility shield (Antigravity 2.37.0 ScrubInternalFields panic protection)
+    const appDataDir =
+      typeof options?.appDataDir === 'string' && options.appDataDir.trim()
+        ? options.appDataDir.trim()
+        : resolveAppDataDir(payload, env);
+    const hostCompat = resolveHostCompat({
+      env,
+      appDataDir,
+      opts: storeOpts,
+      hostVersion: options?.hostVersion,
+      allowMetadata: options?.allowMetadata,
+    });
+    const effectiveAllowMetadata = hostCompat.allowMetadata !== false;
+
+    // Race-safe new-chat pendingDraft fallback (strictly read-only on bindings.json)
+    const pendingDraft = bindings.pendingDraft;
+    let draftOverride = null;
+    if (
+      !hasExplicitConvBinding &&
+      pendingDraft &&
+      typeof pendingDraft === 'object' &&
+      typeof pendingDraft.token === 'string' &&
+      pendingDraft.token
+    ) {
+      const alreadyClaimedInBindings = Object.values(bindings.conversations || {}).some(
+        (entry) => entry && typeof entry === 'object' && entry.claimedDraftToken === pendingDraft.token,
+      );
+      if (!alreadyClaimedInBindings) {
+        if (runtime.claimedDraftToken && runtime.claimedDraftToken === pendingDraft.token) {
+          draftOverride = pendingDraft;
+        } else if (
+          runtime.hash === '' &&
+          !runtime.claimedDraftToken &&
+          isPendingDraftValid(pendingDraft, { workspacePath, now: nowDate })
+        ) {
+          draftOverride = pendingDraft;
+        }
+      }
+    }
+
     let resolved = resolveEffectiveConfig({
       conversationId: convId,
       workspacePath,
       bindings,
       settings,
+      draftOverride,
       opts: storeOpts,
     });
+    const nextClaimedDraftToken = resolved.isDraft
+      ? resolved.draftToken
+      : runtime.claimedDraftToken || '';
 
     // Phase 2 memory snapshot + hash binding
     const memoryHook = options?.memoryHook !== undefined ? options.memoryHook : defaultMemoryHook;
@@ -254,7 +596,21 @@ export function runPreInvocation(payload, options = {}) {
             snapshotIncludedIds = snap.includedIds.map(String).filter(Boolean);
           }
           if (typeof snap.memorySnapshotHash === 'string' && snap.memorySnapshotHash) {
-            resolved = withMemoryHash(resolved, snap.memorySnapshotHash);
+            resolved = {
+              ...resolved,
+              hash: computeConfigHash({
+                active: true,
+                mode: resolved.mode,
+                charId: resolved.character?.id ?? null,
+                charName: resolved.character?.name ?? '',
+                charBody: resolved.character?.body ?? '',
+                userId: resolved.user?.id ?? null,
+                userName: resolved.user?.name ?? '',
+                userBody: resolved.user?.body ?? '',
+                pairBody: resolved.pair?.body ?? '',
+                memorySnapshotHash: snap.memorySnapshotHash,
+              }),
+            };
           }
         }
       } catch {
@@ -263,13 +619,18 @@ export function runPreInvocation(payload, options = {}) {
     }
 
     // Dual /compact detection (Lock L2)
+    // Only fall back to scanning transcript.jsonl (up to 1MB) when SQLite `steps` could not be checked.
     if (!dbInspectedForCompact) {
-      sqliteCompactMarker = readConversationDbSignals(dbPath, {
+      const compactSignals = readConversationDbSignals(dbPath, {
         readSubagent: false,
         readCompact: true,
-      }).compactMarker;
+      });
+      sqliteCompactMarker = compactSignals.compactMarker;
+      sqliteCompactChecked = compactSignals.sqliteCompactChecked;
     }
-    const compactMarker = sqliteCompactMarker || scanTranscriptForCheckpoint(payload.transcriptPath);
+    const compactMarker = sqliteCompactChecked
+      ? sqliteCompactMarker
+      : sqliteCompactMarker || scanTranscriptForCheckpoint(payload.transcriptPath);
     const effectiveCompactMarker = compactMarker || runtime.lastCompactMarker || '';
     const compacted =
       Boolean(compactMarker && runtime.lastCompactMarker !== compactMarker && runtime.hash !== '') ||
@@ -281,7 +642,8 @@ export function runPreInvocation(payload, options = {}) {
     const pairChanged =
       resolved.characterId !== runtime.characterId || resolved.userId !== runtime.userId;
 
-    // Single-writer reflection ack reset
+    // Single-writer reflection ack reset: clear pendingReflection when satisfied via
+    // bindings.conversations[convId].reflectionAckAt or a newer memory file save.
     const reflectionCleared = Boolean(
       runtime.pendingReflection &&
       !isPendingReflectionEffective({
@@ -309,7 +671,15 @@ export function runPreInvocation(payload, options = {}) {
       pruneRuntimeFiles(storeOpts, maxRuntimeFiles);
     };
 
-    const emitFull = (reason, resetFlashed, { forceSafeBadge = false } = {}) => {
+    const willUseMetadata = (badge) =>
+      Boolean(
+        settings.chatBadgeStyle === 'inline_badge' &&
+          effectiveAllowMetadata &&
+          typeof badge === 'string' &&
+          badge.trim(),
+      );
+
+    const emitFull = (reason, resetFlashed) => {
       const prompt = compileFullPrompt(resolved, {
         now: nowDate,
         lastInteractionAt: runtime.lastInteractionAt,
@@ -324,6 +694,7 @@ export function runPreInvocation(payload, options = {}) {
         extra: { memoryIncluded },
         lang,
       });
+      const usedMetadata = willUseMetadata(badge);
       writeAndPrune({
         ...runtime,
         ...reflectionFields,
@@ -342,16 +713,16 @@ export function runPreInvocation(payload, options = {}) {
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
         lastUserInput: nextLastUserInput,
-        lastFullInjectStep: Number.isFinite(initialNumSteps) ? initialNumSteps : -1,
-        lastFullInjectVerified: false,
-        dropRetryCount: reason === 'retry' ? runtime.dropRetryCount + 1 : 0,
+        lastDeliveryMode: usedMetadata ? 'metadata' : 'plain',
+        claimedDraftToken: nextClaimedDraftToken,
         flashedMemoryIds: resetFlashed ? [] : runtime.flashedMemoryIds,
         updatedAt: nowIso,
       });
       return buildHookOutput({
         systemMessage: prompt,
         badgeMarkdown: badge,
-        chatBadgeStyle: forceSafeBadge ? 'native_collapsible' : settings.chatBadgeStyle,
+        chatBadgeStyle: settings.chatBadgeStyle,
+        allowMetadata: effectiveAllowMetadata,
       });
     };
 
@@ -363,6 +734,7 @@ export function runPreInvocation(payload, options = {}) {
         reason: resolved.paused ? 'paused' : 'default',
         lang,
       });
+      const usedMetadata = willUseMetadata(badge);
       writeAndPrune({
         ...runtime,
         ...reflectionFields,
@@ -381,9 +753,8 @@ export function runPreInvocation(payload, options = {}) {
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
         lastUserInput: nextLastUserInput,
-        lastFullInjectStep: -1,
-        lastFullInjectVerified: false,
-        dropRetryCount: 0,
+        lastDeliveryMode: usedMetadata ? 'metadata' : 'plain',
+        claimedDraftToken: nextClaimedDraftToken,
         flashedMemoryIds: [],
         updatedAt: nowIso,
       });
@@ -391,16 +762,23 @@ export function runPreInvocation(payload, options = {}) {
         systemMessage: prompt,
         badgeMarkdown: badge,
         chatBadgeStyle: settings.chatBadgeStyle,
+        allowMetadata: effectiveAllowMetadata,
       });
     };
 
-    // P1: Force Reanchor / Compaction Recovery
+    // P1: Force Reanchor / Compaction Recovery / Host-Compat Self-Healing
     const forceReanchor = resolved.reanchorToken > runtime.lastReanchorToken;
     const compactRecover = compacted && settings.reinjectOnCompact;
-    if (forceReanchor || compactRecover) {
+    const hostCompatRecover = Boolean(
+      resolved.active &&
+        runtime.active &&
+        !effectiveAllowMetadata &&
+        runtime.lastDeliveryMode !== 'plain',
+    );
+    if (forceReanchor || compactRecover || hostCompatRecover) {
       if (resolved.active) {
-        const reason = forceReanchor ? 'reanchor' : 'compact';
-        return emitFull(reason, compactRecover || pairChanged);
+        const reason = forceReanchor ? 'reanchor' : compactRecover ? 'compact' : 'recover';
+        return emitFull(reason, compactRecover || hostCompatRecover || pairChanged);
       }
       if (runtime.active) {
         return emitClear();
@@ -418,6 +796,7 @@ export function runPreInvocation(payload, options = {}) {
           lastInvocationNum: invocationNum,
           lastReanchorToken: resolved.reanchorToken,
           lastCompactMarker: effectiveCompactMarker,
+          claimedDraftToken: nextClaimedDraftToken,
           updatedAt: nowIso,
         });
       }
@@ -442,22 +821,33 @@ export function runPreInvocation(payload, options = {}) {
       return {};
     }
 
+    // Inactive steady-state conversation: record claimedDraftToken if an explicit vanilla draft was applied,
+    // otherwise avoid polluting runtime/.
     if (!resolved.active) {
-      return {};
-    }
-
-    // Bounded silent-drop recovery: verify the last full injection actually landed in transcript.
-    let nextLastFullInjectVerified = runtime.lastFullInjectVerified;
-    if (!runtime.lastFullInjectVerified && runtime.dropRetryCount < MAX_DROP_RETRIES) {
-      const verifyStatus = verifyFullInjectionInTranscript(
-        payload.transcriptPath,
-        runtime.lastFullInjectStep,
-      );
-      if (verifyStatus === 'found') {
-        nextLastFullInjectVerified = true;
-      } else if (verifyStatus === 'missing') {
-        return emitFull('retry', false, { forceSafeBadge: true });
+      if (resolved.isDraft && nextClaimedDraftToken && runtime.claimedDraftToken !== nextClaimedDraftToken) {
+        writeAndPrune({
+          ...runtime,
+          ...reflectionFields,
+          conversationId: convId,
+          workspacePath,
+          hash: '',
+          active: false,
+          characterId: null,
+          userId: null,
+          mode: 'companion',
+          lastStepCount: nextStepCount,
+          lastInvocationNum: invocationNum,
+          userTurnCount: nextUserTurnCount,
+          turnsSinceAnchor: 0,
+          lastReanchorToken: resolved.reanchorToken,
+          lastInteractionAt: nowIso,
+          lastCompactMarker: effectiveCompactMarker,
+          lastUserInput: nextLastUserInput,
+          claimedDraftToken: nextClaimedDraftToken,
+          updatedAt: nowIso,
+        });
       }
+      return {};
     }
 
     const nextTurnsSinceAnchor = runtime.turnsSinceAnchor + 1;
@@ -551,6 +941,9 @@ export function runPreInvocation(payload, options = {}) {
         ? dedupeIds(runtime.flashedMemoryIds, flashbackIds)
         : runtime.flashedMemoryIds;
 
+    const usedMetadata = prompt ? willUseMetadata(badge) : false;
+    const nextDeliveryMode = prompt ? (usedMetadata ? 'metadata' : 'plain') : runtime.lastDeliveryMode;
+
     writeRuntime(
       convId,
       {
@@ -571,7 +964,8 @@ export function runPreInvocation(payload, options = {}) {
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
         lastUserInput: nextLastUserInput,
-        lastFullInjectVerified: nextLastFullInjectVerified,
+        lastDeliveryMode: nextDeliveryMode,
+        claimedDraftToken: nextClaimedDraftToken,
         flashedMemoryIds: nextFlashedMemoryIds,
         updatedAt: nowIso,
       },
@@ -586,6 +980,7 @@ export function runPreInvocation(payload, options = {}) {
       systemMessage: prompt,
       badgeMarkdown: badge,
       chatBadgeStyle: settings.chatBadgeStyle,
+      allowMetadata: effectiveAllowMetadata,
     });
   } catch {
     // Fail-Open invariant
@@ -593,4 +988,47 @@ export function runPreInvocation(payload, options = {}) {
   }
 }
 
-runJsonHookCli(runPreInvocation, import.meta.url);
+async function readStdinUtf8() {
+  if (process.stdin.isTTY) return '';
+  const chunks = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function isDirectExecution() {
+  if (!process.argv[1]) return false;
+  try {
+    const entryReal = fs.realpathSync(path.resolve(process.argv[1]));
+    const selfReal = fs.realpathSync(fileURLToPath(import.meta.url));
+    return entryReal === selfReal;
+  } catch {
+    try {
+      return pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+    } catch {
+      return false;
+    }
+  }
+}
+
+async function main() {
+  try {
+    const raw = await readStdinUtf8();
+    if (!raw || !raw.trim()) {
+      process.stdout.write('{}\n');
+      process.exit(0);
+    }
+    const payload = JSON.parse(raw);
+    const output = runPreInvocation(payload);
+    process.stdout.write(`${JSON.stringify(output ?? {})}\n`);
+    process.exit(0);
+  } catch {
+    process.stdout.write('{}\n');
+    process.exit(0);
+  }
+}
+
+if (isDirectExecution()) {
+  main();
+}

@@ -14,8 +14,8 @@ Read this section first. Every item below resolves an open assumption from [PLAN
 | :--- | :--- | :--- | :--- |
 | **L1** | `hook-worker` | **`invocationNum` is 0-indexed and resets to `0` on every new turn**, incrementing `0 → 1 → 2…` across same-turn tool calls. Lock `isNewUserTurn = (payload.invocationNum == null ? true : Number(payload.invocationNum) === 0)`. When `H === runtime.hash` and no P1/P2 trigger and `invocationNum > 0`, return `{}` with **zero disk write** to `runtime/<convId>.json`. | `[VERIFIED LIVE]` |
 | **L2** | `hook-worker`, `core-worker` | **`/compact` does NOT reset `initialNumSteps` to 0** — it appends a `CHECKPOINT` step (`step_type = 23` in SQLite `steps`, `{"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","step_index":N}` in `transcript_full.jsonl`). Lock **dual compaction detection**: (1) read latest checkpoint marker `"checkpoint:<idx>"` via fast read-only `node:sqlite` query (`SELECT idx FROM steps WHERE step_type = 23 ORDER BY idx DESC LIMIT 1`, `<1ms`) with fallback to scanning `payload.transcriptPath` for `"type":"CHECKPOINT"` (covers unit tests & non-SQLite envs), comparing against `runtime.lastCompactMarker`; (2) keep `initialNumSteps < runtime.lastStepCount` as secondary fallback. | `[VERIFIED LIVE]` |
-| **L3** | `hook-worker` | **`hooks.json` MUST sit at the plugin root (`hooks.json`) and MUST use relative command paths** (`"command": "node --no-warnings=ExperimentalWarning ./hooks/inject.mjs"`, `"command": "node ./hooks/reflect-signal.mjs"`). Do **NOT** put `hooks.json` under `hooks/` and do **NOT** use `${PLUGIN_ROOT}` or `$PLUGIN_ROOT` in `command` — both emit warnings that fail `agy plugin validate --strict`. | `[VERIFIED LIVE]` |
-| **L4** | `hook-worker` | **`PreInvocation` output MUST use nested `systemMessage` object**: `{"injectSteps":[{"systemMessage":{"systemMessage":"...","metadata":{"user_markdown":"..."}}}]}`. **macOS `hub-2.36.0` (`language_server 2.36.0`) caveat**: `utils.ScrubInternalFields` panics with `type mismatch: cannot convert string to message` when iterating non-empty `metadata` (`map<string, string>`), dropping the entire `PreInvocation` output (see [BUGFIX_PREINVOCATION_METADATA_PANIC.md](./BUGFIX_PREINVOCATION_METADATA_PANIC.md)). Default `settings.chatBadgeStyle = "native_collapsible"` (omits `metadata`), keep `"inline_badge"` opt-in with UI warning + bounded P1 silent-drop fallback. | `[VERIFIED LIVE]` |
+| **L3** | `hook-worker` | **`hooks.json` MUST sit at the plugin root (`hooks.json`) and MUST use relative command paths** (`"command": "node ./hooks/inject.mjs"`, `"command": "node ./hooks/reflect-signal.mjs"`). Do **NOT** put `hooks.json` under `hooks/` and do **NOT** use `${PLUGIN_ROOT}` or `$PLUGIN_ROOT` in `command` — both emit warnings that fail `agy plugin validate --strict`. | `[VERIFIED LIVE]` |
+| **L4** | `hook-worker` | **`PreInvocation` output MUST use nested `systemMessage` object**: `{"injectSteps":[{"systemMessage":{"systemMessage":"...","metadata":{"user_markdown":"..."}}}]}`. `metadata.user_markdown` is accepted cleanly on `hub-2.36.0` (no protojson panic) and the model receives `systemMessage.systemMessage` accurately. Keep default `settings.chatBadgeStyle = "inline_badge"` (and omit `metadata` when `"native_collapsible"`). | `[VERIFIED LIVE]` + `[NEEDS USER VISUAL CHECK]` |
 | **L5** | `hook-worker`, `memory-worker` | **Minimal Hook `process.env`**: Hooks ONLY receive `ANTIGRAVITY_CONVERSATION_ID`, `PLUGIN_ROOT`, `PLUGIN_DATA` (NOT `ANTIGRAVITY_APP_DATA_DIR`, `ANTIGRAVITY_LS_ADDRESS`, or `ANTIGRAVITY_CSRF_TOKEN`). Derive `appDataDir` via `dirname(dirname(payload.artifactDirectoryPath))` → fallback `dirname(dirname(process.env.PLUGIN_DATA))` → fallback `~/.gemini/antigravity`. | `[VERIFIED LIVE]` |
 | **L6** | `hook-worker` | **Subagent / Swarm Worker Guard (`applyToSubagents: false`)**: On `hub-2.36.0`, native swarm workers do not fire plugin hooks at all, AND for any child/subagent conversation where hooks do run, read `<appDataDir>/conversations/<convId>.db` read-only via `node:sqlite` (`<1ms`) and inspect `trajectory_metadata_blob` (`id='main'`) protobuf fields **`5` (`parent_conversation_id`)** and **`8` (`subagent_spec`)**. If `(hasField5 \|\| hasField8) && !settings.applyToSubagents && !bindings.conversations?.[convId]`, short-circuit to `{}` with zero `runtime/` write. Support deterministic test injection (`payload.isSubagent` or `AGY_SOUL_DB_DIR` override) for `test/inject.test.mjs`. | `[VERIFIED LIVE]` |
 | **L7** | `pkg-worker` | **`plugin.json` MUST include `"version"` (e.g. `"0.1.0"`) and `"logo": "assets/logo.svg"`** to pass `agy plugin validate --strict --json` with `findings: []` (missing `version` is a strict-failing warning; missing `logo` is a note; unknown top-level fields and >3 `suggestedPrompts` are strict-failing warnings). | `[VERIFIED LIVE]` |
@@ -51,7 +51,7 @@ Read this section first. Every item below resolves an open assumption from [PLAN
       "PreInvocation": [
         {
           "type": "command",
-          "command": "node --no-warnings=ExperimentalWarning ./hooks/inject.mjs",
+          "command": "node ./hooks/inject.mjs",
           "timeout": 5
         }
       ],
@@ -68,7 +68,6 @@ Read this section first. Every item below resolves an open assumption from [PLAN
   - `type` defaults to `"command"` (omitting it also validates cleanly).
   - `timeout` is integer seconds (default `30`; use `5` for fast fail-open hooks).
   - Commands execute via `sh -c` with working directory set to the plugin directory (resolved realpath when symlinked).
-  - Using `--no-warnings=ExperimentalWarning` on `inject.mjs` silences Node 22 `ExperimentalWarning: SQLite` stderr log spam without altering relative `./hooks/...` path resolution.
   - **Do NOT reference `${PLUGIN_ROOT}` or `$PLUGIN_ROOT` in `command`**: `agy plugin validate --strict` emits a warning on both forms (`"older versions of Antigravity don't set ... Hook commands run in the plugin folder, so use ./hooks/..."`). `[VERIFIED LIVE]`
 
 ### 2.2 Live Verified `stdin` Payloads & Hook Environment
@@ -165,11 +164,9 @@ Captured live on `hub-2.36.0` across a 2-turn conversation (Turn 1: no tools + b
   }
   ```
   `[VERIFIED VIA DOCS/CLI/REF]`
-- **Live Delivery Verification & `hub-2.36.0` Panic Amendment**:
-  - On the original Linux spike probe (`hub-2.36.0`), injecting the object above delivered `systemMessage.systemMessage` accurately.
-  - Subsequently on macOS (`darwin/arm64`, `language_server 2.36.0` / `hub-2.36.0`), `utils.ScrubInternalFields` (`proto_utils.go:17,33-34`) panicked with `type mismatch: cannot convert string to message` when iterating a non-empty `metadata` `map<string, string>`, causing `hookcaller.go` to drop the entire `PreInvocation` output (documented in [BUGFIX_PREINVOCATION_METADATA_PANIC.md](./BUGFIX_PREINVOCATION_METADATA_PANIC.md)). `[VERIFIED LIVE]`
-- **Default `chatBadgeStyle`**: Lock default as `"native_collapsible"` (omits `metadata` completely so `ScrubInternalFields` skips the empty map), with `"inline_badge"` (`metadata: { user_markdown }`) opt-in in Soul Studio Settings with a compatibility warning and bounded P1 silent-drop fallback in `hooks/inject.mjs`.
-- **Stage 3 Follow-Up**: Confirm visual appearance of the rendered badge inside the Antigravity 2.0 Electron chat canvas (light & dark themes) once installed in Stage 3. `[NEEDS USER VISUAL CHECK]`
+- **Live Delivery Verification**: Injecting the exact object above on `hub-2.36.0` produced **zero errors / zero serialization panics**, and the model (`gemini-3.5-flash-lite`) immediately echoed `[AGY_SOUL_SPIKE_INJECT_OK]` from `systemMessage.systemMessage` in its reply. `[VERIFIED LIVE]`
+- **Default `chatBadgeStyle`**: Lock default as `"inline_badge"` (includes `metadata: { user_markdown }`), with `"native_collapsible"` (omits `metadata`) toggleable in Soul Studio Settings.
+- **Stage 3 Follow-Up**: Confirm visual appearance of the rendered inline badge inside the Antigravity 2.0 Electron chat canvas (light & dark themes) once installed in Stage 3. `[NEEDS USER VISUAL CHECK]`
 
 ---
 
@@ -274,3 +271,45 @@ Verified from `agy-capsule` (`server.mjs`, `host_bridge.mjs`, `sidebar_ui.mjs`),
      - Read active conversation via `window.sidecar?.conversationId || new URLSearchParams(location.search).get('conversationId') || ''`. Poll / re-sync on interval, `visibilitychange`, and `focus` (pausing when `document.hidden || window.innerWidth === 0 || window.innerHeight === 0` because closed/pre-warmed aux pane iframes stay mounted at `0×0`).
      - Send `POST` calls via `(window.sidecar?.fetch || fetch)(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Sidecar-Token': token } : {}) }, body: JSON.stringify(payload) })` where `token = new URLSearchParams(location.search).get('token') || window.sidecar?.token || ''`.
    - **Sandbox iframe note**: Host sidecar iframes omit `allow-downloads`, so avoid relying on `<a download>` for core flows; copy-to-clipboard / inline editors work cleanly.
+
+---
+
+## 6. Stage 0 Addendum — Antigravity `2.37.0` Live Probe Findings (`2026-12-01`)
+
+> **Host Runtime**: Google Antigravity `hub-2.37.0` · **Electron**: `44.9.1` · **Chrome**: `152.0.7977.167`
+
+### 6.1 Host Version Detection Sources `[VERIFIED LIVE]`
+- **Process Env (Sidecar / Host)**:
+  - `ANTIGRAVITY_LS_VERSION="hub-2.37.0"`
+  - `ANTIGRAVITY_LS_ADDRESS="localhost:41519"`
+  - `ANTIGRAVITY_APP_DATA_DIR="/home/SparkBubble/.gemini/antigravity"`
+  - `ANTIGRAVITY_AGENTAPI_EXE="/opt/Antigravity/resources/bin/language_server"`
+  - `AGY_BROWSER_ACTIVE_PORT_FILE="/home/SparkBubble/.config/Antigravity/DevToolsActivePort"`
+- **Daemon JSON (`<appDataDir>/daemon/hub_*.json`)**:
+  - Active hub file matching `ANTIGRAVITY_LS_ADDRESS` port (`hub_41519.json`): `{ pid, httpsPort, httpPort, lsVersion: "2.37.0", csrfToken }`.
+  - **Gotcha**: Stale `hub_*.json` files from older Antigravity versions (e.g. `2.31.0`, `2.35.0`) may persist in `daemon/`. `core/host-compat.mjs` must match `hub_<lsPort>.json` first, and when scanning fallback files must verify a live PID (`process.kill(pid, 0)`) and newest `mtime` — never alphabetical order.
+- **Install Dir (`/opt/Antigravity/`)**:
+  - `/opt/Antigravity/resources/app/` does **not** exist (`ENOENT`); resources are packed inside `app.asar`.
+  - **Gotcha**: `/opt/Antigravity/version` contains the **Electron** version (`44.9.1`), NOT Antigravity's version; never parse it as host version.
+- **CDP `/json/version`**:
+  - `User-Agent` includes `Antigravity/2.37.0 Chrome/152.0.7977.167 Electron/44.9.1`.
+
+### 6.2 `PreInvocation` `metadata.user_markdown` Regression & SQLite Invariants `[VERIFIED LIVE]`
+- **Regression on `2.37.0`**: Returning `systemMessage.metadata.user_markdown` from `PreInvocation` triggers a host-side `utils.ScrubInternalFields` panic on `map<string, string>`, dropping the entire injected step even though `hooks/inject.mjs` already wrote `runtime/<convId>.json` (`active: true`, `hash`).
+- **Contract Amendment (overrides L4 default)**:
+  - Default `settings.chatBadgeStyle` is now `'native_collapsible'` (omits `metadata` completely).
+  - `core/host-compat.mjs` automatically enforces `allowMetadata = false` on `2.37.0` even when legacy `settings.json` has `chatBadgeStyle: 'inline_badge'`, while preserving `'inline_badge'` on `2.36.x`.
+  - `runtime/<convId>.json` tracks `lastDeliveryMode` (`'' | 'plain' | 'metadata'`) so active legacy sessions upgraded onto `2.37.0` automatically self-heal with one recovery injection (`reason = 'recover'`).
+- **SQLite Invariants Confirmed Unchanged on `2.37.0`**:
+  - `steps.step_type = 23` still marks `/compact` checkpoints (Lock L2).
+  - `trajectory_metadata_blob` (`id = 'main'`) still uses protobuf field `5` (`parent_conversation_id`) and field `8` (`subagent_spec`) for subagent detection (Lock L6).
+
+### 6.3 Live `2.37.0` Host DOM Selectors & UI Entrypoint Convergence `[VERIFIED LIVE]`
+- **Entrypoint Convergence**: Removed left sidebar full-pane `/studio` (`SIDECAR_UI_ENTRYPOINT_SIDEBAR`); `sidecar.json` declares ONLY `SIDECAR_UI_ENTRYPOINT_AUX_PANE` at `/`.
+- **Top-Right `···` (More actions) Button on `2.37.0`**:
+  - Exact selector: `button[data-testid="titlebar-more-actions"]` (`aria-label="More actions"`, `aria-haspopup="menu"`), nested under `div[data-testid="pane-titlebar-toolbar"]` inside `div[data-testid="aux-pane-split"]`.
+  - Adjacent toolbar buttons: `button[data-testid="toggle-overview-panel"]` and `button[data-testid="toggle-aux-sidebar"]`.
+  - **Decoy Guard**: Floating `div[data-testid="overview-panel"]` also contains `"Plugins"` text; automated menu clicks must scope strictly to opened Base UI `[role="menu"]` portals and exclude `[data-testid="overview-panel"]` and `[data-testid="conversation-view"]`.
+- **Composer Footer & Conversation View**:
+  - `.agy-composer-footer` and `[data-testid="conversation-view"][data-cascade-id]` remain identical on `2.37.0`.
+  - Sidecar iframes render as `iframe[data-testid="sidecar-iframe"]` with `src="plugin://<plugin>--<sidecar>-<port>/?token=...&conversationId=<uuid>"`.

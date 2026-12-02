@@ -1,9 +1,9 @@
 #!/usr/bin/env node
+import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 
 import {
   classifyTokenBudget,
@@ -11,7 +11,12 @@ import {
   compileFullPrompt,
   estimateTokens,
 } from '../../core/compiler.mjs';
-import { computeDeliveryStatus } from '../../core/host-signals.mjs';
+import {
+  detectHostVersion,
+  resolveHostCompat,
+  writeHostEnvCache,
+} from '../../core/host-compat.mjs';
+import { normalizeLanguage } from '../../core/i18n.mjs';
 import {
   addJournalEntry,
   buildMemorySnapshot,
@@ -25,42 +30,39 @@ import {
 } from '../../core/memory.mjs';
 import {
   getDataDir,
+  getPaths,
   isSafeAvatarFilename,
-  isSafeReferenceFilename,
+  isValidId,
   normalizeWorkspacePath,
-  resolveTranscriptPath,
+  safeConversationFilename,
 } from '../../core/paths.mjs';
-import { resolveEffectiveConfig, withMemoryHash } from '../../core/resolver.mjs';
+import { computeConfigHash, resolveEffectiveConfig } from '../../core/resolver.mjs';
 import {
   bumpReanchorToken,
+  claimPendingDraft,
+  clearPendingDraft,
   deleteCard,
   getCard,
   getPair,
+  isPendingDraftValid,
   listCards,
   manageFavorite,
   readBindings,
   readRuntime,
   readSettings,
   resolveAvatarPath,
-  resolveReferencePath,
   saveAvatar,
   saveCard,
   savePair,
   saveSettings,
   seedExamplesIfNeeded,
   setBindingScope,
-  stageReferenceImage,
+  setPendingDraft,
   writeBindings,
 } from '../../core/store.mjs';
+import { createUpdater } from '../../core/updater.mjs';
 import { createPillBridge } from './cdp_pill_bridge.mjs';
 import { installAsyncHostRoutes, installEpipeGuard } from './host_bridge.mjs';
-import {
-  AVATAR_MIME_BY_EXT,
-  getHeaderCaseInsensitive,
-  jsonResponse,
-  readHttpBody,
-  safeTokenEquals,
-} from './http_utils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_WEB_DIR = path.join(__dirname, 'web');
@@ -72,6 +74,14 @@ const STATIC_ROUTES = Object.freeze({
   '/styles.css': { file: 'styles.css', contentType: 'text/css; charset=utf-8' },
   '/app.mjs': { file: 'app.mjs', contentType: 'application/javascript; charset=utf-8' },
   '/app.js': { file: 'app.mjs', contentType: 'application/javascript; charset=utf-8' },
+});
+
+const AVATAR_MIME_BY_EXT = Object.freeze({
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
 });
 
 /**
@@ -141,10 +151,51 @@ export function buildDevPreloadScript({ defaultToken = '', defaultConversationId
 `;
 }
 
+function safeTokenEquals(a, b) {
+  const sa = String(a ?? '');
+  const sb = String(b ?? '');
+  if (!sa || !sb) return false;
+  const ba = Buffer.from(sa, 'utf8');
+  const bb = Buffer.from(sb, 'utf8');
+  return ba.length === bb.length && timingSafeEqual(ba, bb);
+}
+
+function getHeaderCaseInsensitive(headers, name) {
+  if (!headers || typeof headers !== 'object') return '';
+  const target = name.toLowerCase();
+  for (const [key, val] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) {
+      return Array.isArray(val) ? String(val[0] ?? '') : String(val ?? '');
+    }
+  }
+  return '';
+}
+
+function jsonResponse(status, payload, extraHeaders = {}) {
+  const body = JSON.stringify(payload);
+  return {
+    status,
+    contentType: 'application/json; charset=utf-8',
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...extraHeaders,
+    },
+    body,
+    json: payload,
+  };
+}
+
 function classifyDomainError(err) {
   const msg = String(err?.message || 'Internal server error');
-  if (err?.status && Number.isInteger(err.status)) {
-    return { status: err.status, code: err.code || 'ERROR', error: msg };
+  const explicitStatus = Number.isInteger(err?.status)
+    ? err.status
+    : Number.isInteger(err?.statusCode)
+      ? err.statusCode
+      : null;
+  if (explicitStatus) {
+    return { status: explicitStatus, code: err.code || 'ERROR', error: msg };
   }
   if (/not found/i.test(msg)) {
     return { status: 404, code: 'NOT_FOUND', error: msg };
@@ -200,9 +251,204 @@ export function createStudioController(opts = {}) {
   const defaultConversationId = String(opts.defaultConversationId || '');
   const defaultWorkspacePath = normalizeWorkspacePath(opts.defaultWorkspacePath || '');
   const serveDevPreload = Boolean(opts.serveDevPreload);
+  const hostVersionOverride = opts.hostVersion;
+  const allowMetadataOverride = opts.allowMetadata;
+  const appDataDirOverride = typeof opts.appDataDir === 'string' ? opts.appDataDir : '';
+  const onSelfRestart = typeof opts.onSelfRestart === 'function' ? opts.onSelfRestart : null;
   let activePillBridge = opts.pillBridge ?? null;
+  let activeUpdater =
+    opts.updater !== undefined
+      ? opts.updater
+      : (() => {
+          try {
+            const resolvedDataDir = getDataDir(storeOpts);
+            const u = createUpdater({
+              ...(opts.pluginRoot ? { pluginRoot: opts.pluginRoot } : {}),
+              dataDir: resolvedDataDir,
+              cacheFile: path.join(resolvedDataDir, 'update-cache.json'),
+              env,
+            });
+            try {
+              u.recoverPendingUpdate?.();
+            } catch {
+              // Fail-open: never block Soul Studio startup if boot recovery encounters an error
+            }
+            return u;
+          } catch {
+            return null;
+          }
+        })();
+
+  function getCurrentUpdateStatus() {
+    if (activeUpdater && typeof activeUpdater.getCachedStatus === 'function') {
+      try {
+        const status = activeUpdater.getCachedStatus();
+        if (status && typeof status === 'object') return status;
+      } catch {
+        // Fail-open: never block bootstrap if updater status lookup throws
+      }
+    }
+    return null;
+  }
 
   let seededOnce = false;
+  let stateRevision = 1;
+  let lastDiskFingerprint = '';
+
+  const MAX_WORKSPACE_CACHE = 500;
+  /** @type {Map<string, string>} */
+  const workspaceByConv = new Map();
+  let lastKnownWorkspacePath = defaultWorkspacePath;
+
+  function statTag(filePath) {
+    try {
+      const st = fs.statSync(filePath, { throwIfNoEntry: false });
+      return st ? `${Math.trunc(st.mtimeMs)}:${st.size}` : '0';
+    } catch {
+      return '0';
+    }
+  }
+
+  function dirFilesTag(dirPath) {
+    try {
+      const dirSt = fs.statSync(dirPath, { throwIfNoEntry: false });
+      if (!dirSt || !dirSt.isDirectory()) return '0';
+      const names = fs.readdirSync(dirPath).filter((n) => n.endsWith('.md')).sort();
+      const parts = [String(Math.trunc(dirSt.mtimeMs))];
+      for (const name of names) {
+        parts.push(`${name}=${statTag(path.join(dirPath, name))}`);
+      }
+      return parts.join(',');
+    } catch {
+      return '0';
+    }
+  }
+
+  function computeExternalFingerprintRaw() {
+    try {
+      const paths = getPaths(storeOpts);
+      return [
+        statTag(paths.bindingsFile),
+        statTag(paths.settingsFile),
+        dirFilesTag(paths.charactersDir),
+        dirFilesTag(paths.usersDir),
+        statTag(paths.pairsDir),
+      ].join('|');
+    } catch {
+      return '';
+    }
+  }
+
+  function syncExternalFingerprint() {
+    const fp = computeExternalFingerprintRaw();
+    if (!lastDiskFingerprint) {
+      lastDiskFingerprint = fp;
+      return;
+    }
+    if (fp && fp !== lastDiskFingerprint) {
+      lastDiskFingerprint = fp;
+      stateRevision += 1;
+    }
+  }
+
+  function bumpStateRevision() {
+    lastDiskFingerprint = computeExternalFingerprintRaw();
+    stateRevision += 1;
+    return stateRevision;
+  }
+
+  function getStateRevision() {
+    syncExternalFingerprint();
+    return stateRevision;
+  }
+
+  function rememberWorkspace(convId, rawWs) {
+    const ws = normalizeWorkspacePath(typeof rawWs === 'string' ? rawWs : '');
+    if (!ws) return '';
+    lastKnownWorkspacePath = ws;
+    const cid = typeof convId === 'string' ? convId.trim() : '';
+    if (cid) {
+      if (workspaceByConv.has(cid)) {
+        workspaceByConv.delete(cid);
+      }
+      workspaceByConv.set(cid, ws);
+      while (workspaceByConv.size > MAX_WORKSPACE_CACHE) {
+        const oldestKey = workspaceByConv.keys().next().value;
+        if (oldestKey === undefined) break;
+        workspaceByConv.delete(oldestKey);
+      }
+    }
+    return ws;
+  }
+
+  function resolveEffectiveWorkspacePath(convId, rawWs, runtime = null) {
+    const explicit = rememberWorkspace(convId, rawWs);
+    if (explicit) return explicit;
+    const fromRuntime = rememberWorkspace(convId, runtime?.workspacePath || '');
+    if (fromRuntime) return fromRuntime;
+    const cid = typeof convId === 'string' ? convId.trim() : '';
+    if (cid && workspaceByConv.has(cid)) {
+      const cached = workspaceByConv.get(cid);
+      workspaceByConv.delete(cid);
+      workspaceByConv.set(cid, cached);
+      return cached;
+    }
+    return lastKnownWorkspacePath || defaultWorkspacePath || '';
+  }
+
+  function refreshHostEnvCache() {
+    try {
+      if (typeof hostVersionOverride === 'string' && hostVersionOverride.trim()) {
+        const compat = resolveHostCompat({
+          env,
+          appDataDir: appDataDirOverride,
+          opts: storeOpts,
+          hostVersion: hostVersionOverride,
+          allowMetadata: allowMetadataOverride,
+        });
+        if (compat.version) {
+          writeHostEnvCache(compat, storeOpts);
+        }
+        return compat;
+      }
+      const detected = detectHostVersion({ env, appDataDir: appDataDirOverride });
+      if (detected.version) {
+        writeHostEnvCache(detected, storeOpts);
+      }
+      return detected;
+    } catch {
+      return { version: '', rawVersion: '', source: 'unknown', metadataSafe: null };
+    }
+  }
+
+  function getHostCompat(settings = readSettings(storeOpts)) {
+    const compat = resolveHostCompat({
+      env,
+      appDataDir: appDataDirOverride,
+      opts: storeOpts,
+      hostVersion: hostVersionOverride,
+      allowMetadata: allowMetadataOverride,
+    });
+    const configuredStyle =
+      settings?.chatBadgeStyle === 'inline_badge' ? 'inline_badge' : 'native_collapsible';
+    const degraded = configuredStyle === 'inline_badge' && compat.allowMetadata === false;
+    const effectiveChatBadgeStyle = degraded ? 'native_collapsible' : configuredStyle;
+    return {
+      version: compat.version,
+      rawVersion: compat.rawVersion,
+      source: compat.source,
+      metadataSafe: compat.metadataSafe,
+      allowMetadata: compat.allowMetadata,
+      effectiveChatBadgeStyle,
+      degraded,
+    };
+  }
+
+  // Initialize disk fingerprint and host version cache (Fail-Open)
+  lastDiskFingerprint = computeExternalFingerprintRaw();
+  if (opts.refreshHostEnv !== false) {
+    refreshHostEnvCache();
+  }
 
   function buildFallbackPillStatus(settings) {
     const enabled = settings?.composerPillEnabled !== false;
@@ -232,7 +478,11 @@ export function createStudioController(opts = {}) {
 
   function notifyPillBridge(route, detail = {}) {
     try {
-      activePillBridge?.notifyStateChanged?.({ route, ...detail });
+      activePillBridge?.notifyStateChanged?.({
+        route,
+        stateRevision,
+        ...detail,
+      });
     } catch {
       // Fail-open: never fail Studio API writes when bridge notification throws
     }
@@ -241,6 +491,7 @@ export function createStudioController(opts = {}) {
   function ensureSeededOnce() {
     if (seededOnce) return;
     seedExamplesIfNeeded(storeOpts);
+    lastDiskFingerprint = computeExternalFingerprintRaw();
     seededOnce = true;
   }
 
@@ -264,20 +515,18 @@ export function createStudioController(opts = {}) {
           ? body.conversationId.trim()
           : '';
     const runtime = convId ? readRuntime(convId, storeOpts) : null;
-    const wsPath = normalizeWorkspacePath(
-      (typeof body?.workspacePath === 'string' && body.workspacePath.trim()
-        ? body.workspacePath.trim()
-        : '') ||
-        runtime?.workspacePath ||
-        defaultWorkspacePath,
-    );
+    const wsPath = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
     const settings = readSettings(storeOpts);
     const bindings = readBindings(storeOpts);
+    const rawDraft = bindings.pendingDraft ?? null;
+    const activeDraft =
+      !convId && rawDraft && isPendingDraftValid(rawDraft, { workspacePath: wsPath }) ? rawDraft : null;
     const resolved = resolveEffectiveConfig({
       conversationId: convId,
       workspacePath: wsPath,
       bindings,
       settings,
+      draftOverride: activeDraft,
       opts: storeOpts,
     });
     const characterId =
@@ -296,18 +545,65 @@ export function createStudioController(opts = {}) {
     return { convId, wsPath, runtime, settings, bindings, resolved, characterId, userId };
   }
 
-  function compilePromptBundle({
-    resolved,
-    settings,
-    runtime,
-    temporalAwareness = settings.temporalAwareness,
-    includeMemory = true,
-  }) {
-    const effectiveSettings = includeMemory === false ? { ...settings, memoryEnabled: false } : settings;
+  function buildBootstrapSnapshot({ conversationId, workspacePath = '' } = {}) {
+    const convId =
+      conversationId === undefined
+        ? defaultConversationId
+        : typeof conversationId === 'string'
+          ? conversationId.trim()
+          : '';
+    const runtime = convId ? readRuntime(convId, storeOpts) : null;
+    const effWorkspacePath = resolveEffectiveWorkspacePath(convId, workspacePath, runtime);
+
+    const rawSettings = readSettings(storeOpts);
+    const settings = {
+      ...rawSettings,
+      language: normalizeLanguage(rawSettings?.language),
+    };
+    let bindings = readBindings(storeOpts);
+
+    // Auto-materialize race-claimed drafts: if Hook used pendingDraft before draft.claim landed on disk,
+    // promote it into bindings.conversations[convId] and clear pendingDraft automatically.
+    if (
+      convId &&
+      runtime?.claimedDraftToken &&
+      bindings.pendingDraft?.token &&
+      runtime.claimedDraftToken === bindings.pendingDraft.token
+    ) {
+      try {
+        const claimedRes = claimPendingDraft(
+          { conversationId: convId, workspacePath: effWorkspacePath },
+          storeOpts,
+        );
+        if (claimedRes?.bindings) {
+          bindings = claimedRes.bindings;
+        }
+        if (claimedRes?.claimed) {
+          bumpStateRevision();
+        }
+      } catch {
+        // Fail-open: never block bootstrap if draft cleanup fails
+      }
+    }
+
+    const rawDraft = bindings.pendingDraft ?? null;
+    const activeDraft =
+      rawDraft && isPendingDraftValid(rawDraft, { workspacePath: effWorkspacePath }) ? rawDraft : null;
+    const draftOverride = convId ? null : activeDraft;
+
+    let resolved = resolveEffectiveConfig({
+      conversationId: convId,
+      workspacePath: effWorkspacePath,
+      bindings,
+      settings,
+      draftOverride,
+      opts: storeOpts,
+    });
+
     const memorySnapshot = resolved.active
-      ? buildMemorySnapshot({ resolved, settings: effectiveSettings, opts: storeOpts })
+      ? buildMemorySnapshot({ resolved, settings, opts: storeOpts })
       : {
-          enabled: Boolean(effectiveSettings.memoryEnabled),
+          enabled: Boolean(settings.memoryEnabled),
           memoryBlock: '',
           memorySnapshotHash: '',
           includedIds: [],
@@ -321,80 +617,17 @@ export function createStudioController(opts = {}) {
           },
         };
 
-    const effectiveResolved = withMemoryHash(resolved, memorySnapshot.memorySnapshotHash);
-    const promptText = effectiveResolved.active
-      ? compileFullPrompt(effectiveResolved, {
-          lastInteractionAt: runtime?.lastInteractionAt || null,
-          temporalAwareness,
-          reunionGapMinutes: settings.reunionGapMinutes,
-          memoryBlock: memorySnapshot.memoryBlock || '',
-        })
-      : '';
-    const charCount = promptText.length;
-    const estimatedTokens = estimateTokens(promptText);
-    const tokenLevel = classifyTokenBudget(estimatedTokens);
-    const badgeMarkdown = effectiveResolved.active
-      ? compileBadgeMarkdown({
-          type: 'full',
-          resolved: effectiveResolved,
-          reason: 'init',
-          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
-          lang: settings.language,
-        })
-      : compileBadgeMarkdown({
-          type: 'clear',
-          resolved: effectiveResolved,
-          reason: effectiveResolved.paused ? 'paused' : 'default',
-          lang: settings.language,
-        });
-
-    return {
-      resolved: effectiveResolved,
-      memorySnapshot,
-      promptText,
-      charCount,
-      estimatedTokens,
-      tokenLevel,
-      badgeMarkdown,
-    };
-  }
-
-  function buildBootstrapSnapshot({ conversationId, workspacePath = '' } = {}) {
-    const convId =
-      conversationId === undefined
-        ? defaultConversationId
-        : typeof conversationId === 'string'
-          ? conversationId.trim()
-          : '';
-    const runtime = convId ? readRuntime(convId, storeOpts) : null;
-    const effWorkspacePath = normalizeWorkspacePath(
-      (typeof workspacePath === 'string' && workspacePath.trim() ? workspacePath.trim() : '') ||
-        runtime?.workspacePath ||
-        defaultWorkspacePath,
-    );
-
-    const settings = readSettings(storeOpts);
-    const bindings = readBindings(storeOpts);
-    const baseResolved = resolveEffectiveConfig({
-      conversationId: convId,
-      workspacePath: effWorkspacePath,
-      bindings,
-      settings,
-      opts: storeOpts,
-    });
-
-    const compiled = compilePromptBundle({
-      resolved: baseResolved,
-      settings,
-      runtime,
-    });
-    const resolved = compiled.resolved;
-    const transcriptPath = convId ? resolveTranscriptPath(convId, {}, env) : '';
-    const deliveryStatus = computeDeliveryStatus({
-      resolved,
-      runtime,
-      transcriptPath,
-    });
+    if (resolved.active && memorySnapshot.memorySnapshotHash) {
+      resolved = resolveEffectiveConfig({
+        conversationId: convId,
+        workspacePath: effWorkspacePath,
+        bindings,
+        settings,
+        memorySnapshotHash: memorySnapshot.memorySnapshotHash,
+        draftOverride,
+        opts: storeOpts,
+      });
+    }
 
     const decoratedResolved = {
       ...resolved,
@@ -403,6 +636,32 @@ export function createStudioController(opts = {}) {
     };
 
     const cards = listDecoratedCards(storeOpts);
+    const promptText = resolved.active
+      ? compileFullPrompt(resolved, {
+          lastInteractionAt: runtime?.lastInteractionAt || null,
+          temporalAwareness: settings.temporalAwareness,
+          reunionGapMinutes: settings.reunionGapMinutes,
+          memoryBlock: memorySnapshot.memoryBlock || '',
+        })
+      : '';
+    const charCount = promptText.length;
+    const estimatedTokens = estimateTokens(promptText);
+    const tokenLevel = classifyTokenBudget(estimatedTokens);
+    const badgeMarkdown = resolved.active
+      ? compileBadgeMarkdown({
+          type: 'full',
+          resolved,
+          reason: 'init',
+          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
+          lang: settings.language,
+        })
+      : compileBadgeMarkdown({
+          type: 'clear',
+          resolved,
+          reason: resolved.paused ? 'paused' : 'default',
+          lang: settings.language,
+        });
+
     const memoryBundle = getMemoryBundle(
       { characterId: resolved.characterId, userId: resolved.userId },
       storeOpts,
@@ -416,6 +675,9 @@ export function createStudioController(opts = {}) {
     });
 
     const pillStatus = getCurrentPillStatus(settings);
+    const hostCompat = getHostCompat(settings);
+    const updateStatus = getCurrentUpdateStatus();
+    const currentRevision = getStateRevision();
     let hasPendingIntent = false;
     try {
       hasPendingIntent = Boolean(activePillBridge?.peekIntent?.());
@@ -425,27 +687,30 @@ export function createStudioController(opts = {}) {
 
     return {
       ok: true,
+      stateRevision: currentRevision,
       conversationId: convId,
       workspacePath: effWorkspacePath,
       resolved: decoratedResolved,
-      deliveryStatus,
       bindings,
+      pendingDraft: activeDraft,
       runtime,
       cards,
       pair: resolved.pair,
       favorites: bindings.favorites,
       settings,
+      hostCompat,
+      updateStatus,
       pillStatus,
       hasPendingIntent,
       dataDir: getDataDir(storeOpts),
-      charCount: compiled.charCount,
-      estimatedTokens: compiled.estimatedTokens,
-      tokenLevel: compiled.tokenLevel,
-      badgeMarkdown: compiled.badgeMarkdown,
+      charCount,
+      estimatedTokens,
+      tokenLevel,
+      badgeMarkdown,
       previewMetrics: {
-        charCount: compiled.charCount,
-        estimatedTokens: compiled.estimatedTokens,
-        tokenLevel: compiled.tokenLevel,
+        charCount,
+        estimatedTokens,
+        tokenLevel,
       },
       memorySummary: {
         enabled: Boolean(settings.memoryEnabled),
@@ -461,7 +726,11 @@ export function createStudioController(opts = {}) {
   }
 
   function buildPreview(payload = {}) {
-    const settings = readSettings(storeOpts);
+    const rawSettings = readSettings(storeOpts);
+    const settings = {
+      ...rawSettings,
+      language: normalizeLanguage(rawSettings?.language),
+    };
     const bindings = readBindings(storeOpts);
     const convId =
       payload.conversationId === undefined
@@ -470,7 +739,10 @@ export function createStudioController(opts = {}) {
           ? payload.conversationId.trim()
           : '';
     const runtime = convId ? readRuntime(convId, storeOpts) : null;
-    const wsPath = normalizeWorkspacePath(payload.workspacePath || runtime?.workspacePath || '');
+    const wsPath = resolveEffectiveWorkspacePath(convId, payload.workspacePath || '', runtime);
+    const rawDraft = bindings.pendingDraft ?? null;
+    const activeDraft =
+      !convId && rawDraft && isPendingDraftValid(rawDraft, { workspacePath: wsPath }) ? rawDraft : null;
 
     const hasExplicitOverrides =
       payload.characterId !== undefined ||
@@ -478,14 +750,15 @@ export function createStudioController(opts = {}) {
       payload.mode !== undefined ||
       payload.pairBody !== undefined;
 
-    let baseResolved;
+    let resolved;
     if (hasExplicitOverrides) {
-      const inheritedResolved = convId || wsPath
+      const baseResolved = convId || wsPath || activeDraft
         ? resolveEffectiveConfig({
             conversationId: convId,
             workspacePath: wsPath,
             bindings,
             settings,
+            draftOverride: activeDraft,
             opts: storeOpts,
           })
         : null;
@@ -493,9 +766,9 @@ export function createStudioController(opts = {}) {
       const charId =
         payload.characterId !== undefined
           ? payload.characterId || null
-          : inheritedResolved?.characterId ?? null;
+          : baseResolved?.characterId ?? null;
       const userId =
-        payload.userId !== undefined ? payload.userId || null : inheritedResolved?.userId ?? null;
+        payload.userId !== undefined ? payload.userId || null : baseResolved?.userId ?? null;
 
       const character = typeof charId === 'string' && charId ? getCard('character', charId, storeOpts) : null;
       const user = typeof userId === 'string' && userId ? getCard('user', userId, storeOpts) : null;
@@ -504,8 +777,8 @@ export function createStudioController(opts = {}) {
           ? payload.mode
           : payload.mode === null
             ? character.defaultMode || 'companion'
-            : inheritedResolved?.mode && payload.characterId === undefined
-              ? inheritedResolved.mode
+            : baseResolved?.mode && payload.characterId === undefined
+              ? baseResolved.mode
               : character.defaultMode || 'companion'
         : 'companion';
 
@@ -519,7 +792,7 @@ export function createStudioController(opts = {}) {
       }
 
       const active = Boolean(character || user);
-      baseResolved = {
+      resolved = {
         active,
         paused: false,
         conversationId: convId,
@@ -535,11 +808,12 @@ export function createStudioController(opts = {}) {
         warnings: [],
       };
     } else {
-      baseResolved = resolveEffectiveConfig({
+      resolved = resolveEffectiveConfig({
         conversationId: convId,
         workspacePath: wsPath || defaultWorkspacePath,
         bindings,
         settings,
+        draftOverride: activeDraft,
         opts: storeOpts,
       });
     }
@@ -549,35 +823,72 @@ export function createStudioController(opts = {}) {
         ? payload.includeTemporal
         : settings.temporalAwareness;
 
-    const compiled = compilePromptBundle({
-      resolved: baseResolved,
-      settings,
-      runtime,
-      temporalAwareness,
-      includeMemory: payload.includeMemory !== false,
-    });
+    const previewSettings =
+      payload.includeMemory === false ? { ...settings, memoryEnabled: false } : settings;
+    const memorySnapshot = resolved.active
+      ? buildMemorySnapshot({ resolved, settings: previewSettings, opts: storeOpts })
+      : {
+          enabled: Boolean(previewSettings.memoryEnabled),
+          memoryBlock: '',
+          memorySnapshotHash: '',
+          includedIds: [],
+          charCount: 0,
+          truncated: false,
+          stats: {
+            sharedIncluded: false,
+            coreIncluded: false,
+            pinnedIncluded: 0,
+            recentIncluded: 0,
+          },
+        };
+
+    const promptText = resolved.active
+      ? compileFullPrompt(resolved, {
+          lastInteractionAt: runtime?.lastInteractionAt || null,
+          temporalAwareness,
+          reunionGapMinutes: settings.reunionGapMinutes,
+          memoryBlock: memorySnapshot.memoryBlock || '',
+        })
+      : '';
+    const charCount = promptText.length;
+    const estimatedTokens = estimateTokens(promptText);
+    const tokenLevel = classifyTokenBudget(estimatedTokens);
+    const badgeMarkdown = resolved.active
+      ? compileBadgeMarkdown({
+          type: 'full',
+          resolved,
+          reason: 'init',
+          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
+          lang: settings.language,
+        })
+      : compileBadgeMarkdown({
+          type: 'clear',
+          resolved,
+          reason: resolved.paused ? 'paused' : 'default',
+          lang: settings.language,
+        });
 
     return {
       ok: true,
-      active: compiled.resolved.active,
-      paused: Boolean(compiled.resolved.paused),
-      promptText: compiled.promptText,
-      charCount: compiled.charCount,
-      estimatedTokens: compiled.estimatedTokens,
-      tokenLevel: compiled.tokenLevel,
-      badgeMarkdown: compiled.badgeMarkdown,
+      active: resolved.active,
+      paused: Boolean(resolved.paused),
+      promptText,
+      charCount,
+      estimatedTokens,
+      tokenLevel,
+      badgeMarkdown,
       memorySnapshot: {
-        enabled: compiled.memorySnapshot.enabled,
-        charCount: compiled.memorySnapshot.charCount,
-        includedIds: compiled.memorySnapshot.includedIds,
-        truncated: compiled.memorySnapshot.truncated,
-        memorySnapshotHash: compiled.memorySnapshot.memorySnapshotHash,
-        stats: compiled.memorySnapshot.stats,
+        enabled: memorySnapshot.enabled,
+        charCount: memorySnapshot.charCount,
+        includedIds: memorySnapshot.includedIds,
+        truncated: memorySnapshot.truncated,
+        memorySnapshotHash: memorySnapshot.memorySnapshotHash,
+        stats: memorySnapshot.stats,
       },
       resolved: {
-        ...compiled.resolved,
-        character: decorateCard(compiled.resolved.character),
-        user: decorateCard(compiled.resolved.user),
+        ...resolved,
+        character: decorateCard(resolved.character),
+        user: decorateCard(resolved.user),
       },
     };
   }
@@ -600,10 +911,43 @@ export function createStudioController(opts = {}) {
       },
     ],
     [
+      '/api/sync/status',
+      (body = {}) => {
+        const convId =
+          body?.conversationId === undefined
+            ? defaultConversationId
+            : typeof body.conversationId === 'string'
+              ? body.conversationId.trim()
+              : '';
+        const runtime = convId ? readRuntime(convId, storeOpts) : null;
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+        const bindings = readBindings(storeOpts);
+        const hasPendingDraft = Boolean(
+          bindings.pendingDraft && isPendingDraftValid(bindings.pendingDraft, { workspacePath: effWs }),
+        );
+        let hasPendingIntent = false;
+        try {
+          hasPendingIntent = Boolean(activePillBridge?.peekIntent?.());
+        } catch {
+          hasPendingIntent = false;
+        }
+        return {
+          ok: true,
+          stateRevision: getStateRevision(),
+          hasPendingIntent,
+          hasPendingDraft,
+        };
+      },
+    ],
+    [
       '/api/binding/set',
       (body = {}) => {
         if (!body || typeof body !== 'object') {
           throw Object.assign(new Error('Request body must be a JSON object'), { status: 400 });
+        }
+        const convId = typeof body.conversationId === 'string' ? body.conversationId.trim() : '';
+        if (typeof body.workspacePath === 'string' && body.workspacePath.trim()) {
+          rememberWorkspace(convId, body.workspacePath);
         }
         setBindingScope(
           {
@@ -614,14 +958,91 @@ export function createStudioController(opts = {}) {
           },
           storeOpts,
         );
+        bumpStateRevision();
         notifyPillBridge('/api/binding/set', {
           scope: body.scope,
-          conversationId: body.conversationId || '',
+          conversationId: convId,
         });
         return buildBootstrapSnapshot({
           conversationId: body.conversationId,
           workspacePath: body.workspacePath,
         });
+      },
+    ],
+    [
+      '/api/draft/set',
+      (body = {}) => {
+        if (!body || typeof body !== 'object' || !body.patch || typeof body.patch !== 'object' || Array.isArray(body.patch)) {
+          throw Object.assign(new Error('patch object is required'), { status: 400 });
+        }
+        const effWs = resolveEffectiveWorkspacePath('', body.workspacePath || '');
+        const res = setPendingDraft(
+          {
+            patch: body.patch,
+            workspacePath: effWs,
+            ...(body.ttlMs !== undefined ? { ttlMs: body.ttlMs } : {}),
+          },
+          storeOpts,
+        );
+        bumpStateRevision();
+        notifyPillBridge('/api/draft/set', { workspacePath: effWs });
+        const snapshot = buildBootstrapSnapshot({
+          conversationId: typeof body.conversationId === 'string' ? body.conversationId.trim() : '',
+          workspacePath: effWs,
+        });
+        return {
+          ...snapshot,
+          draft: res.draft,
+        };
+      },
+    ],
+    [
+      '/api/draft/clear',
+      (body = {}) => {
+        const effWs = resolveEffectiveWorkspacePath('', body?.workspacePath || '');
+        const res = clearPendingDraft(storeOpts);
+        bumpStateRevision();
+        notifyPillBridge('/api/draft/clear', { workspacePath: effWs });
+        const snapshot = buildBootstrapSnapshot({
+          conversationId: typeof body?.conversationId === 'string' ? body.conversationId.trim() : '',
+          workspacePath: effWs,
+        });
+        return {
+          ...snapshot,
+          cleared: Boolean(res.cleared),
+        };
+      },
+    ],
+    [
+      '/api/draft/claim',
+      (body = {}) => {
+        const convId = typeof body?.conversationId === 'string' ? body.conversationId.trim() : '';
+        if (!convId) {
+          throw Object.assign(new Error('conversationId is required for draft claim'), { status: 400 });
+        }
+        const runtime = readRuntime(convId, storeOpts);
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+        const res = claimPendingDraft(
+          {
+            conversationId: convId,
+            workspacePath: effWs,
+            allowOverwrite: Boolean(body?.allowOverwrite),
+          },
+          storeOpts,
+        );
+        if (res.claimed) {
+          bumpStateRevision();
+          notifyPillBridge('/api/draft/claim', { conversationId: convId, workspacePath: effWs });
+        }
+        const snapshot = buildBootstrapSnapshot({
+          conversationId: convId,
+          workspacePath: effWs,
+        });
+        return {
+          ...snapshot,
+          claimed: Boolean(res.claimed),
+          claimedDraft: res.draft ?? null,
+        };
       },
     ],
     [
@@ -631,7 +1052,11 @@ export function createStudioController(opts = {}) {
         if (!convId) {
           throw Object.assign(new Error('conversationId is required for reanchor'), { status: 400 });
         }
+        if (typeof body?.workspacePath === 'string' && body.workspacePath.trim()) {
+          rememberWorkspace(convId, body.workspacePath);
+        }
         const res = bumpReanchorToken(convId, storeOpts);
+        bumpStateRevision();
         notifyPillBridge('/api/conversation/reanchor', { conversationId: convId });
         const snapshot = buildBootstrapSnapshot({
           conversationId: convId,
@@ -646,6 +1071,44 @@ export function createStudioController(opts = {}) {
     [
       '/api/favorites/save',
       (body = {}) => {
+        const convId = typeof body?.conversationId === 'string' ? body.conversationId.trim() : '';
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '');
+        if (body?.action === 'apply' && (body?.scope === 'draft' || (!body?.scope && !convId))) {
+          const targetId = String(body?.id || body?.favorite?.id || '').trim();
+          const bindings = readBindings(storeOpts);
+          const found = bindings.favorites.find((f) => f.id === targetId);
+          if (!found) {
+            throw Object.assign(new Error(`Favorite not found: ${targetId}`), { status: 404 });
+          }
+          setPendingDraft(
+            {
+              patch: {
+                characterId: found.characterId ?? null,
+                userId: found.userId ?? null,
+                mode: found.mode ?? null,
+              },
+              workspacePath: effWs,
+            },
+            storeOpts,
+          );
+          bumpStateRevision();
+          notifyPillBridge('/api/favorites/save', {
+            action: 'apply',
+            scope: 'draft',
+            conversationId: convId,
+          });
+          const snapshot = buildBootstrapSnapshot({
+            conversationId: convId,
+            workspacePath: effWs,
+          });
+          return {
+            ...snapshot,
+            action: 'apply',
+            favorite: found,
+            scope: 'draft',
+          };
+        }
+
         const result = manageFavorite(
           {
             action: body?.action,
@@ -653,17 +1116,18 @@ export function createStudioController(opts = {}) {
             id: body?.id,
             scope: body?.scope,
             conversationId: body?.conversationId,
-            workspacePath: body?.workspacePath,
+            workspacePath: body?.workspacePath || (body?.scope === 'workspace' ? effWs : ''),
           },
           storeOpts,
         );
+        bumpStateRevision();
         notifyPillBridge('/api/favorites/save', {
           action: body?.action,
-          conversationId: body?.conversationId || '',
+          conversationId: convId,
         });
         const snapshot = buildBootstrapSnapshot({
           conversationId: body?.conversationId,
-          workspacePath: body?.workspacePath,
+          workspacePath: body?.workspacePath || effWs,
         });
         return {
           ...snapshot,
@@ -710,9 +1174,11 @@ export function createStudioController(opts = {}) {
           },
           storeOpts,
         );
+        bumpStateRevision();
         notifyPillBridge('/api/cards/save', { kind, id: saved.id });
         return {
           ok: true,
+          stateRevision,
           card: decorateCard(saved),
           cards: listDecoratedCards(storeOpts),
         };
@@ -724,9 +1190,11 @@ export function createStudioController(opts = {}) {
         const kind = body?.kind;
         const id = body?.id;
         const result = deleteCard(kind, id, storeOpts);
+        bumpStateRevision();
         notifyPillBridge('/api/cards/delete', { kind, id });
         return {
           ok: true,
+          stateRevision,
           deleted: result.deleted,
           removedAvatar: result.removedAvatar,
           prunedBindings: result.prunedBindings,
@@ -739,12 +1207,14 @@ export function createStudioController(opts = {}) {
       '/api/pair/save',
       (body = {}) => {
         const pair = savePair(body?.characterId, body?.userId, body?.body ?? '', storeOpts);
+        bumpStateRevision();
         notifyPillBridge('/api/pair/save', {
           characterId: pair.characterId,
           userId: pair.userId,
         });
         return {
           ok: true,
+          stateRevision,
           pair,
         };
       },
@@ -761,35 +1231,17 @@ export function createStudioController(opts = {}) {
           },
           storeOpts,
         );
+        bumpStateRevision();
         notifyPillBridge('/api/avatar/upload', { kind: body?.kind, id: body?.id });
         return {
           ok: true,
+          stateRevision,
           fileName: result.fileName,
           mimeType: result.mimeType,
           size: result.size,
           url: `/api/avatar?file=${encodeURIComponent(result.fileName)}`,
           card: decorateCard(result.card),
           cards: listDecoratedCards(storeOpts),
-        };
-      },
-    ],
-    [
-      '/api/cards/stage-reference',
-      (body = {}) => {
-        const result = stageReferenceImage(
-          {
-            mimeType: body?.mimeType ?? '',
-            base64: body?.base64,
-          },
-          storeOpts,
-        );
-        return {
-          ok: true,
-          fileName: result.fileName,
-          filePath: result.filePath,
-          mimeType: result.mimeType,
-          size: result.size,
-          url: `/api/reference?file=${encodeURIComponent(result.fileName)}`,
         };
       },
     ],
@@ -803,18 +1255,28 @@ export function createStudioController(opts = {}) {
         if (!body || typeof body !== 'object' || !body.patch || typeof body.patch !== 'object' || Array.isArray(body.patch)) {
           throw Object.assign(new Error('patch object is required'), { status: 400 });
         }
-        const settings = saveSettings(body.patch, storeOpts);
-        if (Object.prototype.hasOwnProperty.call(body.patch, 'composerPillEnabled')) {
+        const normalizedPatch = Object.prototype.hasOwnProperty.call(body.patch, 'language')
+          ? { ...body.patch, language: normalizeLanguage(body.patch.language) }
+          : body.patch;
+        const saved = saveSettings(normalizedPatch, storeOpts);
+        const settings = {
+          ...saved,
+          language: normalizeLanguage(saved?.language),
+        };
+        if (Object.prototype.hasOwnProperty.call(normalizedPatch, 'composerPillEnabled')) {
           try {
             await activePillBridge?.setEnabled?.(Boolean(settings.composerPillEnabled));
           } catch {
             // Fail-open: settings are saved even if live CDP pill toggle fails
           }
         }
-        notifyPillBridge('/api/settings/save');
+        bumpStateRevision();
+        notifyPillBridge('/api/settings/save', { language: settings.language });
         return {
           ok: true,
+          stateRevision,
           settings,
+          hostCompat: getHostCompat(settings),
           pillStatus: getCurrentPillStatus(settings),
         };
       },
@@ -1010,10 +1472,12 @@ export function createStudioController(opts = {}) {
           conversationId: ctx.convId,
           workspacePath: ctx.wsPath,
         });
+        bumpStateRevision();
         notifyPillBridge('/api/memory/save', { target, conversationId: ctx.convId });
 
         return {
           ok: true,
+          stateRevision,
           target,
           ...(actionResult?.entry ? { entry: actionResult.entry } : {}),
           ...(typeof actionResult?.deleted === 'boolean' ? { deleted: actionResult.deleted } : {}),
@@ -1027,6 +1491,60 @@ export function createStudioController(opts = {}) {
             memoryTruncated: Boolean(preview.memorySnapshot?.truncated),
             memorySnapshotHash: preview.memorySnapshot?.memorySnapshotHash ?? '',
           },
+        };
+      },
+    ],
+    [
+      '/api/update/status',
+      () => {
+        if (!activeUpdater) {
+          throw Object.assign(new Error('Updater unavailable'), { status: 503, code: 'UPDATER_UNAVAILABLE' });
+        }
+        return {
+          ok: true,
+          status: activeUpdater.getCachedStatus(),
+        };
+      },
+    ],
+    [
+      '/api/update/check',
+      async (body = {}) => {
+        if (!activeUpdater) {
+          throw Object.assign(new Error('Updater unavailable'), { status: 503, code: 'UPDATER_UNAVAILABLE' });
+        }
+        const force = body?.force !== false;
+        const status = await activeUpdater.checkForUpdates({ force });
+        return {
+          ok: true,
+          status,
+        };
+      },
+    ],
+    [
+      '/api/update/apply',
+      async (body = {}) => {
+        if (!activeUpdater) {
+          throw Object.assign(new Error('Updater unavailable'), { status: 503, code: 'UPDATER_UNAVAILABLE' });
+        }
+        const result = await activeUpdater.applyUpdate({
+          expectedVersion: typeof body?.expectedVersion === 'string' ? body.expectedVersion.trim() : undefined,
+          targetTag: typeof body?.targetTag === 'string' ? body.targetTag.trim() : undefined,
+        });
+        const status = getCurrentUpdateStatus();
+        if (result?.updated && result?.willRestart && onSelfRestart) {
+          const timer = setTimeout(() => {
+            try {
+              onSelfRestart(result);
+            } catch {
+              // Ignore self-restart callback errors
+            }
+          }, Number.isInteger(opts.selfRestartDelayMs) && opts.selfRestartDelayMs >= 0 ? opts.selfRestartDelayMs : 350);
+          timer.unref?.();
+        }
+        return {
+          ...result,
+          ok: true,
+          status,
         };
       },
     ],
@@ -1061,20 +1579,20 @@ export function createStudioController(opts = {}) {
     }
   }
 
-  function serveSafeImageFile(fileName, { validateName, resolvePath, label }) {
+  function handleAvatar(fileName) {
     const rawName = typeof fileName === 'string' ? fileName : '';
-    if (!rawName || !validateName(rawName)) {
+    if (!rawName || !isSafeAvatarFilename(rawName)) {
       return jsonResponse(400, {
         ok: false,
-        error: `Invalid ${label} filename`,
+        error: 'Invalid avatar filename',
         code: 'INVALID_AVATAR',
       });
     }
-    const resolvedPath = resolvePath(rawName, storeOpts);
+    const resolvedPath = resolveAvatarPath(rawName, storeOpts);
     if (!resolvedPath) {
       return jsonResponse(400, {
         ok: false,
-        error: `${label} path rejected`,
+        error: 'Avatar path rejected',
         code: 'INVALID_AVATAR',
       });
     }
@@ -1082,7 +1600,7 @@ export function createStudioController(opts = {}) {
     if (!stat || !stat.isFile()) {
       return jsonResponse(404, {
         ok: false,
-        error: `${label} file not found`,
+        error: 'Avatar file not found',
         code: 'NOT_FOUND',
       });
     }
@@ -1091,7 +1609,7 @@ export function createStudioController(opts = {}) {
     if (!contentType) {
       return jsonResponse(400, {
         ok: false,
-        error: `Unsupported ${label} file extension`,
+        error: 'Unsupported avatar file extension',
         code: 'INVALID_AVATAR',
       });
     }
@@ -1101,7 +1619,7 @@ export function createStudioController(opts = {}) {
     } catch {
       return jsonResponse(404, {
         ok: false,
-        error: `${label} file not found`,
+        error: 'Avatar file not found',
         code: 'NOT_FOUND',
       });
     }
@@ -1119,22 +1637,6 @@ export function createStudioController(opts = {}) {
       headers,
       body: buf,
     };
-  }
-
-  function handleAvatar(fileName) {
-    return serveSafeImageFile(fileName, {
-      validateName: isSafeAvatarFilename,
-      resolvePath: resolveAvatarPath,
-      label: 'Avatar',
-    });
-  }
-
-  function handleReference(fileName) {
-    return serveSafeImageFile(fileName, {
-      validateName: isSafeReferenceFilename,
-      resolvePath: resolveReferencePath,
-      label: 'Reference',
-    });
   }
 
   async function dispatchPost(routePath, body) {
@@ -1187,12 +1689,12 @@ export function createStudioController(opts = {}) {
         };
       }
 
-      if (pathname === '/api/avatar' || pathname === '/api/reference') {
+      if (pathname === '/api/avatar') {
         const fileParam =
           req.query && typeof req.query.file === 'string'
             ? req.query.file
             : parsedUrl.searchParams.get('file') || '';
-        const res = pathname === '/api/reference' ? handleReference(fileParam) : handleAvatar(fileParam);
+        const res = handleAvatar(fileParam);
         if (method === 'HEAD') {
           return { ...res, body: '' };
         }
@@ -1270,10 +1772,12 @@ export function createStudioController(opts = {}) {
     postRoutes,
     handleStatic,
     handleAvatar,
-    handleReference,
     dispatchPost,
     handleRequest,
     buildBootstrapSnapshot,
+    getStateRevision,
+    getHostCompat,
+    refreshHostEnvCache,
     storeOpts,
     setPillBridge(bridge) {
       activePillBridge = bridge ?? null;
@@ -1293,6 +1797,31 @@ export function createStudioController(opts = {}) {
 export async function handleStudioRequest(req, opts = {}) {
   const controller = createStudioController(opts);
   return controller.handleRequest(req);
+}
+
+function readHttpBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let rejected = false;
+    req.on('data', (chunk) => {
+      if (rejected) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        rejected = true;
+        reject(Object.assign(new Error('Request body too large'), { status: 413, code: 'PAYLOAD_TOO_LARGE' }));
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!rejected) resolve(Buffer.concat(chunks));
+    });
+    req.on('error', (err) => {
+      if (!rejected) reject(err);
+    });
+  });
 }
 
 /**
@@ -1429,6 +1958,9 @@ export async function startManagedSidecar({
   execFileImpl,
   pillBridge,
   createPillBridgeImpl = createPillBridge,
+  updater,
+  onSelfRestart,
+  selfRestartDelayMs = 350,
   processRef = process,
 } = {}) {
   const uiToken = String(env?.ANTIGRAVITY_SIDECAR_UI_TOKEN || '').trim();
@@ -1443,17 +1975,48 @@ export async function startManagedSidecar({
   const sdk = await loadSdk();
   const { SidecarApp, Response } = sdk;
   const app = new SidecarApp();
+
+  let activePillBridge = null;
+  let restartScheduled = false;
+  const triggerManagedSelfRestart = (result) => {
+    if (restartScheduled) return;
+    restartScheduled = true;
+    if (typeof onSelfRestart === 'function') {
+      onSelfRestart(result);
+      return;
+    }
+    const finishExit = () => {
+      try {
+        processRef?.exit?.(42);
+      } catch {
+        // Ignore exit errors in test harnesses
+      }
+    };
+    try {
+      const stopRes = activePillBridge?.stop?.();
+      if (stopRes && typeof stopRes.finally === 'function') {
+        stopRes.catch(() => {}).finally(finishExit);
+        return;
+      }
+    } catch {
+      // Ignore bridge shutdown errors before restart
+    }
+    finishExit();
+  };
+
   const controller = createStudioController({
     dataDir,
     env,
     token: uiToken,
     webDir,
     serveDevPreload: false,
+    ...(updater !== undefined ? { updater } : {}),
+    onSelfRestart: triggerManagedSelfRestart,
+    selfRestartDelayMs,
   });
 
   const initialSettings = readSettings(controller.storeOpts);
   const initialPillEnabled = initialSettings.composerPillEnabled !== false;
-  let activePillBridge = null;
   if (pillBridge !== undefined) {
     activePillBridge = pillBridge;
   } else if (typeof createPillBridgeImpl === 'function') {
@@ -1487,12 +2050,6 @@ export async function startManagedSidecar({
   app.api(
     '/api/avatar',
     (data = {}) => toSdkResponse(Response, controller.handleAvatar(data?.file)),
-    'GET',
-  );
-
-  app.api(
-    '/api/reference',
-    (data = {}) => toSdkResponse(Response, controller.handleReference(data?.file)),
     'GET',
   );
 
@@ -1562,25 +2119,36 @@ export async function startManagedSidecar({
 }
 
 function parseCliArgs(argv) {
-  const { values } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    strict: false,
-    options: {
-      dev: { type: 'boolean', default: false },
-      port: { type: 'string' },
-      host: { type: 'string' },
-      'data-dir': { type: 'string' },
-      token: { type: 'string' },
-    },
-  });
-  return {
-    dev: Boolean(values.dev),
-    port: values.port !== undefined ? Number(values.port) : 4731,
-    host: typeof values.host === 'string' && values.host ? values.host : '127.0.0.1',
-    dataDir: typeof values['data-dir'] === 'string' ? values['data-dir'] : '',
-    token: typeof values.token === 'string' ? values.token : '',
+  const args = {
+    dev: false,
+    port: 4731,
+    host: '127.0.0.1',
+    dataDir: '',
+    token: '',
   };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--dev') {
+      args.dev = true;
+    } else if (arg === '--port' && argv[i + 1]) {
+      args.port = Number(argv[++i]);
+    } else if (arg.startsWith('--port=')) {
+      args.port = Number(arg.slice('--port='.length));
+    } else if (arg === '--host' && argv[i + 1]) {
+      args.host = argv[++i];
+    } else if (arg.startsWith('--host=')) {
+      args.host = arg.slice('--host='.length);
+    } else if (arg === '--data-dir' && argv[i + 1]) {
+      args.dataDir = argv[++i];
+    } else if (arg.startsWith('--data-dir=')) {
+      args.dataDir = arg.slice('--data-dir='.length);
+    } else if (arg === '--token' && argv[i + 1]) {
+      args.token = argv[++i];
+    } else if (arg.startsWith('--token=')) {
+      args.token = arg.slice('--token='.length);
+    }
+  }
+  return args;
 }
 
 const isMain = (() => {

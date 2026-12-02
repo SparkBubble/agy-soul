@@ -7,10 +7,6 @@ import {
   ensureDirSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
-import {
-  coerceDate,
-  normalizeTags as normalizeTagsShared,
-} from './hook-io.mjs';
 import { getPaths, isValidId } from './paths.mjs';
 
 const HEADER_LINE_REGEX = /^\s*<!--\s*soul-entry\b([\s\S]*?)-->\s*$/;
@@ -56,6 +52,17 @@ const ZH_STOP_BIGRAMS = new Set([
   '帮我', '帮忙', '请问', '谢谢', '你好', '您好', '好的', '没关系', '当然', '其实',
 ]);
 
+function coerceDate(input) {
+  if (input instanceof Date) {
+    return Number.isNaN(input.getTime()) ? new Date() : input;
+  }
+  if (typeof input === 'string' || typeof input === 'number') {
+    const d = new Date(input);
+    return Number.isNaN(d.getTime()) ? new Date() : d;
+  }
+  return new Date();
+}
+
 function formatLocalDate(now = new Date()) {
   const d = coerceDate(now);
   const yyyy = String(d.getFullYear()).padStart(4, '0');
@@ -76,9 +83,22 @@ function sanitizeHeaderAttr(val) {
 }
 
 function normalizeTags(input) {
-  return normalizeTagsShared(input, {
-    sanitizeItem: (raw) => sanitizeHeaderAttr(raw.replace(/[,，]+/g, ' ')),
-  });
+  if (Array.isArray(input)) {
+    const out = [];
+    const seen = new Set();
+    for (const item of input) {
+      const cleaned = sanitizeHeaderAttr(String(item ?? '').replace(/[,，]+/g, ' '));
+      if (cleaned && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        out.push(cleaned);
+      }
+    }
+    return out;
+  }
+  if (typeof input === 'string' && input.trim()) {
+    return normalizeTags(input.split(/[,，]/));
+  }
+  return [];
 }
 
 function normalizeBody(content) {
@@ -701,6 +721,38 @@ export function getMemoryBundle({ characterId = null, userId = null } = {}, opts
   };
 }
 
+function getFileMtimeMs(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return Number.NaN;
+    return stat.mtimeMs;
+  } catch {
+    return Number.NaN;
+  }
+}
+
+function getLatestMemoryMtimeMs({ characterId = null, userId = null } = {}, opts = {}) {
+  const validCharId = isValidId(characterId) ? characterId : null;
+  const validUserId = isValidId(userId) ? userId : null;
+  let latestMs = Number.NaN;
+
+  const consider = (ms) => {
+    if (Number.isFinite(ms) && (!Number.isFinite(latestMs) || ms > latestMs)) {
+      latestMs = ms;
+    }
+  };
+
+  if (validUserId) {
+    consider(getFileMtimeMs(resolveSharedFilePath(validUserId, opts)));
+  }
+  if (validCharId && validUserId) {
+    consider(getFileMtimeMs(resolvePairCoreFilePath(validCharId, validUserId, opts)));
+    consider(getFileMtimeMs(resolvePairJournalFilePath(validCharId, validUserId, opts)));
+  }
+
+  return latestMs;
+}
+
 /**
  * Determine whether a conversation's pending reflection prompt is still active
  * under the Single-Writer boundary:
@@ -709,7 +761,7 @@ export function getMemoryBundle({ characterId = null, userId = null } = {}, opts
  *   and memory writes advance memory files' `latestUpdatedAt`.
  *
  * Returns `true` ONLY when `runtime?.pendingReflection === true` AND neither `reflectionAckAt`
- * nor `latestUpdatedAt` is `>= pendingAt`.
+ * nor any of the up to 3 memory files' `mtimeMs` (`statSync` only, zero file reads) is `>= pendingAt`.
  *
  * @param {{ runtime?: object | null, bindings?: object | null, characterId?: string | null, userId?: string | null, opts?: object }} [params={}]
  * @returns {boolean}
@@ -745,14 +797,12 @@ export function isPendingReflectionEffective({
 
   const effectiveCharId = characterId ?? runtime.characterId ?? null;
   const effectiveUserId = userId ?? runtime.userId ?? null;
-  if (effectiveCharId || effectiveUserId) {
-    const bundle = getMemoryBundle(
+  if ((effectiveCharId || effectiveUserId) && Number.isFinite(pendingAtMs)) {
+    const latestMs = getLatestMemoryMtimeMs(
       { characterId: effectiveCharId, userId: effectiveUserId },
       opts,
     );
-    const latestIso = bundle.stats.latestUpdatedAt;
-    const latestMs = latestIso ? Date.parse(latestIso) : Number.NaN;
-    if (Number.isFinite(latestMs) && Number.isFinite(pendingAtMs) && latestMs >= pendingAtMs) {
+    if (Number.isFinite(latestMs) && latestMs >= pendingAtMs) {
       return false;
     }
   }

@@ -146,8 +146,7 @@ function extractBridgeTokensFromLoader(expr) {
 }
 
 function extractRpcTokenFromPillScript(script) {
-  const s = String(script || '');
-  const m = /var RPC_TOKEN = "([a-f0-9]{64})";/.exec(s) || /"rpcToken"\s*:\s*"([a-f0-9]{64})"/.exec(s);
+  const m = /var RPC_TOKEN = "([a-f0-9]{64})";/.exec(String(script || ''));
   return m ? m[1] : '';
 }
 
@@ -234,8 +233,12 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       9222,
     );
     assert.equal(
-      await discoverCdpPort({}, { devToolsPortFiles: [activePortFile], probePort: async () => false }),
+      await discoverCdpPort({}, { devToolsPortFiles: [activePortFile], probePort: async (p) => p === 36139 }),
       36139,
+    );
+    assert.equal(
+      await discoverCdpPort({}, { devToolsPortFiles: [activePortFile], probePort: async (p) => p === 9339 }),
+      9339,
     );
     assert.equal(
       await discoverCdpPort({}, { devToolsPortFiles: [path.join(tmpDir, 'missing')], probePort: async (p) => p === 9339 }),
@@ -553,9 +556,62 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.equal(stateRes.status, 200);
     assert.equal(stateRes.json.ok, true);
     assert.equal(stateRes.json.conversationId, convId);
+    assert.equal(typeof stateRes.json.stateRevision, 'number');
+    assert.equal(Object.prototype.hasOwnProperty.call(stateRes.json, 'pendingDraft'), true);
+    assert.equal(typeof stateRes.json.isDraft, 'boolean');
+    assert.equal(Object.prototype.hasOwnProperty.call(stateRes.json, 'hostCompat'), true);
     assert.ok(Array.isArray(stateRes.json.cards.characters));
     assert.equal(stateRes.json.cards.characters.length, 1);
     assert.equal(stateRes.json.favorites.length, 1);
+
+    // Strict current-session-only scope lockdown: global & workspace MUST be rejected with 400 SCOPE_FORBIDDEN
+    const beforeBindings = readBindings({ dataDir: tmpDir });
+    const forbidGlobalBind = await rpcCall('binding.set', {
+      scope: 'global',
+      patch: { characterId: 'example-character' },
+    });
+    assert.equal(forbidGlobalBind.status, 400);
+    assert.equal(forbidGlobalBind.json.ok, false);
+    assert.equal(forbidGlobalBind.json.code, 'SCOPE_FORBIDDEN');
+
+    const forbidWorkspaceBind = await rpcCall('binding.set', {
+      scope: 'workspace',
+      workspacePath: '/tmp/ws-forbidden',
+      patch: { characterId: 'example-character' },
+    });
+    assert.equal(forbidWorkspaceBind.status, 400);
+    assert.equal(forbidWorkspaceBind.json.ok, false);
+    assert.equal(forbidWorkspaceBind.json.code, 'SCOPE_FORBIDDEN');
+
+    const emptyConvBind = await rpcCall('binding.set', {
+      scope: 'conversation',
+      conversationId: '',
+      patch: { characterId: 'example-character' },
+    });
+    assert.equal(emptyConvBind.status, 400);
+    assert.equal(emptyConvBind.json.ok, false);
+    assert.equal(emptyConvBind.json.code, 'CONVERSATION_REQUIRED');
+
+    const forbidGlobalFav = await rpcCall('favorites.apply', {
+      id: favAdded.favorite.id,
+      scope: 'global',
+    });
+    assert.equal(forbidGlobalFav.status, 400);
+    assert.equal(forbidGlobalFav.json.ok, false);
+    assert.equal(forbidGlobalFav.json.code, 'SCOPE_FORBIDDEN');
+
+    const forbidWorkspaceFav = await rpcCall('favorites.apply', {
+      id: favAdded.favorite.id,
+      scope: 'workspace',
+      workspacePath: '/tmp/ws-forbidden',
+    });
+    assert.equal(forbidWorkspaceFav.status, 400);
+    assert.equal(forbidWorkspaceFav.json.ok, false);
+    assert.equal(forbidWorkspaceFav.json.code, 'SCOPE_FORBIDDEN');
+
+    const afterForbiddenBindings = readBindings({ dataDir: tmpDir });
+    assert.deepEqual(afterForbiddenBindings.global, beforeBindings.global);
+    assert.deepEqual(afterForbiddenBindings.workspaces, beforeBindings.workspaces);
 
     // binding.set -> mutates bindings + broadcasts SSE state-changed
     const evBindPromise = sse.waitForEvent((e) => e.type === 'state-changed' && e.action === 'binding.set');
@@ -733,17 +789,298 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     await assert.rejects(() => rawHttpRequest({ port: bridgePort, path: '/' }));
   });
 
-  it('mounts Shadow-DOM pill cleanly in synthetic Hub DOM, avoids side-panel composers, escapes text, and cleans up', async () => {
-    const script = buildHostPillScript({
-      bridgeOrigin: 'http://127.0.0.1:45555',
-      capToken: 'c'.repeat(64),
-      rpcToken: 'r'.repeat(64),
+  it('supports draft.set, draft.clear, draft.claim, and draft-scope favorites.apply without mutating global/workspace', async () => {
+    seedExamplesIfNeeded({ dataDir: tmpDir });
+    const favAdded = manageFavorite(
+      {
+        action: 'add',
+        favorite: {
+          id: 'fav_draft',
+          label: '草稿搭配',
+          characterId: 'example-character',
+          userId: 'example-user',
+          mode: 'immersive',
+        },
+      },
+      { dataDir: tmpDir },
+    );
+
+    const controller = createStudioController({ dataDir: tmpDir });
+    let capturedExpr = '';
+    const bridge = createPillBridge({
+      controller,
+      enabled: true,
+      cdpDeps: {
+        discoverCdpPort: async () => 36139,
+        discoverHubPorts: () => new Set([44444]),
+        listTargets: async () => [
+          {
+            id: 'hub-draft',
+            type: 'page',
+            url: 'https://127.0.0.1:44444/',
+            webSocketDebuggerUrl: 'ws://127.0.0.1:36139/devtools/page/hub-draft',
+          },
+        ],
+        evaluateTarget: async (_wsUrl, expr) => {
+          if (expr.includes('pill.js')) capturedExpr = expr;
+          return true;
+        },
+      },
     });
+    activeBridges.push(bridge);
 
-    // Verify valid classic-JS script
-    const compiled = new vm.Script(script);
+    const st = await bridge.start();
+    const bridgePort = Number(new URL(st.bridgeUrl).port);
+    const hubOrigin = 'https://127.0.0.1:44444';
+    const capToken = extractBridgeTokensFromLoader(capturedExpr);
+    const pillRes = await rawHttpRequest({
+      port: bridgePort,
+      path: `/host/${capToken}/pill.js`,
+      headers: { Origin: hubOrigin },
+    });
+    const rpcToken = extractRpcTokenFromPillScript(pillRes.text);
+    const rpcCall = (action, payload = {}) =>
+      rawHttpRequest({
+        port: bridgePort,
+        method: 'POST',
+        path: `/host/${capToken}/rpc`,
+        headers: { Origin: hubOrigin, 'Content-Type': 'application/json', 'X-Soul-Token': rpcToken },
+        body: JSON.stringify({ action, payload }),
+      });
 
-    // Build minimal synthetic DOM implementing Shadow DOM, querySelectorAll, closest, events, EventSource, fetch
+    const sse = await openSseClient({ port: bridgePort, path: `/host/${capToken}/events`, origin: hubOrigin });
+    try {
+      const initialBindings = readBindings({ dataDir: tmpDir });
+
+      // 1. draft.set -> writes pendingDraft + broadcasts SSE state-changed + keeps global/workspace clean
+      const evDraftSetPromise = sse.waitForEvent((e) => e.type === 'state-changed' && e.action === 'draft.set');
+      const draftSetRes = await rpcCall('draft.set', {
+        workspacePath: '/tmp/ws-draft',
+        patch: { characterId: 'example-character', mode: 'companion' },
+      });
+      assert.equal(draftSetRes.status, 200);
+      assert.equal(draftSetRes.json.ok, true);
+      assert.equal(draftSetRes.json.isDraft, true);
+      assert.equal(draftSetRes.json.pendingDraft?.characterId, 'example-character');
+      assert.equal(draftSetRes.json.resolved?.characterId, 'example-character');
+      assert.equal(draftSetRes.json.resolved?.source, 'draft');
+      await evDraftSetPromise;
+
+      let currentBindings = readBindings({ dataDir: tmpDir });
+      assert.deepEqual(currentBindings.global, initialBindings.global);
+      assert.deepEqual(currentBindings.workspaces, initialBindings.workspaces);
+
+      // 2. draft.clear -> clears pendingDraft + broadcasts SSE state-changed
+      const evDraftClearPromise = sse.waitForEvent((e) => e.type === 'state-changed' && e.action === 'draft.clear');
+      const draftClearRes = await rpcCall('draft.clear', { workspacePath: '/tmp/ws-draft' });
+      assert.equal(draftClearRes.status, 200);
+      assert.equal(draftClearRes.json.pendingDraft, null);
+      assert.equal(draftClearRes.json.isDraft, false);
+      await evDraftClearPromise;
+
+      // 3. favorites.apply with scope: 'draft' (or empty conversationId) -> routes to /api/draft/set, NEVER mutates global/workspace
+      const evFavDraftPromise = sse.waitForEvent((e) => e.type === 'state-changed' && e.action === 'favorites.apply');
+      const favDraftRes = await rpcCall('favorites.apply', {
+        id: favAdded.favorite.id,
+        scope: 'draft',
+        conversationId: '',
+        workspacePath: '/tmp/ws-draft',
+      });
+      assert.equal(favDraftRes.status, 200);
+      assert.equal(favDraftRes.json.isDraft, true);
+      assert.equal(favDraftRes.json.pendingDraft?.characterId, 'example-character');
+      assert.equal(favDraftRes.json.pendingDraft?.userId, 'example-user');
+      assert.equal(favDraftRes.json.pendingDraft?.mode, 'immersive');
+      await evFavDraftPromise;
+
+      currentBindings = readBindings({ dataDir: tmpDir });
+      assert.deepEqual(currentBindings.global, initialBindings.global);
+      assert.deepEqual(currentBindings.workspaces, initialBindings.workspaces);
+
+      // 4. draft.claim -> promotes pendingDraft into conversation scope + clears pendingDraft + broadcasts SSE
+      const newConvId = '22222222-2222-2222-2222-222222222222';
+      const evClaimPromise = sse.waitForEvent((e) => e.type === 'state-changed' && e.action === 'draft.claim');
+      const claimRes = await rpcCall('draft.claim', {
+        conversationId: newConvId,
+        workspacePath: '/tmp/ws-draft',
+      });
+      assert.equal(claimRes.status, 200);
+      assert.equal(claimRes.json.claimed, true);
+      assert.equal(claimRes.json.pendingDraft, null);
+      assert.equal(claimRes.json.resolved?.characterId, 'example-character');
+      assert.equal(claimRes.json.resolved?.userId, 'example-user');
+      assert.equal(claimRes.json.resolved?.mode, 'immersive');
+      assert.equal(claimRes.json.resolved?.source, 'conversation');
+      await evClaimPromise;
+
+      currentBindings = readBindings({ dataDir: tmpDir });
+      assert.equal(currentBindings.pendingDraft, null);
+      assert.equal(currentBindings.conversations[newConvId]?.characterId, 'example-character');
+      assert.equal(currentBindings.conversations[newConvId]?.userId, 'example-user');
+      assert.deepEqual(currentBindings.global, initialBindings.global);
+      assert.deepEqual(currentBindings.workspaces, initialBindings.workspaces);
+    } finally {
+      sse.close();
+      await bridge.stop();
+    }
+  });
+
+  function createSyntheticHubDom({ pathname = '/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', fetchHandler } = {}) {
+    let escapeDispatches = 0;
+
+    function matchSimpleSelector(node, rawSel) {
+      let s = String(rawSel || '').trim();
+      if (!s || node.nodeType !== 1) return false;
+      if (s === '*') return true;
+
+      // Extract attribute selectors [...]
+      const attrChecks = [];
+      s = s.replace(/\[([^\]=^$*]+)(?:([*^$]?=)(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]/g, (_m, k, op, v1, v2, v3) => {
+        attrChecks.push({ key: k.trim(), op: op || '', val: v1 ?? v2 ?? v3 ?? '' });
+        return '';
+      });
+
+      // Extract pseudo-classes like :first-child (handled separately if needed)
+      let firstChildOnly = false;
+      if (s.includes(':first-child')) {
+        firstChildOnly = true;
+        s = s.replace(/:first-child/g, '');
+      }
+
+      // Extract #id
+      const idMatch = /#([A-Za-z0-9_-]+)/.exec(s);
+      if (idMatch) {
+        if (node.id !== idMatch[1]) return false;
+        s = s.replace(idMatch[0], '');
+      }
+
+      // Extract .classes
+      const classes = [];
+      s = s.replace(/\.([A-Za-z0-9_-]+)/g, (_m, c) => {
+        classes.push(c);
+        return '';
+      });
+      if (classes.length > 0) {
+        const nodeClasses = new Set(String(node.className || '').split(/\s+/).filter(Boolean));
+        for (const c of classes) {
+          if (!nodeClasses.has(c)) return false;
+        }
+      }
+
+      // Remaining tag name
+      const tag = s.trim();
+      if (tag && node.tagName !== tag.toUpperCase()) return false;
+
+      if (firstChildOnly) {
+        if (!node.parentNode || node.parentNode.children[0] !== node) return false;
+      }
+
+      for (const ac of attrChecks) {
+        if (!ac.op) {
+          if (!node.hasAttribute(ac.key)) return false;
+        } else {
+          const actual = node.getAttribute(ac.key);
+          if (actual === null) return false;
+          if (ac.op === '=' && actual !== ac.val) return false;
+          if (ac.op === '*=' && !actual.includes(ac.val)) return false;
+          if (ac.op === '^=' && !actual.startsWith(ac.val)) return false;
+          if (ac.op === '$=' && !actual.endsWith(ac.val)) return false;
+        }
+      }
+      return true;
+    }
+
+    function matchSingleComplexSelector(node, selector, scopeNode = null) {
+      const cleaned = String(selector || '').trim();
+      if (!cleaned) return false;
+      if (cleaned.startsWith(':scope >')) {
+        const rest = cleaned.slice(':scope >'.length).trim();
+        return node.parentNode === scopeNode && matchSimpleSelector(node, rest);
+      }
+
+      // Tokenize by combinators ('>' or whitespace) while preserving attribute brackets
+      const tokens = [];
+      let cur = '';
+      let inBracket = 0;
+      let inQuote = '';
+      for (let i = 0; i < cleaned.length; i += 1) {
+        const ch = cleaned[i];
+        if (inQuote) {
+          cur += ch;
+          if (ch === inQuote) inQuote = '';
+        } else if (ch === '"' || ch === "'") {
+          inQuote = ch;
+          cur += ch;
+        } else if (ch === '[') {
+          inBracket += 1;
+          cur += ch;
+        } else if (ch === ']') {
+          inBracket = Math.max(0, inBracket - 1);
+          cur += ch;
+        } else if (inBracket === 0 && ch === '>') {
+          if (cur.trim()) tokens.push(cur.trim());
+          tokens.push('>');
+          cur = '';
+        } else if (inBracket === 0 && /\s/.test(ch)) {
+          if (cur.trim()) {
+            tokens.push(cur.trim());
+            cur = '';
+          }
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.trim()) tokens.push(cur.trim());
+      if (tokens.length === 0) return false;
+
+      function matchFromEnd(el, idx) {
+        const part = tokens[idx];
+        if (!matchSimpleSelector(el, part)) return false;
+        if (idx === 0) return true;
+        if (tokens[idx - 1] === '>') {
+          return Boolean(el.parentNode && matchFromEnd(el.parentNode, idx - 2));
+        }
+        let anc = el.parentNode;
+        while (anc) {
+          if (matchFromEnd(anc, idx - 1)) return true;
+          anc = anc.parentNode;
+        }
+        return false;
+      }
+
+      return matchFromEnd(node, tokens.length - 1);
+    }
+
+    function splitSelectorList(sel) {
+      const parts = [];
+      let cur = '';
+      let inBracket = 0;
+      let inQuote = '';
+      for (let i = 0; i < sel.length; i += 1) {
+        const ch = sel[i];
+        if (inQuote) {
+          cur += ch;
+          if (ch === inQuote) inQuote = '';
+        } else if (ch === '"' || ch === "'") {
+          inQuote = ch;
+          cur += ch;
+        } else if (ch === '[') {
+          inBracket += 1;
+          cur += ch;
+        } else if (ch === ']') {
+          inBracket = Math.max(0, inBracket - 1);
+          cur += ch;
+        } else if (inBracket === 0 && ch === ',') {
+          if (cur.trim()) parts.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.trim()) parts.push(cur.trim());
+      return parts;
+    }
+
     class FakeNode {
       constructor(tag) {
         this.tagName = String(tag || 'DIV').toUpperCase();
@@ -795,8 +1132,13 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         };
       }
       setAttribute(k, v) { this.attrs.set(String(k), String(v)); }
-      getAttribute(k) { return this.attrs.has(String(k)) ? this.attrs.get(String(k)) : null; }
-      hasAttribute(k) { return this.attrs.has(String(k)); }
+      getAttribute(k) {
+        const key = String(k);
+        if (this.attrs.has(key)) return this.attrs.get(key);
+        if (key === 'title' && this.title) return this.title;
+        return null;
+      }
+      hasAttribute(k) { return this.attrs.has(String(k)) || (String(k) === 'title' && Boolean(this.title)); }
       removeAttribute(k) { this.attrs.delete(String(k)); }
       appendChild(child) {
         if (child.parentNode) child.parentNode.removeChild(child);
@@ -827,6 +1169,15 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       removeEventListener(ev, fn) {
         this.listeners.get(ev)?.delete(fn);
       }
+      dispatchEvent(ev) {
+        if (ev && ev.type === 'keydown' && ev.key === 'Escape') {
+          escapeDispatches += 1;
+        }
+        for (const fn of this.listeners.get(ev?.type) || []) {
+          fn(ev);
+        }
+        return true;
+      }
       click() {
         this.clicked += 1;
         for (const fn of this.listeners.get('click') || []) {
@@ -838,15 +1189,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       }
       checkVisibility() { return true; }
       matches(sel) {
-        for (const part of String(sel).split(',').map((s) => s.trim())) {
-          if (part === '[data-side-panel-composer]' && this.hasAttribute('data-side-panel-composer')) return true;
-          if (part === '[data-testid="conversation-view"]' && this.getAttribute('data-testid') === 'conversation-view') return true;
-          if (part === '[data-testid="agent-response"]' && this.getAttribute('data-testid') === 'agent-response') return true;
-          if (part === '[data-testid="user-message"]' && this.getAttribute('data-testid') === 'user-message') return true;
-          if (part === '[data-pane-id]' && this.hasAttribute('data-pane-id')) return true;
-          if (part === '[data-agy-soul-pill-host]' && this.hasAttribute('data-agy-soul-pill-host')) return true;
-          if (part === '#agy-soul-pill-popover-host' && this.id === 'agy-soul-pill-popover-host') return true;
-          if (part === '.pop-root' && this.className.split(/\s+/).includes('pop-root')) return true;
+        for (const part of splitSelectorList(String(sel))) {
+          if (matchSingleComplexSelector(this, part, null)) return true;
         }
         return false;
       }
@@ -859,43 +1203,12 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         return null;
       }
       querySelectorAll(sel) {
+        const parts = splitSelectorList(String(sel));
         const out = [];
         const walk = (node) => {
           for (const child of node.children) {
-            if (sel === '.agy-composer-footer > div:first-child') {
-              if (node.className.includes('agy-composer-footer') && node.children[0] === child) out.push(child);
-            } else if (sel.includes(':scope > [data-agy-soul-pill-host]')) {
-              if (node === this && child.hasAttribute('data-agy-soul-pill-host')) out.push(child);
-            } else if (sel.includes('data-agy-soul-pill-host') && child.hasAttribute('data-agy-soul-pill-host')) {
+            if (parts.some((p) => matchSingleComplexSelector(child, p, this))) {
               out.push(child);
-            } else if (sel.includes('#agy-soul-pill-popover-host') && child.id === 'agy-soul-pill-popover-host') {
-              out.push(child);
-            } else if (sel === '.pop-root' && child.className.includes('pop-root')) {
-              out.push(child);
-            } else if (sel.includes('[data-testid="plugin-sidebar-item"][data-sidecar-id="agy-soul/soul_studio"]')) {
-              if (
-                child.getAttribute('data-testid') === 'plugin-sidebar-item' &&
-                child.getAttribute('data-sidecar-id') === 'agy-soul/soul_studio'
-              ) {
-                out.push(child);
-              }
-            } else if (sel.includes('[role="tab"]')) {
-              if (
-                child.getAttribute('role') === 'tab' ||
-                (child.tagName === 'BUTTON' && node.getAttribute('role') === 'tablist') ||
-                (child.tagName === 'BUTTON' && String(node.getAttribute('data-testid') || '').includes('aux'))
-              ) {
-                out.push(child);
-              }
-            } else if (sel.includes('[data-testid="plugins-section"]')) {
-              if (
-                (child.tagName === 'A' || child.tagName === 'BUTTON') &&
-                (node.getAttribute('data-testid') === 'plugins-section' ||
-                  node.getAttribute('role') === 'navigation' ||
-                  node.tagName === 'NAV')
-              ) {
-                out.push(child);
-              }
             }
             walk(child);
           }
@@ -912,12 +1225,156 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     const body = new FakeNode('BODY');
     docRoot.appendChild(body);
 
-    // Main conversation view + chat decoys + composer footer
+    const rpcCalls = [];
+    let esInstance = null;
+
+    const fakeDoc = {
+      documentElement: docRoot,
+      body,
+      activeElement: body,
+      createElement: (tag) => new FakeNode(tag),
+      getElementById: (id) => {
+        const find = (n) => {
+          if (n.id === id) return n;
+          for (const c of n.children) {
+            const hit = find(c);
+            if (hit) return hit;
+          }
+          return null;
+        };
+        return find(docRoot);
+      },
+      querySelectorAll: (sel) => docRoot.querySelectorAll(sel),
+      querySelector: (sel) => docRoot.querySelector(sel),
+      addEventListener: (ev, fn) => docRoot.addEventListener(ev, fn),
+      removeEventListener: (ev, fn) => docRoot.removeEventListener(ev, fn),
+      dispatchEvent: (ev) => docRoot.dispatchEvent(ev),
+    };
+
+    const fakeWin = {
+      document: fakeDoc,
+      location: { pathname },
+      innerWidth: 1280,
+      innerHeight: 800,
+      addEventListener() {},
+      removeEventListener() {},
+      KeyboardEvent: class FakeKeyboardEvent {
+        constructor(type, init = {}) {
+          this.type = type;
+          this.key = init.key || '';
+          this.code = init.code || '';
+          this.keyCode = init.keyCode || 0;
+        }
+      },
+      MouseEvent: class FakeMouseEvent {
+        constructor(type, init = {}) {
+          this.type = type;
+          this.bubbles = Boolean(init.bubbles);
+        }
+      },
+      fetch: async (url, init) => {
+        const parsed = JSON.parse(init.body);
+        rpcCalls.push({ url, headers: init.headers, body: parsed });
+        if (typeof fetchHandler === 'function') {
+          return fetchHandler(parsed, url, init);
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+      EventSource: class FakeEventSource {
+        constructor(url) {
+          this.url = url;
+          this.closed = false;
+          esInstance = this;
+        }
+        close() {
+          this.closed = true;
+        }
+      },
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+    };
+    fakeWin.top = fakeWin;
+    fakeWin.window = fakeWin;
+
+    const findButtons = (node, acc = []) => {
+      for (const c of node.children) {
+        if (c.tagName === 'BUTTON') acc.push(c);
+        findButtons(c, acc);
+      }
+      return acc;
+    };
+
+    return {
+      FakeNode,
+      docRoot,
+      body,
+      fakeDoc,
+      fakeWin,
+      rpcCalls,
+      findButtons,
+      getEventSource: () => esInstance,
+      getEscapeCount: () => escapeDispatches,
+      runScript() {
+        const script = buildHostPillScript({
+          bridgeOrigin: 'http://127.0.0.1:45555',
+          capToken: 'c'.repeat(64),
+          rpcToken: 'r'.repeat(64),
+        });
+        assert.equal(script.includes('plugin-sidebar-item'), false, 'Left sidebar plugin-sidebar-item must be completely removed');
+        const compiled = new vm.Script(script);
+        compiled.runInContext(vm.createContext(fakeWin));
+      },
+    };
+  }
+
+  it('mounts Shadow-DOM pill cleanly, avoids side-panel & decoys, clicks Tier 1 Aux tab, and cleans up', async () => {
+    const dom = createSyntheticHubDom({
+      pathname: '/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              stateRevision: 3,
+              conversationId: parsed.payload.conversationId,
+              workspacePath: '',
+              pendingDraft: null,
+              isDraft: false,
+              hostCompat: { version: '2.37.0', metadataSafe: false, degraded: false },
+              resolved: {
+                active: true,
+                paused: false,
+                mode: 'immersive',
+                source: 'conversation',
+                characterId: 'xss-char',
+                userId: null,
+                character: { id: 'xss-char', name: '<img onerror=alert(1)>露娜', avatar: '' },
+                user: null,
+              },
+              favorites: [],
+              cards: {
+                characters: [{ id: 'xss-char', name: '<img onerror=alert(1)>露娜', avatar: '' }],
+                users: [],
+              },
+              bindings: { conversations: { [parsed.payload.conversationId]: { characterId: 'xss-char' } } },
+              memorySummary: { pendingReflection: true },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    const { FakeNode, body, fakeDoc, fakeWin, rpcCalls, findButtons } = dom;
+
     const convView = new FakeNode('DIV');
     convView.setAttribute('data-testid', 'conversation-view');
     convView.setAttribute('data-cascade-id', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
 
-    // Decoy chat buttons inside agent-response that MUST NEVER be clicked by activateSoulStudioSurface()
+    // Decoys inside agent-response
     const agentResp = new FakeNode('DIV');
     agentResp.setAttribute('data-testid', 'agent-response');
     const chatTabList = new FakeNode('DIV');
@@ -942,7 +1399,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     convView.appendChild(mainFooter);
     body.appendChild(convView);
 
-    // Real Hub 2.36.0 Aux Pane Soul Studio tab
+    // Aux Pane tablist with both a file:// decoy AND a real already-open Soul Studio tab (Tier 1)
     const auxTabList = new FakeNode('DIV');
     auxTabList.setAttribute('role', 'tablist');
     const auxFileTab = new FakeNode('BUTTON');
@@ -966,102 +1423,9 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     sidePanel.appendChild(sideFooter);
     body.appendChild(sidePanel);
 
-    const rpcCalls = [];
-    let esInstance = null;
-
-    const fakeDoc = {
-      documentElement: docRoot,
-      body,
-      createElement: (tag) => new FakeNode(tag),
-      getElementById: (id) => {
-        const find = (n) => {
-          if (n.id === id) return n;
-          for (const c of n.children) {
-            const hit = find(c);
-            if (hit) return hit;
-          }
-          return null;
-        };
-        return find(docRoot);
-      },
-      querySelectorAll: (sel) => docRoot.querySelectorAll(sel),
-      querySelector: (sel) => docRoot.querySelector(sel),
-      addEventListener: (ev, fn) => docRoot.addEventListener(ev, fn),
-      removeEventListener: (ev, fn) => docRoot.removeEventListener(ev, fn),
-    };
-
-    const fakeWin = {
-      document: fakeDoc,
-      location: { pathname: '/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' },
-      innerWidth: 1280,
-      innerHeight: 800,
-      addEventListener() {},
-      removeEventListener() {},
-      fetch: async (url, init) => {
-        const parsed = JSON.parse(init.body);
-        rpcCalls.push({ url, headers: init.headers, body: parsed });
-        if (parsed.action === 'state.resolve') {
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({
-              ok: true,
-              conversationId: parsed.payload.conversationId,
-              workspacePath: '',
-              resolved: {
-                active: true,
-                paused: false,
-                mode: 'immersive',
-                source: 'conversation',
-                characterId: 'xss-char',
-                userId: null,
-                character: { id: 'xss-char', name: '<img onerror=alert(1)>露娜', avatar: '' },
-                user: null,
-              },
-              deliveryStatus: {
-                state: 'verified',
-                tone: 'ok',
-                shortLabel: '已注入',
-                label: '已注入 · 已核验',
-                detail: '已在第 1 步确认写入对话上下文',
-              },
-              favorites: [],
-              cards: {
-                characters: [{ id: 'xss-char', name: '<img onerror=alert(1)>露娜', avatar: '' }],
-                users: [],
-              },
-              bindings: { conversations: { [parsed.payload.conversationId]: { characterId: 'xss-char' } } },
-              memorySummary: { pendingReflection: true },
-            }),
-          };
-        }
-        return { ok: true, status: 200, json: async () => ({ ok: true }) };
-      },
-      EventSource: class FakeEventSource {
-        constructor(url) {
-          this.url = url;
-          this.closed = false;
-          esInstance = this;
-        }
-        close() {
-          this.closed = true;
-        }
-      },
-      setTimeout,
-      clearTimeout,
-      setInterval,
-      clearInterval,
-    };
-    fakeWin.top = fakeWin;
-    fakeWin.window = fakeWin;
-
-    const sandbox = vm.createContext(fakeWin);
-    compiled.runInContext(sandbox);
-
-    // Wait for initial state.resolve microtask
+    dom.runScript();
     await new Promise((r) => setTimeout(r, 30));
 
-    // Pill mounted ONLY in main footer left (zero in side-panel!)
     const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
     assert.ok(pillHost, 'Expected #agy-soul-pill-host mounted in main footer');
     assert.equal(pillHost.parentNode, mainFooterLeft);
@@ -1070,63 +1434,787 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.equal(pillHost.getAttribute('data-no-translate'), 'true');
     assert.equal(pillHost.getAttribute('data-ag-no-i18n'), '1');
 
-    // Verify RPC call used conversationId & X-Soul-Token
     assert.equal(rpcCalls.length, 1);
     assert.equal(rpcCalls[0].body.action, 'state.resolve');
     assert.equal(rpcCalls[0].body.payload.conversationId, 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
     assert.equal(rpcCalls[0].headers['X-Soul-Token'], 'r'.repeat(64));
 
-    // Verify Shadow DOM contents: text rendered safely via textContent, delivery status dot, immersive badge `沉`, pending reflection dot
     const btn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
     assert.ok(btn);
     assert.ok(btn.textContent.includes('<img onerror=alert(1)>露娜'));
-    assert.ok(btn.textContent.includes('沉'));
-    assert.ok(btn.children.some((c) => c.className === 'pill-status-dot' && c.getAttribute('data-tone') === 'ok'));
+    assert.ok(btn.textContent.includes('Imm'));
     assert.ok(btn.children.some((c) => c.className === 'pill-dot'));
 
-    // Click pill -> opens popover -> click "✨ AI 造卡" -> sends studio.intent { action: 'ai-new' } + clicks Aux Pane Soul Studio tab
+    // Click pill -> opens popover -> click "⚙ Side Panel" -> Tier 1 clicks already-open Aux Soul Studio tab
     btn.click();
     const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
     assert.ok(popHost && popHost.shadowRoot);
-    const findButtons = (node, acc = []) => {
-      for (const c of node.children) {
-        if (c.tagName === 'BUTTON') acc.push(c);
-        findButtons(c, acc);
-      }
-      return acc;
-    };
     const popButtons = findButtons(popHost.shadowRoot);
-    const aiNewBtn = popButtons.find((b) => b.textContent.includes('AI 造卡'));
-    assert.ok(aiNewBtn, 'Expected AI 造卡 button in popover');
-    aiNewBtn.click();
-    await new Promise((r) => setTimeout(r, 30));
-    assert.ok(
-      rpcCalls.some(
-        (c) => c.body.action === 'studio.intent' && c.body.payload.tab === 'library' && c.body.payload.action === 'ai-new',
-      ),
-    );
-    assert.equal(auxSoulTab.clicked, 1);
-
-    // Re-open pill -> click "打开侧栏" -> sends studio.intent { tab: 'stage' } + clicks Aux Pane Soul Studio tab
-    btn.click();
-    const popButtons2 = findButtons(popHost.shadowRoot);
-    const openStudioBtn = popButtons2.find((b) => b.textContent.includes('打开侧栏'));
-    assert.ok(openStudioBtn, 'Expected 打开侧栏 jump button in popover');
+    const editBtn = popButtons.find((b) => b.textContent.includes('Edit Card'));
+    const addBtn = popButtons.find((b) => b.textContent.includes('New Card'));
+    const openStudioBtn = popButtons.find((b) => b.textContent.includes('Side Panel'));
+    assert.ok(editBtn, 'Expected ✏️ Edit Card jump button');
+    assert.ok(addBtn, 'Expected ＋ New Card jump button');
+    assert.ok(openStudioBtn, 'Expected ⚙ Side Panel jump button');
     openStudioBtn.click();
-    await new Promise((r) => setTimeout(r, 30));
+    await new Promise((r) => setTimeout(r, 40));
 
     assert.ok(rpcCalls.some((c) => c.body.action === 'studio.intent' && c.body.payload.tab === 'stage'));
     assert.equal(decoyFileBtn.clicked, 0, 'Must NEVER click file:// link button inside agent-response');
     assert.equal(decoyChatSoulBtn.clicked, 0, 'Must NEVER click chat "Soul Studio" button inside agent-response');
     assert.equal(auxFileTab.clicked, 0, 'Must NEVER click file:// Aux tab mentioning agy-soul');
-    assert.equal(auxSoulTab.clicked, 2, 'Expected activateSoulStudioSurface() to click Aux Pane Soul Studio tab');
+    assert.equal(auxSoulTab.clicked, 1, 'Tier 1 must focus already-open Aux Pane Soul Studio tab');
 
-    // Teardown via window.__AGY_SOUL_PILL_CLEANUP__() leaves zero DOM/SSE leftovers
-    assert.equal(typeof fakeWin.__AGY_SOUL_PILL_CLEANUP__, 'function');
+    // Clean teardown
     fakeWin.__AGY_SOUL_PILL_CLEANUP__();
     assert.equal(fakeDoc.getElementById('agy-soul-pill-host'), null);
     assert.equal(fakeDoc.getElementById('agy-soul-pill-popover-host'), null);
-    assert.equal(esInstance.closed, true);
+    assert.equal(dom.getEventSource().closed, true);
     assert.equal(fakeWin.__AGY_SOUL_PILL_CLEANUP__, undefined);
+  });
+
+  it('operates in new-chat draft mode when conversationId is empty and auto-claims on "" -> newConvId', async () => {
+    let pendingDraft = null;
+    const dom = createSyntheticHubDom({
+      pathname: '/',
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          const cid = parsed.payload.conversationId || '';
+          const isDraft = !cid && Boolean(pendingDraft);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              stateRevision: 1,
+              conversationId: cid,
+              workspacePath: '/tmp/ws-new',
+              pendingDraft,
+              isDraft,
+              resolved: {
+                active: Boolean(pendingDraft?.characterId),
+                paused: false,
+                mode: pendingDraft?.mode || 'companion',
+                source: isDraft ? 'draft' : 'none',
+                characterId: pendingDraft?.characterId || null,
+                userId: pendingDraft?.userId || null,
+                character: pendingDraft?.characterId ? { id: pendingDraft.characterId, name: '露娜', avatar: '' } : null,
+                user: null,
+              },
+              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null, mode: 'immersive' }],
+              cards: {
+                characters: [{ id: 'luna', name: '露娜', avatar: '' }],
+                users: [],
+              },
+              bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        if (parsed.action === 'draft.set') {
+          pendingDraft = {
+            token: 'draft_abc123',
+            workspacePath: parsed.payload.workspacePath || '/tmp/ws-new',
+            ...(pendingDraft || {}),
+            ...(parsed.payload.patch || {}),
+          };
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              stateRevision: 2,
+              conversationId: '',
+              workspacePath: '/tmp/ws-new',
+              pendingDraft,
+              isDraft: true,
+              resolved: {
+                active: Boolean(pendingDraft.characterId),
+                paused: false,
+                mode: pendingDraft.mode || 'companion',
+                source: 'draft',
+                characterId: pendingDraft.characterId || null,
+                userId: null,
+                character: pendingDraft.characterId ? { id: pendingDraft.characterId, name: '露娜', avatar: '' } : null,
+                user: null,
+              },
+              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null, mode: 'immersive' }],
+              cards: { characters: [{ id: 'luna', name: '露娜', avatar: '' }], users: [] },
+              bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        if (parsed.action === 'favorites.apply') {
+          pendingDraft = {
+            token: 'draft_fav456',
+            workspacePath: parsed.payload.workspacePath || '/tmp/ws-new',
+            characterId: 'luna',
+            userId: null,
+            mode: 'immersive',
+          };
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              stateRevision: 3,
+              conversationId: '',
+              workspacePath: '/tmp/ws-new',
+              pendingDraft,
+              isDraft: true,
+              resolved: {
+                active: true,
+                paused: false,
+                mode: 'immersive',
+                source: 'draft',
+                characterId: 'luna',
+                userId: null,
+                character: { id: 'luna', name: '露娜', avatar: '' },
+                user: null,
+              },
+              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null, mode: 'immersive' }],
+              cards: { characters: [{ id: 'luna', name: '露娜', avatar: '' }], users: [] },
+              bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        if (parsed.action === 'draft.claim') {
+          const claimedConv = parsed.payload.conversationId;
+          const prev = pendingDraft;
+          pendingDraft = null;
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              claimed: true,
+              stateRevision: 4,
+              conversationId: claimedConv,
+              workspacePath: '/tmp/ws-new',
+              pendingDraft: null,
+              isDraft: false,
+              resolved: {
+                active: true,
+                paused: false,
+                mode: prev?.mode || 'immersive',
+                source: 'conversation',
+                characterId: prev?.characterId || 'luna',
+                userId: null,
+                character: { id: 'luna', name: '露娜', avatar: '' },
+                user: null,
+              },
+              favorites: [],
+              cards: { characters: [{ id: 'luna', name: '露娜', avatar: '' }], users: [] },
+              bindings: { global: {}, workspaces: {}, conversations: { [claimedConv]: { characterId: 'luna' } }, pendingDraft: null },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    const { FakeNode, body, fakeDoc, fakeWin, rpcCalls, findButtons } = dom;
+
+    const convView = new FakeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    const mainFooter = new FakeNode('DIV');
+    mainFooter.className = 'agy-composer-footer';
+    mainFooter.appendChild(new FakeNode('DIV'));
+    convView.appendChild(mainFooter);
+    body.appendChild(convView);
+
+    // Expose route popstate listener so we can simulate '' -> newConvId transition
+    const winListeners = new Map();
+    fakeWin.addEventListener = (ev, fn) => {
+      if (!winListeners.has(ev)) winListeners.set(ev, new Set());
+      winListeners.get(ev).add(fn);
+    };
+
+    dom.runScript();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+    const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+    pillBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+    assert.ok(popHost.shadowRoot.textContent.includes('New Chat Draft · This chat only'));
+    const popBtns = findButtons(popHost.shadowRoot);
+    const pauseBtn = popBtns.find((b) => b.textContent.includes('Pause'));
+    const reanchorBtn = popBtns.find((b) => b.textContent.includes('Re-anchor'));
+    assert.equal(pauseBtn.disabled, true, 'Pause must be disabled before conversationId exists');
+    assert.equal(reanchorBtn.disabled, true, 'Reanchor must be disabled before conversationId exists');
+    const inhBtn = popBtns.find((b) => b.textContent.includes('Inherit'));
+    assert.ok(inhBtn && inhBtn.className.includes('is-selected'), 'Inherit chip should be selected by default in draft mode');
+
+    // Click character chip -> must call draft.set (NEVER binding.set with global/workspace)
+    const lunaBtn = popBtns.find((b) => b.textContent.includes('露娜') && !b.textContent.includes('组合'));
+    assert.ok(lunaBtn);
+    lunaBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(rpcCalls.some((c) => c.body.action === 'draft.set' && c.body.payload.patch?.characterId === 'luna'));
+    assert.equal(
+      rpcCalls.some((c) => c.body.action === 'binding.set' && (c.body.payload.scope === 'global' || c.body.payload.scope === 'workspace')),
+      false,
+      'Pill must NEVER send binding.set for global or workspace scope',
+    );
+
+    // Click favorite chip -> must call favorites.apply with scope: 'draft'
+    const popBtns2 = findButtons(popHost.shadowRoot);
+    const favBtn = popBtns2.find((b) => b.textContent.includes('露娜组合'));
+    assert.ok(favBtn);
+    favBtn.click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.ok(rpcCalls.some((c) => c.body.action === 'favorites.apply' && c.body.payload.scope === 'draft'));
+
+    // Simulate user sending message #1 -> same composer pane gets data-cascade-id + URL changes '' -> newConvId
+    const newConvId = '33333333-4444-5555-6666-777777777777';
+    convView.setAttribute('data-cascade-id', newConvId);
+    fakeWin.location.pathname = `/c/${newConvId}`;
+    for (const fn of winListeners.get('popstate') || []) fn();
+    await new Promise((r) => setTimeout(r, 180));
+
+    const claimCall = rpcCalls.find((c) => c.body.action === 'draft.claim');
+    assert.ok(claimCall, 'Expected automatic draft.claim RPC on "" -> newConvId transition');
+    assert.equal(claimCall.body.payload.conversationId, newConvId);
+    assert.ok(pillBtn.textContent.includes('露娜'));
+
+    fakeWin.__AGY_SOUL_PILL_CLEANUP__();
+  });
+
+  it('activates Soul Studio via Tier 2A (Antigravity 2.37.0 ··· -> Plugins -> Soul Studio) while ignoring overview-panel & chat decoys', async () => {
+    const dom = createSyntheticHubDom({
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              conversationId: parsed.payload.conversationId,
+              workspacePath: '',
+              resolved: { active: false, paused: false, mode: 'companion', source: 'none', characterId: null, userId: null, character: null, user: null },
+              favorites: [],
+              cards: { characters: [], users: [] },
+              bindings: { conversations: {} },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    const { FakeNode, body, fakeDoc, fakeWin, findButtons } = dom;
+
+    const splitPane = new FakeNode('DIV');
+    splitPane.setAttribute('data-testid', 'aux-pane-split');
+    const pane = new FakeNode('DIV');
+    pane.setAttribute('data-pane-id', 'pane-1');
+
+    // Verified 2.37.0 header toolbar with button[data-testid="titlebar-more-actions"]
+    const toolbar = new FakeNode('DIV');
+    toolbar.setAttribute('data-testid', 'pane-titlebar-toolbar');
+    const moreBtn = new FakeNode('BUTTON');
+    moreBtn.setAttribute('data-testid', 'titlebar-more-actions');
+    moreBtn.setAttribute('aria-label', 'More actions');
+    moreBtn.setAttribute('aria-haspopup', 'menu');
+    moreBtn.setAttribute('aria-expanded', 'false');
+    toolbar.appendChild(moreBtn);
+    pane.appendChild(toolbar);
+
+    // Floating overview-panel decoy containing "Plugins" & "Soul Studio" text (must NEVER be clicked!)
+    const overviewPanel = new FakeNode('DIV');
+    overviewPanel.setAttribute('data-testid', 'overview-panel');
+    const overviewPluginsDecoy = new FakeNode('BUTTON');
+    overviewPluginsDecoy.setAttribute('role', 'menuitem');
+    overviewPluginsDecoy.textContent = 'Plugins';
+    const overviewSoulDecoy = new FakeNode('BUTTON');
+    overviewSoulDecoy.setAttribute('role', 'menuitem');
+    overviewSoulDecoy.textContent = 'Soul Studio';
+    overviewPanel.appendChild(overviewPluginsDecoy);
+    overviewPanel.appendChild(overviewSoulDecoy);
+    splitPane.appendChild(overviewPanel);
+
+    const convView = new FakeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    convView.setAttribute('data-cascade-id', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+    const mainFooter = new FakeNode('DIV');
+    mainFooter.className = 'agy-composer-footer';
+    mainFooter.appendChild(new FakeNode('DIV'));
+    convView.appendChild(mainFooter);
+    pane.appendChild(convView);
+    splitPane.appendChild(pane);
+    body.appendChild(splitPane);
+
+    // Wire 2.37.0 Base UI menu cascade: clicking ··· mounts menu -> hovering/clicking Plugins mounts submenu -> Soul Studio
+    let pluginsMenuItem = null;
+    let soulStudioMenuItem = null;
+    moreBtn.addEventListener('click', () => {
+      moreBtn.setAttribute('aria-expanded', 'true');
+      setTimeout(() => {
+        const menuPortal = new FakeNode('DIV');
+        menuPortal.setAttribute('role', 'menu');
+        pluginsMenuItem = new FakeNode('DIV');
+        pluginsMenuItem.setAttribute('role', 'menuitem');
+        pluginsMenuItem.setAttribute('aria-haspopup', 'menu');
+        pluginsMenuItem.textContent = 'Plugins ›';
+        pluginsMenuItem.addEventListener('click', () => {
+          setTimeout(() => {
+            const subMenu = new FakeNode('DIV');
+            subMenu.setAttribute('role', 'menu');
+            soulStudioMenuItem = new FakeNode('DIV');
+            soulStudioMenuItem.setAttribute('role', 'menuitem');
+            soulStudioMenuItem.textContent = 'Soul Studio';
+            subMenu.appendChild(soulStudioMenuItem);
+            body.appendChild(subMenu);
+          }, 15);
+        });
+        menuPortal.appendChild(pluginsMenuItem);
+        body.appendChild(menuPortal);
+      }, 15);
+    });
+
+    dom.runScript();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+    const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+    pillBtn.click();
+    const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+    const openBtn = findButtons(popHost.shadowRoot).find((b) => b.textContent.includes('Side Panel'));
+    openBtn.click();
+
+    await new Promise((r) => setTimeout(r, 160));
+
+    assert.equal(moreBtn.clicked, 1, 'Tier 2A must click 2.37.0 titlebar-more-actions button');
+    assert.ok(pluginsMenuItem && pluginsMenuItem.clicked === 1, 'Tier 2A must expand Plugins submenu');
+    assert.ok(soulStudioMenuItem && soulStudioMenuItem.clicked === 1, 'Tier 2A must click Soul Studio menuitem');
+    assert.equal(overviewPluginsDecoy.clicked, 0, 'Must NEVER click Plugins inside overview-panel');
+    assert.equal(overviewSoulDecoy.clicked, 0, 'Must NEVER click Soul Studio inside overview-panel');
+    assert.equal(popHost.style.display, 'none', 'Popover should close after successful Tier 2A activation');
+
+    fakeWin.__AGY_SOUL_PILL_CLEANUP__();
+  });
+
+  it('falls back to Tier 2B (Antigravity 2.36.0 + -> Soul Studio) when 2.37.0 More button is absent', async () => {
+    const dom = createSyntheticHubDom({
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              conversationId: parsed.payload.conversationId,
+              workspacePath: '',
+              resolved: { active: false, paused: false, mode: 'companion', source: 'none', characterId: null, userId: null, character: null, user: null },
+              favorites: [],
+              cards: { characters: [], users: [] },
+              bindings: { conversations: {} },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    const { FakeNode, body, fakeDoc, fakeWin, findButtons } = dom;
+
+    const convView = new FakeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    convView.setAttribute('data-cascade-id', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+    const mainFooter = new FakeNode('DIV');
+    mainFooter.className = 'agy-composer-footer';
+    mainFooter.appendChild(new FakeNode('DIV'));
+    convView.appendChild(mainFooter);
+    body.appendChild(convView);
+
+    // 2.36.0 Aux Pane + (Add panel) button
+    const addPanelBtn = new FakeNode('BUTTON');
+    addPanelBtn.setAttribute('data-testid', 'aux-pane-add-button');
+    addPanelBtn.setAttribute('aria-label', 'Add panel');
+    body.appendChild(addPanelBtn);
+
+    let soulMenuItem = null;
+    addPanelBtn.addEventListener('click', () => {
+      setTimeout(() => {
+        const menu = new FakeNode('DIV');
+        menu.setAttribute('role', 'menu');
+        soulMenuItem = new FakeNode('BUTTON');
+        soulMenuItem.setAttribute('role', 'menuitem');
+        soulMenuItem.textContent = 'Soul Studio';
+        menu.appendChild(soulMenuItem);
+        body.appendChild(menu);
+      }, 15);
+    });
+
+    dom.runScript();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+    const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+    pillBtn.click();
+    const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+    const openBtn = findButtons(popHost.shadowRoot).find((b) => b.textContent.includes('Side Panel'));
+    openBtn.click();
+
+    await new Promise((r) => setTimeout(r, 140));
+
+    assert.equal(addPanelBtn.clicked, 1, 'Tier 2B must click 2.36.0 Add panel (+) button');
+    assert.ok(soulMenuItem && soulMenuItem.clicked === 1, 'Tier 2B must click Soul Studio menuitem');
+    assert.equal(popHost.style.display, 'none', 'Popover should close after successful Tier 2B activation');
+
+    fakeWin.__AGY_SOUL_PILL_CLEANUP__();
+  });
+
+  it('dismisses unmatched open menu with Escape and falls back to Tier 3 Fail-Open hint', async () => {
+    const dom = createSyntheticHubDom({
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              conversationId: parsed.payload.conversationId,
+              workspacePath: '',
+              resolved: { active: false, paused: false, mode: 'companion', source: 'none', characterId: null, userId: null, character: null, user: null },
+              favorites: [],
+              cards: { characters: [], users: [] },
+              bindings: { conversations: {} },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    const { FakeNode, body, fakeDoc, fakeWin, findButtons } = dom;
+
+    const toolbar = new FakeNode('DIV');
+    toolbar.setAttribute('data-testid', 'pane-titlebar-toolbar');
+    const moreBtn = new FakeNode('BUTTON');
+    moreBtn.setAttribute('data-testid', 'titlebar-more-actions');
+    moreBtn.setAttribute('aria-label', 'More actions');
+    toolbar.appendChild(moreBtn);
+    body.appendChild(toolbar);
+
+    // Clicking ··· opens a menu that has NO Plugins and NO Soul Studio item
+    moreBtn.addEventListener('click', () => {
+      const menu = new FakeNode('DIV');
+      menu.setAttribute('role', 'menu');
+      const otherItem = new FakeNode('DIV');
+      otherItem.setAttribute('role', 'menuitem');
+      otherItem.textContent = 'Rename conversation';
+      menu.appendChild(otherItem);
+      body.appendChild(menu);
+    });
+
+    const convView = new FakeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    convView.setAttribute('data-cascade-id', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+    const mainFooter = new FakeNode('DIV');
+    mainFooter.className = 'agy-composer-footer';
+    mainFooter.appendChild(new FakeNode('DIV'));
+    convView.appendChild(mainFooter);
+    body.appendChild(convView);
+
+    dom.runScript();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+    const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+    pillBtn.click();
+    const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+    const openBtn = findButtons(popHost.shadowRoot).find((b) => b.textContent.includes('Side Panel'));
+    openBtn.click();
+
+    await new Promise((r) => setTimeout(r, 620));
+
+    assert.equal(moreBtn.clicked, 1);
+    assert.ok(dom.getEscapeCount() >= 1, 'Must dispatch Escape to dismiss unmatched intermediate menu');
+    assert.ok(
+      popHost.shadowRoot.textContent.includes('Ready: click ··· → Plugins → Soul Studio at top-right (or + on 2.36) to open'),
+      'Tier 3 must show clear Fail-Open hint inside popover',
+    );
+
+    fakeWin.__AGY_SOUL_PILL_CLEANUP__();
+  });
+
+  it('renders complete English i18n labels, draft copy, scope note, and Tier 3 hint when language is "en" (or omitted)', async () => {
+    const dom = createSyntheticHubDom({
+      pathname: '/',
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              // language intentionally omitted to verify default 'en' fallback
+              conversationId: '',
+              workspacePath: '',
+              pendingDraft: null,
+              isDraft: false,
+              resolved: {
+                active: false,
+                paused: false,
+                mode: 'companion',
+                source: 'none',
+                characterId: null,
+                userId: null,
+                character: null,
+                user: null,
+              },
+              favorites: [],
+              cards: { characters: [{ id: 'luna', name: 'Luna', avatar: '' }], users: [] },
+              bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft: null },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    const { FakeNode, body, fakeDoc, fakeWin, findButtons } = dom;
+
+    const convView = new FakeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    const mainFooter = new FakeNode('DIV');
+    mainFooter.className = 'agy-composer-footer';
+    mainFooter.appendChild(new FakeNode('DIV'));
+    convView.appendChild(mainFooter);
+    body.appendChild(convView);
+
+    dom.runScript();
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+
+      const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+      const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+      assert.ok(pillBtn.textContent.includes('Vanilla'));
+      pillBtn.click();
+      await new Promise((r) => setTimeout(r, 30));
+
+      const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+      const langToggle = findButtons(popHost.shadowRoot).find(
+        (b) => b.getAttribute('data-testid') === 'pill-lang-toggle',
+      );
+      assert.ok(langToggle, 'Popover header must render compact 中/EN toggle button');
+      assert.equal(langToggle.textContent, '中/EN');
+      assert.equal(langToggle.getAttribute('data-lang'), 'en');
+
+      const text = popHost.shadowRoot.textContent;
+      assert.ok(text.includes('New Chat Draft · This chat only'));
+      assert.ok(text.includes('Edit workspace & global defaults in the side panel'));
+      assert.ok(text.includes('Inherit'));
+      assert.ok(text.includes('Side Panel'));
+      // Strip ONLY the intentional 中/EN toggle button label before checking zero CJK leakage
+      const textWithoutToggle = text.replace(/中\/EN/g, '');
+      assert.equal(/[\u4e00-\u9fff]/.test(textWithoutToggle), false, 'English mode popover must contain zero Chinese-only strings');
+
+      const openBtn = findButtons(popHost.shadowRoot).find((b) => b.textContent.includes('Side Panel'));
+      assert.ok(openBtn);
+      openBtn.click();
+      await new Promise((r) => setTimeout(r, 40));
+      assert.ok(
+        popHost.shadowRoot.textContent.includes('Ready: click ··· → Plugins → Soul Studio at top-right (or + on 2.36) to open'),
+        'English Tier 3 hint should render cleanly',
+      );
+      assert.equal(
+        /[\u4e00-\u9fff]/.test(popHost.shadowRoot.textContent.replace(/中\/EN/g, '')),
+        false,
+      );
+    } finally {
+      fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
+    }
+  });
+
+  it('defaults bridge language to "en", enforces safe settings.setLanguage RPC + SSE without touching bindings, and toggles Pill 中/EN live', async () => {
+    const controller = createStudioController({ dataDir: tmpDir });
+    let capturedExpr = '';
+    const bridge = createPillBridge({
+      controller,
+      enabled: true,
+      cdpDeps: {
+        discoverCdpPort: async () => 36139,
+        discoverHubPorts: () => new Set([44444]),
+        listTargets: async () => [
+          {
+            id: 'hub-lang',
+            type: 'page',
+            url: 'https://127.0.0.1:44444/',
+            webSocketDebuggerUrl: 'ws://127.0.0.1:36139/devtools/page/hub-lang',
+          },
+        ],
+        evaluateTarget: async (_wsUrl, expr) => {
+          if (expr.includes('pill.js')) capturedExpr = expr;
+          return true;
+        },
+        reattachIntervalMs: 60_000,
+      },
+    });
+    activeBridges.push(bridge);
+
+    const st = await bridge.start();
+    const bridgePort = Number(new URL(st.bridgeUrl).port);
+    const hubOrigin = 'https://127.0.0.1:44444';
+    const capToken = extractBridgeTokensFromLoader(capturedExpr);
+    const pillRes = await rawHttpRequest({
+      port: bridgePort,
+      path: `/host/${capToken}/pill.js`,
+      headers: { Origin: hubOrigin },
+    });
+    const rpcToken = extractRpcTokenFromPillScript(pillRes.text);
+    const rpcCall = (action, payload = {}) =>
+      rawHttpRequest({
+        port: bridgePort,
+        method: 'POST',
+        path: `/host/${capToken}/rpc`,
+        headers: { Origin: hubOrigin, 'Content-Type': 'application/json', 'X-Soul-Token': rpcToken },
+        body: JSON.stringify({ action, payload }),
+      });
+
+    const sse = await openSseClient({ port: bridgePort, path: `/host/${capToken}/events`, origin: hubOrigin });
+
+    try {
+      const initialBindings = readBindings({ dataDir: tmpDir });
+
+      // 1. Default language is 'en'
+      const initialState = await rpcCall('state.resolve', { conversationId: '' });
+      assert.equal(initialState.status, 200);
+      assert.equal(initialState.json.language, 'en');
+
+      // 2. Rejects empty/missing language
+      const badLang = await rpcCall('settings.setLanguage', { language: '' });
+      assert.equal(badLang.status, 400);
+      assert.equal(badLang.json.code, 'INVALID_LANGUAGE');
+
+      // 3. settings.setLanguage normalizes 'zh_TW' -> 'zh-CN', persists ONLY language, broadcasts SSE, never touches bindings
+      const sseZhPromise = sse.waitForEvent(
+        (e) => e.type === 'state-changed' && e.action === 'settings.setLanguage' && e.language === 'zh-CN',
+      );
+      const setZhRes = await rpcCall('settings.setLanguage', { language: 'zh_TW', conversationId: '' });
+      assert.equal(setZhRes.status, 200);
+      assert.equal(setZhRes.json.language, 'zh-CN');
+      await sseZhPromise;
+      assert.equal(readSettings({ dataDir: tmpDir }).language, 'zh-CN');
+      assert.deepEqual(readBindings({ dataDir: tmpDir }), initialBindings);
+
+      // 4. Switch back to 'en'
+      const sseEnPromise = sse.waitForEvent(
+        (e) => e.type === 'state-changed' && e.action === 'settings.setLanguage' && e.language === 'en',
+      );
+      const setEnRes = await rpcCall('settings.setLanguage', { language: 'en', conversationId: '' });
+      assert.equal(setEnRes.status, 200);
+      assert.equal(setEnRes.json.language, 'en');
+      await sseEnPromise;
+      assert.equal(readSettings({ dataDir: tmpDir }).language, 'en');
+      assert.deepEqual(readBindings({ dataDir: tmpDir }), initialBindings);
+
+      // 5. Synthetic DOM Pill clicks compact 中/EN toggle -> calls settings.setLanguage -> re-renders bilingual UI live
+      let currentLang = 'en';
+      const buildMockSnap = (lang) => ({
+        ok: true,
+        language: lang,
+        conversationId: '',
+        workspacePath: '',
+        pendingDraft: null,
+        isDraft: false,
+        resolved: {
+          active: false,
+          paused: false,
+          mode: 'companion',
+          source: 'none',
+          characterId: null,
+          userId: null,
+          character: null,
+          user: null,
+        },
+        favorites: [],
+        cards: { characters: [{ id: 'luna', name: 'Luna', avatar: '' }], users: [] },
+        bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft: null },
+        memorySummary: { pendingReflection: false },
+      });
+
+      const dom = createSyntheticHubDom({
+        pathname: '/',
+        fetchHandler: async (parsed) => {
+          if (parsed.action === 'state.resolve') {
+            return { ok: true, status: 200, json: async () => buildMockSnap(currentLang) };
+          }
+          if (parsed.action === 'settings.setLanguage') {
+            currentLang = parsed.payload.language === 'zh-CN' ? 'zh-CN' : 'en';
+            return { ok: true, status: 200, json: async () => buildMockSnap(currentLang) };
+          }
+          return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        },
+      });
+
+      const { FakeNode, body, fakeDoc, fakeWin, rpcCalls, findButtons } = dom;
+      const convView = new FakeNode('DIV');
+      convView.setAttribute('data-testid', 'conversation-view');
+      const mainFooter = new FakeNode('DIV');
+      mainFooter.className = 'agy-composer-footer';
+      mainFooter.appendChild(new FakeNode('DIV'));
+      convView.appendChild(mainFooter);
+      body.appendChild(convView);
+
+      dom.runScript();
+      try {
+        await new Promise((r) => setTimeout(r, 30));
+        const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+        const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+        assert.ok(pillBtn.textContent.includes('Vanilla'));
+
+        pillBtn.click();
+        await new Promise((r) => setTimeout(r, 30));
+        const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+        let langBtn = findButtons(popHost.shadowRoot).find((b) => b.getAttribute('data-testid') === 'pill-lang-toggle');
+        assert.ok(langBtn);
+        assert.equal(langBtn.getAttribute('data-lang'), 'en');
+
+        // Click #1: en -> zh-CN
+        langBtn.click();
+        await new Promise((r) => setTimeout(r, 40));
+        assert.ok(rpcCalls.some((c) => c.body.action === 'settings.setLanguage' && c.body.payload.language === 'zh-CN'));
+        assert.ok(pillBtn.textContent.includes('原版'));
+        assert.ok(popHost.shadowRoot.textContent.includes('半屏面板'));
+        assert.ok(popHost.shadowRoot.textContent.includes('角色卡'));
+        langBtn = findButtons(popHost.shadowRoot).find((b) => b.getAttribute('data-testid') === 'pill-lang-toggle');
+        assert.equal(langBtn.getAttribute('data-lang'), 'zh-CN');
+
+        // Click #2: zh-CN -> en
+        langBtn.click();
+        await new Promise((r) => setTimeout(r, 40));
+        assert.ok(rpcCalls.some((c) => c.body.action === 'settings.setLanguage' && c.body.payload.language === 'en'));
+        assert.ok(pillBtn.textContent.includes('Vanilla'));
+        assert.ok(popHost.shadowRoot.textContent.includes('Side Panel'));
+        assert.equal(
+          /[\u4e00-\u9fff]/.test(popHost.shadowRoot.textContent.replace(/中\/EN/g, '')),
+          false,
+        );
+      } finally {
+        fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
+      }
+    } finally {
+      sse.close();
+      await bridge.stop();
+    }
+  });
+
+  it('matches both scoped pluginName and default agy-soul sidecar elements in buildHostPillScript', () => {
+    const script = buildHostPillScript({
+      bridgeOrigin: 'http://127.0.0.1:45555',
+      capToken: 'c'.repeat(64),
+      rpcToken: 'r'.repeat(64),
+      pluginName: 'sparkbubble--agy-soul',
+    });
+    assert.doesNotThrow(() => new vm.Script(script));
+    assert.ok(script.includes('sparkbubble--agy-soul'));
+    assert.ok(script.includes('PLUGIN_PATTERN'));
   });
 });

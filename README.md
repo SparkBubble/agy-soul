@@ -1,150 +1,158 @@
-# `agy-soul` · Soul Studio 灵魂人格插件
+# `agy-soul` · Soul Studio Persona Plugin
 
-[![Release](https://img.shields.io/badge/release-v0.1.0-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v0.2.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
-[![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#核心特性)
+[![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#key-features)
 
-为 **Google Antigravity** 打造的**零外部依赖、零前端打包、零常驻 MCP Token 开销**原生灵魂人格与记忆插件。
+English · **[简体中文](./README.zh-CN.md)**
 
-你可以用纯自由 Markdown 编写模型人格卡（Character）、用户画像卡（User）与双方关系备注，在「写代码零污染」与「鲜活稳定陪伴」之间自由切换，并跨对话积累人类可直接翻阅、编辑与 Git 备份的三层纯 Markdown 灵魂记忆和角色第一人称日记本。
+A **zero-dependency, zero-bundler, zero persistent MCP token overhead** native persona and soul-memory plugin built for **Google Antigravity**.
+
+Author Character cards, User profile cards, and Character × User relationship notes in pure free-form Markdown, switch effortlessly between clean professional coding and vivid, consistent companionship, and accumulate human-readable, Git-friendly three-layer Markdown memories and first-person character journals across conversations.
 
 ---
 
-## 核心特性
+## Key Features
 
-| 维度 | 核心能力 |
+| Area | Capabilities |
 | :--- | :--- |
-| **极简零负担架构** | 零 `npm install` 外部依赖、零前端构建打包、不注册任何常驻 MCP 工具、不修改 `rules/AGENTS.md`（Layer 0）。 |
-| **AI-Native 自由造卡** | 直接在对话框或侧栏向 Gemini 抛出想法、描述或参考图片，即可通过 `scripts/card-cli.mjs` 自动提取形象与气质、生成纯自由 Markdown 卡片并设为主头像（保留 `---` 分割线与 `{{char}}` / `{{user}}` 宏）。 |
-| **三级作用域三态继承** | 按 `当前对话 > 当前项目 > 全局默认` 解析；每层支持「继承上级 / 显式恢复无卡原版 / 指定卡片」三态，支持最多 12 组常用搭配星标收藏、一键暂停（OOC）与巩固灵魂。 |
-| **KV Cache 友好差分注入** | `PreInvocation` Hook 基于有效内容 SHA-256 指纹决策，仅在首轮、换卡、改卡、`/compact` 恢复或巩固灵魂时注入；稳态轮次保持 **0 注入**，同轮工具调用循环 **0 写盘**。 |
-| **表里分层代码护盾** | 默认 `companion`（伴生模式）：对话口吻鲜活有性格，但写入源码、注释、技术文档、Git Commit、命令行与工具参数时 100% 专业干净、零角色污染；另提供 `immersive`（沉浸扮演模式）。 |
-| **时间与久别重逢低语** | 完整注入时顺带附着本地时段语境；同一对话静默超过阈值（默认 4 小时）后附带 1 行轻柔重逢低语，绝不参与配置指纹计算。 |
-| **三层纯 Markdown 记忆手账** | 跨角色共享的用户基础事实 + 按「角色 × 用户」隔离的核心印象与第一人称角色日记本；内置硬字符预算裁剪、关键词单次去重闪回、`Stop` Hook 零卡顿反思提醒与 `memory-cli.mjs`，**无需任何第三方 LLM API Key**。 |
-| **双入口轻量化体验** | 精简聚焦为**右侧 Aux Pane 侧栏面板（`/`）** + 可选**对话框底部状态栏快捷胶囊**（零重复全屏页），并在顶部与胶囊实时展示**动作反馈与注入落盘核验状态**（待注入 / 已核验 / 未落盘告警）。 |
+| **Ultra-Light Zero-Overhead Architecture** | Zero `npm install` dependencies, zero frontend bundling, zero persistent MCP tools, and zero edits to `rules/AGENTS.md` (Layer 0). |
+| **Pure Free-Form Markdown Cards** | Character cards, User cards, and Character × User relationship notes use free-form Markdown with JSON-escaped YAML frontmatter — no rigid templates, preserves `---` horizontal rules in body text, supports `{{char}}` / `{{user}}` macro expansion, and supports local avatar uploads (`<= 2MB`). |
+| **3-Tier Tri-State Inheritance** | Resolves deterministically across `Conversation > Workspace > Global`; each scope supports `Inherit / Explicit Vanilla (No Card) / Pinned Card` tri-state selection, up to 12 starred Favorites, one-click OOC Pause, and Re-anchor. |
+| **KV-Cache-Friendly Differential Injection** | The `PreInvocation` hook computes SHA-256 content fingerprints and injects only on first turn, card/binding changes, `/compact` checkpoint recovery, or manual Re-anchor — maintaining **0 injection** on steady-state turns and **0 disk writes** across same-turn tool loops. |
+| **Artifact Purity Shield** | Default `companion` mode keeps natural dialogue lively and in-character while enforcing 100% clean, professional, persona-free source code, comments, technical docs, Git commits, shell commands, and tool arguments; also offers `immersive` roleplay mode. |
+| **Temporal & Reunion Whispers** | Attaches subtle local time-of-day context on full injection and a gentle one-line reunion whisper when a conversation resumes after a configurable idle gap (default 4 hours) — excluded from config fingerprints so KV cache stays intact. |
+| **Three-Layer Pure-Markdown Soul Memory** | Cross-character shared user facts plus per-(Character × User) core impressions and first-person journals; features hard character-budget trimming, single-shot deduplicated keyword flashback, non-blocking `Stop` hook reflection prompts, and `memory-cli.mjs` — **no third-party LLM API key required**. |
+| **Dual-Entry Live Sync** | Converged onto the **right-hand half-screen Aux Pane (`/`)** (via `··· → Plugins` on 2.37.0, `+` on 2.36.0, or `[Soul Studio](sidecar://agy-soul/soul_studio/)` in chat) and an optional **composer status-bar pill** strictly scoped to the current conversation (including new-chat pre-selection drafts) with real-time two-way sync and built-in one-click update checks & auto-upgrade. |
 
 ---
 
-## 适用情况与运行前提
+## Requirements & Compatibility
 
-### 1. 支持环境
+### 1. Supported Environments
 
-- **宿主应用**：Google Antigravity（实测基线：`hub-2.36.0` / `agy 1.5.17`）。
-- **Node.js**：`>= 22.5`（依赖内置 `node:sqlite` 与 `node:test`，推荐使用 **Node.js `v24+`**；项目本身零第三方 npm 包）。
-- **操作系统**：Linux / macOS / Windows。
-  - **统一用户数据目录**：全平台默认位于 `~/.gemini/config/agy-soul/`（可通过环境变量 `AGY_SOUL_DATA_DIR` 覆盖为任意路径）。
-  - **状态栏胶囊 CDP 自动探测路径**（仅实验性胶囊使用）：优先读取环境变量 `AGY_SOUL_CDP_PORT`（或 `AGY_BROWSER_ACTIVE_PORT_FILE`），其次自动检查各平台 `DevToolsActivePort`：
-    - Linux：`$XDG_CONFIG_HOME/Antigravity/DevToolsActivePort` 或 `~/.config/Antigravity/DevToolsActivePort`
-    - macOS：`~/Library/Application Support/Antigravity/DevToolsActivePort`
-    - Windows：`%APPDATA%\Antigravity\DevToolsActivePort`
-    - 若上述文件不存在，再尝试本机回环探活 `127.0.0.1:9339`；全部未命中时静默待机。
+- **Host Application**: Google Antigravity (full compatibility with **`2.37.0`** and **`2.36.0`**; includes an automatic host version shield that falls back to native collapsible delivery on `2.37.0` to bypass the host `metadata` bug while preserving inline badges on `2.36.x`).
+- **Node.js**: `>= 22.5` (uses built-in `node:sqlite` and `node:test`; **Node.js `v24+`** recommended; zero external npm packages).
+- **Operating Systems**: Linux / macOS / Windows.
+  - **Unified User Data Directory**: Defaults to `~/.gemini/config/agy-soul/` across all platforms (overrideable via `AGY_SOUL_DATA_DIR`).
+  - **Composer Pill CDP Auto-Discovery Paths** (optional experimental pill only): Checks `AGY_SOUL_CDP_PORT` (or `AGY_BROWSER_ACTIVE_PORT_FILE`) first, then probes platform `DevToolsActivePort` files:
+    - Linux: `$XDG_CONFIG_HOME/Antigravity/DevToolsActivePort` or `~/.config/Antigravity/DevToolsActivePort`
+    - macOS: `~/Library/Application Support/Antigravity/DevToolsActivePort`
+    - Windows: `%LOCALAPPDATA%\Antigravity\User Data\DevToolsActivePort`, `%LOCALAPPDATA%\Antigravity\DevToolsActivePort`, or `%APPDATA%\Antigravity\DevToolsActivePort`
+    - If none exist or the recorded port is inactive, falls back to probing `127.0.0.1:9339`; stays silently on standby if unavailable.
 
-### 2. 适用场景
+### 2. Ideal Use Cases
 
-- 希望在 Antigravity 中长期维持稳定角色人格搭档与个人画像，且偏好用纯 Markdown 维护设定、随时纳入 Git 同步备份的用户；
-- 平时大量写代码、改配置，希望聊天交流保留角色性格、但产出的代码/注释/技术文档/Commit 保持绝对专业干净（伴生模式）的开发者；
-- 希望跨对话沉淀长期事实、羁绊印象与第一人称角色日记，但不想配置第三方 API Key、也不想引入常驻 MCP Token 开销的用户。
+- Users who want a persistent, stable persona companion and user profile in Antigravity stored as plain Markdown files that can be edited anywhere and backed up with Git.
+- Developers who write code and configs daily and want characterful conversation paired with strictly clean, professional code, comments, docs, and commits (`companion` mode).
+- Users who want long-term facts, relationship impressions, and first-person character journals across sessions without configuring external LLM API keys or paying persistent MCP token overhead.
 
-### 3. 原生能力 vs 可选状态栏胶囊分级说明
+### 3. Native Core vs. Optional Composer Pill
 
-| 能力层级 | 包含功能 | 侵入性与运行依赖 | 不可用时的表现 |
+| Capability Tier | Included Features | Footprint & Dependencies | Fallback When Unavailable |
 | :--- | :--- | :--- | :--- |
-| **原生核心能力**<br>（开箱即用） | `PreInvocation` 差分注入与静默丢弃自愈、`Stop` 反思提醒、表里分层护盾、时间重逢低语、子代理守卫、右侧 Aux Pane 侧栏面板（含实时注入核验与 AI 造卡引导）、聊天区 `[Soul Studio](sidecar://agy-soul/soul_studio/)` 胶囊、记忆手账、`card-cli.mjs` 与 `memory-cli.mjs` | **100% 零 DOM / CDP 侵入**，仅使用 Antigravity 官方 Hooks + Sidecar 机制 | 无需额外条件，安装启用即可完整使用 |
-| **对话框底部状态栏胶囊**<br>（实验性可选增强） | 通过 Shadow DOM 在输入框底部状态栏（`.agy-composer-footer`）渲染人格状态胶囊与快捷浮层：实时追踪当前对话 `[data-cascade-id]`、一键切换常用搭配/角色卡/用户卡/模式/暂停/巩固灵魂、深链直达工作台新建或编辑卡片 | 采用 **Zero-Enable Ephemeral CDP + 本机回环 HTTP/SSE 桥接**；依赖宿主启用 `DevToolsActivePort` 或 `--remote-debugging-port`。**绝不修改 `app.asar`**、**不常驻占用 CDP WebSocket**、**不启用 `Runtime.enable`/`Page.enable`** | 未检测到 CDP 时自动 **Fail-Open 静默待机**，零报错、不影响任何原生能力；亦可在 Soul Studio「设置」中随时一键关闭并彻底卸载 DOM |
+| **Native Core**<br>(Out of the Box) | `PreInvocation` differential injection (with 2.37.0 shield & legacy session auto-heal), `Stop` reflection prompts, Artifact Purity Shield, temporal/reunion whispers, subagent guard, right-hand half-screen Aux Pane (`/` via `··· → Plugins` / 2.36 `+` / `[Soul Studio](sidecar://agy-soul/soul_studio/)`), Memory Journal, `memory-cli.mjs`, and in-panel update check / auto-update | **100% zero DOM / CDP intrusion**; uses only official Antigravity Hooks + Sidecar APIs | Always available once installed and enabled |
+| **Composer Status-Bar Pill**<br>(Optional Experimental Enhancement) | Renders a Shadow DOM persona pill and quick-switch popover inside `.agy-composer-footer`: live `[data-cascade-id]` tracking, one-click switching for the current chat's favorites / character / user / mode / pause / re-anchor, new-chat pre-selection draft before message #1 (without mutating workspace/global defaults), and deep-links to open the Aux Pane directly for editing or creating cards | Uses **Zero-Enable Ephemeral CDP + loopback HTTP/SSE bridge**; requires `DevToolsActivePort` or `--remote-debugging-port`. **Never modifies `app.asar`**, **never holds persistent CDP WebSockets**, and **never enables `Runtime.enable`/`Page.enable`** | Automatically **fails open into silent standby** when CDP is unavailable — zero errors, zero impact on native features; can be toggled off at any time in Settings with full DOM teardown |
 
-### 4. 不适用与设计边界
+### 4. Scope & Non-Goals
 
-- **默认不接管子代理 / Swarm Worker**：`settings.applyToSubagents` 默认为 `false`，通过只读 `node:sqlite` 检查会话元数据拦截子代理，防止后台工程子代理被全局人格误染（如确有需求，可在设置中开启，或为特定子会话显式绑定卡片）。
-- **不替代重型外部向量数据库 / RAG**：记忆系统聚焦于人类可读可改的纯 Markdown 手账（预算裁剪 + 关键词/标签单次闪回），而非百万级文档的语义向量检索。
-- **宿主专属**：深度依赖 Google Antigravity 原生 `PreInvocation` / `Stop` Hook 与 Sidecar Web UI 协议，不适用于无同类原生扩展机制的客户端。
+- **Subagents & Swarm Workers Excluded by Default**: `settings.applyToSubagents` defaults to `false`, using fast read-only `node:sqlite` metadata inspection to prevent background engineering subagents from inheriting global personas (can be enabled in Settings or explicitly bound per child conversation if desired).
+- **Not a Heavy Vector DB / RAG Replacement**: Memory focuses on human-editable pure-Markdown journals (budget trimming + single-shot keyword/tag flashback) rather than million-document semantic vector search.
+- **Antigravity-Specific**: Built directly on Google Antigravity's native `PreInvocation` / `Stop` hooks and Sidecar Web UI protocol.
 
 ---
 
-## 快速安装、升级与卸载
+## Installation, Upgrading & Uninstallation
 
-### 方式一：通过 Git 克隆安装（推荐）
+`agy-soul` uses **Pure Copy** installation to `~/.gemini/config/plugins/agy-soul`. Once installed, you do not need to keep the source repository around, and you can check for and apply upstream releases directly inside Soul Studio.
+
+### Option 1: Install via AGY Market (Recommended)
+
+If you have [AGY Market](https://github.com/azwosile/agy-market) installed, search for **`agy-soul`** (or **`Soul Studio`**) in the AGY Market Sidebar (`[AGY Market](sidecar://agy-market/market_pane/)`) for one-click verified installation and updates, or install directly via CLI:
+
+```bash
+npx --yes github:azwosile/agy-market add https://github.com/SparkBubble/agy-soul
+```
+
+### Option 2: Install via Git Clone
 
 ```bash
 git clone https://github.com/SparkBubble/agy-soul.git
 cd agy-soul
 
-# 1. 符号链接安装到 ~/.gemini/config/plugins/agy-soul（默认，便于后续 git pull 升级）
-node scripts/install.mjs --link
+# 1. Pure-copy runtime files to ~/.gemini/config/plugins/agy-soul (default mode, same as --copy)
+node scripts/install.mjs
 
-# 2. 或拷贝运行时文件安装（无需保留源码目录时适用）
-node scripts/install.mjs --copy
-
-# 3. 查看当前安装与用户数据目录状态
+# 2. Inspect installation status and user data directory summary
 node scripts/install.mjs --status
 ```
 
-### 方式二：下载 Release 压缩包安装
+### Option 3: Install from a Release Archive
 
-1. 从 [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) 下载 `agy-soul` `v0.1.0` 压缩包并解压。
-2. 在解压后的目录中执行：
+1. Download and extract the latest `agy-soul` archive from [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases).
+2. Run inside the extracted directory:
 
 ```bash
 node scripts/install.mjs --copy
 ```
 
-> 可选参数：可通过 `--plugins-dir <path>` 指定自定义插件安装目录（默认为 `~/.gemini/config/plugins`）；若目标路径已存在非 `agy-soul` 同名目录/文件，脚本会安全中止，确认覆盖需显式追加 `--force`。
+> Optional flags: pass `--plugins-dir <path>` to target a custom plugins directory (default `~/.gemini/config/plugins`). Legacy symlink installs are automatically migrated to pure copy on reinstall. If a non-`agy-soul` file/folder already exists at the target path, the installer safely aborts unless `--force` is passed.
 
-### 升级与热重载
+### Upgrading & Hot Reload
 
-- **使用 `--link` 安装**：在仓库目录执行 `git pull` 即可更新源码。
-- **使用 `--copy` 安装**：拉取或下载新版本后重新执行 `node scripts/install.mjs --copy`。
-- **热重载生效**：更新代码后，在 Antigravity 的 **Plugins Manager**（或点击 `[agy-soul](customization://agy-soul)`）将 `agy-soul` **关闭再重新启用一次**，即可热重载 Sidecar 后端与前端页面，Hook 会在下一个新回合自动加载新代码，**无需重启 Antigravity**。
+- **In-Panel One-Click Update (Recommended)**: Click the update button in the **Soul Studio** header or **Check for Updates** in **Settings**. When a newer upstream release is available, Soul Studio downloads, verifies, and atomically swaps the plugin runtime files (never touching `~/.gemini/config/agy-soul/`), then smoothly restarts the Sidecar.
+- **Manual CLI Upgrade**: Pull or extract the new release and re-run `node scripts/install.mjs --copy`.
+- **Manual Hot Reload (Optional)**: After manually overwriting files via CLI, disable and re-enable `agy-soul` once in Antigravity's **Plugins Manager** (or via `[agy-soul](customization://agy-soul)`) to hot-reload the Sidecar UI/server without restarting Antigravity; hooks pick up the updated files automatically on the next turn.
 
-### 卸载
+### Uninstallation
 
 ```bash
 node scripts/install.mjs --uninstall
 ```
 
-> 卸载仅移除插件安装路径（`~/.gemini/config/plugins/agy-soul`），**绝不会删除** `~/.gemini/config/agy-soul/` 中的任何角色卡、用户卡、关系备注、头像或记忆日记。
+> Uninstalling only removes the plugin directory (`~/.gemini/config/plugins/agy-soul`). It **never deletes** your character cards, user cards, relationship notes, avatars, or memory journals in `~/.gemini/config/agy-soul/`.
 
 ---
 
-## 快速上手
+## Quick Start
 
-1. **首次自动播种（极简中立，可随意删改）**
-   首次打开 Soul Studio 或触发 Hook 时，插件会在 `~/.gemini/config/agy-soul/` 自动创建 2 张极简中立示例卡：
-   - 角色卡：`characters/example-character.md`（`示例角色`）
-   - 用户卡：`users/example-user.md`（`示例用户`）
+1. **Minimal First-Run Seeding (Editable & Deletable)**
+   On first launch of Soul Studio or first hook run, two minimal neutral example cards are created once under `~/.gemini/config/agy-soul/`:
+   - Character card: `characters/example-character.md`
+   - User card: `users/example-user.md`
 
-   你可以直接编辑、克隆或删除它们；删掉后受 `settings.json` 中的 `seededExamples: true` 保护，**不会再次自动重生**。
-2. **双入口协作：右侧侧栏 + 对话框底部胶囊**
-   - **右侧 Aux Pane 侧栏（Soul Studio）**：在对话中输入「打开 Soul Studio 灵魂人格面板」，或点击回复中的 [Soul Studio](sidecar://agy-soul/soul_studio/) 胶囊，随活动对话实时同步，并直接显示实时注入核验状态（`待注入 · 下条消息生效` / `已注入 · 已核验` / `未检测到注入`）。
-   - **对话框底部状态栏胶囊**（若宿主已开启 CDP）：直接点击输入框底部的状态胶囊，在弹出菜单中一键切换常用搭配、角色卡、用户卡、伴生/沉浸模式、暂停（OOC）、巩固灵魂，并即时给出反馈与跳转「✨ AI 造卡」。
-   - **AI-Native 造卡**：无需手填繁琐表单——在侧栏卡片库新建时直接描述想法或上传参考图发给 Gemini，或在对话里直接丢给 Gemini 一段设定/图片，Gemini 会自动看图写卡并通过 `scripts/card-cli.mjs` 落盘与绑定头像。
-3. **作用域三态继承与常用搭配**
-   - 在「装配」页按 `当前对话` / `当前项目` / `全局默认` 分别绑定角色卡与用户卡；每项都可设为 `继承上级`、`无卡原版` 或具体卡片。
-   - 将常用组合星标收藏（最多 12 组），随时一键切换双卡与工作模式。
-   - 顶部实时显示估算 Token 体量与完整灵魂包预览；临时需要原版中立回复可一键 **暂停（OOC）**；长对话若感觉角色声线变淡，可点击 **巩固灵魂** 在下一轮触发完整重注。
-4. **记忆手账与对话中自然记事**
-   - 在对话中直接说「记住这件事」「写进你的日记」「记下我的偏好」，角色会通过 `skills/soul/SKILL.md` 指引调用 `scripts/memory-cli.mjs`，以**角色第一人称口吻**写入手账并打上标签，无需任何第三方 API Key。
-   - 连续交流达到阈值（默认 10 轮）后，`Stop` Hook 会在面板「记忆手账」标签点亮柔和提示，方便你在合适时机整理回忆。
-   - 随时可在 Soul Studio「记忆手账」中切换 **用户基础事实 / 羁绊核心印象 / 第一人称日记本** 三个视图进行阅读、置顶、标签筛选、直接编辑或删除。
+   You can freely edit, clone, or delete them. Once seeded (`seededExamples: true` in `settings.json`), deleted examples will **never respawn**.
+2. **Two Ways to Open Soul Studio**
+   - **Right-Hand Half-Screen Aux Pane (`/`, Primary Studio)**: On Antigravity `2.37.0+`, click `··· → Plugins → Soul Studio` in the conversation top-right menu (on `2.36.x`, click `+ → Soul Studio` in the right pane), or ask the assistant to open Soul Studio and click the [Soul Studio](sidecar://agy-soul/soul_studio/) pill in chat. Use it to edit cards, manage `Conversation / Workspace / Global` bindings, browse Memory Journal, and check for updates.
+   - **Composer Status-Bar Pill** (when CDP is available): Click the persona pill in the composer footer to quickly switch the **current conversation's** favorite preset, character card, user card, `companion`/`immersive` mode, pause (OOC), or re-anchor — or pre-select a persona before sending message #1 in a blank chat (without changing workspace/global defaults) — and jump straight into the half-screen panel to edit or create cards. Both surfaces stay in strict live sync via `stateRevision` + SSE.
+3. **Tri-State Scopes, Per-Scope Modes & Favorites**
+   - The sticky header always mirrors the **current conversation** (or new-chat draft), staying 1:1 with the composer pill. Below it, the **Stage** tab provides independent `Conversation` / `Workspace` / `Global` selectors for both cards and playing mode (`Inherit` / `Vanilla` / pinned selection).
+   - Star up to 12 favorite combinations for one-click switching.
+   - View live estimated token size and full compiled prompt preview in the header; toggle **Pause (OOC)** whenever you want a neutral vanilla response, or click **Re-anchor** to schedule a full persona re-injection on the next turn.
+4. **Soul Memory & Natural In-Chat Journaling**
+   - Say things like *"remember this"*, *"write this into your journal"*, or *"note my preference"* in chat. Guided by `skills/soul/SKILL.md`, the character invokes `scripts/memory-cli.mjs` to save tagged first-person entries with zero external API keys.
+   - After a configurable number of turns (default `10`), the `Stop` hook lights a subtle reflection indicator on the **Memory Journal** tab.
+   - Switch between **Shared User Facts / Pair Core Impressions / First-Person Journal** in Soul Studio anytime to read, pin, filter by tag, edit inline, or delete entries.
 
 ---
 
-## 文件格式参考
+## File Format Reference
 
-所有卡片与记忆均保存在 `~/.gemini/config/agy-soul/`，你可以直接在 Soul Studio 内编辑，也可以用任意文本编辑器打开修改。Frontmatter 字符串标量统一采用 JSON 双引号转义，兼容中文标点与引号；正文完全自由 Markdown，不限制标题层级，正文中的 `---` 分割线会原样保留。
+All cards and memories live in `~/.gemini/config/agy-soul/`. You can edit them in Soul Studio or in any text editor. YAML frontmatter string scalars use JSON double-quote escaping for full punctuation safety; the Markdown body is completely free-form and preserves embedded `---` horizontal rules verbatim.
 
-### 角色卡（`characters/example-character.md`）
+### Character Card (`characters/example-character.md`)
 
 ```markdown
 ---
 schemaVersion: 1
 id: "example-character"
 kind: "character"
-name: "示例角色"
-tagline: "清晰、温和、注重效率的通用协作者示例"
+name: "Example Character"
+tagline: "Clear, warm, efficiency-minded collaborator example"
 avatar: ""
 defaultMode: "companion"
-anchor: "{{char}}：以清晰温和、直奔主题的口吻与 {{user}} 协作，给出条理分明的建议。"
+anchor: "{{char}}: Collaborate with {{user}} in a warm, clear, well-structured voice."
 tags:
   - "example"
   - "companion"
@@ -152,21 +160,21 @@ createdAt: "2026-11-29T00:00:00.000Z"
 updatedAt: "2026-11-29T00:00:00.000Z"
 ---
 
-这是一张极简示例角色卡，你可以直接在 Soul Studio 中修改、克隆或删除。
+This is a minimal example character card. Edit, clone, or delete it anytime in Soul Studio.
 
-- 表达风格：自然、克制、逻辑清晰，称呼用户为 {{user}}。
-- 协作习惯：讨论方案时先给结论再展开细节，遇到不确定之处主动确认边界。
+- Style: natural, concise, and clear; address the user as {{user}}.
+- Collaboration: lead with conclusions before expanding details, and confirm boundaries when uncertain.
 ```
 
-### 用户卡（`users/example-user.md`）
+### User Card (`users/example-user.md`)
 
 ```markdown
 ---
 schemaVersion: 1
 id: "example-user"
 kind: "user"
-name: "示例用户"
-tagline: "个人画像示例（可按需修改或删除）"
+name: "Example User"
+tagline: "Personal profile example (edit or delete freely)"
 avatar: ""
 tags:
   - "example"
@@ -174,11 +182,11 @@ createdAt: "2026-11-29T00:00:00.000Z"
 updatedAt: "2026-11-29T00:00:00.000Z"
 ---
 
-- 常用语言：简体中文。
-- 沟通偏好：喜欢结构清晰、开门见山的回复，必要时附带可执行示例。
+- Preferred language: English.
+- Communication style: concise, well-structured answers with runnable examples when helpful.
 ```
 
-### 关系备注（`pairs/example-character__example-user.md`）
+### Relationship Notes (`pairs/example-character__example-user.md`)
 
 ```markdown
 ---
@@ -188,149 +196,144 @@ userId: "example-user"
 updatedAt: "2026-11-29T00:00:00.000Z"
 ---
 
-双方约定在日常开发中保持简洁直接的协作节奏；遇到复杂架构决策时先列出备选方案再收敛。
+Prefer concise, direct collaboration during daily coding; lay out trade-offs before committing to major architectural changes.
 ```
 
-### 第一人称日记条目（`memories/pairs/example-character__example-user/journal.md`）
+### First-Person Journal Entry (`memories/pairs/example-character__example-user/journal.md`)
 
-每条日记使用标准 HTML 注释头分隔（在 Markdown 预览中隐形、纯文本下清晰无歧义）：
+Each entry is delimited by a standard HTML comment header (invisible in rendered Markdown, unambiguous in plain text):
 
 ```markdown
-<!-- soul-entry id="m_20261129_1030_a1b2" date="2026-11-29" pinned="true" tags="架构,约定" conv="example01" -->
-今天和示例用户一起梳理完项目的模块边界，对方很看重零依赖和可维护性。下次讨论新功能前，先确认是否真的有必要引入额外抽象。
+<!-- soul-entry id="m_20261129_1030_a1b2" date="2026-11-29" pinned="true" tags="architecture,agreement" conv="example01" -->
+Mapped out the project's module boundaries with Example User today. They care a lot about zero dependencies and maintainability—next time we design a feature, check whether any new abstraction is truly needed first.
 ```
 
 ---
 
-## 目录结构与架构设计
+## Directory Layout & Architecture
 
-### 用户数据目录（`~/.gemini/config/agy-soul/`）
+### User Data Directory (`~/.gemini/config/agy-soul/`)
 
-可通过环境变量 `AGY_SOUL_DATA_DIR` 覆盖，使 Hook 与 Sidecar 共享同一份数据真相源：
+Overrideable via `AGY_SOUL_DATA_DIR` so Hooks and the Sidecar always share a single source of truth:
 
 ```text
 ~/.gemini/config/agy-soul/
-├── characters/                          # 模型人格卡（<id>.md）
-├── users/                               # 用户画像卡（<id>.md）
-├── pairs/                               # 角色 × 用户关系备注（<char-id>__<user-id>.md）
-├── avatars/                             # 本地头像（png/jpg/jpeg/webp/svg，<= 2MB）
-├── references/                          # AI 造卡参考图暂存（自动保留最近 10 张）
-├── memories/                            # 三层纯 Markdown 灵魂记忆
-│   ├── shared/<user-id>.md              # 跨角色共享的用户基础事实
+├── characters/                          # Character cards (<id>.md)
+├── users/                               # User profile cards (<id>.md)
+├── pairs/                               # Character × User relationship notes (<char-id>__<user-id>.md)
+├── avatars/                             # Local avatars (png/jpg/jpeg/webp/svg, <= 2MB)
+├── memories/                            # Three-layer pure-Markdown soul memory
+│   ├── shared/<user-id>.md              # Shared user facts across characters
 │   └── pairs/<char-id>__<user-id>/
-│       ├── core.md                      # 角色 × 用户隔离的核心印象与约定
-│       └── journal.md                   # 角色第一人称日记流
-├── runtime/<convId>.json                # 每会话 Hook 独占运行时状态（自动保留最近 200 条）
-├── bindings.json                        # 三级作用域绑定与常用搭配收藏（仅 UI/CLI 写）
-└── settings.json                        # 插件偏好设置
+│       ├── core.md                      # Isolated Character × User core impressions
+│       └── journal.md                   # Character first-person journal stream
+├── runtime/<convId>.json                # Per-conversation Hook-owned runtime state (retains latest 200)
+├── host-env.json                        # Host version compatibility cache written by Sidecar (Hook read-only)
+├── bindings.json                        # 3-tier bindings, pendingDraft & favorites (UI/CLI writer only)
+└── settings.json                        # Plugin preferences
 ```
 
-### 插件仓库目录
+### Plugin Repository Structure
 
 ```text
 agy-soul/
-├── plugin.json                          # 插件清单与元信息
-├── hooks.json                           # 根级 Hook 注册（PreInvocation + Stop）
-├── assets/logo.svg                      # 插件徽标
-├── core/                                # 零依赖共享核心模块
-│   ├── paths.mjs                        # 数据目录、ID/路径白名单与 SQLite/Transcript 路径解析
-│   ├── atomic-fs.mjs                    # 同目录临时文件原子写入与防目录穿越校验
-│   ├── hook-io.mjs                      # Hook/CLI 共用 stdin/stdout 包装、日期与标签规范化
-│   ├── host-signals.mjs                 # 只读 SQLite/Protobuf 检测、Transcript 核验与投递状态计算
-│   ├── yaml-md.mjs                      # 防截断纯 Markdown + 安全 YAML Frontmatter 解析器
-│   ├── avatars.mjs                      # 头像与 AI 参考图魔数校验、安全 SVG 过滤与落盘
-│   ├── bindings.mjs                     # 三级作用域绑定与常用搭配收藏读写
-│   ├── settings-runtime.mjs             # 设置合并与每会话 Hook 运行时状态读写/裁剪
-│   ├── store.mjs                        # 卡片/关系备注读写、首次播种与统一导出入口
-│   ├── resolver.mjs                     # 三级三态继承解析与内容 SHA-256 指纹
-│   ├── temporal.mjs                     # 本地时段与久别重逢低语生成
-│   ├── compiler.mjs                     # 灵魂包编译、表里分层护盾、宏替换与 Token 估算
-│   ├── memory.mjs                       # 三层记忆读写、预算裁剪与单次关键词闪回
-│   └── i18n.mjs                         # 简体中文词典
+├── plugin.json                          # Plugin manifest & metadata
+├── hooks.json                           # Root Hook registration (PreInvocation + Stop)
+├── assets/logo.svg                      # Plugin logo
+├── core/                                # Zero-dependency shared core modules
+│   ├── paths.mjs                        # Data paths, ID/path allowlists, Windows/URI & SQLite resolution
+│   ├── atomic-fs.mjs                    # Same-directory temp atomic writes, retry & traversal guards
+│   ├── yaml-md.mjs                      # Safe YAML frontmatter + pure Markdown parser
+│   ├── host-compat.mjs                  # Host version detection, 2.37.0 metadata shield & cache
+│   ├── updater.mjs                      # Zero-dependency GitHub Release checker & atomic auto-updater
+│   ├── store.mjs                        # Card/pair/avatar/binding/draft/settings/runtime store & seeding
+│   ├── resolver.mjs                     # 3-tier tri-state inheritance (incl. pendingDraft) & SHA-256 hash
+│   ├── temporal.mjs                     # Local time-of-day & reunion whisper generator
+│   ├── compiler.mjs                     # Soul bundle compiler, Artifact Purity Shield, macros & token estimator
+│   ├── memory.mjs                       # 3-layer memory store, budget trimmer & single-shot flashback
+│   └── i18n.mjs                         # Bilingual dictionary (default en / zh-CN)
 ├── hooks/
-│   ├── inject.mjs                       # PreInvocation 差分注入与静默丢弃自愈状态机
-│   └── reflect-signal.mjs               # Stop 极速非阻塞反思计数器
+│   ├── inject.mjs                       # PreInvocation differential injection state machine (with 2.37.0 shield)
+│   └── reflect-signal.mjs               # Ultra-fast non-blocking Stop reflection counter
 ├── sidecars/soul_studio/
-│   ├── sidecar.json                     # Aux Pane (/) 视图声明
-│   ├── main.mjs                         # Sidecar 服务、Token 鉴权与 /api/* 业务接口
-│   ├── http_utils.mjs                   # 共享常量时间鉴权、请求体读取与 JSON 响应工具
-│   ├── host_bridge.mjs                  # 异步 /_sidecar/* 桥接与 EPIPE 守卫
-│   ├── cdp_pill_bridge.mjs              # 可选 Zero-Enable Ephemeral CDP + 回环 HTTP/SSE 桥
-│   ├── host_pill_script.mjs             # 宿主胶囊脚本装配器（加载 web/host_pill.js）
-│   └── web/                             # 零打包原生前端（index.html / styles.css / app.mjs / host_pill.js）
-├── skills/soul/SKILL.md                 # 极薄 Skill（面板入口 / AI 造卡 CLI / 记事 CLI）
+│   ├── sidecar.json                     # Right-hand Aux Pane (/) view declaration
+│   ├── main.mjs                         # Sidecar server, token auth, stateRevision sync & /api/* routes
+│   ├── host_bridge.mjs                  # Async /_sidecar/* bridge & EPIPE guard
+│   ├── cdp_pill_bridge.mjs              # Optional Zero-Enable Ephemeral CDP + loopback HTTP/SSE bridge
+│   ├── host_pill_script.mjs             # Host .agy-composer-footer Shadow DOM pill script
+│   └── web/                             # Zero-bundler vanilla frontend (index.html / styles.css / app.mjs)
+├── skills/soul/SKILL.md                 # Thin skill (panel entry / card authoring / memory CLI)
 ├── scripts/
-│   ├── install.mjs                      # 本地安装 / 拷贝 / 状态查看 / 卸载脚本
-│   ├── card-cli.mjs                     # 零依赖 AI-Native 人格卡片读写与绑定 CLI
-│   └── memory-cli.mjs                   # 零依赖记忆读写 CLI
-├── test/                                # node:test 全自动单元测试套件
-└── docs/                                # 架构设计与平台实测笔记
+│   ├── install.mjs                      # Pure-copy install / status / uninstall CLI
+│   └── memory-cli.mjs                   # Zero-dependency memory read/write CLI
+├── test/                                # Automated node:test unit & integration test suite
+└── docs/                                # Architecture design & live platform spike notes
     ├── PLAN.md
     └── SPIKE_NOTES.md
 ```
 
-### 关键架构设计保障
+### Key Architectural Guarantees
 
-- **单写者并发隔离**：`bindings.json` 仅由 Sidecar/CLI 写入、Hook 只读；`runtime/<convId>.json` 按会话分文件且仅由该会话 Hook 写入、Sidecar 只读；「巩固灵魂」通过递增 `bindings.json` 中的 `reanchorToken` 通知 Hook，彻底消除并发写竞态。
-- **KV Cache 保护策略**：不碰 Layer 0、不挂常驻 MCP 工具；有效配置指纹刻意排除时间戳、重逢低语与轻锚点计数；同轮多次工具调用（`invocationNum > 0`）稳态零注入零写盘；旧日记闪回按条目 ID 在单会话内去重，最多触发一次。
-- **安全护栏与 Fail-Open**：
-  - `PreInvocation` 与 `Stop` 顶层全链路 `try/catch`，任何文件异常均静默返回 `{}` 并以 `0` 退出，绝不阻塞正常对话。
-  - 所有 Sidecar 业务接口强制使用 `POST` + `X-Sidecar-Token` 校验；头像上传校验魔数与 `<= 2MB`，读取严格白名单防路径穿越。
-  - 状态栏胶囊桥接仅绑定本机回环地址，严格校验 `Host` / `Origin` 防 DNS 重绑定与跨源访问，不持久化 CDP 连接。
+- **Single-Writer Concurrency Isolation**: `bindings.json` is written only by the Sidecar/CLI and read-only for Hooks; `runtime/<convId>.json` is sharded per conversation, written only by that session's Hook and read-only for the Sidecar. Re-anchor signals travel via incrementing `reanchorToken` in `bindings.json`, eliminating write races.
+- **KV Cache Preservation**: Never touches Layer 0 or registers persistent MCP tools; effective config hashes intentionally exclude timestamps, reunion whispers, and anchor counters; steady-state same-turn tool loops (`invocationNum > 0`) perform zero injection and zero disk writes; journal flashbacks are deduplicated per entry ID within each conversation.
+- **Security & Fail-Open Guardrails**:
+  - Top-level `try/catch` wraps both `PreInvocation` and `Stop` hooks so any unexpected error fails open with `{}` and exit code `0`, never blocking conversation flow.
+  - All Sidecar business endpoints enforce `POST` + `X-Sidecar-Token`; avatar uploads validate magic bytes and `<= 2MB`, with strict allowlisted reads to prevent path traversal.
+  - The composer pill bridge binds strictly to loopback, validates `Host` and `Origin` headers against DNS rebinding and cross-origin access, and never keeps persistent CDP connections open.
 
 ---
 
-## 开发、测试与校验
+## Development, Testing & Validation
 
 ```bash
-# 1. 运行全部内置单元测试（使用 Node.js 原生 node:test，无需安装依赖）
+# 1. Run the full built-in test suite (native Node.js node:test, zero dependencies)
 node --test
 
-# 2. 独立启动 Soul Studio 开发服务器（无需 Antigravity 宿主，自动提供本地 dev shim）
+# 2. Launch the standalone Soul Studio dev server (no Antigravity host needed; auto dev shim)
 node sidecars/soul_studio/main.mjs --dev
 
-# 3. 严格校验插件清单、徽标、Hook、Sidecar 与 Skill（预期退出码 0 且 findings 为空）
+# 3. Strictly validate manifest, logo, hooks, sidecar & skill (expects exit 0 and empty findings)
 agy plugin validate . --strict --json
 ```
 
-更多架构细节与平台实测契约请参阅 [docs/PLAN.md](./docs/PLAN.md) 与 [docs/SPIKE_NOTES.md](./docs/SPIKE_NOTES.md)，版本变更记录请参阅 [CHANGELOG.md](./CHANGELOG.md)。
+See [docs/PLAN.md](./docs/PLAN.md) and [docs/SPIKE_NOTES.md](./docs/SPIKE_NOTES.md) for detailed architecture and platform verification notes, and [CHANGELOG.md](./CHANGELOG.md) for release history.
 
 ---
 
-## 常见问题（FAQ）
+## FAQ
 
 <details>
-<summary><strong>Q1：为什么对话框底部没有出现状态栏人格胶囊？</strong></summary>
+<summary><strong>Q1: Why doesn't the composer status-bar pill appear at the bottom of the chat input?</strong></summary>
 
-对话框底部状态栏胶囊属于实验性可选增强，依赖 Antigravity 宿主启用了 `DevToolsActivePort` 或 `--remote-debugging-port`（或手动设置 `AGY_SOUL_CDP_PORT`）。若宿主未开启远程调试端口，胶囊桥接会自动静默待机，**不影响任何原生功能**——你仍可通过左侧导航栏 **Plugins → Soul Studio** 或右侧 Aux Pane 完整使用全部能力。若宿主已开启 CDP，请同时检查 Soul Studio「设置」中的状态栏胶囊开关是否开启。
+The composer status-bar pill is an optional experimental enhancement that requires Antigravity to expose `DevToolsActivePort` or `--remote-debugging-port` (or manually setting `AGY_SOUL_CDP_PORT`). When no CDP port is detected, the pill bridge silently enters standby with **zero impact on native features** — you can still access everything via `··· → Plugins → Soul Studio` (or `+` on 2.36) and the `[Soul Studio](sidecar://agy-soul/soul_studio/)` chat pill. If CDP is enabled, also check that the status-bar pill toggle is turned on in Soul Studio **Settings**.
 </details>
 
 <details>
-<summary><strong>Q2：为什么写代码、写注释或提交 Git Commit 时没有角色口癖？</strong></summary>
+<summary><strong>Q2: Why don't my code files, comments, or Git commits carry character catchphrases?</strong></summary>
 
-这是默认 `companion`（伴生模式）内置的**表里分层护盾（Artifact Purity Shield）**：自然语言回复会保持鲜活的角色性格，但所有代码文件、注释、技术文档、命令行与工具参数都会保持 100% 专业干净。若你在纯聊天/剧情场景希望完全沉浸扮演，可在面板或状态栏一键切换到 `immersive`（沉浸模式）。
+This is the **Artifact Purity Shield** built into the default `companion` mode: natural dialogue stays lively and in character, while code, comments, technical docs, shell commands, and tool arguments remain 100% clean and professional. If you want full roleplay immersion for non-coding chats, switch to `immersive` mode from the panel or pill in one click.
 </details>
 
 <details>
-<summary><strong>Q3：更新插件代码后，Soul Studio 界面或接口没有立刻生效？</strong></summary>
+<summary><strong>Q3: After updating the plugin, why didn't the Soul Studio UI or API update immediately?</strong></summary>
 
-Antigravity 会在启用插件时常驻运行 Sidecar 进程。通过 `git pull` 或 `--copy` 更新代码后，只需在 **Plugins Manager** 中将 `agy-soul` **关闭再重新启用一次**即可热重载 Sidecar，无需重启整个 Antigravity 客户端；Hook 脚本则会在下一个新对话回合自动读取最新代码。
+Antigravity keeps the Sidecar process running while the plugin is enabled. Upgrading via the in-panel one-click updater automatically performs a smooth Sidecar restart. If you updated manually via `node scripts/install.mjs --copy`, simply toggle `agy-soul` **off and back on** in **Plugins Manager** to hot-reload the Sidecar without restarting Antigravity; Hook scripts automatically pick up new code on the next conversation turn.
 </details>
 
 <details>
-<summary><strong>Q4：为什么子代理或 Swarm Worker 没有继承我的全局角色卡？</strong></summary>
+<summary><strong>Q4: Why didn't subagents or Swarm workers inherit my global character card?</strong></summary>
 
-出于工程安全考虑，`settings.applyToSubagents` 默认为 `false`，用于防止后台执行构建、测试、文档整理的子代理被全局人格意外接管。如果你确实希望子代理也使用人格卡，可以在「设置」中开启该选项，或为指定会话手动绑定。
+For engineering safety, `settings.applyToSubagents` defaults to `false` so background build/test/research subagents aren't unintentionally styled by a global persona. If you want subagents to inherit personas too, enable it in **Settings** or bind a card explicitly to that conversation.
 </details>
 
 <details>
-<summary><strong>Q5：卸载或升级插件会丢失我的角色卡、头像和日记吗？</strong></summary>
+<summary><strong>Q5: Will upgrading or uninstalling the plugin delete my cards, avatars, or journals?</strong></summary>
 
-绝不会。所有用户数据统一存储在插件安装目录之外的 `~/.gemini/config/agy-soul/`（或 `AGY_SOUL_DATA_DIR` 指定的目录），无论是升级覆盖还是 `node scripts/install.mjs --uninstall`，都不会触碰你的个人数据。
+Never. All user data lives outside the plugin directory under `~/.gemini/config/agy-soul/` (or `AGY_SOUL_DATA_DIR`). Neither upgrading nor running `node scripts/install.mjs --uninstall` touches your personal data.
 </details>
 
 ---
 
 ## License
 
-本项目基于 [MIT License](./LICENSE) 开源。Copyright © 2026 SparkBubble.
+Released under the [MIT License](./LICENSE). Copyright © 2026 SparkBubble.

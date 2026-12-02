@@ -40,6 +40,50 @@ export function assertPathInside(rootDir, targetPath) {
   return resolvedTarget;
 }
 
+const WINDOWS_TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const RENAME_RETRY_DELAYS_MS = [10, 20, 40, 80];
+const SLEEP_BUFFER = typeof SharedArrayBuffer === 'function' ? new Int32Array(new SharedArrayBuffer(4)) : null;
+
+function sleepSyncMs(ms) {
+  if (SLEEP_BUFFER && typeof Atomics?.wait === 'function') {
+    try {
+      Atomics.wait(SLEEP_BUFFER, 0, 0, ms);
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    // Bounded short fallback spin
+  }
+}
+
+/**
+ * Rename `srcPath` -> `dstPath` with bounded synchronous retry on transient
+ * Windows file-lock errors (`EPERM` / `EBUSY` / `EACCES`).
+ *
+ * @param {string} srcPath
+ * @param {string} dstPath
+ */
+export function renameSyncWithRetry(srcPath, dstPath) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= RENAME_RETRY_DELAYS_MS.length; attempt += 1) {
+    try {
+      fs.renameSync(srcPath, dstPath);
+      return;
+    } catch (err) {
+      lastErr = err;
+      const retryable = Boolean(err && WINDOWS_TRANSIENT_RENAME_CODES.has(err.code));
+      if (!retryable || attempt === RENAME_RETRY_DELAYS_MS.length) {
+        throw err;
+      }
+      sleepSyncMs(RENAME_RETRY_DELAYS_MS[attempt]);
+    }
+  }
+  if (lastErr) throw lastErr;
+}
+
 /**
  * Atomically write a file by writing to a unique same-directory temp file
  * and renaming it into place. Cleans up the temp file on failure.
@@ -61,7 +105,7 @@ export function atomicWriteFileSync(filePath, content) {
     } else {
       fs.writeFileSync(tmpPath, content);
     }
-    fs.renameSync(tmpPath, target);
+    renameSyncWithRetry(tmpPath, target);
   } catch (err) {
     try {
       if (fs.existsSync(tmpPath)) {
@@ -83,6 +127,48 @@ export function atomicWriteFileSync(filePath, content) {
 export function atomicWriteJsonSync(filePath, obj) {
   const content = `${JSON.stringify(obj, null, 2)}\n`;
   atomicWriteFileSync(filePath, content);
+}
+
+/**
+ * Atomically serialize, fsync, and rename a JSON file for crash-recovery journals.
+ *
+ * @param {string} filePath
+ * @param {unknown} obj
+ */
+export function atomicWriteJsonFsyncSync(filePath, obj) {
+  const target = path.resolve(filePath);
+  const dir = path.dirname(target);
+  ensureDirSync(dir);
+
+  const unique = `${process.pid}.${Date.now()}.${crypto.randomBytes(6).toString('hex')}`;
+  const tmpPath = path.join(dir, `.${path.basename(target)}.${unique}.tmp`);
+  const content = `${JSON.stringify(obj, null, 2)}\n`;
+
+  let fd = null;
+  try {
+    fd = fs.openSync(tmpPath, 'w');
+    fs.writeFileSync(fd, content, 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    renameSyncWithRetry(tmpPath, target);
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Ignore close errors
+      }
+    }
+    try {
+      if (fs.existsSync(tmpPath)) {
+        fs.unlinkSync(tmpPath);
+      }
+    } catch {
+      // Ignore cleanup errors so the original error propagates cleanly.
+    }
+    throw err;
+  }
 }
 
 /**

@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   applyMacros,
+  buildSoulStudioBadgeLink,
   classifyTokenBudget,
   compileAnchorPrompt,
   compileBadgeMarkdown,
@@ -10,7 +14,15 @@ import {
   compileReunionPrompt,
   estimateTokens,
 } from '../core/compiler.mjs';
-import { getDictionary, t } from '../core/i18n.mjs';
+import { resolveInstalledPluginName } from '../core/paths.mjs';
+import {
+  DEFAULT_LANGUAGE,
+  MESSAGES,
+  SUPPORTED_LANGUAGES,
+  getDictionary,
+  normalizeLanguage,
+  t,
+} from '../core/i18n.mjs';
 
 const SAMPLE_COMPANION_RESOLVED = {
   active: true,
@@ -42,7 +54,8 @@ describe('core/compiler & core/i18n', () => {
       applyMacros('Hi {{user}}, I am {{char}} ({{ CHAR }} / {{ User }})', { charName: '露娜', userName: '旅人' }),
       'Hi 旅人, I am 露娜 (露娜 / 旅人)',
     );
-    assert.equal(applyMacros('{{char}} -> {{user}}'), '助手 -> 你');
+    assert.equal(applyMacros('{{char}} -> {{user}}'), 'Assistant -> You');
+    assert.equal(applyMacros('{{char}} -> {{user}}', { lang: 'zh-CN' }), '助手 -> 你');
     // Immune to regex `$&` / `$$` replacement traps
     assert.equal(applyMacros('Hello {{char}} & {{user}}', { charName: '$&$$1', userName: '$`' }), 'Hello $&$$1 & $`');
   });
@@ -164,10 +177,11 @@ describe('core/compiler & core/i18n', () => {
     );
   });
 
-  it('compiles user_markdown badges for all 5 types and resolves i18n keys', () => {
+  it('compiles user_markdown badges for all 5 types and resolves bilingual i18n keys (en default + zh-CN)', () => {
+    // English default badges
     assert.ok(
       compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'init' }).includes(
-        '露娜 × 旅人（伴生）· 已激活',
+        '露娜 × 旅人 (Companion) · Active',
       ),
     );
     assert.ok(
@@ -176,34 +190,154 @@ describe('core/compiler & core/i18n', () => {
         resolved: SAMPLE_COMPANION_RESOLVED,
         reason: 'compact',
         extra: { memoryIncluded: true },
-      }).includes('压缩后已重注 · 含灵魂记忆'),
+      }).includes('Re-injected after compact · with Soul Memory'),
     );
     assert.ok(
       compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'reanchor' }).includes(
-        '已巩固灵魂',
+        'Re-anchored',
       ),
     );
-    assert.ok(compileBadgeMarkdown({ type: 'clear', reason: 'paused' }).includes('已暂停扮演'));
-    assert.ok(compileBadgeMarkdown({ type: 'clear' }).includes('已切换为原版助手'));
+    assert.ok(
+      compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'recover' }).includes(
+        'Restored',
+      ),
+    );
+    assert.ok(compileBadgeMarkdown({ type: 'clear', reason: 'paused' }).includes('Persona paused (OOC)'));
+    assert.ok(compileBadgeMarkdown({ type: 'clear' }).includes('Switched to vanilla assistant'));
     assert.ok(
       compileBadgeMarkdown({ type: 'anchor', resolved: SAMPLE_COMPANION_RESOLVED, extra: { withReunion: true } }).includes(
-        '已补注轻锚点 · 久别重逢',
+        'Anchor reinforced · Reunion',
       ),
     );
     assert.ok(
-      compileBadgeMarkdown({ type: 'reunion', resolved: SAMPLE_COMPANION_RESOLVED, extra: { gapLabel: '约 5 小时' } }).includes(
-        '久别重逢（约 5 小时）',
+      compileBadgeMarkdown({ type: 'reunion', resolved: SAMPLE_COMPANION_RESOLVED, extra: { gapLabel: '5 hours' } }).includes(
+        'Reunion (5 hours)',
       ),
     );
     assert.ok(
       compileBadgeMarkdown({ type: 'flashback', resolved: SAMPLE_COMPANION_RESOLVED, extra: { count: 2 } }).includes(
-        '闪回一段旧回忆（2 条）',
+        'Memory flashback (2)',
       ),
     );
 
-    assert.equal(t('mode.companion'), '伴生');
+    // Chinese ('zh-CN') badges
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'init',
+        lang: 'zh-CN',
+      }).includes('露娜 × 旅人（伴生）· 已激活'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'compact',
+        extra: { memoryIncluded: true },
+        lang: 'zh-CN',
+      }).includes('压缩后已重注 · 含灵魂记忆'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'reanchor',
+        lang: 'zh-CN',
+      }).includes('已巩固灵魂'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'recover',
+        lang: 'zh-CN',
+      }).includes('兼容恢复已重注'),
+    );
+    assert.ok(compileBadgeMarkdown({ type: 'clear', reason: 'paused', lang: 'zh-CN' }).includes('已暂停扮演'));
+    assert.ok(compileBadgeMarkdown({ type: 'clear', lang: 'zh-CN' }).includes('已切换为原版助手'));
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'anchor',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        extra: { withReunion: true },
+        lang: 'zh-CN',
+      }).includes('已补注轻锚点 · 久别重逢'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'reunion',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        extra: { gapLabel: '约 5 小时' },
+        lang: 'zh-CN',
+      }).includes('久别重逢（约 5 小时）'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'flashback',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        extra: { count: 2 },
+        lang: 'zh-CN',
+      }).includes('闪回一段旧回忆（2 条）'),
+    );
+
+    // normalizeLanguage, dictionary parity, and default 'en' behavior
+    assert.equal(DEFAULT_LANGUAGE, 'en');
+    assert.deepEqual(SUPPORTED_LANGUAGES, ['en', 'zh-CN']);
+    assert.equal(normalizeLanguage(''), 'en');
+    assert.equal(normalizeLanguage(null), 'en');
+    assert.equal(normalizeLanguage('en'), 'en');
+    assert.equal(normalizeLanguage('en-US'), 'en');
+    assert.equal(normalizeLanguage('zh'), 'zh-CN');
+    assert.equal(normalizeLanguage('zh-CN'), 'zh-CN');
+    assert.equal(normalizeLanguage('zh_TW'), 'zh-CN');
+    assert.equal(normalizeLanguage('fr-FR'), 'en');
+
+    assert.equal(t('mode.companion'), 'Companion');
+    assert.equal(t('mode.companion', {}, 'zh-CN'), '伴生');
+    assert.equal(t('source.draft'), 'Draft');
+    assert.equal(t('source.draft', {}, 'zh-CN'), '新对话预选');
+    assert.equal(t('scope.draft'), 'New Chat Draft');
+    assert.equal(t('scope.draft', {}, 'zh-CN'), '新对话预选');
     assert.equal(t('unknown.key'), 'unknown.key');
-    assert.ok(getDictionary('zh-CN')['app.brand'] === 'agy-soul');
-    assert.ok(getDictionary('en-US')['app.brand'] === 'agy-soul'); // graceful fallback
+    assert.equal(getDictionary()['app.brand'], 'agy-soul');
+    assert.equal(getDictionary('zh-CN')['mode.companion'], '伴生');
+    assert.equal(getDictionary('en-US')['mode.companion'], 'Companion');
+
+    // Full key parity between 'en' and 'zh-CN'
+    const enKeys = Object.keys(MESSAGES.en).sort();
+    const zhKeys = Object.keys(MESSAGES['zh-CN']).sort();
+    assert.deepEqual(enKeys, zhKeys);
+
+    // Zero unintended CJK leakage in MESSAGES.en (only intentional lang.zhCN & lang.toggle)
+    const intentionalCjkKeys = new Set(['lang.zhCN', 'lang.toggle']);
+    const leakedEnKeys = enKeys.filter(
+      (k) => !intentionalCjkKeys.has(k) && /[\u4e00-\u9fff]/.test(MESSAGES.en[k]),
+    );
+    assert.deepEqual(leakedEnKeys, [], `Unexpected CJK in MESSAGES.en: ${leakedEnKeys.join(', ')}`);
+  });
+
+  it('resolves installed pluginName dynamically for scoped installs in badges and paths', () => {
+    assert.equal(buildSoulStudioBadgeLink(), '[Soul Studio](sidecar://agy-soul/soul_studio/)');
+    assert.equal(
+      buildSoulStudioBadgeLink('sparkbubble--agy-soul'),
+      '[Soul Studio](sidecar://sparkbubble--agy-soul/soul_studio/)',
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        pluginName: 'sparkbubble--agy-soul',
+      }).includes('[Soul Studio](sidecar://sparkbubble--agy-soul/soul_studio/)'),
+    );
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-name-'));
+    try {
+      fs.writeFileSync(path.join(tmpRoot, 'plugin.json'), JSON.stringify({ name: 'sparkbubble--agy-soul' }), 'utf8');
+      assert.equal(resolveInstalledPluginName({ pluginRoot: tmpRoot }), 'sparkbubble--agy-soul');
+      assert.equal(resolveInstalledPluginName({ pluginRoot: path.join(tmpRoot, 'missing') }), 'agy-soul');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });
