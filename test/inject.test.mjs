@@ -1483,6 +1483,71 @@ describe('hooks/inject', () => {
     assert.equal(readRuntime(convId, storeOpts).lastFullInjectVerified, true);
   });
 
+  it('falls back to resolveTranscriptPath when payload.transcriptPath is absent and fails open on multi-turn stepIndex -1', () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
+    saveSettings({ chatBadgeStyle: 'native_collapsible' }, storeOpts);
+
+    // Part A: resolveTranscriptPath via AGY_SOUL_BRAIN_DIR when payload.transcriptPath is omitted
+    const brainDir = path.join(tmpRoot, 'brain');
+    const convFallback = 'conv-brain-fallback';
+    const logsDir = path.join(brainDir, convFallback, '.system_generated', 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const brainTranscript = path.join(logsDir, 'transcript_full.jsonl');
+    const envWithBrain = { ...hookEnv, AGY_SOUL_BRAIN_DIR: brainDir };
+
+    const t1 = invoke(
+      { conversationId: convFallback, cwd: '/ws/p', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'turn 1' },
+      { now: '2026-12-01T10:00:00.000Z', env: envWithBrain },
+    );
+    assert.equal(t1.injectSteps.length, 1);
+    fs.writeFileSync(
+      brainTranscript,
+      `${JSON.stringify({ step_index: 1, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">luna</agy_soul>' })}\n`,
+      'utf8',
+    );
+
+    const t2 = invoke(
+      { conversationId: convFallback, cwd: '/ws/p', invocationNum: 0, initialNumSteps: 3, lastUserInput: 'turn 2' },
+      { now: '2026-12-01T10:02:00.000Z', env: envWithBrain },
+    );
+    assert.deepEqual(t2, {});
+    assert.equal(readRuntime(convFallback, storeOpts).lastFullInjectVerified, true);
+
+    // Part B: multi-turn switch with missing initialNumSteps (lastFullInjectStep === -1) fails open
+    const convMulti = 'conv-multi-unknown-step';
+    const multiTranscript = path.join(tmpRoot, 'multi-unknown.jsonl');
+    fs.writeFileSync(
+      multiTranscript,
+      [
+        JSON.stringify({ step_index: 0, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">luna</agy_soul>' }),
+        JSON.stringify({ step_index: 3, type: 'USER_INPUT', content: 'after switch' }),
+        JSON.stringify({ step_index: 4, type: 'PLANNER_RESPONSE', content: 'switched turn' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    // Turn 1 establishes multi-turn history
+    invoke(
+      { conversationId: convMulti, cwd: '/ws/p', invocationNum: 0, initialNumSteps: 0, transcriptPath: multiTranscript, lastUserInput: 'm1' },
+      { now: '2026-12-01T11:00:00.000Z' },
+    );
+    // Switch card on Turn 2 with initialNumSteps omitted -> stores lastFullInjectStep: -1, userTurnCount: 2
+    setBindingScope({ scope: 'conversation', conversationId: convMulti, patch: { characterId: 'cang' } }, storeOpts);
+    const sw = invoke(
+      { conversationId: convMulti, cwd: '/ws/p', invocationNum: 0, transcriptPath: multiTranscript, lastUserInput: 'm2' },
+      { now: '2026-12-01T11:01:00.000Z' },
+    );
+    assert.equal(sw.injectSteps.length, 1);
+    assert.equal(readRuntime(convMulti, storeOpts).lastFullInjectStep, -1);
+
+    // Turn 3: must NOT falsely latch lastFullInjectVerified = true from turn 1's step 0 <agy_soul>
+    const t3 = invoke(
+      { conversationId: convMulti, cwd: '/ws/p', invocationNum: 0, transcriptPath: multiTranscript, lastUserInput: 'm3' },
+      { now: '2026-12-01T11:02:00.000Z' },
+    );
+    assert.deepEqual(t3, {});
+    assert.equal(readRuntime(convMulti, storeOpts).lastFullInjectVerified, false);
+  });
+
   it('hooks/inject.mjs outputs {} with zero stderr warnings under --no-warnings=ExperimentalWarning', () => {
     const injectScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../hooks/inject.mjs');
     const res = spawnSync(process.execPath, ['--no-warnings=ExperimentalWarning', injectScript], {

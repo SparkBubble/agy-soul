@@ -33,7 +33,6 @@ import {
   getDataDir,
   getPaths,
   isSafeAvatarFilename,
-  isSafeReferenceFilename,
   isValidId,
   normalizeWorkspacePath,
   resolveTranscriptPath,
@@ -54,7 +53,6 @@ import {
   readRuntime,
   readSettings,
   resolveAvatarPath,
-  resolveReferencePath,
   saveAvatar,
   saveCard,
   savePair,
@@ -62,7 +60,6 @@ import {
   seedExamplesIfNeeded,
   setBindingScope,
   setPendingDraft,
-  stageReferenceImage,
   writeBindings,
 } from '../../core/store.mjs';
 import { createUpdater } from '../../core/updater.mjs';
@@ -260,8 +257,6 @@ export function createStudioController(opts = {}) {
   const allowMetadataOverride = opts.allowMetadata;
   const platformOverride = typeof opts.platform === 'string' && opts.platform.trim() ? opts.platform.trim() : undefined;
   const appDataDirOverride = typeof opts.appDataDir === 'string' ? opts.appDataDir : '';
-  const pluginRoot = opts.pluginRoot ? path.resolve(opts.pluginRoot) : path.resolve(__dirname, '../..');
-  const cardCliPath = path.join(pluginRoot, 'scripts', 'card-cli.mjs');
   const onSelfRestart = typeof opts.onSelfRestart === 'function' ? opts.onSelfRestart : null;
   let activePillBridge = opts.pillBridge ?? null;
   let activeUpdater =
@@ -341,7 +336,6 @@ export function createStudioController(opts = {}) {
         dirFilesTag(paths.charactersDir),
         dirFilesTag(paths.usersDir),
         statTag(paths.pairsDir),
-        statTag(paths.runtimeDir),
       ].join('|');
     } catch {
       return '';
@@ -742,7 +736,6 @@ export function createStudioController(opts = {}) {
       pillStatus,
       hasPendingIntent,
       dataDir: getDataDir(storeOpts),
-      cardCliPath,
       charCount,
       estimatedTokens,
       tokenLevel,
@@ -1288,26 +1281,6 @@ export function createStudioController(opts = {}) {
       },
     ],
     [
-      '/api/cards/stage-reference',
-      (body = {}) => {
-        const result = stageReferenceImage(
-          {
-            mimeType: typeof body?.mimeType === 'string' ? body.mimeType : '',
-            base64: body?.base64,
-          },
-          storeOpts,
-        );
-        return {
-          ok: true,
-          fileName: result.fileName,
-          mimeType: result.mimeType,
-          size: result.size,
-          filePath: result.filePath,
-          url: `/api/reference?file=${encodeURIComponent(result.fileName)}`,
-        };
-      },
-    ],
-    [
       '/api/preview',
       (body = {}) => buildPreview(body),
     ],
@@ -1641,20 +1614,20 @@ export function createStudioController(opts = {}) {
     }
   }
 
-  function serveSafeImageFile(fileName, { validateName, resolvePath, label }) {
+  function handleAvatar(fileName) {
     const rawName = typeof fileName === 'string' ? fileName : '';
-    if (!rawName || !validateName(rawName)) {
+    if (!rawName || !isSafeAvatarFilename(rawName)) {
       return jsonResponse(400, {
         ok: false,
-        error: `Invalid ${label.toLowerCase()} filename`,
+        error: 'Invalid avatar filename',
         code: 'INVALID_AVATAR',
       });
     }
-    const resolvedPath = resolvePath(rawName, storeOpts);
+    const resolvedPath = resolveAvatarPath(rawName, storeOpts);
     if (!resolvedPath) {
       return jsonResponse(400, {
         ok: false,
-        error: `${label} path rejected`,
+        error: 'Avatar path rejected',
         code: 'INVALID_AVATAR',
       });
     }
@@ -1662,7 +1635,7 @@ export function createStudioController(opts = {}) {
     if (!stat || !stat.isFile()) {
       return jsonResponse(404, {
         ok: false,
-        error: `${label} file not found`,
+        error: 'Avatar file not found',
         code: 'NOT_FOUND',
       });
     }
@@ -1671,7 +1644,7 @@ export function createStudioController(opts = {}) {
     if (!contentType) {
       return jsonResponse(400, {
         ok: false,
-        error: `Unsupported ${label.toLowerCase()} file extension`,
+        error: 'Unsupported avatar file extension',
         code: 'INVALID_AVATAR',
       });
     }
@@ -1681,7 +1654,7 @@ export function createStudioController(opts = {}) {
     } catch {
       return jsonResponse(404, {
         ok: false,
-        error: `${label} file not found`,
+        error: 'Avatar file not found',
         code: 'NOT_FOUND',
       });
     }
@@ -1699,22 +1672,6 @@ export function createStudioController(opts = {}) {
       headers,
       body: buf,
     };
-  }
-
-  function handleAvatar(fileName) {
-    return serveSafeImageFile(fileName, {
-      validateName: isSafeAvatarFilename,
-      resolvePath: resolveAvatarPath,
-      label: 'Avatar',
-    });
-  }
-
-  function handleReference(fileName) {
-    return serveSafeImageFile(fileName, {
-      validateName: isSafeReferenceFilename,
-      resolvePath: resolveReferencePath,
-      label: 'Reference',
-    });
   }
 
   async function dispatchPost(routePath, body) {
@@ -1767,12 +1724,12 @@ export function createStudioController(opts = {}) {
         };
       }
 
-      if (pathname === '/api/avatar' || pathname === '/api/reference') {
+      if (pathname === '/api/avatar') {
         const fileParam =
           req.query && typeof req.query.file === 'string'
             ? req.query.file
             : parsedUrl.searchParams.get('file') || '';
-        const res = pathname === '/api/reference' ? handleReference(fileParam) : handleAvatar(fileParam);
+        const res = handleAvatar(fileParam);
         if (method === 'HEAD') {
           return { ...res, body: '' };
         }
@@ -1850,7 +1807,6 @@ export function createStudioController(opts = {}) {
     postRoutes,
     handleStatic,
     handleAvatar,
-    handleReference,
     dispatchPost,
     handleRequest,
     buildBootstrapSnapshot,
@@ -2129,12 +2085,6 @@ export async function startManagedSidecar({
   app.api(
     '/api/avatar',
     (data = {}) => toSdkResponse(Response, controller.handleAvatar(data?.file)),
-    'GET',
-  );
-
-  app.api(
-    '/api/reference',
-    (data = {}) => toSdkResponse(Response, controller.handleReference(data?.file)),
     'GET',
   );
 

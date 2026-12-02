@@ -25,7 +25,6 @@ import {
   getPaths,
   getWorkspaceLookupKey,
   isSafeAvatarFilename,
-  isSafeReferenceFilename,
   isSameWorkspacePath,
   isValidId,
   normalizeWorkspacePath,
@@ -52,10 +51,10 @@ import {
   manageFavorite,
   pruneRuntimeFiles,
   readBindings,
+  backupCard,
   readRuntime,
   readSettings,
   resolveAvatarPath,
-  resolveReferencePath,
   saveAvatar,
   saveCard,
   savePair,
@@ -63,7 +62,7 @@ import {
   seedExamplesIfNeeded,
   setBindingScope,
   setPendingDraft,
-  stageReferenceImage,
+  listCardBackups,
   writeRuntime,
 } from '../core/store.mjs';
 
@@ -893,12 +892,16 @@ describe('core/host-compat', () => {
     assert.equal(fs.existsSync(path.join(tmpDir, 'avatars', cloned.avatar)), false);
   });
 
-  it('validates reference filenames safely and resolves staged references inside referencesDir', () => {
+  it('creates timestamped card backups inside backups/cards and lists them newest-first', () => {
     ensureDataStore(opts);
-    const staged = stageReferenceImage({ mimeType: 'image/png', base64: VALID_PNG_BASE64 }, opts);
-    assert.equal(isSafeReferenceFilename(staged.fileName), true);
-    assert.equal(isSafeReferenceFilename('../etc/passwd.png'), false);
-    assert.equal(resolveReferencePath(staged.fileName, opts), staged.filePath);
-    assert.equal(resolveReferencePath('../etc/passwd.png', opts), null);
+    saveCard('character', { id: 'alpha', createNew: true, meta: { name: 'Alpha' }, body: 'v1' }, opts);
+    assert.equal(backupCard('character', 'does-not-exist', opts), null);
+    const snap = backupCard('character', 'alpha', opts);
+    assert.ok(snap);
+    assert.ok(snap.filePath.startsWith(getPaths(opts).cardBackupsDir));
+    assert.match(fs.readFileSync(snap.filePath, 'utf8'), /v1/);
+    const backups = listCardBackups('character', 'alpha', opts);
+    assert.equal(backups.length, 1);
+    assert.equal(backups[0].fileName, snap.fileName);
   });
 });

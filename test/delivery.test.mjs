@@ -72,6 +72,10 @@ describe('core/delivery verification & ground-truth status', () => {
     }
     fs.writeFileSync(largeFile, `${fillerLine}${chunks.join('')}`, 'utf8');
     assert.equal(verifyFullInjectionInTranscript(largeFile, 1), 'unknown');
+
+    // Negative minStepIndex (-1) on multi-turn session fails open to unknown to avoid matching turn 1
+    assert.equal(verifyFullInjectionInTranscript(recoveredFile, -1, { isMultiTurn: false }), 'found');
+    assert.equal(verifyFullInjectionInTranscript(recoveredFile, -1, { isMultiTurn: true }), 'unknown');
   });
 
   it('computeDeliveryStatus covers all states in both en and zh-CN', () => {
@@ -179,5 +183,31 @@ describe('core/delivery verification & ground-truth status', () => {
     });
     assert.equal(unverifiedEn.state, 'injected_unverified');
     assert.equal(unverifiedEn.tone, 'ok');
+
+    // 8. Multi-turn switch with missing initialNumSteps (lastFullInjectStep === -1) fails open to injected_unverified
+    const multiTurnTranscript = path.join(tmpRoot, 'multi-turn.jsonl');
+    fs.writeFileSync(
+      multiTurnTranscript,
+      [
+        JSON.stringify({ step_index: 0, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">old</agy_soul>' }),
+        JSON.stringify({ step_index: 4, type: 'USER_INPUT', content: 'after switch' }),
+        JSON.stringify({ step_index: 5, type: 'PLANNER_RESPONSE', content: 'dropped switch' }),
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    const multiTurnUnknown = computeDeliveryStatus({
+      resolved: { active: true, conversationId: 'c1', hash: 'h2', reanchorToken: 0 },
+      runtime: {
+        ...createDefaultRuntime('c1'),
+        active: true,
+        hash: 'h2',
+        lastFullInjectStep: -1,
+        lastFullInjectVerified: false,
+        userTurnCount: 2,
+      },
+      transcriptPath: multiTurnTranscript,
+      lang: 'en',
+    });
+    assert.equal(multiTurnUnknown.state, 'injected_unverified');
   });
 });

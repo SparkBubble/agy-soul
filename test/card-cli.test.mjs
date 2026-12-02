@@ -5,23 +5,20 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { getPaths } from '../core/paths.mjs';
 import {
-  MAX_REFERENCE_FILES,
+  MAX_AVATAR_BYTES,
+  MAX_CARD_BACKUPS,
+  backupCard,
   ensureDataStore,
   getCard,
+  listCardBackups,
   readBindings,
-  resolveReferencePath,
-  stageReferenceImage,
 } from '../core/store.mjs';
 import { runCardCli } from '../scripts/card-cli.mjs';
 
 const VALID_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const UNSAFE_SVG_BASE64 = Buffer.from(
-  '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script></svg>',
-  'utf8',
-).toString('base64');
 
-describe('scripts/card-cli & reference image staging', () => {
+describe('scripts/card-cli & card backup snapshots', () => {
   let tmpDir;
   let opts;
 
@@ -35,26 +32,26 @@ describe('scripts/card-cli & reference image staging', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('creates, updates, lists, attaches avatar, and binds cards via runCardCli', async () => {
+  it('creates, gets, backs up, updates without clobbering mode, restores, lists, attaches avatar, and binds cards', async () => {
     const imgPath = path.join(tmpDir, 'avatar-src.png');
     fs.writeFileSync(imgPath, Buffer.from(VALID_PNG_BASE64, 'base64'));
 
-    // Create new character card with stdin body, avatar file, and conversation bind
+    // 1. Create new immersive character card with stdin body, avatar file, and conversation bind
     const saveRes = await runCardCli(
       [
         'save',
         '--kind',
         'character',
         '--name',
-        'StarCat',
+        'Guide',
         '--tagline',
-        'Zero-G companion',
+        'Steady collaborator',
         '--mode',
-        'companion',
+        'immersive',
         '--anchor',
-        '{{char}}: stays sharp and playful with {{user}}.',
+        '{{char}}: stays concise and supportive with {{user}}.',
         '--tags',
-        'companion,coding',
+        'immersive,writing',
         '--avatar-file',
         imgPath,
         '--bind',
@@ -66,26 +63,44 @@ describe('scripts/card-cli & reference image staging', () => {
         '--stdin',
         '--json',
       ],
-      { readStdin: async () => 'I am {{char}}, paired with {{user}}.\n' },
+      { readStdin: async () => 'Original body for {{char}} with {{user}}.\n' },
     );
     assert.equal(saveRes.exitCode, 0);
     const created = JSON.parse(saveRes.stdout);
     assert.equal(created.ok, true);
     assert.equal(created.created, true);
-    assert.equal(created.card.id, 'starcat');
-    assert.equal(created.card.avatar, 'character-starcat.png');
-    assert.equal(created.avatar.fileName, 'character-starcat.png');
-    assert.equal(readBindings(opts).conversations['conv-cli-1'].characterId, 'starcat');
+    assert.equal(created.card.id, 'guide');
+    assert.equal(created.card.defaultMode, 'immersive');
+    assert.equal(created.card.avatar, 'character-guide.png');
+    assert.equal(created.avatar.fileName, 'character-guide.png');
+    assert.equal(readBindings(opts).conversations['conv-cli-1'].characterId, 'guide');
 
-    // Update existing card by --id without changing id
+    // 2. Read existing card via `get` (--json, --raw, and default text)
+    const getJsonRes = await runCardCli(['get', '--kind', 'character', '--id', 'guide', '--data-dir', tmpDir, '--json']);
+    const gotJson = JSON.parse(getJsonRes.stdout);
+    assert.equal(gotJson.ok, true);
+    assert.equal(gotJson.card.id, 'guide');
+    assert.equal(gotJson.card.defaultMode, 'immersive');
+    assert.match(gotJson.card.body, /Original body/);
+
+    const getRawRes = await runCardCli(['get', '--kind', 'character', '--id', 'guide', '--raw', '--data-dir', tmpDir]);
+    assert.match(getRawRes.stdout, /^---\n/);
+    assert.match(getRawRes.stdout, /Original body/);
+
+    const getTextRes = await runCardCli(['get', '--kind', 'character', '--id', 'guide', '--data-dir', tmpDir]);
+    assert.match(getTextRes.stdout, /defaultMode: immersive/);
+    assert.match(getTextRes.stdout, /Original body/);
+
+    // 3. Update existing card by --id with --backup and WITHOUT --mode -> preserves immersive mode & saves backup
     const updateRes = await runCardCli([
       'save',
       '--kind',
       'character',
       '--id',
-      'starcat',
+      'guide',
       '--name',
-      'StarCat v2',
+      'Guide v2',
+      '--backup',
       '--data-dir',
       tmpDir,
       '--body',
@@ -94,17 +109,46 @@ describe('scripts/card-cli & reference image staging', () => {
     ]);
     const updated = JSON.parse(updateRes.stdout);
     assert.equal(updated.created, false);
-    assert.equal(updated.card.id, 'starcat');
-    assert.equal(updated.card.name, 'StarCat v2');
-    assert.equal(getCard('character', 'starcat', opts).avatar, 'character-starcat.png');
+    assert.equal(updated.card.id, 'guide');
+    assert.equal(updated.card.name, 'Guide v2');
+    assert.equal(updated.card.defaultMode, 'immersive');
+    assert.ok(updated.backup && updated.backup.fileName.startsWith('character-guide.'));
+    assert.equal(fs.existsSync(updated.backup.filePath), true);
+    assert.equal(getCard('character', 'guide', opts).avatar, 'character-guide.png');
 
-    // List cards
+    // 4. Standalone backup command works too
+    const backupRes = await runCardCli(['backup', '--kind', 'character', '--id', 'guide', '--data-dir', tmpDir, '--json']);
+    const backedUp = JSON.parse(backupRes.stdout);
+    assert.equal(backedUp.ok, true);
+    assert.equal(fs.existsSync(backedUp.backup.filePath), true);
+
+    // 5. Restore original snapshot by bare filename inside backups/cards/
+    const restoreRes = await runCardCli([
+      'restore',
+      '--kind',
+      'character',
+      '--id',
+      'guide',
+      '--file',
+      updated.backup.fileName,
+      '--data-dir',
+      tmpDir,
+      '--json',
+    ]);
+    const restored = JSON.parse(restoreRes.stdout);
+    assert.equal(restored.ok, true);
+    assert.equal(restored.card.id, 'guide');
+    assert.equal(restored.card.name, 'Guide');
+    assert.equal(restored.card.defaultMode, 'immersive');
+    assert.match(restored.card.body, /Original body/);
+
+    // 6. List cards
     const listRes = await runCardCli(['list', '--kind', 'character', '--data-dir', tmpDir, '--json']);
     const listed = JSON.parse(listRes.stdout);
     assert.equal(listed.characters.length, 1);
-    assert.equal(listed.characters[0].id, 'starcat');
+    assert.equal(listed.characters[0].id, 'guide');
 
-    // Bind global to null (vanilla)
+    // 7. Bind global to null (vanilla)
     const bindRes = await runCardCli([
       'bind',
       '--scope',
@@ -119,7 +163,7 @@ describe('scripts/card-cli & reference image staging', () => {
     assert.equal(bound.bindings.global.characterId, null);
   });
 
-  it('rejects missing required flags and invalid inputs cleanly', async () => {
+  it('rejects missing flags, invalid inputs, non-file or oversized --avatar-file, and bad restore files', async () => {
     await assert.rejects(
       () => runCardCli(['save', '--kind', 'character', '--data-dir', tmpDir]),
       /requires --name or --id/,
@@ -136,29 +180,105 @@ describe('scripts/card-cli & reference image staging', () => {
       () => runCardCli(['bind', '--scope', 'global', '--data-dir', tmpDir]),
       /requires at least one of --char/,
     );
+    await assert.rejects(
+      () => runCardCli(['get', '--kind', 'character', '--id', 'missing', '--data-dir', tmpDir]),
+      /Card not found/,
+    );
+    await assert.rejects(
+      () => runCardCli(['backup', '--kind', 'character', '--id', 'missing', '--data-dir', tmpDir]),
+      /Card not found/,
+    );
+    await assert.rejects(
+      () =>
+        runCardCli([
+          'restore',
+          '--kind',
+          'character',
+          '--id',
+          'guide',
+          '--file',
+          '..evil.md',
+          '--data-dir',
+          tmpDir,
+        ]),
+      /Invalid backup filename/,
+    );
+
+    // Pre-check rejects directory passed to --avatar-file without reading it
+    const subDir = path.join(tmpDir, 'not-a-file');
+    fs.mkdirSync(subDir);
+    await assert.rejects(
+      () =>
+        runCardCli([
+          'save',
+          '--kind',
+          'character',
+          '--name',
+          'DirAvatar',
+          '--avatar-file',
+          subDir,
+          '--data-dir',
+          tmpDir,
+        ]),
+      /not a regular file/,
+    );
+    assert.equal(getCard('character', 'diravatar', opts), null);
+
+    // Pre-check rejects oversized file (> MAX_AVATAR_BYTES) before reading into memory
+    const bigFile = path.join(tmpDir, 'oversized.png');
+    fs.writeFileSync(bigFile, Buffer.alloc(MAX_AVATAR_BYTES + 16, 0x41));
+    await assert.rejects(
+      () =>
+        runCardCli([
+          'save',
+          '--kind',
+          'character',
+          '--name',
+          'BigAvatar',
+          '--avatar-file',
+          bigFile,
+          '--data-dir',
+          tmpDir,
+        ]),
+      /exceeds maximum size/,
+    );
+    assert.equal(getCard('character', 'bigavatar', opts), null);
   });
 
-  it('stages reference images safely, blocks traversal & unsafe SVG, and prunes beyond MAX_REFERENCE_FILES', () => {
-    assert.throws(
-      () => stageReferenceImage({ mimeType: 'image/svg+xml', base64: UNSAFE_SVG_BASE64 }, opts),
-      /Unsafe SVG/i,
-    );
-    assert.equal(resolveReferencePath('../avatars/evil.png', opts), null);
-    assert.equal(resolveReferencePath('bad_name.png', opts), null);
+  it('prunes per-card backups beyond MAX_CARD_BACKUPS cleanly', async () => {
+    await runCardCli([
+      'save',
+      '--kind',
+      'character',
+      '--id',
+      'pruned-card',
+      '--name',
+      'Pruned',
+      '--body',
+      'Hello',
+      '--data-dir',
+      tmpDir,
+    ]);
 
-    const stagedFiles = [];
-    const total = MAX_REFERENCE_FILES + 3;
+    const createdFiles = [];
+    const total = MAX_CARD_BACKUPS + 3;
     for (let i = 0; i < total; i += 1) {
-      const res = stageReferenceImage({ mimeType: 'image/png', base64: VALID_PNG_BASE64 }, opts);
+      const snap = backupCard('character', 'pruned-card', opts);
+      assert.ok(snap);
       const t = new Date(Date.now() - (total - i) * 5000);
-      fs.utimesSync(res.filePath, t, t);
-      stagedFiles.push(res.fileName);
-      assert.ok(resolveReferencePath(res.fileName, opts));
+      fs.utimesSync(snap.filePath, t, t);
+      createdFiles.push(snap.fileName);
     }
 
-    const refs = fs.readdirSync(getPaths(opts).referencesDir);
-    assert.equal(refs.length, MAX_REFERENCE_FILES);
-    assert.equal(refs.includes(stagedFiles[0]), false);
-    assert.equal(refs.includes(stagedFiles[total - 1]), true);
+    const listed = listCardBackups('character', 'pruned-card', opts);
+    assert.equal(listed.length, MAX_CARD_BACKUPS);
+    assert.equal(
+      fs.existsSync(path.join(getPaths(opts).cardBackupsDir, createdFiles[0])),
+      false,
+    );
+    assert.equal(
+      fs.existsSync(path.join(getPaths(opts).cardBackupsDir, createdFiles[total - 1])),
+      true,
+    );
   });
 });

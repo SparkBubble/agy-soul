@@ -63,8 +63,18 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   var domObserver = null;
   var syncDebounceTimer = null;
   var pathPollTimer = null;
+  var deliveryPollTimer = null;
+  var deliveryPollStartedAt = 0;
+  var deliveryPollKey = '';
   var hintClearTimer = null;
   var lastLocationPath = String((window.location && window.location.pathname) || '');
+  var DELIVERY_POLL_INTERVAL_MS = 2500;
+  var DELIVERY_POLL_MAX_DURATION_MS = 180000;
+  var TRANSIENT_DELIVERY_STATES = {
+    pending_inject: true,
+    pending_clear: true,
+    injected_unverified: true,
+  };
 
   // Map<HTMLElement footer, { host, shadow, btn, view, primary, conversationId, snapshot, loading, reqSeq }>
   var mountedPills = new Map();
@@ -173,8 +183,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       tier3Hint: '已就绪：点击右上角 ··· → Plugins → Soul Studio（2.36 点击右侧 +）即可直达',
       btnEditCard: '✏️ 编辑当前卡',
       tipEditCard: '在右侧半屏面板中编辑当前生效卡片',
-      btnNewCard: '✨ AI 造卡',
-      tipNewCard: '在右侧半屏面板中让 Gemini 从想法或图片生成新卡片',
+      btnNewCard: '➕ 新建卡片',
+      tipNewCard: '在右侧半屏面板中新建空白角色卡',
       btnSidePanel: '⚙ 半屏面板',
       tipSidePanel: '打开右侧半屏 Soul Studio（管理项目默认、全局默认与完整记忆）',
       tipLangToggle: '切换界面语言 (中/EN)',
@@ -244,8 +254,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       tier3Hint: 'Ready: click ··· → Plugins → Soul Studio at top-right (or + on 2.36) to open',
       btnEditCard: '✏️ Edit Card',
       tipEditCard: 'Edit active card in the side panel',
-      btnNewCard: '✨ New Card',
-      tipNewCard: 'Open Soul Studio to generate a new card with Gemini or edit manually',
+      btnNewCard: '➕ New Card',
+      tipNewCard: 'Create a new character card in the side panel',
       btnSidePanel: '⚙ Side Panel',
       tipSidePanel: 'Open Soul Studio side panel (workspace/global defaults & memory)',
       tipLangToggle: 'Switch interface language (中/EN)',
@@ -796,6 +806,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         if (popoverOpen && popoverAnchorPill === entry) {
           renderPopover();
         }
+        reconcileDeliveryPoll(false);
         return data;
       })
       .catch(function () {
@@ -830,6 +841,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
           if (popoverOpen && popoverAnchorPill === entry) {
             renderPopover();
           }
+          reconcileDeliveryPoll(true);
           return data;
         }
         return fetchEntryState(entry, true);
@@ -839,6 +851,70 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         if (entry.reqSeq === seq) entry.loading = false;
         return fetchEntryState(entry, true);
       });
+  }
+
+  function isEntryDeliveryTransient(entry) {
+    if (!entry || !entry.conversationId) return false;
+    var ds = entry.snapshot && entry.snapshot.deliveryStatus;
+    return Boolean(ds && ds.state && TRANSIENT_DELIVERY_STATES[ds.state]);
+  }
+
+  function stopDeliveryPoll() {
+    if (deliveryPollTimer) {
+      clearInterval(deliveryPollTimer);
+      deliveryPollTimer = null;
+    }
+    deliveryPollStartedAt = 0;
+    deliveryPollKey = '';
+  }
+
+  function reconcileDeliveryPoll(resetBudget) {
+    if (destroyed || document.hidden) {
+      stopDeliveryPoll();
+      return;
+    }
+    var transientKeys = [];
+    mountedPills.forEach(function (entry) {
+      if (isEntryDeliveryTransient(entry)) {
+        transientKeys.push(entry.conversationId + ':' + entry.snapshot.deliveryStatus.state);
+      }
+    });
+    if (transientKeys.length === 0) {
+      stopDeliveryPoll();
+      return;
+    }
+    transientKeys.sort();
+    var nextKey = transientKeys.join('|');
+    var now = Date.now();
+    if (resetBudget || nextKey !== deliveryPollKey || !deliveryPollStartedAt) {
+      deliveryPollStartedAt = now;
+      deliveryPollKey = nextKey;
+    }
+    if (now - deliveryPollStartedAt >= DELIVERY_POLL_MAX_DURATION_MS) {
+      stopDeliveryPoll();
+      return;
+    }
+    if (deliveryPollTimer) return;
+    deliveryPollTimer = setInterval(function () {
+      if (destroyed) {
+        stopDeliveryPoll();
+        return;
+      }
+      if (document.hidden) return;
+      var active = [];
+      mountedPills.forEach(function (entry) {
+        if (isEntryDeliveryTransient(entry)) active.push(entry);
+      });
+      if (active.length === 0 || Date.now() - deliveryPollStartedAt >= DELIVERY_POLL_MAX_DURATION_MS) {
+        stopDeliveryPoll();
+        return;
+      }
+      for (var i = 0; i < active.length; i += 1) {
+        if (!active[i].loading) {
+          fetchEntryState(active[i], true);
+        }
+      }
+    }, DELIVERY_POLL_INTERVAL_MS);
   }
 
   function refreshAllPills(force) {
@@ -1381,6 +1457,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         } else if (popoverOpen) {
           renderPopover();
         }
+        reconcileDeliveryPoll(true);
       })
       .catch(function (err) {
         popoverBusy = false;
@@ -1875,7 +1952,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     newBtn.addEventListener('click', function () {
       callRpc('studio.intent', {
         tab: 'library',
-        action: 'ai-new',
+        action: 'new',
         kind: 'character',
         conversationId: convId,
       })
@@ -2083,6 +2160,24 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     }
   }
 
+  function onVisibilityChange() {
+    if (destroyed) return;
+    if (document.hidden) {
+      stopDeliveryPoll();
+      return;
+    }
+    var hasTransient = false;
+    mountedPills.forEach(function (entry) {
+      if (isEntryDeliveryTransient(entry)) {
+        hasTransient = true;
+        if (!entry.loading) fetchEntryState(entry, true);
+      }
+    });
+    if (hasTransient) {
+      reconcileDeliveryPoll(true);
+    }
+  }
+
   function connectSse() {
     if (destroyed || typeof window.EventSource !== 'function') return;
     try {
@@ -2097,6 +2192,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
           }
           if (msg && msg.type === 'state-changed') {
             refreshAllPills(true);
+            reconcileDeliveryPoll(true);
           }
         } catch (_) {}
       };
@@ -2117,6 +2213,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       clearInterval(pathPollTimer);
       pathPollTimer = null;
     }
+    stopDeliveryPoll();
     if (hintClearTimer) {
       clearTimeout(hintClearTimer);
       hintClearTimer = null;
@@ -2132,6 +2229,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
 
     document.removeEventListener('mousedown', onDocumentPointerDown, true);
     document.removeEventListener('keydown', onDocumentKeyDown, true);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('resize', onWindowResize);
     window.removeEventListener('popstate', onRouteMaybeChanged);
     window.removeEventListener('hashchange', onRouteMaybeChanged);
@@ -2170,6 +2268,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
 
   document.addEventListener('mousedown', onDocumentPointerDown, true);
   document.addEventListener('keydown', onDocumentKeyDown, true);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('resize', onWindowResize);
   window.addEventListener('popstate', onRouteMaybeChanged);
   window.addEventListener('hashchange', onRouteMaybeChanged);

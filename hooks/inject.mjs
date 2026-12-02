@@ -18,7 +18,12 @@ import {
   findMemoryFlashback,
   isPendingReflectionEffective,
 } from '../core/memory.mjs';
-import { normalizeWorkspacePath, resolveAppDataDir, resolveConversationDbPath } from '../core/paths.mjs';
+import {
+  normalizeWorkspacePath,
+  resolveAppDataDir,
+  resolveConversationDbPath,
+  resolveTranscriptPath,
+} from '../core/paths.mjs';
 import { computeConfigHash, resolveEffectiveConfig } from '../core/resolver.mjs';
 import {
   isPendingDraftValid,
@@ -868,9 +873,13 @@ export function runPreInvocation(payload, options = {}) {
     // Bounded silent-drop recovery: verify the last full injection actually landed in transcript.
     let nextLastFullInjectVerified = runtime.lastFullInjectVerified;
     if (!runtime.lastFullInjectVerified) {
+      const verifyTranscriptPath = resolveTranscriptPath(convId, payload, env);
+      const isMultiTurn =
+        (Number(runtime.userTurnCount) || 0) > 1 || (Number(runtime.lastStepCount) || 0) > 0;
       const verifyStatus = verifyFullInjectionInTranscript(
-        payload.transcriptPath,
+        verifyTranscriptPath,
         runtime.lastFullInjectStep,
+        { isMultiTurn },
       );
       if (verifyStatus === 'found') {
         nextLastFullInjectVerified = true;

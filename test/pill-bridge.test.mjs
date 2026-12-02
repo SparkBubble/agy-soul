@@ -2255,6 +2255,128 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.ok(script.includes('delivery-pill'));
     assert.ok(script.includes('buildMutationHint'));
     assert.ok(script.includes('hintPendingInject'));
-    assert.ok(script.includes("action: 'ai-new'"));
+    assert.ok(script.includes('DELIVERY_POLL_INTERVAL_MS'));
+    assert.ok(script.includes('reconcileDeliveryPoll'));
+    assert.ok(script.includes("action: 'new'"));
+    assert.equal(script.includes("action: 'ai-new'"), false);
+  });
+
+  it('auto-polls transient pill deliveryStatus when Soul Studio is closed and stops once settled', async () => {
+    const convId = '11111111-2222-3333-4444-555555555555';
+    let currentDelivery = {
+      state: 'pending_inject',
+      tone: 'pending',
+      shortLabel: 'Pending',
+      label: 'Pending · Next message',
+      detail: 'Injects on next message',
+      stepIndex: -1,
+    };
+
+    const dom = createSyntheticHubDom({
+      pathname: `/c/${convId}`,
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              language: 'en',
+              conversationId: convId,
+              workspacePath: '/ws/demo',
+              pendingDraft: null,
+              isDraft: false,
+              deliveryStatus: { ...currentDelivery },
+              resolved: {
+                active: true,
+                paused: false,
+                mode: 'companion',
+                source: 'conversation',
+                characterId: 'guide',
+                userId: null,
+                character: { id: 'guide', name: 'Guide', avatar: '' },
+                user: null,
+              },
+              favorites: [],
+              cards: { characters: [{ id: 'guide', name: 'Guide', avatar: '' }], users: [] },
+              bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft: null },
+              memorySummary: { pendingReflection: false },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+
+    let nextTimerId = 1;
+    const intervals = new Map();
+    const clearedIds = [];
+    dom.fakeWin.setInterval = (fn, ms) => {
+      const id = nextTimerId++;
+      intervals.set(id, { fn, ms });
+      return id;
+    };
+    dom.fakeWin.clearInterval = (id) => {
+      clearedIds.push(id);
+      intervals.delete(id);
+    };
+
+    const { FakeNode, body, fakeDoc, fakeWin, rpcCalls } = dom;
+    const convView = new FakeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    convView.setAttribute('data-cascade-id', convId);
+    const mainFooter = new FakeNode('DIV');
+    mainFooter.className = 'agy-composer-footer';
+    mainFooter.appendChild(new FakeNode('DIV'));
+    convView.appendChild(mainFooter);
+    body.appendChild(convView);
+
+    dom.runScript();
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+      const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+      assert.ok(pillHost);
+      const findDeliveryDot = (node) => {
+        if (!node) return null;
+        if (String(node.className || '').includes('pill-delivery-dot')) return node;
+        for (const c of node.children || []) {
+          const hit = findDeliveryDot(c);
+          if (hit) return hit;
+        }
+        return null;
+      };
+
+      const dotPending = findDeliveryDot(pillHost.shadowRoot);
+      assert.ok(dotPending);
+      assert.equal(dotPending.getAttribute('data-tone'), 'pending');
+
+      // Bounded 2500ms delivery poll interval must be active while pending_inject
+      const pollEntry = Array.from(intervals.entries()).find(([, v]) => v.ms === 2500);
+      assert.ok(pollEntry, 'expected 2500ms delivery poll interval to be scheduled');
+      const [pollId, pollMeta] = pollEntry;
+
+      // Simulate hook completing & transcript verified -> next poll refreshes pill and stops polling
+      currentDelivery = {
+        state: 'verified',
+        tone: 'ok',
+        shortLabel: 'Verified',
+        label: 'Injected · Verified',
+        detail: 'Confirmed in transcript',
+        stepIndex: 1,
+      };
+      const callsBefore = rpcCalls.length;
+      pollMeta.fn();
+      await new Promise((r) => setTimeout(r, 30));
+
+      assert.ok(rpcCalls.length > callsBefore, 'expected poll tick to call state.resolve');
+      const dotOk = findDeliveryDot(pillHost.shadowRoot);
+      assert.ok(dotOk);
+      assert.equal(dotOk.getAttribute('data-tone'), 'ok');
+      assert.equal(intervals.has(pollId), false, 'delivery poll must stop automatically once settled');
+      assert.ok(clearedIds.includes(pollId));
+    } finally {
+      fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
+      assert.equal(intervals.size, 0, 'cleanup() must clear all intervals');
+    }
   });
 });

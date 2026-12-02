@@ -19,6 +19,7 @@ agy-soul/
 │   ├── resolver.mjs                    # 3-tier tri-state inheritance + SHA-256 content fingerprint
 │   ├── temporal.mjs                    # 7 English time bands, ISO date context, graduated reunion cues
 │   ├── compiler.mjs                    # English soul protocol, Artifact Purity Shield, macros, transitions, badges, tokens
+│   ├── delivery.mjs                    # Transcript-backed delivery verification & ground-truth delivery status
 │   ├── memory.mjs                      # 3-layer pure-Markdown memory, budget snapshot, single-shot keyword flashback
 │   ├── host-compat.mjs                 # Antigravity host version detection, host-env.json cache, metadata shield
 │   ├── updater.mjs                     # Upstream check, secure tarball validation, Windows lock-safe in-place sync
@@ -36,6 +37,7 @@ agy-soul/
 ├── skills/soul/SKILL.md                # Thin skill (`name: soul`) for sidecar:// links, card authoring & journaling
 ├── scripts/
 │   ├── install.mjs                     # Pure-copy local installer (--copy / --status / --uninstall; no --link)
+│   ├── card-cli.mjs                    # Zero-dependency CLI for get, save, backup, restore, list, bind
 │   └── memory-cli.mjs                  # Zero-dependency CLI for add-journal, set-core, set-shared, list, pin, delete
 └── test/                               # Built-in `node:test` suites covering core, hooks, studio API, pill, updater
 ```
@@ -54,6 +56,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 ├── users/<id>.md                       # Pure free-form Markdown user cards
 ├── pairs/<charId>__<userId>.md         # Character x User relationship notes
 ├── avatars/<kind>-<id>.<ext>           # Local avatars (png/jpg/webp/safe svg, <= 2MB)
+├── backups/cards/<kind>-<id>.*.md      # Timestamped card backup snapshots before edits (pruned >20 per card)
 ├── memories/
 │   ├── shared/<userId>.md              # Layer 1: cross-character user facts
 │   └── pairs/<charId>__<userId>/

@@ -3,13 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { assertPathInside } from '../core/atomic-fs.mjs';
+import { getPaths, isValidId } from '../core/paths.mjs';
 import {
+  MAX_AVATAR_BYTES,
+  backupCard,
   getCard,
+  listCardBackups,
   listCards,
   saveAvatar,
   saveCard,
   setBindingScope,
 } from '../core/store.mjs';
+
+const MAX_RESTORE_BYTES = 512 * 1024;
 
 const HELP_TEXT = `agy-soul Card CLI (zero dependencies · single-writer safe)
 
@@ -17,11 +24,20 @@ Usage:
   node scripts/card-cli.mjs <command> [options]
 
 Commands:
-  save    Create or update a character or user card (optionally attach avatar & bind)
+  get     Read an existing character or user card (metadata + body)
+          --kind <character|user> --id <slug> [--raw] [--json]
+
+  save    Create or update a character or user card (optionally back up, attach avatar & bind)
           --kind <character|user> [--id <slug>] [--name <name>] [--tagline <text>]
           [--mode <companion|immersive>] [--anchor <text>] [--tags "a,b"]
-          [--avatar-file <path>] (--body <text> | --stdin)
+          [--avatar-file <path>] (--body <text> | --stdin) [--backup]
           [--bind <conversation|workspace|global>] [--conv <id>] [--ws <path>]
+
+  backup  Save a timestamped backup snapshot of an existing card before editing
+          --kind <character|user> --id <slug> [--json]
+
+  restore Restore a card from a saved backup filename (in backups/cards/) or file path
+          --kind <character|user> --id <slug> --file <backupNameOrPath> [--json]
 
   list    List saved character and user cards
           [--kind <character|user>] [--json]
@@ -95,6 +111,9 @@ function parseCardCliArgs(argv) {
       'avatar-file': { type: 'string' },
       body: { type: 'string' },
       stdin: { type: 'boolean', default: false },
+      raw: { type: 'boolean', default: false },
+      backup: { type: 'boolean', default: false },
+      file: { type: 'string' },
       bind: { type: 'string' },
       scope: { type: 'string' },
       conv: { type: 'string' },
@@ -110,6 +129,18 @@ function parseCardCliArgs(argv) {
     command: positionals[0] || '',
     flags: values,
   };
+}
+
+function requireValidKindAndId(flags, commandName) {
+  const kind = String(flags.kind || '').trim();
+  if (kind !== 'character' && kind !== 'user') {
+    throw new Error(`${commandName} requires --kind character or --kind user`);
+  }
+  const id = typeof flags.id === 'string' ? flags.id.trim() : '';
+  if (!isValidId(id)) {
+    throw new Error(`${commandName} requires a valid --id <slug>`);
+  }
+  return { kind, id };
 }
 
 function resolveScopeLocation(scopeRaw, flags) {
@@ -130,6 +161,40 @@ function resolveScopeLocation(scopeRaw, flags) {
   return { scope, conversationId, workspacePath };
 }
 
+function resolveRestoreBackupPath(rawFile, opts) {
+  const trimmed = String(rawFile || '').trim();
+  if (!trimmed) {
+    throw new Error('restore requires --file <backupNameOrPath>');
+  }
+  const isBareFilename = !trimmed.includes('/') && !trimmed.includes('\\') && !path.isAbsolute(trimmed);
+  let targetPath;
+  if (isBareFilename) {
+    if (trimmed.includes('..') || trimmed.includes('\0')) {
+      throw new Error(`Invalid backup filename: ${trimmed}`);
+    }
+    const paths = getPaths(opts);
+    targetPath = assertPathInside(paths.cardBackupsDir, path.join(paths.cardBackupsDir, trimmed));
+  } else {
+    targetPath = path.resolve(trimmed);
+  }
+  let stat;
+  try {
+    stat = fs.statSync(targetPath);
+  } catch {
+    throw new Error(`Backup file not found: ${targetPath}`);
+  }
+  if (!stat.isFile()) {
+    throw new Error(`Backup path is not a regular file: ${targetPath}`);
+  }
+  if (stat.size <= 0) {
+    throw new Error(`Backup file is empty: ${targetPath}`);
+  }
+  if (stat.size > MAX_RESTORE_BYTES) {
+    throw new Error(`Backup file exceeds maximum size of ${MAX_RESTORE_BYTES} bytes: ${targetPath}`);
+  }
+  return targetPath;
+}
+
 /**
  * Execute `card-cli.mjs` commands programmatically or from CLI.
  *
@@ -145,6 +210,80 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8 } = {}) {
 
   const opts = flags['data-dir'] ? { dataDir: flags['data-dir'] } : {};
   const asJson = Boolean(flags.json);
+
+  if (command === 'get') {
+    const { kind, id } = requireValidKindAndId(flags, 'get');
+    const card = getCard(kind, id, opts);
+    if (!card) {
+      throw new Error(`Card not found: ${kind}/${id}`);
+    }
+    if (flags.raw) {
+      return { exitCode: 0, stdout: card.rawMarkdown };
+    }
+    if (asJson) {
+      return {
+        exitCode: 0,
+        stdout: `${JSON.stringify({ ok: true, card, backups: listCardBackups(kind, id, opts) }, null, 2)}\n`,
+      };
+    }
+    const lines = [
+      `id: ${card.id}`,
+      `kind: ${card.kind}`,
+      `name: ${card.name}`,
+    ];
+    if (card.kind === 'character') lines.push(`defaultMode: ${card.defaultMode}`);
+    if (card.tagline) lines.push(`tagline: ${card.tagline}`);
+    if (card.kind === 'character' && card.anchor) lines.push(`anchor: ${card.anchor}`);
+    if (Array.isArray(card.tags) && card.tags.length > 0) lines.push(`tags: ${card.tags.join(', ')}`);
+    if (card.avatar) lines.push(`avatar: ${card.avatar}`);
+    lines.push(`filePath: ${card.filePath}`);
+    lines.push('---');
+    lines.push(card.body || '');
+    return { exitCode: 0, stdout: `${lines.join('\n')}\n` };
+  }
+
+  if (command === 'backup') {
+    const { kind, id } = requireValidKindAndId(flags, 'backup');
+    const backup = backupCard(kind, id, opts);
+    if (!backup) {
+      throw new Error(`Card not found: ${kind}/${id}`);
+    }
+    if (asJson) {
+      return {
+        exitCode: 0,
+        stdout: `${JSON.stringify({ ok: true, backup }, null, 2)}\n`,
+      };
+    }
+    return {
+      exitCode: 0,
+      stdout: `Backed up ${kind}/${id} to ${backup.filePath} (${backup.bytes} bytes).\n`,
+    };
+  }
+
+  if (command === 'restore') {
+    const { kind, id } = requireValidKindAndId(flags, 'restore');
+    const backupPath = resolveRestoreBackupPath(flags.file, opts);
+    const rawMarkdown = fs.readFileSync(backupPath, 'utf8');
+    const card = saveCard(
+      kind,
+      {
+        id,
+        createNew: false,
+        rawMarkdown,
+      },
+      opts,
+    );
+    if (asJson) {
+      return {
+        exitCode: 0,
+        stdout: `${JSON.stringify({ ok: true, restoredFrom: backupPath, card }, null, 2)}\n`,
+      };
+    }
+    return {
+      exitCode: 0,
+      stdout: `Restored ${kind}/${id} ("${card.name}") from ${backupPath}.\n`,
+    };
+  }
 
   if (command === 'list') {
     const kind = flags.kind ? String(flags.kind).trim() : '';
@@ -231,6 +370,32 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8 } = {}) {
       throw new Error('Creating a new card requires --name or --id');
     }
 
+    // Pre-validate --avatar-file before reading or mutating any card state
+    let avatarPath = '';
+    if (typeof flags['avatar-file'] === 'string' && flags['avatar-file'].trim()) {
+      avatarPath = path.resolve(flags['avatar-file'].trim());
+      let stat;
+      try {
+        stat = fs.statSync(avatarPath);
+      } catch {
+        throw new Error(`Avatar file not found: ${avatarPath}`);
+      }
+      if (!stat.isFile()) {
+        throw new Error(`Avatar path is not a regular file: ${avatarPath}`);
+      }
+      if (stat.size <= 0) {
+        throw new Error(`Avatar file is empty: ${avatarPath}`);
+      }
+      if (stat.size > MAX_AVATAR_BYTES) {
+        throw new Error(`Avatar exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB): ${avatarPath}`);
+      }
+    }
+
+    let backup = null;
+    if (flags.backup && existing) {
+      backup = backupCard(kind, existing.id, opts);
+    }
+
     let card = saveCard(
       kind,
       {
@@ -243,11 +408,7 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8 } = {}) {
     );
 
     let avatar = null;
-    if (typeof flags['avatar-file'] === 'string' && flags['avatar-file'].trim()) {
-      const avatarPath = path.resolve(flags['avatar-file'].trim());
-      if (!fs.existsSync(avatarPath)) {
-        throw new Error(`Avatar file not found: ${avatarPath}`);
-      }
+    if (avatarPath) {
       const buf = fs.readFileSync(avatarPath);
       const avatarRes = saveAvatar(
         {
@@ -280,11 +441,12 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8 } = {}) {
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, created: createNew, card, avatar, bound }, null, 2)}\n`,
+        stdout: `${JSON.stringify({ ok: true, created: createNew, card, backup, avatar, bound }, null, 2)}\n`,
       };
     }
 
     const parts = [`${createNew ? 'Created' : 'Updated'} ${kind} card "${card.name}" (id: ${card.id})`];
+    if (backup) parts.push(`backup saved (${backup.fileName})`);
     if (avatar) parts.push(`avatar set (${avatar.fileName})`);
     if (bound) parts.push(`bound to ${bound.scope} (injects on next message)`);
     return { exitCode: 0, stdout: `${parts.join(', ')}.\n` };

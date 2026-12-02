@@ -58,19 +58,26 @@ export function readTranscriptWindow(transcriptPath) {
 /**
  * Verify whether an injected `<agy_soul` `SYSTEM_MESSAGE` landed in the transcript at or after
  * `minStepIndex`. Returns `'found'`, `'missing'`, or `'unknown'` (fail-open when transcript is
- * absent, empty, unflushed, or truncated before `minStepIndex`).
+ * absent, empty, unflushed, truncated before `minStepIndex`, or when `minStepIndex < 0` on a
+ * multi-turn session where scanning from step 0 could falsely match an earlier turn).
  *
  * @param {string} transcriptPath
  * @param {number} [minStepIndex=0]
+ * @param {{ isMultiTurn?: boolean }} [opts]
  * @returns {'found' | 'missing' | 'unknown'}
  */
-export function verifyFullInjectionInTranscript(transcriptPath, minStepIndex = 0) {
+export function verifyFullInjectionInTranscript(transcriptPath, minStepIndex = 0, opts = {}) {
   try {
+    const minNum = parseOptionalNumber(minStepIndex);
+    const isUnknownStep = Number.isNaN(minNum) || minNum < 0;
+    if (isUnknownStep && opts?.isMultiTurn) {
+      return 'unknown';
+    }
+
     const win = readTranscriptWindow(transcriptPath);
     if (!win) return 'unknown';
 
-    const minNum = parseOptionalNumber(minStepIndex);
-    const effectiveMinStep = !Number.isNaN(minNum) && minNum >= 0 ? minNum : 0;
+    const effectiveMinStep = isUnknownStep ? 0 : minNum;
 
     const text = win.buf.toString('utf8');
     const lines = text.split(/\r?\n/);
@@ -190,9 +197,11 @@ export function computeDeliveryStatus({
     };
   }
 
+  const isMultiTurn =
+    (Number(runtime?.userTurnCount) || 0) > 1 || (Number(runtime?.lastStepCount) || 0) > 0;
   const verifyStatus = runtime?.lastFullInjectVerified
     ? 'found'
-    : verifyFullInjectionInTranscript(transcriptPath, stepIndex);
+    : verifyFullInjectionInTranscript(transcriptPath, stepIndex, { isMultiTurn });
 
   if (verifyStatus === 'found') {
     const turnCount = runtime?.userTurnCount || 1;

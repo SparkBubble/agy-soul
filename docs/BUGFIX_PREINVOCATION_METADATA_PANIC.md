@@ -2,8 +2,8 @@
 
 ## 1. Environment & Metadata
 
-- **Date**: 2026-11-30 (amended 2026-12-02 after upstream `v0.2.1` sync)
-- **Baseline Commit**: `bcc363d` (`agy-soul` `v0.1.0`) → synced with `5f20aa6` (`v0.2.1+`)
+- **Date**: 2026-11-30 (amended 2026-12-02 after upstream `v0.2.2` sync)
+- **Baseline Commit**: `bcc363d` (`agy-soul` `v0.1.0`) → synced with `02a996e` (`v0.2.2`)
 - **Host Environment**: Google Antigravity macOS (`darwin/arm64`), `language_server` `2.36.0` (`hub-2.36.0`), `agy` CLI `1.5.9`, Node.js `v22.20.0` (nvm)
 - **Affected Feature**: `PreInvocation` persona injection (`hooks/inject.mjs`)
 
@@ -20,7 +20,7 @@
 
 ## 3. Root Cause (Verified from `language_server.log`)
 
-Excerpt from `/Users/sean/Library/Logs/Antigravity/language_server.log` (lines 734–806):
+Excerpt from `~/Library/Logs/Antigravity/language_server.log` (lines 734–806):
 
 ```text
 E1130 10:48:18.513753 17942 hookcaller.go:56] hook "jsonhook__agy-soul_PreInvocation_0_0" panicked: type mismatch: cannot convert string to message

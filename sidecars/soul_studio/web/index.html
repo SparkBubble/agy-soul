@@ -314,16 +314,6 @@
                 <button
                   type="button"
                   class="btn-ghost btn-xs"
-                  id="btn-editor-ai-refine"
-                  data-i18n="ai.refineBtn"
-                  data-i18n-title="ai.refineTitle"
-                  title="Ask Gemini to refine or rewrite this card"
-                >
-                  ✨ AI Refine
-                </button>
-                <button
-                  type="button"
-                  class="btn-ghost btn-xs"
                   id="btn-editor-raw-toggle"
                   data-i18n="editor.rawToggle"
                   data-i18n-title="editor.rawToggleTitle"
@@ -369,54 +359,6 @@
               </div>
             </div>
 
-            <!-- AI-Native Card Generation Card (Image / Idea -> Gemini) -->
-            <div class="ai-gen-card" id="ai-gen-card" hidden>
-              <div class="ai-gen-head">
-                <span class="ai-gen-title" id="ai-gen-title" data-i18n="ai.genTitle">✨ Ask Gemini from Idea or Image</span>
-                <span class="pill-subtle" id="ai-gen-kind-label" data-i18n="card.characterKind">Character Card</span>
-              </div>
-              <textarea
-                id="ai-gen-prompt"
-                class="md-textarea"
-                rows="3"
-                data-i18n-placeholder="ai.promptPlaceholder"
-                placeholder="Describe personality, speaking style, or user background (attach an optional image — Gemini inspects it and sets the avatar automatically)…"
-              ></textarea>
-              <div class="ai-ref-row">
-                <label class="btn-subtle btn-xs file-btn" for="input-ai-ref-image" id="label-ai-ref-upload" data-i18n="ai.attachImage">
-                  🖼️ Attach Image
-                </label>
-                <input
-                  type="file"
-                  id="input-ai-ref-image"
-                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                  hidden
-                />
-                <div class="ai-ref-preview" id="ai-ref-preview-wrap" hidden>
-                  <img class="ai-ref-thumb" id="ai-ref-preview-img" data-i18n-alt="ai.refPreviewAlt" alt="Reference preview" />
-                  <span class="ai-ref-name" id="ai-ref-filename"></span>
-                  <button type="button" class="btn-ghost btn-xs" id="btn-ai-ref-clear" data-i18n="ai.removeRef">Remove</button>
-                </div>
-              </div>
-              <div class="ai-gen-footer">
-                <label class="ai-autobind-label">
-                  <input type="checkbox" id="ai-gen-autobind" checked />
-                  <span id="ai-gen-autobind-label" data-i18n="ai.autoBindChat">Bind to current chat after creating</span>
-                </label>
-                <button type="button" class="btn-primary btn-sm" id="btn-ai-gen-submit" data-i18n="ai.submitBtn">
-                  ✨ Send to Gemini
-                </button>
-              </div>
-              <div class="status-text" id="ai-gen-status" data-i18n="ai.statusDefault">Describe an idea or upload an image — no manual form filling needed</div>
-            </div>
-
-            <div class="manual-editor-toggle" id="manual-editor-toggle-bar" hidden>
-              <button type="button" class="btn-ghost btn-xs" id="btn-toggle-manual-editor" data-i18n="ai.manualExpand">
-                Manual Form / Raw .md ▾
-              </button>
-            </div>
-
-            <div class="manual-editor-body" id="manual-editor-body">
             <!-- Structured Metadata + Pure Markdown Mode -->
             <div id="editor-structured-view">
               <div class="meta-panel">
@@ -542,7 +484,6 @@
             <div class="editor-footer">
               <span class="status-text" id="editor-save-status" data-i18n="editor.shortcutHint">Supports Ctrl/Cmd + S quick save</span>
               <button type="button" class="btn-primary" id="btn-save-card" data-i18n="editor.saveCard">Save Card</button>
-            </div>
             </div>
           </div>
           </div>

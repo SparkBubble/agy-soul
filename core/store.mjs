@@ -16,7 +16,6 @@ import {
   getPaths,
   getWorkspaceLookupKey,
   isSafeAvatarFilename,
-  isSafeReferenceFilename,
   isSameWorkspacePath,
   isValidId,
   normalizeWorkspacePath,
@@ -29,7 +28,7 @@ export const CARD_KINDS = Object.freeze(['character', 'user']);
 export const VALID_MODES = Object.freeze(['companion', 'immersive']);
 export const MAX_FAVORITES = 12;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-export const MAX_REFERENCE_FILES = 20;
+export const MAX_CARD_BACKUPS = 20;
 export const INHERIT_SENTINEL = '__inherit__';
 export const DEFAULT_PENDING_DRAFT_TTL_MS = 30 * 60 * 1000;
 
@@ -903,17 +902,22 @@ export function resolveAvatarPath(fileName, opts = {}) {
   return resolveWhitelistedImage(fileName, paths.avatarsDir, isSafeAvatarFilename);
 }
 
-function pruneReferenceFiles(referencesDir, maxFiles = MAX_REFERENCE_FILES) {
+function getCardBackupPrefix(kind, id) {
+  return `${kind}-${id}.`;
+}
+
+function pruneCardBackups(backupsDir, kind, id, maxBackups = MAX_CARD_BACKUPS) {
   let names;
   try {
-    names = fs.readdirSync(referencesDir);
+    names = fs.readdirSync(backupsDir);
   } catch {
     return;
   }
+  const prefix = getCardBackupPrefix(kind, id);
   const files = [];
   for (const name of names) {
-    if (!isSafeReferenceFilename(name)) continue;
-    const fullPath = assertPathInside(referencesDir, path.join(referencesDir, name));
+    if (!name.startsWith(prefix) || !name.endsWith('.md')) continue;
+    const fullPath = assertPathInside(backupsDir, path.join(backupsDir, name));
     try {
       const stat = fs.statSync(fullPath);
       if (stat.isFile()) {
@@ -923,9 +927,9 @@ function pruneReferenceFiles(referencesDir, maxFiles = MAX_REFERENCE_FILES) {
       // Ignore concurrent removal
     }
   }
-  if (files.length <= maxFiles) return;
+  if (files.length <= maxBackups) return;
   files.sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
-  const toRemove = files.length - maxFiles;
+  const toRemove = files.length - maxBackups;
   for (let i = 0; i < toRemove; i += 1) {
     try {
       fs.unlinkSync(files[i].fullPath);
@@ -936,40 +940,79 @@ function pruneReferenceFiles(referencesDir, maxFiles = MAX_REFERENCE_FILES) {
 }
 
 /**
- * Validate and stage a reference image for AI card creation (`references/ref_<ts>_<hex>.<ext>`).
- * Automatically prunes oldest files beyond `MAX_REFERENCE_FILES`.
+ * Create an atomic timestamped backup snapshot of an existing card under `backups/cards/`.
+ * Returns `null` if the card does not exist. Automatically prunes oldest per-card snapshots
+ * beyond `MAX_CARD_BACKUPS`.
  *
- * @param {{ base64: string, mimeType?: string }} params
+ * @param {'character' | 'user'} kind
+ * @param {string} id
  * @param {object} [opts]
- * @returns {{ fileName: string, mimeType: string, size: number, filePath: string }}
+ * @returns {{ kind: string, id: string, fileName: string, filePath: string, bytes: number, createdAt: string } | null}
  */
-export function stageReferenceImage({ base64, mimeType = '' } = {}, opts = {}) {
-  const { buf, ext, mimeType: detectedMime } = decodeValidatedImage({ base64, mimeType, label: 'Reference' });
+export function backupCard(kind, id, opts = {}) {
+  assertValidKind(kind);
+  if (!isValidId(id)) {
+    throw new Error(`Invalid card id: ${String(id)}`);
+  }
+  const existing = getCard(kind, id, opts);
+  if (!existing) return null;
+
   const paths = getPaths(opts);
-  ensureDirSync(paths.referencesDir);
-  const fileName = `ref_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
-  const filePath = assertPathInside(paths.referencesDir, path.join(paths.referencesDir, fileName));
-  atomicWriteFileSync(filePath, buf);
-  pruneReferenceFiles(paths.referencesDir, MAX_REFERENCE_FILES);
+  ensureDirSync(paths.cardBackupsDir);
+  const createdAt = new Date().toISOString();
+  const stamp = createdAt.replace(/[:.]/g, '-');
+  const suffix = crypto.randomBytes(3).toString('hex');
+  const fileName = `${getCardBackupPrefix(kind, id)}${stamp}.${suffix}.md`;
+  const filePath = assertPathInside(paths.cardBackupsDir, path.join(paths.cardBackupsDir, fileName));
+  atomicWriteFileSync(filePath, existing.rawMarkdown);
+  pruneCardBackups(paths.cardBackupsDir, kind, id, MAX_CARD_BACKUPS);
+
   return {
+    kind,
+    id,
     fileName,
-    mimeType: detectedMime,
-    size: buf.length,
     filePath,
+    bytes: Buffer.byteLength(existing.rawMarkdown, 'utf8'),
+    createdAt,
   };
 }
 
 /**
- * Resolve a staged reference filename to a verified path inside referencesDir.
- * Returns null if the filename fails whitelist validation or escapes referencesDir.
+ * List saved backup snapshots for a card, sorted newest-first.
  *
- * @param {string} fileName
+ * @param {'character' | 'user'} kind
+ * @param {string} id
  * @param {object} [opts]
- * @returns {string | null}
+ * @returns {Array<{ fileName: string, filePath: string, size: number, mtimeMs: number }>}
  */
-export function resolveReferencePath(fileName, opts = {}) {
+export function listCardBackups(kind, id, opts = {}) {
+  assertValidKind(kind);
+  if (!isValidId(id)) {
+    throw new Error(`Invalid card id: ${String(id)}`);
+  }
   const paths = getPaths(opts);
-  return resolveWhitelistedImage(fileName, paths.referencesDir, isSafeReferenceFilename);
+  let names;
+  try {
+    names = fs.readdirSync(paths.cardBackupsDir);
+  } catch {
+    return [];
+  }
+  const prefix = getCardBackupPrefix(kind, id);
+  const items = [];
+  for (const name of names) {
+    if (!name.startsWith(prefix) || !name.endsWith('.md')) continue;
+    const fullPath = assertPathInside(paths.cardBackupsDir, path.join(paths.cardBackupsDir, name));
+    try {
+      const stat = fs.statSync(fullPath);
+      if (stat.isFile()) {
+        items.push({ fileName: name, filePath: fullPath, size: stat.size, mtimeMs: stat.mtimeMs });
+      }
+    } catch {
+      // Ignore concurrent removal
+    }
+  }
+  items.sort((a, b) => b.mtimeMs - a.mtimeMs || b.fileName.localeCompare(a.fileName));
+  return items;
 }
 
 function normalizeWorkspaceScopeMap(rawMap) {
