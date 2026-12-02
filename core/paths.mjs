@@ -59,6 +59,7 @@ export function resolveInstalledPluginName(opts = {}) {
 
 export const ID_REGEX = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const AVATAR_FILENAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}\.(png|jpg|jpeg|webp|svg)$/;
+export const REFERENCE_FILENAME_REGEX = /^ref_[0-9]{10,16}_[a-f0-9]{8}\.(png|jpg|jpeg|webp|svg)$/;
 const SAFE_CONV_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /**
@@ -93,6 +94,7 @@ export function getPaths(opts = {}) {
     usersDir: path.join(dataDir, 'users'),
     pairsDir: path.join(dataDir, 'pairs'),
     avatarsDir: path.join(dataDir, 'avatars'),
+    referencesDir: path.join(dataDir, 'references'),
     memoriesDir,
     sharedMemoriesDir: path.join(memoriesDir, 'shared'),
     pairMemoriesDir: path.join(memoriesDir, 'pairs'),
@@ -343,6 +345,20 @@ export function isSafeAvatarFilename(name) {
     return false;
   }
   return AVATAR_FILENAME_REGEX.test(name);
+}
+
+/**
+ * Strict whitelist validation for staged reference image filenames (`ref_<ts>_<hex>.<ext>`).
+ *
+ * @param {unknown} name
+ * @returns {boolean}
+ */
+export function isSafeReferenceFilename(name) {
+  if (typeof name !== 'string' || !name) return false;
+  if (name.includes('..') || name.includes('/') || name.includes('\\') || name.includes('\0')) {
+    return false;
+  }
+  return REFERENCE_FILENAME_REGEX.test(name);
 }
 
 /**

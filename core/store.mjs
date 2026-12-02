@@ -16,6 +16,7 @@ import {
   getPaths,
   getWorkspaceLookupKey,
   isSafeAvatarFilename,
+  isSafeReferenceFilename,
   isSameWorkspacePath,
   isValidId,
   normalizeWorkspacePath,
@@ -28,6 +29,7 @@ export const CARD_KINDS = Object.freeze(['character', 'user']);
 export const VALID_MODES = Object.freeze(['companion', 'immersive']);
 export const MAX_FAVORITES = 12;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+export const MAX_REFERENCE_FILES = 20;
 export const INHERIT_SENTINEL = '__inherit__';
 export const DEFAULT_PENDING_DRAFT_TTL_MS = 30 * 60 * 1000;
 
@@ -779,6 +781,57 @@ function detectSafeImageFormat(buf) {
   throw new Error('Unsupported or invalid avatar image format (expected PNG, JPEG, WebP, or safe SVG)');
 }
 
+function decodeValidatedImage({ base64, mimeType = '', label = 'Avatar' } = {}) {
+  if (typeof base64 !== 'string' || !base64.trim()) {
+    throw new Error(`${label} base64 payload is required`);
+  }
+
+  let dataPart = base64.trim();
+  let embeddedMime = '';
+  const dataUrlMatch = /^data:([^;,]+);base64,([\s\S]*)$/i.exec(dataPart);
+  if (dataUrlMatch) {
+    embeddedMime = dataUrlMatch[1];
+    dataPart = dataUrlMatch[2];
+  }
+  const cleanB64 = dataPart.replace(/\s+/g, '');
+  if (cleanB64.length > Math.ceil((MAX_AVATAR_BYTES * 4) / 3) + 16) {
+    throw new Error(`${label} exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB)`);
+  }
+
+  const buf = Buffer.from(cleanB64, 'base64');
+  if (buf.length === 0) {
+    throw new Error(`${label} payload decoded to empty buffer`);
+  }
+  if (buf.length > MAX_AVATAR_BYTES) {
+    throw new Error(`${label} exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB)`);
+  }
+
+  const detected = detectSafeImageFormat(buf);
+  const declared = normalizeDeclaredMime(mimeType || embeddedMime);
+  if (declared && declared !== detected.mimeType) {
+    throw new Error(`${label} MIME type mismatch: declared ${declared}, detected ${detected.mimeType}`);
+  }
+
+  return { buf, ext: detected.ext, mimeType: detected.mimeType };
+}
+
+function resolveWhitelistedImage(fileName, dirPath, validator) {
+  if (!validator(fileName)) {
+    return null;
+  }
+  try {
+    const candidate = assertPathInside(dirPath, path.join(dirPath, fileName));
+    if (fs.existsSync(candidate) && fs.existsSync(dirPath)) {
+      const realRoot = fs.realpathSync(dirPath);
+      const realTarget = fs.realpathSync(candidate);
+      assertPathInside(realRoot, realTarget);
+    }
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Validate and atomically save an avatar for a card, cleaning stale extensions
  * and updating the card frontmatter `avatar` field.
@@ -795,46 +848,19 @@ export function saveAvatar({ kind, id, mimeType = '', base64 }, opts = {}) {
   if (!card) {
     throw new Error(`Card not found: ${kind}/${id}`);
   }
-  if (typeof base64 !== 'string' || !base64.trim()) {
-    throw new Error('Avatar base64 payload is required');
-  }
 
-  let dataPart = base64.trim();
-  let embeddedMime = '';
-  const dataUrlMatch = /^data:([^;,]+);base64,([\s\S]*)$/i.exec(dataPart);
-  if (dataUrlMatch) {
-    embeddedMime = dataUrlMatch[1];
-    dataPart = dataUrlMatch[2];
-  }
-  const cleanB64 = dataPart.replace(/\s+/g, '');
-  if (cleanB64.length > Math.ceil((MAX_AVATAR_BYTES * 4) / 3) + 16) {
-    throw new Error(`Avatar exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB)`);
-  }
-
-  const buf = Buffer.from(cleanB64, 'base64');
-  if (buf.length === 0) {
-    throw new Error('Avatar payload decoded to empty buffer');
-  }
-  if (buf.length > MAX_AVATAR_BYTES) {
-    throw new Error(`Avatar exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB)`);
-  }
-
-  const detected = detectSafeImageFormat(buf);
-  const declared = normalizeDeclaredMime(mimeType || embeddedMime);
-  if (declared && declared !== detected.mimeType) {
-    throw new Error(`Avatar MIME type mismatch: declared ${declared}, detected ${detected.mimeType}`);
-  }
+  const { buf, ext, mimeType: detectedMime } = decodeValidatedImage({ base64, mimeType, label: 'Avatar' });
 
   const paths = getPaths(opts);
   ensureDirSync(paths.avatarsDir);
-  const fileName = `${kind}-${id}.${detected.ext}`;
+  const fileName = `${kind}-${id}.${ext}`;
   const filePath = assertPathInside(paths.avatarsDir, path.join(paths.avatarsDir, fileName));
   atomicWriteFileSync(filePath, buf);
 
   // Clean stale extensions for <kind>-<id>.*
   const exts = ['png', 'jpg', 'jpeg', 'webp', 'svg'];
   for (const otherExt of exts) {
-    if (otherExt === detected.ext) continue;
+    if (otherExt === ext) continue;
     const stalePath = assertPathInside(paths.avatarsDir, path.join(paths.avatarsDir, `${kind}-${id}.${otherExt}`));
     if (fs.existsSync(stalePath)) {
       try {
@@ -857,7 +883,7 @@ export function saveAvatar({ kind, id, mimeType = '', base64 }, opts = {}) {
 
   return {
     fileName,
-    mimeType: detected.mimeType,
+    mimeType: detectedMime,
     size: buf.length,
     filePath,
     card: updatedCard,
@@ -873,21 +899,77 @@ export function saveAvatar({ kind, id, mimeType = '', base64 }, opts = {}) {
  * @returns {string | null}
  */
 export function resolveAvatarPath(fileName, opts = {}) {
-  if (!isSafeAvatarFilename(fileName)) {
-    return null;
-  }
   const paths = getPaths(opts);
+  return resolveWhitelistedImage(fileName, paths.avatarsDir, isSafeAvatarFilename);
+}
+
+function pruneReferenceFiles(referencesDir, maxFiles = MAX_REFERENCE_FILES) {
+  let names;
   try {
-    const candidate = assertPathInside(paths.avatarsDir, path.join(paths.avatarsDir, fileName));
-    if (fs.existsSync(candidate) && fs.existsSync(paths.avatarsDir)) {
-      const realRoot = fs.realpathSync(paths.avatarsDir);
-      const realTarget = fs.realpathSync(candidate);
-      assertPathInside(realRoot, realTarget);
-    }
-    return candidate;
+    names = fs.readdirSync(referencesDir);
   } catch {
-    return null;
+    return;
   }
+  const files = [];
+  for (const name of names) {
+    if (!isSafeReferenceFilename(name)) continue;
+    const fullPath = assertPathInside(referencesDir, path.join(referencesDir, name));
+    try {
+      const stat = fs.statSync(fullPath);
+      if (stat.isFile()) {
+        files.push({ name, fullPath, mtimeMs: stat.mtimeMs });
+      }
+    } catch {
+      // Ignore concurrent removal
+    }
+  }
+  if (files.length <= maxFiles) return;
+  files.sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
+  const toRemove = files.length - maxFiles;
+  for (let i = 0; i < toRemove; i += 1) {
+    try {
+      fs.unlinkSync(files[i].fullPath);
+    } catch {
+      // Ignore concurrent removal
+    }
+  }
+}
+
+/**
+ * Validate and stage a reference image for AI card creation (`references/ref_<ts>_<hex>.<ext>`).
+ * Automatically prunes oldest files beyond `MAX_REFERENCE_FILES`.
+ *
+ * @param {{ base64: string, mimeType?: string }} params
+ * @param {object} [opts]
+ * @returns {{ fileName: string, mimeType: string, size: number, filePath: string }}
+ */
+export function stageReferenceImage({ base64, mimeType = '' } = {}, opts = {}) {
+  const { buf, ext, mimeType: detectedMime } = decodeValidatedImage({ base64, mimeType, label: 'Reference' });
+  const paths = getPaths(opts);
+  ensureDirSync(paths.referencesDir);
+  const fileName = `ref_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
+  const filePath = assertPathInside(paths.referencesDir, path.join(paths.referencesDir, fileName));
+  atomicWriteFileSync(filePath, buf);
+  pruneReferenceFiles(paths.referencesDir, MAX_REFERENCE_FILES);
+  return {
+    fileName,
+    mimeType: detectedMime,
+    size: buf.length,
+    filePath,
+  };
+}
+
+/**
+ * Resolve a staged reference filename to a verified path inside referencesDir.
+ * Returns null if the filename fails whitelist validation or escapes referencesDir.
+ *
+ * @param {string} fileName
+ * @param {object} [opts]
+ * @returns {string | null}
+ */
+export function resolveReferencePath(fileName, opts = {}) {
+  const paths = getPaths(opts);
+  return resolveWhitelistedImage(fileName, paths.referencesDir, isSafeReferenceFilename);
 }
 
 function normalizeWorkspaceScopeMap(rawMap) {

@@ -381,6 +381,31 @@ const UI_I18N = {
     'toast.pillError': '状态栏胶囊连接异常',
     'toast.pillStandby': '未检测到可用 CDP 端口，当前处于待机',
     'toast.pillRefreshFailed': '刷新胶囊状态失败',
+    'toast.feedbackSavedHint': '已保存',
+    'ai.refineBtn': '✨ AI 润色',
+    'ai.refineTitle': '让 Gemini 帮我润色或改写当前卡片',
+    'ai.genTitle': '✨ 让 Gemini 从想法或图片生成',
+    'ai.promptPlaceholder': '描述角色气质、说话方式、或用户背景（可搭配参考图，Gemini 会自动看图写卡并设为头像）…',
+    'ai.attachImage': '🖼️ 附加参考图',
+    'ai.refPreviewAlt': '参考图预览',
+    'ai.removeRef': '移除',
+    'ai.autoBindChat': '生成后装配到当前对话',
+    'ai.submitBtn': '✨ 发给 Gemini 生成',
+    'ai.submittingBtn': '发送中…',
+    'ai.statusDefault': '直接说出你的想法或上传图片，无需手填繁琐表单',
+    'ai.statusRefReady': '参考图已就绪，点击「发给 Gemini 生成」即可看图写卡并设为头像',
+    'ai.statusSending': '正在发送给 Gemini…',
+    'ai.statusSent': '已发给 Gemini！生成落盘后卡片库会自动刷新',
+    'ai.statusCopiedFallback': '未能直连当前对话，已复制生成指令到剪贴板，请直接粘贴发送',
+    'ai.statusFallback': '未能直连当前对话，请在聊天框中描述想法或图片让 Gemini 生成',
+    'ai.manualCollapse': '收起手动表单 ▴',
+    'ai.manualExpand': '手动填写表单 / 原始 .md ▾',
+    'toast.refTooLarge': '参考图超过 2MB 上限',
+    'toast.refStaged': '参考图已暂存',
+    'toast.aiPromptRequired': '请先输入想法或附加一张参考图',
+    'toast.aiSent': '已发给 Gemini，生成完成后将自动同步到卡片库',
+    'toast.aiCopiedFallback': '未能直连对话，已复制生成指令，请粘贴到聊天框发送',
+    'toast.aiFailed': '发送失败',
 
     // Compat & Updater
     'compat.badgeDegraded':
@@ -753,6 +778,31 @@ const UI_I18N = {
     'toast.pillError': 'Composer pill connection error',
     'toast.pillStandby': 'No reachable CDP port detected; pill is in standby',
     'toast.pillRefreshFailed': 'Failed to refresh pill status',
+    'toast.feedbackSavedHint': 'Saved',
+    'ai.refineBtn': '✨ AI Refine',
+    'ai.refineTitle': 'Ask Gemini to refine or rewrite this card',
+    'ai.genTitle': '✨ Ask Gemini from Idea or Image',
+    'ai.promptPlaceholder': 'Describe personality, speaking style, or user background (attach an optional image — Gemini inspects it and sets the avatar automatically)…',
+    'ai.attachImage': '🖼️ Attach Image',
+    'ai.refPreviewAlt': 'Reference preview',
+    'ai.removeRef': 'Remove',
+    'ai.autoBindChat': 'Bind to current chat after creating',
+    'ai.submitBtn': '✨ Send to Gemini',
+    'ai.submittingBtn': 'Sending…',
+    'ai.statusDefault': 'Describe an idea or upload an image — no manual form filling needed',
+    'ai.statusRefReady': 'Reference image staged — click "Send to Gemini" to inspect and set avatar',
+    'ai.statusSending': 'Sending request to Gemini…',
+    'ai.statusSent': 'Sent to Gemini! Library refreshes automatically once saved',
+    'ai.statusCopiedFallback': 'Direct chat unavailable; copied prompt to clipboard — paste in chat to generate',
+    'ai.statusFallback': 'Direct chat unavailable; describe your idea or image in chat for Gemini to generate',
+    'ai.manualCollapse': 'Collapse Manual Form ▴',
+    'ai.manualExpand': 'Manual Form / Raw .md ▾',
+    'toast.refTooLarge': 'Reference image exceeds the 2MB limit',
+    'toast.refStaged': 'Reference image staged',
+    'toast.aiPromptRequired': 'Please enter an idea or attach a reference image first',
+    'toast.aiSent': 'Sent to Gemini; library syncs automatically when ready',
+    'toast.aiCopiedFallback': 'Direct chat unavailable; prompt copied to clipboard',
+    'toast.aiFailed': 'Failed to send to Gemini',
 
     // Compat & Updater
     'compat.badgeDegraded':
@@ -879,6 +929,10 @@ function applyStaticI18n() {
       const key = el.dataset?.i18nAriaLabel;
       if (key) el.setAttribute('aria-label', uiT(key));
     });
+    document.querySelectorAll('[data-i18n-alt]').forEach((el) => {
+      const key = el.dataset?.i18nAlt;
+      if (key) el.alt = uiT(key);
+    });
   }
   // Direct ID updates so minimal DOM harnesses without querySelectorAll stay synced too
   const directTextMap = {
@@ -890,6 +944,7 @@ function applyStaticI18n() {
     'btn-scope-global': 'scope.global',
     'btn-save-pair': 'pair.saveBtn',
     'btn-lib-new': 'library.newBtn',
+    'btn-editor-ai-refine': 'ai.refineBtn',
     'btn-editor-raw-toggle': 'editor.rawToggle',
     'btn-editor-clone': 'editor.clone',
     'btn-editor-delete': 'common.delete',
@@ -899,6 +954,10 @@ function applyStaticI18n() {
     'btn-unsaved-save-continue': 'editor.saveAndContinue',
     'btn-unsaved-discard': 'editor.discardChanges',
     'btn-unsaved-cancel': 'common.cancel',
+    'ai-gen-title': 'ai.genTitle',
+    'label-ai-ref-upload': 'ai.attachImage',
+    'btn-ai-ref-clear': 'ai.removeRef',
+    'ai-gen-autobind-label': 'ai.autoBindChat',
     'label-avatar-upload': 'editor.uploadAvatar',
     'btn-clear-avatar': 'editor.removeAvatar',
     'btn-insert-skeleton': 'editor.insertSkeleton',
@@ -952,6 +1011,16 @@ const state = {
     dirty: false,
     confirmDelete: false,
     pendingAction: null,
+  },
+  aiGen: {
+    open: false,
+    prompt: '',
+    refFilePath: '',
+    refFileName: '',
+    refUrl: '',
+    sending: false,
+    statusKey: 'ai.statusDefault',
+    manualExpanded: true,
   },
   journal: {
     subview: 'journal', // 'journal' | 'core' | 'shared'
@@ -1435,12 +1504,12 @@ async function applyStudioIntent(intent) {
 
   if (tab === 'library') {
     const kind = intent.kind === 'user' ? 'user' : 'character';
-    if (action === 'new') {
+    if (action === 'new' || action === 'ai-new') {
+      const aiFirst = action === 'ai-new';
       guardUnsavedEditor(() => {
         state.libKind = kind;
         switchTab('library');
-        startNewCardEditor(kind);
-        $('field-card-name')?.focus();
+        startNewCardEditor(kind, { aiFirst });
       });
       return;
     }
@@ -2116,7 +2185,54 @@ function guardUnsavedEditor(actionFn) {
   $('editor-unsaved-confirm')?.scrollIntoView?.({ block: 'nearest' });
 }
 
+function renderAiGenPanel() {
+  const ai = state.aiGen;
+  const cardEl = $('ai-gen-card');
+  const toggleBar = $('manual-editor-toggle-bar');
+  const manualBody = $('manual-editor-body');
+  if (!cardEl || !manualBody) return;
+
+  cardEl.hidden = !ai.open;
+  const kindLabelEl = $('ai-gen-kind-label');
+  if (kindLabelEl) {
+    kindLabelEl.textContent = state.editor.kind === 'character' ? uiT('card.characterKind') : uiT('card.userKind');
+  }
+  const promptInput = $('ai-gen-prompt');
+  if (promptInput && document.activeElement !== promptInput && promptInput.value !== ai.prompt) {
+    promptInput.value = ai.prompt;
+  }
+
+  const hasRef = Boolean(ai.refFilePath);
+  const previewWrap = $('ai-ref-preview-wrap');
+  if (previewWrap) previewWrap.hidden = !hasRef;
+  if (hasRef) {
+    if ($('ai-ref-preview-img')) $('ai-ref-preview-img').src = ai.refUrl;
+    if ($('ai-ref-filename')) $('ai-ref-filename').textContent = ai.refFileName || 'reference';
+  }
+  const submitBtn = $('btn-ai-gen-submit');
+  if (submitBtn) {
+    submitBtn.disabled = ai.sending;
+    submitBtn.textContent = ai.sending ? uiT('ai.submittingBtn') : uiT('ai.submitBtn');
+  }
+  const statusEl = $('ai-gen-status');
+  if (statusEl) {
+    statusEl.textContent = uiT(ai.statusKey || 'ai.statusDefault');
+  }
+
+  if (toggleBar) {
+    toggleBar.hidden = !ai.open;
+  }
+  const expanded = !ai.open || ai.manualExpanded;
+  manualBody.hidden = !expanded;
+  const toggleBtn = $('btn-toggle-manual-editor');
+  if (toggleBtn) {
+    toggleBtn.textContent = expanded ? uiT('ai.manualCollapse') : uiT('ai.manualExpand');
+  }
+}
+
 function loadCardIntoEditor(kind, card) {
+  state.aiGen.open = false;
+  state.aiGen.manualExpanded = true;
   state.editor = {
     kind,
     id: card.id,
@@ -2140,7 +2256,15 @@ function loadCardIntoEditor(kind, card) {
   renderLibraryList();
 }
 
-function startNewCardEditor(kind) {
+function startNewCardEditor(kind, { aiFirst = true } = {}) {
+  state.aiGen.open = true;
+  state.aiGen.manualExpanded = !aiFirst;
+  state.aiGen.prompt = '';
+  state.aiGen.refFilePath = '';
+  state.aiGen.refFileName = '';
+  state.aiGen.refUrl = '';
+  state.aiGen.sending = false;
+  state.aiGen.statusKey = 'ai.statusDefault';
   state.editor = {
     kind,
     id: '',
@@ -2162,7 +2286,11 @@ function startNewCardEditor(kind) {
   };
   renderEditorForm();
   renderLibraryList();
-  $('field-card-name')?.focus();
+  if (aiFirst) {
+    $('ai-gen-prompt')?.focus?.();
+  } else {
+    $('field-card-name')?.focus?.();
+  }
 }
 
 function updateEditorMetrics() {
@@ -2188,11 +2316,18 @@ function renderEditorForm() {
   $('editor-id-label').textContent = ed.isNew ? uiT('editor.newCardId') : ed.id;
 
   // Buttons state
+  const refineBtn = $('btn-editor-ai-refine');
+  if (refineBtn) {
+    refineBtn.hidden = ed.isNew;
+    refineBtn.classList.toggle('is-active', !ed.isNew && state.aiGen.open);
+  }
   const rawBtn = $('btn-editor-raw-toggle');
   rawBtn.classList.toggle('is-active', ed.rawMode);
   rawBtn.disabled = ed.isNew;
   $('btn-editor-clone').disabled = ed.isNew;
   $('btn-editor-delete').disabled = ed.isNew;
+
+  renderAiGenPanel();
 
   // Inline delete confirm & unsaved draft guard
   const confirmEl = $('editor-delete-confirm');
@@ -3838,6 +3973,38 @@ function bindEvents() {
     state.editor.rawMode = !state.editor.rawMode;
     renderEditorForm();
   });
+  $('btn-editor-ai-refine')?.addEventListener('click', () => {
+    if (state.editor.isNew) return;
+    state.aiGen.open = !state.aiGen.open;
+    state.aiGen.manualExpanded = true;
+    renderEditorForm();
+    if (state.aiGen.open) {
+      $('ai-gen-prompt')?.focus?.();
+    }
+  });
+  $('btn-toggle-manual-editor')?.addEventListener('click', () => {
+    state.aiGen.manualExpanded = !state.aiGen.manualExpanded;
+    renderAiGenPanel();
+    if (state.aiGen.manualExpanded) {
+      $('field-card-name')?.focus?.();
+    }
+  });
+  $('ai-gen-prompt')?.addEventListener('input', (e) => {
+    state.aiGen.prompt = e.target.value;
+  });
+  $('input-ai-ref-image')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) void handleAiRefUpload(file);
+  });
+  $('btn-ai-ref-clear')?.addEventListener('click', () => {
+    state.aiGen.refFilePath = '';
+    state.aiGen.refFileName = '';
+    state.aiGen.refUrl = '';
+    state.aiGen.statusKey = 'ai.statusDefault';
+    renderAiGenPanel();
+  });
+  $('btn-ai-gen-submit')?.addEventListener('click', () => void handleAiGenerateCard());
   $('btn-editor-clone').addEventListener('click', () => void handleCloneCard());
   $('btn-editor-delete').addEventListener('click', () => {
     if (state.editor.isNew) return;
@@ -3857,6 +4024,129 @@ function bindEvents() {
     if (file) void handleAvatarUpload(file);
   });
   $('btn-clear-avatar').addEventListener('click', () => void handleClearAvatar());
+
+  // AI-Native Card Generation helpers
+  async function handleAiRefUpload(file) {
+    if (!file) return;
+    if (file.size > MAX_AVATAR_BYTES) {
+      showToast(uiT('toast.refTooLarge'), true);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await postApi('/api/cards/stage-reference', {
+          mimeType: file.type || '',
+          base64: String(reader.result || ''),
+        });
+        state.aiGen.refFilePath = res.filePath || '';
+        state.aiGen.refFileName = res.fileName || file.name || 'reference';
+        state.aiGen.refUrl = res.url || '';
+        state.aiGen.statusKey = 'ai.statusRefReady';
+        renderAiGenPanel();
+        showToast(uiT('toast.refStaged'));
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function buildAiGenerateInstruction() {
+    const ai = state.aiGen;
+    const ed = state.editor;
+    const lang = getUiLang();
+    const kind = ed.kind === 'user' ? 'user' : 'character';
+    const isUpdate = !ed.isNew && Boolean(ed.id);
+    const autoBind = Boolean($('ai-gen-autobind')?.checked) && Boolean(state.conversationId);
+    const idea = ai.prompt.trim();
+    const cliPath = state.bootstrap?.cardCliPath || 'scripts/card-cli.mjs';
+
+    const cmdFlags = [
+      `--kind ${kind}`,
+      ...(isUpdate ? [`--id "${ed.id}"`] : ['--name "<Card Name>"']),
+      '--tagline "<One-line tagline>"',
+      ...(kind === 'character' ? ['--mode companion', '--anchor "<One-line light anchor>"'] : []),
+      '--tags "<comma,separated,tags>"',
+      ...(ai.refFilePath ? [`--avatar-file "${ai.refFilePath}"`] : []),
+      ...(autoBind ? [`--bind conversation --conv "${state.conversationId}"`] : []),
+    ];
+
+    if (lang === 'zh-CN') {
+      const lines = [
+        isUpdate
+          ? `请使用 agy-soul 技能（skills/soul/SKILL.md）帮我润色/更新现有的${kind === 'character' ? '角色卡' : '用户卡'}（id: \`${ed.id}\`，当前名称：「${ed.name || ed.id}」）。`
+          : `请使用 agy-soul 技能（skills/soul/SKILL.md）帮我生成一张新的${kind === 'character' ? '角色卡' : '用户卡'}。`,
+      ];
+      if (idea) {
+        lines.push(`我的想法 / 要求：${idea}`);
+      }
+      if (ai.refFilePath) {
+        lines.push(
+          `请先用 read_file 查看这张参考图，提取人物气质、视觉特征、口吻与人设细节：\`${ai.refFilePath}\``,
+        );
+      }
+      lines.push(
+        `完成后请执行 \`node "${cliPath}" save ${cmdFlags.join(' ')} --stdin\` 原子保存纯自由 Markdown 正文（可自由使用 {{char}} 与 {{user}} 宏）。`,
+      );
+      return lines.join('\n\n');
+    }
+
+    const lines = [
+      isUpdate
+        ? `Please use the agy-soul skill (skills/soul/SKILL.md) to refine/update my existing ${kind} card (id: \`${ed.id}\`, current name: "${ed.name || ed.id}").`
+        : `Please use the agy-soul skill (skills/soul/SKILL.md) to generate a new ${kind} card.`,
+    ];
+    if (idea) {
+      lines.push(`Idea / requirements: ${idea}`);
+    }
+    if (ai.refFilePath) {
+      lines.push(
+        `First inspect this reference image via read_file to extract appearance cues, vibe, voice, and personality traits: \`${ai.refFilePath}\``,
+      );
+    }
+    lines.push(
+      `Then save the free-form Markdown body atomically via \`node "${cliPath}" save ${cmdFlags.join(' ')} --stdin\` (feel free to use {{char}} and {{user}} macros).`,
+    );
+    return lines.join('\n\n');
+  }
+
+  async function handleAiGenerateCard() {
+    const ai = state.aiGen;
+    if (ai.sending) return;
+    if (!ai.prompt.trim() && !ai.refFilePath) {
+      showToast(uiT('toast.aiPromptRequired'), true);
+      $('ai-gen-prompt')?.focus?.();
+      return;
+    }
+
+    const instruction = buildAiGenerateInstruction();
+    ai.sending = true;
+    ai.statusKey = 'ai.statusSending';
+    renderAiGenPanel();
+
+    try {
+      if (state.conversationId) {
+        await postApi('/_sidecar/send-message', {
+          conversationId: state.conversationId,
+          message: instruction,
+        });
+      } else {
+        await postApi('/_sidecar/new-conversation', {
+          message: instruction,
+        });
+      }
+      ai.statusKey = 'ai.statusSent';
+      showToast(uiT('toast.aiSent'));
+    } catch {
+      const copied = await copyText(instruction);
+      ai.statusKey = copied ? 'ai.statusCopiedFallback' : 'ai.statusFallback';
+      showToast(copied ? uiT('toast.aiCopiedFallback') : uiT('toast.aiFailed'), !copied);
+    } finally {
+      ai.sending = false;
+      renderAiGenPanel();
+    }
+  }
 
   // Structured Editor Fields (update draft without re-rendering textarea!)
   $('field-card-name').addEventListener('input', (e) => {

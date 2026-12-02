@@ -3598,4 +3598,43 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(bootDropped.json.deliveryStatus.state, 'drop_detected');
     assert.equal(bootDropped.json.deliveryStatus.tone, 'error');
   });
+
+  it('supports /api/cards/stage-reference, GET /api/reference, cardCliPath, and bilingual AI card UI controls', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({ dataDir, token: 'ai-card-tok' });
+    const headers = { 'X-Sidecar-Token': 'ai-card-tok' };
+
+    // 1. bootstrap exposes cardCliPath
+    const boot = await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    assert.equal(boot.status, 200);
+    assert.ok(typeof boot.json.cardCliPath === 'string' && boot.json.cardCliPath.endsWith('scripts/card-cli.mjs'));
+
+    // 2. Stage a reference image and serve it via GET /api/reference
+    const staged = await studio.inject({
+      method: 'POST',
+      url: '/api/cards/stage-reference',
+      headers,
+      body: { mimeType: 'image/png', base64: TINY_PNG_BASE64 },
+    });
+    assert.equal(staged.status, 200);
+    assert.equal(staged.json.ok, true);
+    assert.match(staged.json.fileName, /^ref_\d+_[a-f0-9]{8}\.png$/);
+    assert.match(staged.json.url, /^\/api\/reference\?file=/);
+
+    const fetchedRef = await studio.inject({ method: 'GET', url: staged.json.url });
+    assert.equal(fetchedRef.status, 200);
+    assert.equal(fetchedRef.contentType, 'image/png');
+    assert.ok(Buffer.isBuffer(fetchedRef.body) && fetchedRef.body.length > 0);
+
+    // Reject path traversal
+    const badRef = await studio.inject({ method: 'GET', url: '/api/reference?file=../avatars/evil.png' });
+    assert.equal(badRef.status, 400);
+
+    // 3. Static UI exposes AI-native card creation elements cleanly in default English
+    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
+    assert.match(html, /id="ai-gen-card"/);
+    assert.match(html, /id="btn-editor-ai-refine"/);
+    assert.match(html, /id="btn-ai-gen-submit"/);
+    assert.match(html, /id="manual-editor-body"/);
+  });
 });

@@ -173,8 +173,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       tier3Hint: '已就绪：点击右上角 ··· → Plugins → Soul Studio（2.36 点击右侧 +）即可直达',
       btnEditCard: '✏️ 编辑当前卡',
       tipEditCard: '在右侧半屏面板中编辑当前生效卡片',
-      btnNewCard: '＋ 添加新卡',
-      tipNewCard: '在右侧半屏面板中创建新角色卡或用户卡',
+      btnNewCard: '✨ AI 造卡',
+      tipNewCard: '在右侧半屏面板中让 Gemini 从想法或图片生成新卡片',
       btnSidePanel: '⚙ 半屏面板',
       tipSidePanel: '打开右侧半屏 Soul Studio（管理项目默认、全局默认与完整记忆）',
       tipLangToggle: '切换界面语言 (中/EN)',
@@ -244,8 +244,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       tier3Hint: 'Ready: click ··· → Plugins → Soul Studio at top-right (or + on 2.36) to open',
       btnEditCard: '✏️ Edit Card',
       tipEditCard: 'Edit active card in the side panel',
-      btnNewCard: '＋ New Card',
-      tipNewCard: 'Create a new character or user card in the side panel',
+      btnNewCard: '✨ New Card',
+      tipNewCard: 'Open Soul Studio to generate a new card with Gemini or edit manually',
       btnSidePanel: '⚙ Side Panel',
       tipSidePanel: 'Open Soul Studio side panel (workspace/global defaults & memory)',
       tipLangToggle: 'Switch interface language (中/EN)',
@@ -1875,7 +1875,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     newBtn.addEventListener('click', function () {
       callRpc('studio.intent', {
         tab: 'library',
-        action: 'new',
+        action: 'ai-new',
         kind: 'character',
         conversationId: convId,
       })

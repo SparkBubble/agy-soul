@@ -5,6 +5,16 @@ All notable changes to `agy-soul` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Two-Layer Live Injection Delivery Feedback (`core/delivery.mjs`, Soul Studio header + Composer Pill)**: Displays ground-truth injection status (`Vanilla`, `Pending`, `Injected · Verified`, `Not detected · Check settings`) in both the Studio header and composer pill/popover, auto-syncs when runtime or transcript files update via `/api/sync/status` `deliveryFingerprint`, and provides immediate timing-aware toasts/hints on every card, mode, pause, favorite, and draft action.
+- **Silent-Drop Transcript Verification & Bounded Auto-Retry (`hooks/inject.mjs`, `core/delivery.mjs`)**: Verifies `<agy_soul>` landing in `transcriptPath` with a `lastFullInjectVerified` latch and triggers one bounded metadata-free auto-retry (`reason = 'retry'`) if a host drop is detected.
+- **AI-Native Card Creation (`scripts/card-cli.mjs`, `/api/cards/stage-reference`, `/api/reference`, `skills/soul/SKILL.md`)**: Supports staging optional reference images and asking Gemini to create or refine free-form Markdown cards from an idea or image directly from Soul Studio Library (`✨ AI Refine` / AI-first new card panel) or the composer pill (`action: 'ai-new'`).
+
+### Fixed
+- **macOS `2.36.0` Metadata Shield & Quiet Hook Execution (`core/host-compat.mjs`, `hooks.json`)**: Automatically shields `2.36.0` on `darwin` (where `hub-2.36.0` triggers `ScrubInternalFields` panics on non-empty `metadata`) while preserving Linux `2.36.x` inline badges, and invokes `PreInvocation` with `node --no-warnings=ExperimentalWarning` to eliminate Node 22 SQLite stderr log spam.
+
 ## [0.2.1] - 2026-12-01
 
 ### Added

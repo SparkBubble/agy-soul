@@ -9,7 +9,7 @@
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "打开 Soul Studio 灵魂人格面板",
-    "帮我新建一张纯 Markdown 角色人格卡",
+    "根据我的想法或图片帮我生成一张角色/用户人格卡",
     "查看并切换当前对话的灵魂人格设置"
   ]
 }

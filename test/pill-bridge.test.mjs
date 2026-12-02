@@ -2255,5 +2255,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.ok(script.includes('delivery-pill'));
     assert.ok(script.includes('buildMutationHint'));
     assert.ok(script.includes('hintPendingInject'));
+    assert.ok(script.includes("action: 'ai-new'"));
   });
 });

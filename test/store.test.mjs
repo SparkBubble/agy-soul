@@ -25,6 +25,7 @@ import {
   getPaths,
   getWorkspaceLookupKey,
   isSafeAvatarFilename,
+  isSafeReferenceFilename,
   isSameWorkspacePath,
   isValidId,
   normalizeWorkspacePath,
@@ -54,6 +55,7 @@ import {
   readRuntime,
   readSettings,
   resolveAvatarPath,
+  resolveReferencePath,
   saveAvatar,
   saveCard,
   savePair,
@@ -61,6 +63,7 @@ import {
   seedExamplesIfNeeded,
   setBindingScope,
   setPendingDraft,
+  stageReferenceImage,
   writeRuntime,
 } from '../core/store.mjs';
 
@@ -888,5 +891,14 @@ describe('core/host-compat', () => {
     // Deleting clone cleans up clone's owned avatar
     deleteCard('character', cloned.id, opts);
     assert.equal(fs.existsSync(path.join(tmpDir, 'avatars', cloned.avatar)), false);
+  });
+
+  it('validates reference filenames safely and resolves staged references inside referencesDir', () => {
+    ensureDataStore(opts);
+    const staged = stageReferenceImage({ mimeType: 'image/png', base64: VALID_PNG_BASE64 }, opts);
+    assert.equal(isSafeReferenceFilename(staged.fileName), true);
+    assert.equal(isSafeReferenceFilename('../etc/passwd.png'), false);
+    assert.equal(resolveReferencePath(staged.fileName, opts), staged.filePath);
+    assert.equal(resolveReferencePath('../etc/passwd.png', opts), null);
   });
 });
