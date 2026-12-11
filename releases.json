@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-12",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Launched Soul Market trilingual catalog with likes sorting, one-click adoption, and GitHub URL import",
+          "Redesigned Soul Studio with Japanese UI, Avatar Ambient Aura, empty-state Ghost Guide, history rollback, and Volume Meter",
+          "Upgraded update alerts with a composer pill indicator, full-width trilingual banner, and multi-version summaries"
+        ],
+        "zh-CN": [
+          "上线「人格集市」三语目录，支持点赞热度排序、一键领养装配与 GitHub URL 预检导入",
+          "全面翻新 Soul Studio 视觉，新增日语界面、头像氛围微光、编辑器暗色引导、历史回滚与灵魂体量仪",
+          "升级自动更新提醒：底部胶囊呼吸灯、面板顶部通栏三语横幅与跨多版本智能聚合摘要"
+        ],
+        "ja": [
+          "「人格マーケット (Soul Market)」を公開：3言語フィルタ、いいね順ソート、ワンクリック導入、GitHub URL インポートに対応",
+          "Soul Studio を全面刷新：日本語 UI、アバターアンビエント光彩、空状態ゴーストガイド、履歴ロールバック、ボリュームメーターを追加",
+          "アップデート通知を強化：コンポーザーピルの通知ランプ、全面3言語バナー、複数バージョン横断サマリーを搭載"
+        ]
+      }
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-02",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Added two-layer live injection delivery feedback in Soul Studio header and Composer Pill",
+          "Added silent-drop transcript verification with bounded auto-retry and macOS 2.36.0 metadata shield",
+          "Added chat-native AI card CLI (card-cli.mjs) with automatic per-card backup snapshots"
+        ],
+        "zh-CN": [
+          "新增 Soul Studio 顶栏与底部胶囊双层实时注入状态反馈",
+          "新增静默丢弃回执校验与受控自动重试，自动屏蔽 macOS 2.36.0 元数据崩溃",
+          "新增对话原生造卡/修卡 CLI（card-cli.mjs）及自动单卡快照备份"
+        ],
+        "ja": [
+          "Soul Studio ヘッダーとコンポーザーピルに2層のリアルタイム注入状態フィードバックを追加",
+          "サイレントドロップの自動検証・リトライと macOS 2.36.0 メタデータ保護シールドを導入",
+          "チャットから直接カードを編集できる CLI（card-cli.mjs）と自動スナップショットバックアップを追加"
+        ]
+      }
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-02",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Hardened Windows self-updater with lock-safe in-place sync, retired file sweep, and crash-recovery journal",
+          "Refined English hook prompt protocol, memory framing, and graduated temporal reunion cues",
+          "Fixed character-only persona macro safety and added architecture and contributor documentation"
+        ],
+        "zh-CN": [
+          "加固 Windows 锁安全原地热更新：支持被占文件延迟清理与崩溃恢复日志",
+          "优化克制英文 Hook 协议、记忆框架与分段重逢时间提示",
+          "修复单角色卡下的 {{user}} 宏安全问题并补齐架构与贡献文档"
+        ],
+        "ja": [
+          "Windows 向けのロック安全なインプレース更新、旧ファイル遅延回収、クラッシュ復旧ジャーナルを実装",
+          "英語フックプロトコル、記憶フレーミング、経過時間に応じた再会キューを洗練",
+          "キャラクター単体時の {{user}} マクロ安全性を修正し、設計・開発ドキュメントを整備"
+        ]
+      }
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-01",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Added dynamic installed plugin name resolution for scoped AGY Market installs",
+          "Published bilingual English and Simplified Chinese READMEs with AGY Market install guide"
+        ],
+        "zh-CN": [
+          "支持动态解析已安装插件名，完整兼容 AGY Market 命名空间作用域安装",
+          "发布中英双语 README 并补充 AGY Market 安装指引"
+        ],
+        "ja": [
+          "スコープ付き AGY Market インストールに対応する動的プラグイン名解決を追加",
+          "AGY Market 導入ガイドを含む英語・中国語版 README を公開"
+        ]
+      }
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-01",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Added Antigravity 2.37.0 host compatibility shield and automatic legacy session recovery",
+          "Added new-chat pre-selection draft (pendingDraft), per-scope mode controls, and two-way live sync",
+          "Shipped built-in zero-dependency auto-updater, pure-copy installer, and Windows cross-platform hardening"
+        ],
+        "zh-CN": [
+          "新增 Antigravity 2.37.0 宿主兼容护盾与旧会话自动恢复",
+          "新增新对话预选草稿（pendingDraft）、分层模式切换与双端实时同步",
+          "内置零依赖一键热更新、纯拷贝安装器及 Windows 跨平台路径加固"
+        ],
+        "ja": [
+          "Antigravity 2.37.0 ホスト互換シールドと既存セッションの自動復旧を導入",
+          "新規チャット事前選択ドラフト（pendingDraft）、スコープ別モード切替、双方向ライブ同期を追加",
+          "ゼロ依存の自動アップデーター、純コピーインストーラー、Windows クロスプラットフォーム強化を搭載"
+        ]
+      }
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-11-29",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Launched free-form Markdown persona cards with 3-tier inheritance and KV-cache differential injection",
+          "Added three-layer Markdown soul memory, first-person journal, and zero-API-key reflection loop",
+          "Shipped Soul Studio Aux Pane and optional Zero-Enable CDP Composer status-bar pill"
+        ],
+        "zh-CN": [
+          "发布纯自由 Markdown 人格卡引擎，支持三级继承与 KV-Cache 友好差分注入",
+          "推出三层纯 Markdown 灵魂记忆、第一人称记忆手账与零 API Key 反思闭环",
+          "提供 Soul Studio 半屏工作台与可选零启用 CDP 底部状态栏胶囊"
+        ],
+        "ja": [
+          "自由記述 Markdown カード、3層継承、KVキャッシュ配慮の差分注入エンジンを公開",
+          "3層 Markdown 記憶、一人称の思い出手帳、APIキー不要の振り返りループを実装",
+          "Soul Studio 補助ペインと任意の Zero-Enable CDP コンポーザーピルを提供"
+        ]
+      }
+    }
+  ]
+}

@@ -40,12 +40,21 @@ export const DEFAULT_REPO = 'SparkBubble/agy-soul';
 export const DEFAULT_REPO_URL = `https://github.com/${DEFAULT_REPO}`;
 export const DEFAULT_API_BASE = 'https://api.github.com';
 export const DEFAULT_WEB_BASE = 'https://github.com';
+export const DEFAULT_RELEASES_BRANCH = 'main';
+export const DEFAULT_RELEASES_JSDELIVR_URL = `https://cdn.jsdelivr.net/gh/${DEFAULT_REPO}@${DEFAULT_RELEASES_BRANCH}/releases.json`;
+export const DEFAULT_RELEASES_RAW_URL = `https://raw.githubusercontent.com/${DEFAULT_REPO}/${DEFAULT_RELEASES_BRANCH}/releases.json`;
+export const DEFAULT_RELEASES_URLS = Object.freeze([
+  DEFAULT_RELEASES_JSDELIVR_URL,
+  DEFAULT_RELEASES_RAW_URL,
+]);
 
 export const UPDATE_CHECK_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 export const UPDATE_REQUEST_TIMEOUT_MS = 5_000; // 5 seconds
+export const RELEASES_FETCH_TIMEOUT_MS = 4_000; // 4 seconds
 export const UPDATE_DOWNLOAD_TIMEOUT_MS = 60_000; // 60 seconds
 export const UPDATE_EXTRACT_TIMEOUT_MS = 30_000; // 30 seconds
 export const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024; // 25 MiB
+export const MAX_RELEASES_JSON_BYTES = 256 * 1024; // 256 KiB
 export const MAX_SHA256_BYTES = 4096; // 4 KiB
 export const MAX_REDIRECT_HOPS = 5;
 export const MAX_ARCHIVE_ENTRIES = 5000;
@@ -74,6 +83,7 @@ export const RUNTIME_ENTRIES = Object.freeze([
   'scripts',
   'README.md',
   'README.zh-CN.md',
+  'README.ja.md',
   'LICENSE',
 ]);
 
@@ -95,6 +105,11 @@ export const ALLOWED_DOWNLOAD_HOSTS = Object.freeze([
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
   'github-releases.githubusercontent.com',
+]);
+
+export const ALLOWED_RELEASES_HOSTS = Object.freeze([
+  'cdn.jsdelivr.net',
+  'raw.githubusercontent.com',
 ]);
 
 export const MANAGED_SIDECAR_ENV_VARS = Object.freeze([
@@ -270,6 +285,419 @@ export function parseGitHubRepo(input) {
   } catch {
     return null;
   }
+}
+
+function normalizeSummaryLanguage(lang = 'en') {
+  const raw = String(lang || '').trim().toLowerCase();
+  if (!raw) return 'en';
+  if (
+    raw === 'ja' ||
+    raw === 'jp' ||
+    raw.startsWith('ja-') ||
+    raw.startsWith('ja_') ||
+    raw.startsWith('jp-') ||
+    raw.startsWith('jp_')
+  ) {
+    return 'ja';
+  }
+  if (raw === 'zh' || raw.startsWith('zh-') || raw.startsWith('zh_')) return 'zh-CN';
+  return 'en';
+}
+
+/**
+ * Build ordered HTTPS URLs (jsDelivr primary -> GitHub Raw fallback) for `releases.json`.
+ *
+ * @param {unknown} [repoInput]
+ * @param {string} [branch]
+ * @returns {string[]}
+ */
+export function buildReleasesJsonUrls(repoInput = DEFAULT_REPO, branch = DEFAULT_RELEASES_BRANCH) {
+  const info = parseGitHubRepo(repoInput) || parseGitHubRepo(DEFAULT_REPO);
+  const cleanBranch = String(branch || DEFAULT_RELEASES_BRANCH).trim();
+  const safeBranch =
+    cleanBranch && SAFE_TAG_RE.test(cleanBranch) && !cleanBranch.includes('..')
+      ? cleanBranch
+      : DEFAULT_RELEASES_BRANCH;
+  const encOwner = encodeURIComponent(info.owner);
+  const encRepo = encodeURIComponent(info.repo);
+  const encBranch = encodeURIComponent(safeBranch);
+  return [
+    `https://cdn.jsdelivr.net/gh/${encOwner}/${encRepo}@${encBranch}/releases.json`,
+    `https://raw.githubusercontent.com/${encOwner}/${encRepo}/${encBranch}/releases.json`,
+  ];
+}
+
+function normalizeHighlightList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    if (typeof item !== 'string') continue;
+    const cleaned = item.replace(/\s+/g, ' ').trim();
+    if (!cleaned) continue;
+    const capped = cleaned.length > 300 ? `${cleaned.slice(0, 299).trimEnd()}…` : cleaned;
+    const key = capped.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(capped);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+function normalizeHighlightsMap(rawHighlights) {
+  if (!rawHighlights || typeof rawHighlights !== 'object' || Array.isArray(rawHighlights)) {
+    return {};
+  }
+  const map = {};
+  for (const [rawKey, rawVal] of Object.entries(rawHighlights)) {
+    const key = String(rawKey || '').trim();
+    if (!key) continue;
+    const list = normalizeHighlightList(rawVal);
+    if (list.length === 0) continue;
+    const lower = key.toLowerCase();
+    let canonical = key;
+    if (lower === 'en' || lower.startsWith('en-') || lower.startsWith('en_')) {
+      canonical = 'en';
+    } else if (lower === 'zh' || lower.startsWith('zh-') || lower.startsWith('zh_')) {
+      canonical = 'zh-CN';
+    } else if (
+      lower === 'ja' ||
+      lower === 'jp' ||
+      lower.startsWith('ja-') ||
+      lower.startsWith('ja_') ||
+      lower.startsWith('jp-') ||
+      lower.startsWith('jp_')
+    ) {
+      canonical = 'ja';
+    }
+    if (!map[canonical] || key === canonical) {
+      map[canonical] = list;
+    }
+  }
+  return map;
+}
+
+/**
+ * Validate and normalize a parsed `releases.json` manifest into `{ schemaVersion: 1, releases }`.
+ * Returns `null` if the payload is malformed or unsupported.
+ *
+ * @param {unknown} payload
+ * @returns {{ schemaVersion: 1, releases: Array<{ version: string, date: string, breaking: boolean, highlights: Record<string, string[]> }> } | null}
+ */
+export function normalizeReleasesManifest(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  if (payload.schemaVersion !== undefined && payload.schemaVersion !== 1) return null;
+  if (!Array.isArray(payload.releases)) return null;
+
+  const seenVersions = new Set();
+  const releases = [];
+  for (const rawEntry of payload.releases) {
+    if (!rawEntry || typeof rawEntry !== 'object') continue;
+    const sem = parseSemver(rawEntry.version);
+    if (!sem || seenVersions.has(sem.version)) continue;
+    seenVersions.add(sem.version);
+    releases.push({
+      version: sem.version,
+      date: typeof rawEntry.date === 'string' ? rawEntry.date.trim() : '',
+      breaking: Boolean(rawEntry.breaking),
+      highlights: normalizeHighlightsMap(rawEntry.highlights),
+    });
+  }
+
+  releases.sort((a, b) => compareSemver(b.version, a.version));
+  return {
+    schemaVersion: 1,
+    releases,
+  };
+}
+
+function cleanMarkdownHighlightLine(rawLine) {
+  let text = String(rawLine || '').trim();
+  if (!text) return '';
+  text = text.replace(/^>\s*/, '').trim();
+  // Remove markdown images (e.g. badges)
+  text = text.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+  // Unwrap markdown links [label](url) -> label
+  text = text.replace(/\[([^\]]+)\]\((?:[^()\s]+|\([^)]*\))*\)/g, '$1');
+  // Unwrap bold / strikethrough / italic / inline code
+  text = text.replace(/\*\*([^*]+)\*\*/g, '$1');
+  text = text.replace(/__([^_]+)__/g, '$1');
+  text = text.replace(/~~([^~]+)~~/g, '$1');
+  text = text.replace(/(^|[\s([{"'])\*([^*\n]+)\*(?=$|[\s.,;:!?)\]}"'])/g, '$1$2');
+  text = text.replace(/(^|[\s([{"'])_([^_\n]+)_(?=$|[\s.,;:!?)\]}"'])/g, '$1$2');
+  text = text.replace(/`([^`]+)`/g, '$1');
+  // Strip GitHub auto-generated PR attribution URLs
+  text = text.replace(/(?:\s+by\s+@[A-Za-z0-9_-]+)?\s+in\s+https?:\/\/\S+$/i, '');
+  text = text.replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  if (/^https?:\/\/\S+$/i.test(text)) return '';
+  if (/^(?:full\s+changelog|new\s+contributors?)\b/i.test(text)) return '';
+  if (/^[\p{P}\p{S}\s]+$/u.test(text)) return '';
+  if (text.length > 200) {
+    return `${text.slice(0, 199).trimEnd()}…`;
+  }
+  return text;
+}
+
+/**
+ * Extract up to `maxItems` clean, noise-free bullet/summary lines from a GitHub Release Markdown body.
+ * Prefers list/bullet items when present and falls back to clean prose lines.
+ *
+ * @param {unknown} body
+ * @param {number} [maxItems]
+ * @returns {string[]}
+ */
+export function extractFallbackHighlightsFromBody(body, maxItems = 3) {
+  if (typeof body !== 'string' || !body.trim()) return [];
+  const limit = Number.isFinite(Number(maxItems)) ? Math.max(0, Math.floor(Number(maxItems))) : 3;
+  if (limit === 0) return [];
+
+  const stripped = body
+    .replace(/\r\n?/g, '\n')
+    .replace(/```[\s\S]*?```/g, '\n')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(
+      /<\/?(?:details|summary|br|hr|p|div|span|img|a|b|i|strong|em|code|pre|ul|ol|li|h[1-6]|table|thead|tbody|tr|td|th|sup|sub|blockquote)\b[^>]*>/gi,
+      ' ',
+    );
+
+  const bulletLines = [];
+  const proseLines = [];
+  const seenBullets = new Set();
+  const seenProse = new Set();
+
+  for (const rawLine of stripped.split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const unquoted = trimmed.replace(/^>\s*/, '').trim();
+    if (!unquoted) continue;
+    // Skip markdown headings, horizontal rules, table dividers, and badge-only lines
+    if (/^#{1,6}\s+/.test(unquoted)) continue;
+    if (/^(?:[-*_]\s*){3,}$/.test(unquoted)) continue;
+    if (/^\|?[\s:|-]+\|$/.test(unquoted)) continue;
+    if (/^!\[[^\]]*\]\([^)]*\)$/.test(unquoted)) continue;
+
+    const bulletMatch = /^(?:[-*+•]|(?:\d+[.)]))\s+(.+)$/.exec(unquoted);
+    if (bulletMatch) {
+      const cleaned = cleanMarkdownHighlightLine(bulletMatch[1]);
+      if (cleaned) {
+        const key = cleaned.toLowerCase();
+        if (!seenBullets.has(key)) {
+          seenBullets.add(key);
+          bulletLines.push(cleaned);
+        }
+      }
+      continue;
+    }
+
+    const cleaned = cleanMarkdownHighlightLine(unquoted);
+    if (cleaned) {
+      const key = cleaned.toLowerCase();
+      if (!seenProse.has(key)) {
+        seenProse.add(key);
+        proseLines.push(cleaned);
+      }
+    }
+  }
+
+  return (bulletLines.length > 0 ? bulletLines : proseLines).slice(0, limit);
+}
+
+function pickEntryHighlights(highlightsObj, resolvedLang) {
+  const map = normalizeHighlightsMap(highlightsObj);
+  const preferredOrder = [];
+  for (const candidate of [resolvedLang, 'en', 'zh-CN', 'ja']) {
+    if (!preferredOrder.includes(candidate)) preferredOrder.push(candidate);
+  }
+  for (const langKey of preferredOrder) {
+    if (Array.isArray(map[langKey]) && map[langKey].length > 0) {
+      return [...map[langKey]];
+    }
+  }
+  for (const list of Object.values(map)) {
+    if (Array.isArray(list) && list.length > 0) {
+      return [...list];
+    }
+  }
+  return [];
+}
+
+function releaseSemverTierRank(sem) {
+  if (!sem) return 2;
+  if (sem.minor === 0 && sem.patch === 0) return 0; // major
+  if (sem.patch === 0) return 1; // minor
+  return 2; // patch
+}
+
+function compareIntermediatePriority(a, b) {
+  const breakDiff = (a.breaking ? 0 : 1) - (b.breaking ? 0 : 1);
+  if (breakDiff !== 0) return breakDiff;
+  const tierDiff = releaseSemverTierRank(a.sem) - releaseSemverTierRank(b.sem);
+  if (tierDiff !== 0) return tierDiff;
+  return compareSemver(b.version, a.version);
+}
+
+/**
+ * Aggregate release highlights across a version span (`currentVersion < v <= latestVersion`)
+ * with language fallback, multi-version priority capping (`<= 4` headline highlights),
+ * descending `groupedDetails`, and GitHub Release body fallback.
+ *
+ * @param {Array<object> | { releases?: Array<object> } | null | undefined} releases
+ * @param {string} currentVersion
+ * @param {string | null | undefined} latestVersion
+ * @param {string} [lang]
+ * @param {string} [fallbackReleaseBody]
+ */
+export function summarizeVersionSpan(
+  releases,
+  currentVersion,
+  latestVersion,
+  lang = 'en',
+  fallbackReleaseBody = '',
+) {
+  const resolvedLang = normalizeSummaryLanguage(lang);
+  const curSem = parseSemver(currentVersion);
+  const latSem = parseSemver(latestVersion);
+  const curStr = curSem ? curSem.version : String(currentVersion || '').trim();
+  const latStr = latSem ? latSem.version : String(latestVersion || '').trim() || null;
+
+  if (!latSem || (curSem && compareSemver(latSem.version, curSem.version) <= 0)) {
+    return {
+      currentVersion: curStr,
+      latestVersion: latStr,
+      lang: resolvedLang,
+      versionsSkipped: 0,
+      isMultiVersion: false,
+      hasBreaking: false,
+      headlineHighlights: [],
+      groupedDetails: [],
+      source: 'none',
+    };
+  }
+
+  const rawList = Array.isArray(releases)
+    ? releases
+    : Array.isArray(releases?.releases)
+      ? releases.releases
+      : [];
+
+  const seenVersions = new Set();
+  const matched = [];
+  for (const rawEntry of rawList) {
+    if (!rawEntry || typeof rawEntry !== 'object') continue;
+    const sem = parseSemver(rawEntry.version);
+    if (!sem || seenVersions.has(sem.version)) continue;
+    if (curSem && compareSemver(sem.version, curSem.version) <= 0) continue;
+    if (compareSemver(sem.version, latSem.version) > 0) continue;
+    seenVersions.add(sem.version);
+    matched.push({
+      version: sem.version,
+      sem,
+      date: typeof rawEntry.date === 'string' ? rawEntry.date.trim() : '',
+      breaking: Boolean(rawEntry.breaking),
+      highlights: pickEntryHighlights(rawEntry.highlights, resolvedLang),
+    });
+  }
+
+  matched.sort((a, b) => compareSemver(b.version, a.version));
+
+  const hasLatestEntry = matched.some((entry) => compareSemver(entry.version, latSem.version) === 0);
+  let source = 'releases.json';
+
+  if (!hasLatestEntry) {
+    const fallbackLines = extractFallbackHighlightsFromBody(fallbackReleaseBody, 3);
+    if (fallbackLines.length > 0) {
+      matched.unshift({
+        version: latSem.version,
+        sem: latSem,
+        date: '',
+        breaking: false,
+        highlights: fallbackLines,
+      });
+      source = 'release-body';
+    } else if (matched.length === 0) {
+      return {
+        currentVersion: curStr,
+        latestVersion: latSem.version,
+        lang: resolvedLang,
+        versionsSkipped: 1,
+        isMultiVersion: false,
+        hasBreaking: false,
+        headlineHighlights: [],
+        groupedDetails: [],
+        source: 'none',
+      };
+    }
+  } else if (matched[0].highlights.length === 0) {
+    const fallbackLines = extractFallbackHighlightsFromBody(fallbackReleaseBody, 3);
+    if (fallbackLines.length > 0) {
+      matched[0] = { ...matched[0], highlights: fallbackLines };
+      source = 'release-body';
+    }
+  }
+
+  const versionsSkipped = matched.length;
+  const isMultiVersion = versionsSkipped > 1;
+  const hasBreaking = matched.some((entry) => entry.breaking);
+
+  const MAX_HEADLINE_HIGHLIGHTS = 4;
+  const headlineHighlights = [];
+  const latestEntry = matched[0];
+  const latestInitialCount = Math.min(2, latestEntry.highlights.length);
+
+  // 1. Up to 2 highlights from the newest matched entry (latestVersion)
+  for (let i = 0; i < latestInitialCount; i += 1) {
+    headlineHighlights.push({
+      version: latestEntry.version,
+      text: latestEntry.highlights[i],
+      breaking: Boolean(latestEntry.breaking),
+    });
+  }
+
+  // 2. Prioritized intermediate releases (breaking -> major -> minor -> patch; tie-break newest)
+  const intermediates = matched.slice(1).sort(compareIntermediatePriority);
+  for (const entry of intermediates) {
+    if (headlineHighlights.length >= MAX_HEADLINE_HIGHLIGHTS) break;
+    if (entry.highlights.length === 0) continue;
+    headlineHighlights.push({
+      version: entry.version,
+      text: entry.highlights[0],
+      breaking: Boolean(entry.breaking),
+    });
+  }
+
+  // 3. Fill remaining slots (< 4) from latestEntry's 3rd/4th highlights
+  for (
+    let i = latestInitialCount;
+    i < latestEntry.highlights.length && headlineHighlights.length < MAX_HEADLINE_HIGHLIGHTS;
+    i += 1
+  ) {
+    headlineHighlights.push({
+      version: latestEntry.version,
+      text: latestEntry.highlights[i],
+      breaking: Boolean(latestEntry.breaking),
+    });
+  }
+
+  const groupedDetails = matched.map((entry) => ({
+    version: entry.version,
+    date: entry.date,
+    breaking: Boolean(entry.breaking),
+    highlights: [...entry.highlights],
+  }));
+
+  return {
+    currentVersion: curStr,
+    latestVersion: latSem.version,
+    lang: resolvedLang,
+    versionsSkipped,
+    isMultiVersion,
+    hasBreaking,
+    headlineHighlights,
+    groupedDetails,
+    source,
+  };
 }
 
 /**
@@ -1044,17 +1472,25 @@ export function createUpdater({
   currentVersion = '',
   apiBase = DEFAULT_API_BASE,
   webBase = DEFAULT_WEB_BASE,
+  releasesBranch = DEFAULT_RELEASES_BRANCH,
+  releasesUrls = null,
   allowedHosts = null,
+  releasesAllowedHosts = null,
   allowInsecureLoopback = false,
   allowGitRepo = false,
   cacheTtlMs = undefined,
   updateCheckTtlMs = UPDATE_CHECK_TTL_MS,
+  releasesCacheTtlMs = undefined,
   cacheFile = '',
+  releasesCacheFile = '',
   timeoutMs = UPDATE_REQUEST_TIMEOUT_MS,
+  releasesTimeoutMs = RELEASES_FETCH_TIMEOUT_MS,
   downloadTimeoutMs = UPDATE_DOWNLOAD_TIMEOUT_MS,
   extractTimeoutMs = UPDATE_EXTRACT_TIMEOUT_MS,
   maxDownloadBytes = MAX_DOWNLOAD_BYTES,
+  maxReleasesBytes = MAX_RELEASES_JSON_BYTES,
   fetchImpl = globalThis.fetch,
+  releasesFetchImpl = null,
   execFileImpl = defaultExecFileAsync,
   nowFn = () => Date.now(),
   env = process.env,
@@ -1075,19 +1511,36 @@ export function createUpdater({
   const normalizedApiBase = String(apiBase || DEFAULT_API_BASE).replace(/\/+$/, '');
   const normalizedWebBase = String(webBase || DEFAULT_WEB_BASE).replace(/\/+$/, '');
   const effectiveTtlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : updateCheckTtlMs;
+  const effectiveReleasesTtlMs = Number.isFinite(releasesCacheTtlMs) ? releasesCacheTtlMs : effectiveTtlMs;
   const absCacheFile = cacheFile ? path.resolve(String(cacheFile)) : '';
+  const absReleasesCacheFile = releasesCacheFile
+    ? path.resolve(String(releasesCacheFile))
+    : absUpdatesDir
+      ? path.join(absUpdatesDir, 'releases-cache.json')
+      : '';
+  const activeReleasesFetch = typeof releasesFetchImpl === 'function' ? releasesFetchImpl : fetchImpl;
 
   const effectiveAllowedHosts = new Set(
     (Array.isArray(allowedHosts) && allowedHosts.length > 0 ? allowedHosts : ALLOWED_DOWNLOAD_HOSTS).map((h) =>
       String(h).toLowerCase(),
     ),
   );
+  const effectiveReleasesAllowedHosts = new Set(
+    (Array.isArray(releasesAllowedHosts) && releasesAllowedHosts.length > 0
+      ? releasesAllowedHosts
+      : ALLOWED_RELEASES_HOSTS
+    ).map((h) => String(h).toLowerCase()),
+  );
   // If custom apiBase/webBase was supplied (e.g., test mock host), ensure it's allowed only if explicit or loopback
   if (allowInsecureLoopback) {
-    for (const h of LOOPBACK_HOSTS) effectiveAllowedHosts.add(h);
+    for (const h of LOOPBACK_HOSTS) {
+      effectiveAllowedHosts.add(h);
+      effectiveReleasesAllowedHosts.add(h);
+    }
   }
 
   let memCache = null;
+  let memReleasesCache = null;
   let rateLimitResetAtMs = 0;
   let inFlightCheck = null;
   let updateInProgress = false;
@@ -1143,6 +1596,286 @@ export function createUpdater({
         /* non-fatal cache write failure */
       }
     }
+  }
+
+  function loadReleasesCache() {
+    if (memReleasesCache) return memReleasesCache;
+    if (absReleasesCacheFile) {
+      const disk = safeReadJsonSync(absReleasesCacheFile, null);
+      if (disk && typeof disk === 'object' && Array.isArray(disk.releases)) {
+        const normalized = normalizeReleasesManifest({
+          schemaVersion: disk.schemaVersion ?? 1,
+          releases: disk.releases,
+        });
+        if (normalized) {
+          memReleasesCache = {
+            schemaVersion: 1,
+            repo: typeof disk.repo === 'string' ? disk.repo : '',
+            fetchedAt: typeof disk.fetchedAt === 'string' ? disk.fetchedAt : null,
+            fetchedAtMs: Number.isFinite(disk.fetchedAtMs) ? disk.fetchedAtMs : 0,
+            forLatestVersion: typeof disk.forLatestVersion === 'string' ? disk.forLatestVersion : '',
+            channel: typeof disk.channel === 'string' ? disk.channel : 'cache',
+            url: typeof disk.url === 'string' ? disk.url : '',
+            releases: normalized.releases,
+          };
+        }
+      }
+    }
+    return memReleasesCache;
+  }
+
+  function saveReleasesCache(record) {
+    memReleasesCache = record;
+    if (absReleasesCacheFile) {
+      try {
+        fs.mkdirSync(path.dirname(absReleasesCacheFile), { recursive: true });
+        atomicWriteJsonSync(absReleasesCacheFile, record);
+      } catch {
+        /* Fail-Open: non-fatal releases cache write failure */
+      }
+    }
+  }
+
+  function assertAllowedReleasesUrl(rawUrl) {
+    let parsed;
+    try {
+      parsed = new URL(String(rawUrl || ''));
+    } catch {
+      throw makeUpdaterError('ERR_UNTRUSTED_RELEASES_URL', `Invalid releases.json URL: "${String(rawUrl || '')}"`, 400);
+    }
+
+    if (parsed.username || parsed.password) {
+      throw makeUpdaterError('ERR_UNTRUSTED_RELEASES_URL', 'releases.json URL must not contain credentials', 400);
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    const isHttps = parsed.protocol === 'https:';
+    const isAllowedLoopbackHttp =
+      allowInsecureLoopback && parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(host);
+
+    if (!isHttps && !isAllowedLoopbackHttp) {
+      throw makeUpdaterError(
+        'ERR_UNTRUSTED_RELEASES_URL',
+        `releases.json URL must use HTTPS (got ${parsed.protocol})`,
+        400,
+      );
+    }
+
+    if (!effectiveReleasesAllowedHosts.has(host)) {
+      throw makeUpdaterError(
+        'ERR_UNTRUSTED_RELEASES_URL',
+        `releases.json host "${host}" is not in the trusted allowlist`,
+        400,
+      );
+    }
+
+    return parsed.toString();
+  }
+
+  function resolveReleasesChannel(rawUrl) {
+    try {
+      const host = new URL(String(rawUrl || '')).hostname.toLowerCase();
+      if (host === 'cdn.jsdelivr.net') return 'jsdelivr';
+      if (host === 'raw.githubusercontent.com') return 'raw';
+      return 'custom';
+    } catch {
+      return 'custom';
+    }
+  }
+
+  async function fetchReleasesUrlWithRedirects(initialUrl, reqTimeoutMs) {
+    let currentUrl = assertAllowedReleasesUrl(initialUrl);
+
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+      const res = await activeReleasesFetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': userAgent(),
+        },
+        signal: AbortSignal.timeout(reqTimeoutMs),
+      });
+
+      if (REDIRECT_STATUSES.has(res.status)) {
+        const loc = res.headers?.get?.('location');
+        if (!loc) {
+          throw makeUpdaterError('ERR_RELEASES_FETCH_FAILED', `Redirect ${res.status} missing Location header`, 502);
+        }
+        let nextUrl;
+        try {
+          nextUrl = new URL(loc, currentUrl).toString();
+        } catch {
+          throw makeUpdaterError('ERR_UNTRUSTED_RELEASES_URL', `Invalid redirect Location "${loc}"`, 400);
+        }
+        currentUrl = assertAllowedReleasesUrl(nextUrl);
+        continue;
+      }
+
+      return { res, finalUrl: currentUrl, hops: hop };
+    }
+
+    throw makeUpdaterError('ERR_TOO_MANY_REDIRECTS', `Exceeded maximum redirect hops (${MAX_REDIRECT_HOPS})`, 400);
+  }
+
+  async function fetchReleasesManifest({ force = false, expectedLatestVersion = '' } = {}) {
+    const repoInfo = resolveRepoInfo();
+    const nowMs = nowFn();
+    const existingCache = loadReleasesCache();
+    const expectedSem = parseSemver(expectedLatestVersion);
+    const cacheMatchesRepo = Boolean(
+      existingCache && existingCache.repo === repoInfo.slug && Array.isArray(existingCache.releases),
+    );
+    const cacheFresh =
+      cacheMatchesRepo &&
+      Number.isFinite(existingCache.fetchedAtMs) &&
+      nowMs - existingCache.fetchedAtMs < effectiveReleasesTtlMs;
+    const cacheCoversExpected =
+      !expectedSem ||
+      (cacheMatchesRepo &&
+        (existingCache.releases.some((r) => compareSemver(r.version, expectedSem.version) === 0) ||
+          existingCache.forLatestVersion === expectedSem.version));
+
+    if (!force && cacheFresh && cacheCoversExpected) {
+      return {
+        ok: true,
+        fromCache: true,
+        stale: false,
+        channel: existingCache.channel || 'cache',
+        fetchedAt: existingCache.fetchedAt || null,
+        releases: existingCache.releases,
+        error: null,
+      };
+    }
+
+    const candidateUrls =
+      Array.isArray(releasesUrls) && releasesUrls.length > 0
+        ? releasesUrls
+        : buildReleasesJsonUrls(repoInfo, releasesBranch);
+
+    let lastError = '';
+    let bestPartial = null;
+
+    for (const url of candidateUrls) {
+      try {
+        const fetched = await fetchReleasesUrlWithRedirects(url, releasesTimeoutMs);
+        if (!fetched.res.ok) {
+          lastError = `HTTP ${fetched.res.status} from ${url}`;
+          continue;
+        }
+        const payload = await readResponseBytesBounded(fetched.res, {
+          maxBytes: maxReleasesBytes,
+          requireGzipMagic: false,
+          urlForError: fetched.finalUrl,
+        });
+        const parsed = JSON.parse(payload.buffer.toString('utf8'));
+        const normalized = normalizeReleasesManifest(parsed);
+        if (!normalized) {
+          lastError = `Malformed releases.json payload from ${url}`;
+          continue;
+        }
+        const channel = resolveReleasesChannel(fetched.finalUrl);
+        const hasExpected =
+          !expectedSem || normalized.releases.some((r) => compareSemver(r.version, expectedSem.version) === 0);
+
+        if (hasExpected) {
+          const record = {
+            schemaVersion: 1,
+            repo: repoInfo.slug,
+            fetchedAt: new Date(nowMs).toISOString(),
+            fetchedAtMs: nowMs,
+            forLatestVersion: expectedSem?.version || normalized.releases[0]?.version || '',
+            channel,
+            url: fetched.finalUrl,
+            releases: normalized.releases,
+          };
+          saveReleasesCache(record);
+          return {
+            ok: true,
+            fromCache: false,
+            stale: false,
+            channel,
+            fetchedAt: record.fetchedAt,
+            releases: record.releases,
+            error: null,
+          };
+        }
+
+        // Valid manifest, but missing expectedLatestVersion (e.g., stale CDN cache) — retain as fallback and try next mirror
+        if (!bestPartial) {
+          bestPartial = { normalized, channel, url: fetched.finalUrl };
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    if (bestPartial) {
+      const record = {
+        schemaVersion: 1,
+        repo: repoInfo.slug,
+        fetchedAt: new Date(nowMs).toISOString(),
+        fetchedAtMs: nowMs,
+        forLatestVersion: expectedSem?.version || bestPartial.normalized.releases[0]?.version || '',
+        channel: bestPartial.channel,
+        url: bestPartial.url,
+        releases: bestPartial.normalized.releases,
+      };
+      saveReleasesCache(record);
+      return {
+        ok: true,
+        fromCache: false,
+        stale: false,
+        channel: bestPartial.channel,
+        fetchedAt: record.fetchedAt,
+        releases: record.releases,
+        error: null,
+      };
+    }
+
+    if (cacheMatchesRepo && existingCache.releases.length > 0) {
+      return {
+        ok: false,
+        fromCache: true,
+        stale: true,
+        channel: 'cache',
+        fetchedAt: existingCache.fetchedAt || null,
+        releases: existingCache.releases,
+        error: lastError || 'Failed to refresh releases.json',
+      };
+    }
+
+    return {
+      ok: false,
+      fromCache: false,
+      stale: false,
+      channel: 'none',
+      fetchedAt: null,
+      releases: [],
+      error: lastError || 'Failed to fetch releases.json',
+    };
+  }
+
+  function getCachedReleases() {
+    const repoInfo = resolveRepoInfo();
+    const cached = loadReleasesCache();
+    if (!cached || !Array.isArray(cached.releases)) return [];
+    if (cached.repo && cached.repo !== repoInfo.slug) return [];
+    return cached.releases;
+  }
+
+  function getUpdateSummary(lang = 'en') {
+    const record = loadCache();
+    const curVer = resolveCurrentVersion();
+    const rel = record?.release || null;
+    const latestVersion = rel?.latestVersion || null;
+    return summarizeVersionSpan(
+      getCachedReleases(),
+      curVer,
+      latestVersion,
+      lang,
+      rel?.releaseNotes || '',
+    );
   }
 
   function assertAllowedDownloadUrl(rawUrl) {
@@ -1215,7 +1948,10 @@ export function createUpdater({
     throw makeUpdaterError('ERR_TOO_MANY_REDIRECTS', `Exceeded maximum redirect hops (${MAX_REDIRECT_HOPS})`, 400);
   }
 
-  function formatStatus(record, { fromCache = false, offline = false, rateLimited = false, error = null } = {}) {
+  function formatStatus(
+    record,
+    { fromCache = false, offline = false, rateLimited = false, error = null, lang = 'en' } = {},
+  ) {
     const repoInfo = resolveRepoInfo();
     const curVer = resolveCurrentVersion();
     const envInfo = inspectInstallMode(absPluginRoot);
@@ -1223,6 +1959,16 @@ export function createUpdater({
     const rel = record?.release || null;
     const latestVersion = rel?.latestVersion || null;
     const updateAvailable = Boolean(latestVersion && isNewerVersion(latestVersion, curVer));
+    const releasesCache = loadReleasesCache();
+    const validReleasesCache =
+      releasesCache && (!releasesCache.repo || releasesCache.repo === repoInfo.slug) ? releasesCache : null;
+    const summary = summarizeVersionSpan(
+      validReleasesCache?.releases || [],
+      curVer,
+      latestVersion,
+      lang,
+      rel?.releaseNotes || '',
+    );
 
     let reason = '';
     if (!effectiveCanAutoUpdate) {
@@ -1256,6 +2002,9 @@ export function createUpdater({
       rateLimited,
       updateInProgress,
       error: error || null,
+      summary,
+      releasesChannel: validReleasesCache?.channel || 'none',
+      releasesFetchedAt: validReleasesCache?.fetchedAt || null,
     };
   }
 
@@ -1492,19 +2241,31 @@ export function createUpdater({
     return digest;
   }
 
-  function getCachedStatus() {
+  function getCachedStatus(opts = {}) {
+    const lang = typeof opts === 'string' ? opts : opts?.lang || 'en';
     const cached = loadCache();
-    return formatStatus(cached, { fromCache: Boolean(cached), offline: false, rateLimited: false });
+    return formatStatus(cached, { fromCache: Boolean(cached), offline: false, rateLimited: false, lang });
   }
 
-  async function runCheckForUpdates({ force = false } = {}) {
+  async function maybeFetchReleasesForRecord(record, { force = false, fetchReleases = true } = {}) {
+    if (!fetchReleases) return;
+    const latestVersion = record?.release?.latestVersion || null;
+    if (!latestVersion || !isNewerVersion(latestVersion, resolveCurrentVersion())) return;
+    try {
+      await fetchReleasesManifest({ force, expectedLatestVersion: latestVersion });
+    } catch {
+      /* Fail-Open: releases.json errors must never break update checks */
+    }
+  }
+
+  async function runCheckForUpdates({ force = false, lang = 'en', fetchReleases = true } = {}) {
     const nowMs = nowFn();
     const cached = loadCache();
     const repoInfo = resolveRepoInfo();
 
     // 1. Serve valid TTL cache unless forced
     if (!force && cached && Number.isFinite(cached.checkedAtMs) && nowMs - cached.checkedAtMs < effectiveTtlMs) {
-      return formatStatus(cached, { fromCache: true, offline: false, rateLimited: false });
+      return formatStatus(cached, { fromCache: true, offline: false, rateLimited: false, lang });
     }
 
     // 2. Respect rate-limit backoff window unless forced
@@ -1521,10 +2282,12 @@ export function createUpdater({
         release: mergedRel,
       };
       if (redirectRel) saveCache(mergedRecord);
+      await maybeFetchReleasesForRecord(mergedRecord, { force: false, fetchReleases });
       return formatStatus(mergedRecord, {
         fromCache: Boolean(cached) && !redirectRel,
         offline: false,
         rateLimited: true,
+        lang,
       });
     }
 
@@ -1555,7 +2318,8 @@ export function createUpdater({
           release: cached?.release || null,
         };
         saveCache(refreshed);
-        return formatStatus(refreshed, { fromCache: false, offline: false, rateLimited: false });
+        await maybeFetchReleasesForRecord(refreshed, { force: false, fetchReleases });
+        return formatStatus(refreshed, { fromCache: false, offline: false, rateLimited: false, lang });
       }
 
       if (res.status === 200) {
@@ -1568,7 +2332,8 @@ export function createUpdater({
           release: parsedRel,
         };
         saveCache(record);
-        return formatStatus(record, { fromCache: false, offline: false, rateLimited: false });
+        await maybeFetchReleasesForRecord(record, { force, fetchReleases });
+        return formatStatus(record, { fromCache: false, offline: false, rateLimited: false, lang });
       }
 
       if (res.status === 404) {
@@ -1576,7 +2341,7 @@ export function createUpdater({
         const tagFallback = await fallbackCheckTags(repoInfo, baseHeaders);
         if (tagFallback.rateLimited) {
           rateLimitResetAtMs = computeRateLimitResetMs(tagFallback.res, nowMs);
-          return formatStatus(cached, { fromCache: false, offline: false, rateLimited: true });
+          return formatStatus(cached, { fromCache: false, offline: false, rateLimited: true, lang });
         }
         if (tagFallback.release) {
           const record = {
@@ -1586,13 +2351,14 @@ export function createUpdater({
             release: tagFallback.release,
           };
           saveCache(record);
-          return formatStatus(record, { fromCache: false, offline: false, rateLimited: false });
+          await maybeFetchReleasesForRecord(record, { force, fetchReleases });
+          return formatStatus(record, { fromCache: false, offline: false, rateLimited: false, lang });
         }
 
         const branchFallback = await fallbackCheckDefaultBranchManifest(repoInfo, baseHeaders);
         if (branchFallback.rateLimited) {
           rateLimitResetAtMs = computeRateLimitResetMs(branchFallback.res, nowMs);
-          return formatStatus(cached, { fromCache: false, offline: false, rateLimited: true });
+          return formatStatus(cached, { fromCache: false, offline: false, rateLimited: true, lang });
         }
         const record = {
           checkedAt: new Date(nowMs).toISOString(),
@@ -1601,7 +2367,8 @@ export function createUpdater({
           release: branchFallback.release || null,
         };
         saveCache(record);
-        return formatStatus(record, { fromCache: false, offline: false, rateLimited: false });
+        await maybeFetchReleasesForRecord(record, { force, fetchReleases });
+        return formatStatus(record, { fromCache: false, offline: false, rateLimited: false, lang });
       }
 
       const bodyText = await res.text().catch(() => '');
@@ -1619,7 +2386,8 @@ export function createUpdater({
           release: mergedRel,
         };
         if (redirectRel) saveCache(record);
-        return formatStatus(record, { fromCache: false, offline: false, rateLimited: true });
+        await maybeFetchReleasesForRecord(record, { force, fetchReleases });
+        return formatStatus(record, { fromCache: false, offline: false, rateLimited: true, lang });
       }
 
       return formatStatus(cached, {
@@ -1627,6 +2395,7 @@ export function createUpdater({
         offline: true,
         rateLimited: false,
         error: `GitHub API returned HTTP ${res.status}`,
+        lang,
       });
     } catch (err) {
       return formatStatus(cached, {
@@ -1634,13 +2403,20 @@ export function createUpdater({
         offline: true,
         rateLimited: false,
         error: err instanceof Error ? err.message : String(err),
+        lang,
       });
     }
   }
 
-  async function checkForUpdates({ force = false } = {}) {
-    if (!force && inFlightCheck) return inFlightCheck;
-    const promise = runCheckForUpdates({ force }).finally(() => {
+  async function checkForUpdates({ force = false, lang = 'en' } = {}) {
+    if (!force && inFlightCheck) {
+      const status = await inFlightCheck;
+      return {
+        ...status,
+        summary: getUpdateSummary(lang),
+      };
+    }
+    const promise = runCheckForUpdates({ force, lang }).finally(() => {
       if (inFlightCheck === promise) inFlightCheck = null;
     });
     if (!force) inFlightCheck = promise;
@@ -1696,7 +2472,7 @@ export function createUpdater({
 
     try {
       // 2. Resolve upstream metadata (zero client-supplied URLs)
-      const status = await runCheckForUpdates({ force: true });
+      const status = await runCheckForUpdates({ force: true, fetchReleases: false });
       if (status.offline) {
         throw makeUpdaterError('ERR_UPDATE_OFFLINE', status.error || 'Unable to reach GitHub API', 502);
       }
@@ -1848,7 +2624,7 @@ export function createUpdater({
           }
           atomicWriteJsonSync(stagedManifestPath, stagedManifest);
         }
-        for (const mdRel of ['skills/soul/SKILL.md', 'README.md', 'README.zh-CN.md']) {
+        for (const mdRel of ['skills/soul/SKILL.md', 'README.md', 'README.zh-CN.md', 'README.ja.md']) {
           const mdPath = path.join(stageDir, mdRel);
           if (!fs.existsSync(mdPath)) continue;
           const prevMd = fs.readFileSync(mdPath, 'utf8');
@@ -2126,6 +2902,10 @@ export function createUpdater({
 
   return {
     getCachedStatus,
+    getStatus: getCachedStatus,
+    getUpdateSummary,
+    getCachedReleases,
+    fetchReleasesManifest,
     checkForUpdates,
     applyUpdate,
     recoverPendingUpdate,

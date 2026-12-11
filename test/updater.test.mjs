@@ -9,13 +9,22 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  ALLOWED_RELEASES_HOSTS,
+  buildReleasesJsonUrls,
   compareSemver,
   createUpdater,
+  DEFAULT_RELEASES_JSDELIVR_URL,
+  DEFAULT_RELEASES_RAW_URL,
+  extractFallbackHighlightsFromBody,
   inspectInstallMode,
   isNewerVersion,
+  MAX_RELEASES_JSON_BYTES,
+  normalizeReleasesManifest,
   parseGitHubRepo,
   parseSemver,
+  RELEASES_FETCH_TIMEOUT_MS,
   RUNTIME_ENTRIES,
+  summarizeVersionSpan,
 } from '../core/updater.mjs';
 import {
   inspectInstall,
@@ -223,6 +232,9 @@ test('checkForUpdates parses GitHub Latest Release, honors TTL cache, and respec
       cacheTtlMs: 60_000,
       nowFn: () => nowMs,
       fetchImpl: async (url) => {
+        if (url.endsWith('/releases.json')) {
+          return mockJsonResponse({ message: 'Not Found' }, { status: 404 });
+        }
         fetchCalls += 1;
         assert.equal(url, 'https://api.github.com/repos/SparkBubble/agy-soul/releases/latest');
         return mockJsonResponse(
@@ -390,6 +402,9 @@ test('checkForUpdates handles ETag 304, rate-limit HEAD redirect fallback, and d
       cacheTtlMs: 1000,
       nowFn: () => nowMs,
       fetchImpl: async (url, init) => {
+        if (url.endsWith('/releases.json')) {
+          return mockJsonResponse({ message: 'Not Found' }, { status: 404 });
+        }
         call += 1;
         if (call === 1) {
           assert.equal(url, 'https://api.github.com/repos/SparkBubble/agy-soul/releases/latest');
@@ -1406,3 +1421,542 @@ test(
     }
   },
 );
+
+// ============================================================================
+// 6. Phase 1 v1.0.0: RUNTIME_ENTRIES, releases.json, summarizeVersionSpan & Fetcher
+// ============================================================================
+
+test('RUNTIME_ENTRIES includes README.ja.md and excludes releases.json and docs/PLAN_V1.0.md', () => {
+  assert.equal(RUNTIME_ENTRIES.includes('README.ja.md'), true);
+  assert.equal(RUNTIME_ENTRIES.includes('README.md'), true);
+  assert.equal(RUNTIME_ENTRIES.includes('README.zh-CN.md'), true);
+  assert.equal(RUNTIME_ENTRIES.includes('releases.json'), false);
+  assert.equal(RUNTIME_ENTRIES.includes('docs/PLAN_V1.0.md'), false);
+  assert.equal(RUNTIME_ENTRIES.includes('docs'), false);
+
+  assert.equal(RELEASES_FETCH_TIMEOUT_MS, 4000);
+  assert.equal(MAX_RELEASES_JSON_BYTES, 256 * 1024);
+  assert.deepEqual(ALLOWED_RELEASES_HOSTS, ['cdn.jsdelivr.net', 'raw.githubusercontent.com']);
+  assert.equal(DEFAULT_RELEASES_JSDELIVR_URL, 'https://cdn.jsdelivr.net/gh/SparkBubble/agy-soul@main/releases.json');
+  assert.equal(DEFAULT_RELEASES_RAW_URL, 'https://raw.githubusercontent.com/SparkBubble/agy-soul/main/releases.json');
+  assert.deepEqual(buildReleasesJsonUrls('https://github.com/acme/custom-soul.git', 'release'), [
+    'https://cdn.jsdelivr.net/gh/acme/custom-soul@release/releases.json',
+    'https://raw.githubusercontent.com/acme/custom-soul/release/releases.json',
+  ]);
+  // Unsafe branch falls back to main
+  assert.deepEqual(buildReleasesJsonUrls('SparkBubble/agy-soul', '../evil'), [
+    DEFAULT_RELEASES_JSDELIVR_URL,
+    DEFAULT_RELEASES_RAW_URL,
+  ]);
+});
+
+test('repo root releases.json conforms to schemaVersion 1 with trilingual highlights for 1.0.0 and history', () => {
+  const releasesPath = path.join(REPO_ROOT, 'releases.json');
+  assert.equal(fs.existsSync(releasesPath), true, 'releases.json must exist at repo root');
+
+  const raw = JSON.parse(fs.readFileSync(releasesPath, 'utf8'));
+  assert.equal(raw.schemaVersion, 1);
+  assert.ok(Array.isArray(raw.releases) && raw.releases.length >= 6);
+
+  const expectedVersions = ['1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
+  const byVersion = new Map(raw.releases.map((r) => [r.version, r]));
+  for (const ver of expectedVersions) {
+    const entry = byVersion.get(ver);
+    assert.ok(entry, `Missing version ${ver} in releases.json`);
+    assert.match(entry.date, /^\d{4}-\d{2}-\d{2}$/, `Invalid date format for ${ver}`);
+    assert.equal(typeof entry.breaking, 'boolean');
+    for (const lang of ['en', 'zh-CN', 'ja']) {
+      const list = entry.highlights?.[lang];
+      assert.ok(Array.isArray(list) && list.length >= 2, `Expected >=2 ${lang} highlights for ${ver}`);
+      for (const item of list) {
+        assert.equal(typeof item, 'string');
+        assert.ok(item.trim().length > 0);
+        assert.equal(item.includes('\n'), false, `Highlight must be single-line (${ver}/${lang})`);
+        assert.equal(/^#{1,6}\s/.test(item), false, `Highlight must not start with markdown header (${ver}/${lang})`);
+      }
+    }
+  }
+
+  const v1 = byVersion.get('1.0.0');
+  assert.equal(v1.date, '2026-12-12');
+  assert.equal(v1.breaking, false);
+  assert.equal(v1.highlights.en.length, 3);
+  assert.equal(v1.highlights['zh-CN'].length, 3);
+  assert.equal(v1.highlights.ja.length, 3);
+
+  const normalized = normalizeReleasesManifest(raw);
+  assert.ok(normalized);
+  assert.equal(normalized.schemaVersion, 1);
+  assert.equal(normalized.releases[0].version, '1.0.0');
+});
+
+test('extractFallbackHighlightsFromBody strips markdown noise and caps cleanly', () => {
+  const markdownBody = [
+    '## [0.3.0] - 2026-12-02',
+    '![build](https://img.shields.io/badge/build-passing-green)',
+    '### Added',
+    '- **Two-Layer Live Feedback** (`core/delivery.mjs`): Real-time `<agy_soul>` verification by @alice in https://github.com/SparkBubble/agy-soul/pull/1',
+    '- [Chat-Native Card CLI](https://github.com/SparkBubble/agy-soul): Edit _cards_ directly in chat',
+    '* Silent-drop auto-retry with ~~broken~~ bounded recovery',
+    '- Fourth item that should be excluded by maxItems=3',
+    '---',
+    '**Full Changelog**: https://github.com/SparkBubble/agy-soul/compare/v0.2.2...v0.3.0',
+  ].join('\n');
+
+  const extracted = extractFallbackHighlightsFromBody(markdownBody, 3);
+  assert.equal(extracted.length, 3);
+  assert.equal(extracted[0], 'Two-Layer Live Feedback (core/delivery.mjs): Real-time <agy_soul> verification');
+  assert.equal(extracted[1], 'Chat-Native Card CLI: Edit cards directly in chat');
+  assert.equal(extracted[2], 'Silent-drop auto-retry with broken bounded recovery');
+
+  // Prose fallback when there are no bullet items
+  assert.deepEqual(extractFallbackHighlightsFromBody('## Summary\nA crisp single-line release summary.\n'), [
+    'A crisp single-line release summary.',
+  ]);
+
+  // Empty / noise-only body returns []
+  assert.deepEqual(
+    extractFallbackHighlightsFromBody('## Empty\n---\n**Full Changelog**: https://github.com/a/b/compare/v1...v2\n'),
+    [],
+  );
+  assert.deepEqual(extractFallbackHighlightsFromBody(null), []);
+});
+
+test('summarizeVersionSpan handles single-version jump in en, zh-CN, and ja using real releases.json', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'releases.json'), 'utf8'));
+
+  const enSummary = summarizeVersionSpan(manifest.releases, '0.3.0', '1.0.0', 'en-US');
+  assert.equal(enSummary.currentVersion, '0.3.0');
+  assert.equal(enSummary.latestVersion, '1.0.0');
+  assert.equal(enSummary.lang, 'en');
+  assert.equal(enSummary.versionsSkipped, 1);
+  assert.equal(enSummary.isMultiVersion, false);
+  assert.equal(enSummary.hasBreaking, false);
+  assert.equal(enSummary.source, 'releases.json');
+  assert.equal(enSummary.headlineHighlights.length, 3);
+  assert.ok(enSummary.headlineHighlights.every((h) => h.version === '1.0.0' && h.breaking === false));
+  assert.match(enSummary.headlineHighlights[0].text, /Soul Market/);
+  assert.equal(enSummary.groupedDetails.length, 1);
+  assert.equal(enSummary.groupedDetails[0].version, '1.0.0');
+  assert.equal(enSummary.groupedDetails[0].highlights.length, 3);
+
+  const zhSummary = summarizeVersionSpan(manifest, '0.3.0', '1.0.0', 'zh_CN');
+  assert.equal(zhSummary.lang, 'zh-CN');
+  assert.equal(zhSummary.headlineHighlights.length, 3);
+  assert.match(zhSummary.headlineHighlights[0].text, /人格集市/);
+
+  const jaSummary = summarizeVersionSpan(manifest.releases, '0.3.0', '1.0.0', 'jp');
+  assert.equal(jaSummary.lang, 'ja');
+  assert.equal(jaSummary.headlineHighlights.length, 3);
+  assert.match(jaSummary.headlineHighlights[0].text, /人格マーケット|Soul Market/);
+
+  // Up-to-date or older target yields empty summary with source: 'none'
+  const sameVer = summarizeVersionSpan(manifest.releases, '1.0.0', '1.0.0', 'en');
+  assert.equal(sameVer.versionsSkipped, 0);
+  assert.equal(sameVer.isMultiVersion, false);
+  assert.deepEqual(sameVer.headlineHighlights, []);
+  assert.deepEqual(sameVer.groupedDetails, []);
+  assert.equal(sameVer.source, 'none');
+});
+
+test('summarizeVersionSpan prioritizes latest 2 + breaking/major/minor intermediates on multi-version jumps', () => {
+  const syntheticReleases = [
+    {
+      version: '0.1.0',
+      date: '2026-11-01',
+      breaking: false,
+      highlights: { en: ['Initial 0.1.0'] },
+    },
+    {
+      version: '0.2.0',
+      date: '2026-11-15',
+      breaking: false,
+      highlights: { en: ['Minor 0.2.0 feature'] },
+    },
+    {
+      version: '0.2.1',
+      date: '2026-11-20',
+      breaking: false,
+      highlights: { en: ['Patch 0.2.1 fix'] },
+    },
+    {
+      version: '1.0.0',
+      date: '2026-12-01',
+      breaking: false,
+      highlights: { en: ['Major 1.0.0 milestone', 'Major 1.0.0 second'] },
+    },
+    {
+      version: '1.1.0',
+      date: '2026-12-10',
+      breaking: true,
+      highlights: { en: ['Breaking 1.1.0 schema change', 'Other 1.1.0 detail'] },
+    },
+    {
+      version: '1.2.0',
+      date: '2026-12-15',
+      breaking: false,
+      highlights: { en: ['Minor 1.2.0 feature'] },
+    },
+    {
+      version: '1.2.1',
+      date: '2026-12-20',
+      breaking: false,
+      highlights: { en: ['Latest 1.2.1 fix A', 'Latest 1.2.1 fix B', 'Latest 1.2.1 fix C'] },
+    },
+    {
+      version: '2.0.0',
+      date: '2027-01-01',
+      breaking: true,
+      highlights: { en: ['Future beyond latestVersion'] },
+    },
+  ];
+
+  const summary = summarizeVersionSpan(syntheticReleases, '0.1.0', '1.2.1', 'en');
+  assert.equal(summary.versionsSkipped, 6);
+  assert.equal(summary.isMultiVersion, true);
+  assert.equal(summary.hasBreaking, true);
+  assert.equal(summary.source, 'releases.json');
+
+  // Strictly <= 4: 2 from latest (1.2.1) + breaking (1.1.0) + major (1.0.0)
+  assert.deepEqual(summary.headlineHighlights, [
+    { version: '1.2.1', text: 'Latest 1.2.1 fix A', breaking: false },
+    { version: '1.2.1', text: 'Latest 1.2.1 fix B', breaking: false },
+    { version: '1.1.0', text: 'Breaking 1.1.0 schema change', breaking: true },
+    { version: '1.0.0', text: 'Major 1.0.0 milestone', breaking: false },
+  ]);
+
+  // groupedDetails keeps ALL 6 matched versions strictly descending
+  assert.deepEqual(
+    summary.groupedDetails.map((g) => g.version),
+    ['1.2.1', '1.2.0', '1.1.0', '1.0.0', '0.2.1', '0.2.0'],
+  );
+  assert.equal(summary.groupedDetails[0].highlights.length, 3);
+
+  // Two-version jump where latest has 3 highlights & 1 intermediate -> fills 4th slot from latest's 3rd highlight
+  const twoJump = summarizeVersionSpan(syntheticReleases, '1.1.0', '1.2.1', 'en');
+  assert.equal(twoJump.versionsSkipped, 2);
+  assert.deepEqual(twoJump.headlineHighlights, [
+    { version: '1.2.1', text: 'Latest 1.2.1 fix A', breaking: false },
+    { version: '1.2.1', text: 'Latest 1.2.1 fix B', breaking: false },
+    { version: '1.2.0', text: 'Minor 1.2.0 feature', breaking: false },
+    { version: '1.2.1', text: 'Latest 1.2.1 fix C', breaking: false },
+  ]);
+});
+
+test('summarizeVersionSpan applies per-entry language fallback and release-body fallback when latest is missing', () => {
+  const partialLangReleases = [
+    {
+      version: '1.0.0',
+      date: '2026-12-12',
+      breaking: false,
+      highlights: {
+        en: ['English fallback highlight'],
+      },
+    },
+    {
+      version: '0.9.0',
+      date: '2026-12-05',
+      breaking: false,
+      highlights: {
+        'zh-CN': ['仅中文高亮'],
+      },
+    },
+    {
+      version: '0.8.0',
+      date: '2026-12-01',
+      breaking: false,
+      highlights: {
+        ja: ['日本語のみのハイライト'],
+      },
+    },
+    {
+      version: '0.7.0',
+      date: '2026-11-28',
+      breaking: false,
+      highlights: {
+        ko: ['한국어 하이라이트'],
+      },
+    },
+  ];
+
+  // Requesting 'ja': 1.0.0 falls back to en, 0.9.0 -> zh-CN, 0.8.0 -> ja (exact), 0.7.0 -> first non-empty (ko)
+  const fallbackLang = summarizeVersionSpan(partialLangReleases, '0.6.0', '1.0.0', 'ja-JP');
+  assert.equal(fallbackLang.lang, 'ja');
+  assert.deepEqual(
+    fallbackLang.groupedDetails.map((d) => [d.version, d.highlights[0]]),
+    [
+      ['1.0.0', 'English fallback highlight'],
+      ['0.9.0', '仅中文高亮'],
+      ['0.8.0', '日本語のみのハイライト'],
+      ['0.7.0', '한국어 하이라이트'],
+    ],
+  );
+
+  // Missing latestVersion with zero matched entries -> fallback to GitHub Release body
+  const bodyOnly = summarizeVersionSpan(
+    [{ version: '0.3.0', date: '2026-12-02', breaking: false, highlights: { en: ['Old'] } }],
+    '0.3.0',
+    '1.0.0',
+    'zh-CN',
+    '## Release v1.0.0\n- First body item\n- Second body item\n- Third body item\n- Fourth ignored\n',
+  );
+  assert.equal(bodyOnly.source, 'release-body');
+  assert.equal(bodyOnly.versionsSkipped, 1);
+  assert.equal(bodyOnly.isMultiVersion, false);
+  assert.deepEqual(
+    bodyOnly.headlineHighlights.map((h) => h.text),
+    ['First body item', 'Second body item', 'Third body item'],
+  );
+
+  // Missing latestVersion when intermediate entries DO exist -> prepends synthetic latest from body
+  const mixedFallback = summarizeVersionSpan(
+    [{ version: '0.3.0', date: '2026-12-02', breaking: false, highlights: { en: ['v0.3.0 delivery feedback'] } }],
+    '0.2.0',
+    '1.0.0',
+    'en',
+    '- v1.0.0 Soul Market\n- v1.0.0 Visual Redesign\n',
+  );
+  assert.equal(mixedFallback.source, 'release-body');
+  assert.equal(mixedFallback.versionsSkipped, 2);
+  assert.equal(mixedFallback.isMultiVersion, true);
+  assert.deepEqual(
+    mixedFallback.headlineHighlights.map((h) => [h.version, h.text]),
+    [
+      ['1.0.0', 'v1.0.0 Soul Market'],
+      ['1.0.0', 'v1.0.0 Visual Redesign'],
+      ['0.3.0', 'v0.3.0 delivery feedback'],
+    ],
+  );
+});
+
+test('checkForUpdates fetches releases.json via jsDelivr, caches in updates/releases-cache.json, and serves instant trilingual summaries', async () => {
+  const tmp = makeTempDir('agy-soul-releases-jsdelivr-');
+  try {
+    const pluginRoot = path.join(tmp, 'plugins', 'agy-soul');
+    const dataDir = path.join(tmp, 'user-data');
+    createFakePluginTree(pluginRoot, { version: '0.3.0' });
+
+    const realManifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'releases.json'), 'utf8'));
+    const requestedUrls = [];
+    let nowMs = 1_797_000_000_000;
+
+    const updater = createUpdater({
+      pluginRoot,
+      dataDir,
+      cacheFile: path.join(dataDir, 'update-cache.json'),
+      cacheTtlMs: 60_000,
+      nowFn: () => nowMs,
+      fetchImpl: async (url) => {
+        requestedUrls.push(url);
+        if (url === 'https://api.github.com/repos/SparkBubble/agy-soul/releases/latest') {
+          return mockJsonResponse({
+            tag_name: 'v1.0.0',
+            html_url: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.0',
+            body: '## v1.0.0\n- Fallback body line',
+            published_at: '2026-12-12T00:00:00Z',
+          });
+        }
+        if (url === DEFAULT_RELEASES_JSDELIVR_URL) {
+          return mockJsonResponse(realManifest);
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      },
+    });
+
+    const status = await updater.checkForUpdates({ force: true, lang: 'en' });
+    assert.equal(status.updateAvailable, true);
+    assert.equal(status.latestVersion, '1.0.0');
+    assert.equal(status.releasesChannel, 'jsdelivr');
+    assert.equal(status.summary.source, 'releases.json');
+    assert.equal(status.summary.lang, 'en');
+    assert.equal(status.summary.versionsSkipped, 1);
+    assert.equal(status.summary.headlineHighlights.length, 3);
+    assert.match(status.summary.headlineHighlights[0].text, /Soul Market/);
+
+    // Verify jsDelivr was hit and GitHub Raw was NOT needed
+    assert.deepEqual(requestedUrls, [
+      'https://api.github.com/repos/SparkBubble/agy-soul/releases/latest',
+      DEFAULT_RELEASES_JSDELIVR_URL,
+    ]);
+
+    // Verify atomic cache persisted in updates/releases-cache.json
+    const releasesCachePath = path.join(dataDir, 'updates', 'releases-cache.json');
+    assert.equal(fs.existsSync(releasesCachePath), true);
+    const cachedDisk = JSON.parse(fs.readFileSync(releasesCachePath, 'utf8'));
+    assert.equal(cachedDisk.schemaVersion, 1);
+    assert.equal(cachedDisk.channel, 'jsdelivr');
+    assert.equal(cachedDisk.releases[0].version, '1.0.0');
+
+    // Instant language switching via getUpdateSummary & getStatus requires ZERO additional fetches
+    const zhSummary = updater.getUpdateSummary('zh-CN');
+    assert.equal(zhSummary.lang, 'zh-CN');
+    assert.equal(zhSummary.source, 'releases.json');
+    assert.match(zhSummary.headlineHighlights[0].text, /人格集市/);
+
+    const jaStatus = updater.getStatus({ lang: 'ja' });
+    assert.equal(jaStatus.summary.lang, 'ja');
+    assert.equal(jaStatus.summary.source, 'releases.json');
+    assert.match(jaStatus.summary.headlineHighlights[0].text, /人格マーケット|Soul Market/);
+    assert.equal(requestedUrls.length, 2);
+
+    // A fresh updater instance loads both update-cache.json and updates/releases-cache.json cleanly offline
+    const freshUpdater = createUpdater({
+      pluginRoot,
+      dataDir,
+      cacheFile: path.join(dataDir, 'update-cache.json'),
+      nowFn: () => nowMs + 10_000,
+      fetchImpl: async () => {
+        throw new Error('Should not hit network while cache is valid');
+      },
+    });
+    const bootedStatus = freshUpdater.getCachedStatus({ lang: 'ja' });
+    assert.equal(bootedStatus.updateAvailable, true);
+    assert.equal(bootedStatus.summary.source, 'releases.json');
+    assert.equal(bootedStatus.summary.lang, 'ja');
+    assert.equal(bootedStatus.summary.headlineHighlights.length, 3);
+
+    // When already up to date (currentVersion === latestVersion), releases.json is NOT fetched
+    const upToDateUrls = [];
+    const upToDatePlugin = path.join(tmp, 'plugins', 'up-to-date');
+    createFakePluginTree(upToDatePlugin, { version: '1.0.0' });
+    const upToDateUpdater = createUpdater({
+      pluginRoot: upToDatePlugin,
+      fetchImpl: async (url) => {
+        upToDateUrls.push(url);
+        return mockJsonResponse({ tag_name: 'v1.0.0', body: '- Already current' });
+      },
+    });
+    const currentStatus = await upToDateUpdater.checkForUpdates({ force: true });
+    assert.equal(currentStatus.updateAvailable, false);
+    assert.deepEqual(upToDateUrls, ['https://api.github.com/repos/SparkBubble/agy-soul/releases/latest']);
+    assert.equal(currentStatus.summary.source, 'none');
+    assert.equal(currentStatus.summary.versionsSkipped, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('checkForUpdates falls back from jsDelivr to GitHub Raw, and to Release body when both fail', async () => {
+  const tmp = makeTempDir('agy-soul-releases-fallback-');
+  try {
+    const pluginRoot = path.join(tmp, 'plugins', 'agy-soul');
+    const dataDir = path.join(tmp, 'user-data');
+    createFakePluginTree(pluginRoot, { version: '0.2.0' });
+
+    const realManifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'releases.json'), 'utf8'));
+
+    // Case A: jsDelivr returns 503 -> falls back cleanly to GitHub Raw
+    const rawAttemptUrls = [];
+    const rawFallbackUpdater = createUpdater({
+      pluginRoot,
+      dataDir: path.join(dataDir, 'raw-case'),
+      fetchImpl: async (url) => {
+        rawAttemptUrls.push(url);
+        if (url.endsWith('/releases/latest')) {
+          return mockJsonResponse({
+            tag_name: 'v1.0.0',
+            body: '- Release body backup line',
+          });
+        }
+        if (url === DEFAULT_RELEASES_JSDELIVR_URL) {
+          return mockJsonResponse({ message: 'CDN unavailable' }, { status: 503 });
+        }
+        if (url === DEFAULT_RELEASES_RAW_URL) {
+          return mockJsonResponse(realManifest);
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      },
+    });
+
+    const rawStatus = await rawFallbackUpdater.checkForUpdates({ force: true, lang: 'zh-CN' });
+    assert.equal(rawStatus.offline, false);
+    assert.equal(rawStatus.releasesChannel, 'raw');
+    assert.equal(rawStatus.summary.source, 'releases.json');
+    assert.equal(rawStatus.summary.versionsSkipped, 4); // 1.0.0, 0.3.0, 0.2.2, 0.2.1
+    assert.equal(rawStatus.summary.isMultiVersion, true);
+    assert.equal(rawStatus.summary.headlineHighlights.length, 4);
+    assert.deepEqual(rawAttemptUrls, [
+      'https://api.github.com/repos/SparkBubble/agy-soul/releases/latest',
+      DEFAULT_RELEASES_JSDELIVR_URL,
+      DEFAULT_RELEASES_RAW_URL,
+    ]);
+
+    // Case B: Stale jsDelivr (missing 1.0.0) -> promotes fresh GitHub Raw (containing 1.0.0)
+    const staleManifest = {
+      schemaVersion: 1,
+      releases: realManifest.releases.filter((r) => r.version !== '1.0.0'),
+    };
+    const staleCdnUrls = [];
+    const staleCdnUpdater = createUpdater({
+      pluginRoot,
+      dataDir: path.join(dataDir, 'stale-cdn-case'),
+      fetchImpl: async (url) => {
+        staleCdnUrls.push(url);
+        if (url.endsWith('/releases/latest')) {
+          return mockJsonResponse({ tag_name: 'v1.0.0', body: '- Body line' });
+        }
+        if (url === DEFAULT_RELEASES_JSDELIVR_URL) {
+          return mockJsonResponse(staleManifest);
+        }
+        if (url === DEFAULT_RELEASES_RAW_URL) {
+          return mockJsonResponse(realManifest);
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      },
+    });
+    const freshFromRaw = await staleCdnUpdater.checkForUpdates({ force: true, lang: 'en' });
+    assert.equal(freshFromRaw.releasesChannel, 'raw');
+    assert.equal(freshFromRaw.summary.source, 'releases.json');
+    assert.equal(freshFromRaw.summary.groupedDetails[0].version, '1.0.0');
+    assert.equal(staleCdnUrls.length, 3);
+
+    // Case C: Both jsDelivr and GitHub Raw fail (or reject oversized / untrusted redirect) -> Fail-Open to Release body
+    const bodyFallbackUpdater = createUpdater({
+      pluginRoot,
+      dataDir: path.join(dataDir, 'body-case'),
+      maxReleasesBytes: 64,
+      fetchImpl: async (url) => {
+        if (url.endsWith('/releases/latest')) {
+          return mockJsonResponse({
+            tag_name: 'v1.0.0',
+            body: [
+              '## Highlights',
+              '- **Soul Market**: Discover and adopt personas',
+              '- **Visual Redesign**: Modern Aux Pane & Japanese UI',
+              '- **Smart Update Alerts**: Pill indicator and trilingual banner',
+              '- Fourth line trimmed',
+            ].join('\n'),
+          });
+        }
+        if (url === DEFAULT_RELEASES_JSDELIVR_URL) {
+          return mockJsonResponse('', {
+            status: 302,
+            headers: { location: 'https://evil.example.com/releases.json' },
+          });
+        }
+        if (url === DEFAULT_RELEASES_RAW_URL) {
+          // Oversized payload > 64 bytes -> rejected cleanly
+          return mockJsonResponse({ schemaVersion: 1, releases: [], padding: 'x'.repeat(200) });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      },
+    });
+
+    const bodyStatus = await bodyFallbackUpdater.checkForUpdates({ force: true, lang: 'ja' });
+    assert.equal(bodyStatus.offline, false);
+    assert.equal(bodyStatus.updateAvailable, true);
+    assert.equal(bodyStatus.releasesChannel, 'none');
+    assert.equal(bodyStatus.summary.source, 'release-body');
+    assert.equal(bodyStatus.summary.versionsSkipped, 1);
+    assert.deepEqual(
+      bodyStatus.summary.headlineHighlights.map((h) => h.text),
+      [
+        'Soul Market: Discover and adopt personas',
+        'Visual Redesign: Modern Aux Pane & Japanese UI',
+        'Smart Update Alerts: Pill indicator and trilingual banner',
+      ],
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
