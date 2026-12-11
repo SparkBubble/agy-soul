@@ -29,6 +29,8 @@ export const VALID_MODES = Object.freeze(['companion', 'immersive']);
 export const MAX_FAVORITES = 12;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export const MAX_CARD_BACKUPS = 20;
+export const MAX_CARD_BACKUP_BYTES = 512 * 1024;
+export const MAX_MARKET_CUSTOM_FEEDS = 10;
 export const INHERIT_SENTINEL = '__inherit__';
 export const DEFAULT_PENDING_DRAFT_TTL_MS = 30 * 60 * 1000;
 
@@ -74,7 +76,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
   temporalAwareness: true,
   reunionGapMinutes: 240,
   applyToSubagents: false,
-  seededExamples: false,
   // Phase 2 defaults
   memoryEnabled: true,
   memoryMaxChars: 3200,
@@ -83,6 +84,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   reflectionSuggestTurns: 10,
   // Composer status bar pill (Option B)
   composerPillEnabled: true,
+  // v1.0.0 updates & Soul Market
+  dismissedUpdateVersion: '',
+  marketCustomFeeds: Object.freeze([]),
 });
 
 export const DEFAULT_BINDINGS = Object.freeze({
@@ -232,95 +236,12 @@ export function ensureDataStore(opts = {}) {
     atomicWriteJsonSync(paths.bindingsFile, createDefaultBindings());
   }
   if (!fs.existsSync(paths.settingsFile)) {
-    atomicWriteJsonSync(paths.settingsFile, { ...DEFAULT_SETTINGS });
+    atomicWriteJsonSync(paths.settingsFile, {
+      ...DEFAULT_SETTINGS,
+      marketCustomFeeds: [...DEFAULT_SETTINGS.marketCustomFeeds],
+    });
   }
   return paths;
-}
-
-function buildSeedExamples(nowIso) {
-  return [
-    {
-      kind: 'character',
-      id: 'example-character',
-      meta: {
-        schemaVersion: 1,
-        id: 'example-character',
-        kind: 'character',
-        name: '示例角色',
-        tagline: '最小角色卡示例（可直接修改或删除）',
-        avatar: '',
-        defaultMode: 'companion',
-        anchor: '{{char}}：简洁友好的对话搭档，自然称呼 {{user}}。',
-        tags: ['example'],
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      },
-      body: [
-        '我是{{char}}，这是一张最小化的角色卡示例。',
-        '',
-        '- 说话风格：自然、清晰、简洁，可根据你的偏好自由改写。',
-        '- 称呼方式：称呼用户为{{user}}。',
-        '',
-        '> 正文是完全自由的 Markdown，没有固定格式要求；不需要这张示例卡可以直接删除，不会再次自动生成。',
-      ].join('\n'),
-    },
-    {
-      kind: 'user',
-      id: 'example-user',
-      meta: {
-        schemaVersion: 1,
-        id: 'example-user',
-        kind: 'user',
-        name: '示例用户',
-        tagline: '最小用户卡示例（可直接修改或删除）',
-        avatar: '',
-        tags: ['example'],
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      },
-      body: [
-        '我是{{user}}，这是一张最小化的用户卡示例。',
-        '',
-        '- 沟通偏好：直接给出重点，减少客套话。',
-        '- 可按需补充你的身份背景、常用技术栈或希望角色记住的习惯。',
-        '',
-        '> 正文是完全自由的 Markdown；不需要可以直接修改或删除。',
-      ].join('\n'),
-    },
-  ];
-}
-
-/**
- * Seed the 2 minimal example cards once (only when settings.seededExamples === false).
- * Marks settings.seededExamples = true afterwards so deleted example cards are never recreated.
- *
- * @param {object} [opts]
- * @returns {{ seeded: boolean, created: string[] }}
- */
-export function seedExamplesIfNeeded(opts = {}) {
-  const paths = ensureDataStore(opts);
-  const settings = readSettings(opts);
-  if (settings.seededExamples) {
-    return { seeded: false, created: [] };
-  }
-
-  const nowIso = new Date().toISOString();
-  const examples = buildSeedExamples(nowIso);
-  const created = [];
-
-  for (const ex of examples) {
-    const dir = getCardDir(ex.kind, paths);
-    const filePath = assertPathInside(dir, path.join(dir, `${ex.id}.md`));
-    if (!fs.existsSync(filePath)) {
-      const order = ex.kind === 'character' ? CHARACTER_FIELD_ORDER : USER_FIELD_ORDER;
-      const raw = serializeYamlMd(ex.meta, ex.body, order);
-      atomicWriteFileSync(filePath, raw);
-      created.push(`${ex.kind}/${ex.id}`);
-    }
-  }
-
-  saveSettings({ seededExamples: true }, opts);
-  return { seeded: true, created };
 }
 
 /**
@@ -916,7 +837,7 @@ function pruneCardBackups(backupsDir, kind, id, maxBackups = MAX_CARD_BACKUPS) {
   const prefix = getCardBackupPrefix(kind, id);
   const files = [];
   for (const name of names) {
-    if (!name.startsWith(prefix) || !name.endsWith('.md')) continue;
+    if (!name.startsWith(prefix) || !name.endsWith('.md') || name.length <= prefix.length + 3) continue;
     const fullPath = assertPathInside(backupsDir, path.join(backupsDir, name));
     try {
       const stat = fs.statSync(fullPath);
@@ -1000,7 +921,7 @@ export function listCardBackups(kind, id, opts = {}) {
   const prefix = getCardBackupPrefix(kind, id);
   const items = [];
   for (const name of names) {
-    if (!name.startsWith(prefix) || !name.endsWith('.md')) continue;
+    if (!name.startsWith(prefix) || !name.endsWith('.md') || name.length <= prefix.length + 3) continue;
     const fullPath = assertPathInside(paths.cardBackupsDir, path.join(paths.cardBackupsDir, name));
     try {
       const stat = fs.statSync(fullPath);
@@ -1013,6 +934,131 @@ export function listCardBackups(kind, id, opts = {}) {
   }
   items.sort((a, b) => b.mtimeMs - a.mtimeMs || b.fileName.localeCompare(a.fileName));
   return items;
+}
+
+function resolveOwnedCardBackup(kind, id, backupFilename, opts = {}) {
+  assertValidKind(kind);
+  if (!isValidId(id)) {
+    throw new Error(`Invalid card id: ${String(id)}`);
+  }
+  const fileName = typeof backupFilename === 'string' ? backupFilename.trim() : '';
+  if (
+    !fileName ||
+    fileName.includes('/') ||
+    fileName.includes('\\') ||
+    path.isAbsolute(fileName) ||
+    fileName.includes('..') ||
+    fileName.includes('\0')
+  ) {
+    throw new Error(`Invalid backup filename: ${String(backupFilename)}`);
+  }
+  const expectedPrefix = getCardBackupPrefix(kind, id);
+  if (
+    !fileName.startsWith(expectedPrefix) ||
+    !fileName.endsWith('.md') ||
+    fileName.length <= expectedPrefix.length + 3
+  ) {
+    throw new Error(`Backup filename "${fileName}" does not belong to ${kind}/${id}`);
+  }
+
+  const paths = getPaths(opts);
+  const filePath = assertPathInside(paths.cardBackupsDir, path.join(paths.cardBackupsDir, fileName));
+
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    throw new Error(`Backup file not found: ${fileName}`);
+  }
+
+  if (fs.existsSync(paths.cardBackupsDir)) {
+    const realRoot = fs.realpathSync(paths.cardBackupsDir);
+    const realTarget = fs.realpathSync(filePath);
+    assertPathInside(realRoot, realTarget);
+  }
+
+  if (!stat.isFile()) {
+    throw new Error(`Backup path is not a regular file: ${fileName}`);
+  }
+  if (stat.size <= 0) {
+    throw new Error(`Backup file is empty: ${fileName}`);
+  }
+  if (stat.size > MAX_CARD_BACKUP_BYTES) {
+    throw new Error(`Backup file exceeds maximum size of ${MAX_CARD_BACKUP_BYTES} bytes: ${fileName}`);
+  }
+
+  return { fileName, filePath, stat };
+}
+
+/**
+ * Read and parse a saved backup snapshot belonging to `<kind>/<id>` for previewing before restore.
+ * Enforces strict filename ownership (`<kind>-<id>.*.md`), path-containment, symlink safety, and size cap.
+ *
+ * @param {'character' | 'user'} kind
+ * @param {string} id
+ * @param {string} backupFilename
+ * @param {object} [opts]
+ * @returns {{ kind: string, id: string, fileName: string, filePath: string, size: number, mtimeMs: number, rawMarkdown: string, card: object }}
+ */
+export function readCardBackup(kind, id, backupFilename, opts = {}) {
+  const { fileName, filePath, stat } = resolveOwnedCardBackup(kind, id, backupFilename, opts);
+  const rawMarkdown = fs.readFileSync(filePath, 'utf8');
+  const parsed = parseYamlMd(rawMarkdown);
+  const card = normalizeCard(kind, id, parsed, filePath, rawMarkdown);
+  return {
+    kind,
+    id,
+    fileName,
+    filePath,
+    size: stat.size,
+    mtimeMs: stat.mtimeMs,
+    rawMarkdown,
+    card,
+  };
+}
+
+/**
+ * Atomically restore a card from an owned backup snapshot under `backups/cards/`.
+ * Reads and validates the snapshot first, backs up the current card (if present),
+ * and writes the restored card atomically while keeping `id` immutable.
+ *
+ * @param {'character' | 'user'} kind
+ * @param {string} id
+ * @param {string} backupFilename
+ * @param {object} [opts]
+ * @returns {{ ok: true, card: object, backedUpCurrent: object | null, restoredFrom: string, restoredFromPath: string }}
+ */
+export function restoreCardBackup(kind, id, backupFilename, opts = {}) {
+  const snapshot = readCardBackup(kind, id, backupFilename, opts);
+  const existing = getCard(kind, id, opts);
+  const backedUpCurrent = existing ? backupCard(kind, id, opts) : null;
+
+  const metaOverride = {};
+  if (snapshot.card.avatar) {
+    const avatarPath = resolveAvatarPath(snapshot.card.avatar, opts);
+    if (!avatarPath || !fs.existsSync(avatarPath)) {
+      metaOverride.avatar = existing?.avatar ?? '';
+    }
+  }
+
+  const card = saveCard(
+    kind,
+    {
+      id,
+      createNew: false,
+      rawMarkdown: snapshot.rawMarkdown,
+      ...(Object.keys(metaOverride).length > 0 ? { meta: metaOverride } : {}),
+    },
+    opts,
+  );
+
+  return {
+    ok: true,
+    card,
+    backedUpCurrent,
+    restoredFrom: snapshot.fileName,
+    restoredFromPath: snapshot.filePath,
+  };
 }
 
 function normalizeWorkspaceScopeMap(rawMap) {
@@ -1610,6 +1656,40 @@ export function manageFavorite(
   throw new Error(`Invalid manageFavorite action: ${String(action)}`);
 }
 
+function normalizeDismissedVersion(val) {
+  if (typeof val !== 'string') return DEFAULT_SETTINGS.dismissedUpdateVersion;
+  const trimmed = val.trim();
+  if (!trimmed || /[\r\n\t\0]/.test(trimmed)) return '';
+  return trimmed.slice(0, 64);
+}
+
+function normalizeMarketCustomFeeds(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of input) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || trimmed.length > 2048 || /[\r\n\t\0]/.test(trimmed)) continue;
+    let parsed;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      continue;
+    }
+    if (parsed.protocol !== 'https:' || !parsed.hostname) continue;
+    if (parsed.username || parsed.password) continue;
+    parsed.hash = '';
+    const canonical = parsed.toString();
+    if (!seen.has(canonical)) {
+      seen.add(canonical);
+      out.push(canonical);
+      if (out.length >= MAX_MARKET_CUSTOM_FEEDS) break;
+    }
+  }
+  return out;
+}
+
 function normalizeSettings(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   const intOr = (val, fallback, min) => {
@@ -1618,6 +1698,7 @@ function normalizeSettings(raw) {
   };
   const boolOr = (val, fallback) => (typeof val === 'boolean' ? val : fallback);
 
+  // Legacy fields such as `seededExamples` are intentionally tolerated and ignored.
   return {
     version: 1,
     language:
@@ -1633,7 +1714,6 @@ function normalizeSettings(raw) {
     temporalAwareness: boolOr(src.temporalAwareness, DEFAULT_SETTINGS.temporalAwareness),
     reunionGapMinutes: intOr(src.reunionGapMinutes, DEFAULT_SETTINGS.reunionGapMinutes, 1),
     applyToSubagents: boolOr(src.applyToSubagents, DEFAULT_SETTINGS.applyToSubagents),
-    seededExamples: boolOr(src.seededExamples, DEFAULT_SETTINGS.seededExamples),
     // Phase 2 settings
     memoryEnabled: boolOr(src.memoryEnabled, DEFAULT_SETTINGS.memoryEnabled),
     memoryMaxChars: intOr(src.memoryMaxChars, DEFAULT_SETTINGS.memoryMaxChars, 200),
@@ -1641,6 +1721,9 @@ function normalizeSettings(raw) {
     memoryFlashbackEnabled: boolOr(src.memoryFlashbackEnabled, DEFAULT_SETTINGS.memoryFlashbackEnabled),
     reflectionSuggestTurns: intOr(src.reflectionSuggestTurns, DEFAULT_SETTINGS.reflectionSuggestTurns, 1),
     composerPillEnabled: boolOr(src.composerPillEnabled, DEFAULT_SETTINGS.composerPillEnabled),
+    // v1.0.0 updates & Soul Market
+    dismissedUpdateVersion: normalizeDismissedVersion(src.dismissedUpdateVersion),
+    marketCustomFeeds: normalizeMarketCustomFeeds(src.marketCustomFeeds),
   };
 }
 

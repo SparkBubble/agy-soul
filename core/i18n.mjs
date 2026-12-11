@@ -1,18 +1,29 @@
 export const DEFAULT_LANGUAGE = 'en';
-export const SUPPORTED_LANGUAGES = Object.freeze(['en', 'zh-CN']);
+export const SUPPORTED_LANGUAGES = Object.freeze(['en', 'zh-CN', 'ja']);
 
 /**
  * Normalize any locale/language tag into a supported agy-soul language code:
+ * - `ja` / `ja-*` / `ja_*` / `jp` / `jp-*` / `jp_*` -> `'ja'`
  * - `zh` / `zh-*` / `zh_*` -> `'zh-CN'`
  * - `en` / `en-*` / `en_*` / empty / unknown -> `'en'`
  *
  * @param {unknown} lang
- * @returns {'en' | 'zh-CN'}
+ * @returns {'en' | 'zh-CN' | 'ja'}
  */
 export function normalizeLanguage(lang) {
   if (typeof lang !== 'string') return DEFAULT_LANGUAGE;
   const normalized = lang.trim().toLowerCase();
   if (!normalized) return DEFAULT_LANGUAGE;
+  if (
+    normalized === 'ja' ||
+    normalized.startsWith('ja-') ||
+    normalized.startsWith('ja_') ||
+    normalized === 'jp' ||
+    normalized.startsWith('jp-') ||
+    normalized.startsWith('jp_')
+  ) {
+    return 'ja';
+  }
   if (normalized === 'zh' || normalized.startsWith('zh-') || normalized.startsWith('zh_')) {
     return 'zh-CN';
   }
@@ -35,6 +46,7 @@ export const MESSAGES = {
     'lang.label': 'Language',
     'lang.en': 'English',
     'lang.zhCN': '中文',
+    'lang.ja': '日本語',
     'lang.toggle': '中/EN',
 
     // Modes
@@ -72,6 +84,7 @@ export const MESSAGES = {
     // Tabs
     'tab.stage': 'Stage',
     'tab.library': 'Library',
+    'tab.market': 'Soul Market',
     'tab.journal': 'Memory Journal',
     'tab.settings': 'Settings',
 
@@ -88,6 +101,10 @@ export const MESSAGES = {
     'update.updating': 'Updating…',
     'update.done': 'Updated to v{version}. Reloading…',
     'update.devRepo': 'Development git checkout — auto-update disabled',
+    'update.dismiss': 'Dismiss this version',
+    'update.versionsSkipped': '{count} versions',
+    'update.viewDetails': 'View details',
+    'update.later': 'Later',
 
     // Chat badges (metadata.user_markdown)
     'badge.full.init': '✨ **agy-soul** · {pair} ({mode}) · Active{extra}',
@@ -160,6 +177,7 @@ export const MESSAGES = {
     'lang.label': '界面语言',
     'lang.en': 'English',
     'lang.zhCN': '中文',
+    'lang.ja': '日本語',
     'lang.toggle': '中/EN',
 
     // Modes
@@ -197,6 +215,7 @@ export const MESSAGES = {
     // Tabs
     'tab.stage': '装配',
     'tab.library': '卡片库',
+    'tab.market': '人格集市',
     'tab.journal': '记忆手账',
     'tab.settings': '设置',
 
@@ -213,6 +232,10 @@ export const MESSAGES = {
     'update.updating': '正在更新…',
     'update.done': '已更新至 v{version}，正在重载…',
     'update.devRepo': '开发仓库目录，已禁用自动覆盖更新',
+    'update.dismiss': '忽略此版本',
+    'update.versionsSkipped': '跨越 {count} 个版本',
+    'update.viewDetails': '查看详情',
+    'update.later': '稍后',
 
     // Chat badges (metadata.user_markdown)
     'badge.full.init': '✨ **agy-soul** · {pair}（{mode}）· 已激活{extra}',
@@ -273,6 +296,137 @@ export const MESSAGES = {
     'error.avatarTooLarge': '头像文件超过 2MB 上限。',
     'error.avatarInvalid': '仅支持安全的 PNG、JPEG、WebP 或无脚本 SVG 图片。',
   },
+  ja: {
+    // General & Branding
+    'app.title': 'Soul Studio',
+    'app.brand': 'agy-soul',
+    'app.vanilla': '標準',
+    'app.defaultCharName': 'アシスタント',
+    'app.defaultUserName': 'ユーザー',
+
+    // Language
+    'lang.label': '表示言語',
+    'lang.en': 'English',
+    'lang.zhCN': '中文',
+    'lang.ja': '日本語',
+    'lang.toggle': '中/EN',
+
+    // Modes
+    'mode.companion': '相棒',
+    'mode.companion.full': '相棒モード',
+    'mode.immersive': '没入',
+    'mode.immersive.full': '没入モード',
+
+    // Scopes & Sources
+    'scope.conversation': 'このチャット',
+    'scope.workspace': 'プロジェクト',
+    'scope.global': 'グローバル既定',
+    'scope.draft': '新規チャット下書き',
+    'source.conversation': 'このチャット',
+    'source.workspace': 'プロジェクト継承',
+    'source.global': 'グローバル継承',
+    'source.draft': '新規下書き',
+    'source.none': '標準',
+
+    // Controls & Status
+    'status.paused': '一時停止中（{pair}）',
+    'status.active': '有効',
+    'status.vanilla': '未設定（標準 AGY）',
+    'action.pause': '一時停止',
+    'action.resume': '再開',
+    'action.reanchor': '魂を再固定',
+    'action.inherit': '上位を継承',
+    'action.none': '標準（カードなし）',
+    'action.save': '保存',
+    'action.delete': '削除',
+    'action.clone': '複製',
+    'action.create': '新規作成',
+    'action.preview': 'プロンプトを確認',
+
+    // Tabs
+    'tab.stage': 'ステージ',
+    'tab.library': 'カード庫',
+    'tab.market': '人格マーケット',
+    'tab.journal': '思い出手帳',
+    'tab.settings': '設定',
+
+    // Host compatibility & Updates
+    'compat.hostVersion': 'ホストバージョン',
+    'compat.shieldActive': '2.37.0 メタデータ保護が有効',
+    'compat.safe': '互換性OK',
+    'update.title': 'プラグイン更新',
+    'update.check': '更新を確認',
+    'update.checking': '確認中…',
+    'update.available': '新バージョンあり：v{version}',
+    'update.upToDate': '最新バージョンです（v{version}）',
+    'update.apply': '今すぐ更新',
+    'update.updating': '更新中…',
+    'update.done': 'v{version} に更新しました。再読み込み中…',
+    'update.devRepo': '開発用 Git リポジトリのため自動更新は無効です',
+    'update.dismiss': 'このバージョンを無視',
+    'update.versionsSkipped': '{count} バージョン分',
+    'update.viewDetails': '詳細を見る',
+    'update.later': 'あとで',
+
+    // Chat badges (metadata.user_markdown)
+    'badge.full.init': '✨ **agy-soul** · {pair}（{mode}）· 有効化{extra}',
+    'badge.full.switch': '✨ **agy-soul** · {pair}（{mode}）· 切り替え完了{extra}',
+    'badge.full.compact': '✨ **agy-soul** · {pair}（{mode}）· 圧縮後に再注入{extra}',
+    'badge.full.reanchor': '✨ **agy-soul** · {pair}（{mode}）· 魂を再固定{extra}',
+    'badge.full.recover': '✨ **agy-soul** · {pair}（{mode}）· 互換復旧で再注入{extra}',
+    'badge.full.retry': '♻️ **agy-soul** · {pair}（{mode}）· 安全に再注入{extra}',
+    'badge.full.memorySuffix': ' · 思い出記憶つき',
+    'badge.clear.default': '🫧 **agy-soul** · 標準アシスタントに戻しました',
+    'badge.clear.paused': '🫧 **agy-soul** · ペルソナ一時停止（OOC）・標準アシスタントに戻しました',
+    'badge.anchor': '⚓ **agy-soul** · {pair} · アンカー補強済み{extra}',
+    'badge.anchor.reunionSuffix': ' · 久しぶりの再会',
+    'badge.reunion': '🕰️ **agy-soul** · {pair} · 久しぶりの再会{gap}',
+    'badge.reunion.gap': '（{gap}）',
+    'badge.flashback': '💭 **agy-soul** · {pair} · 記憶フラッシュバック{count}',
+    'badge.flashback.count': '（{count} 件）',
+
+    // Delivery feedback status
+    'delivery.inactive.short': '標準',
+    'delivery.inactive.label': '標準 · 注入なし',
+    'delivery.inactive.detailPaused': 'このチャットではペルソナを一時停止中（OOC）です',
+    'delivery.inactive.detailVanilla': 'カード未設定のため、標準モード（注入なし）で動作中',
+    'delivery.pendingClear.short': '解除待ち',
+    'delivery.pendingClear.label': '解除待ち · 次の発言で標準へ',
+    'delivery.pendingClear.detail': '設定が変更されました。次のメッセージ送信時に標準アシスタントへ戻ります',
+    'delivery.draftReady.short': '準備完了',
+    'delivery.draftReady.label': '準備完了 · 新規チャット初回に適用',
+    'delivery.draftReady.detail': '新規チャット用に予約済みです。最初のメッセージ送信時に自動注入されます',
+    'delivery.pendingInject.short': '注入待ち',
+    'delivery.pendingInject.label': '注入待ち · 次の発言で反映',
+    'delivery.pendingInject.detailSwitch': 'カードまたはモードが変更されました。次のメッセージ送信時に魂パックを再注入します',
+    'delivery.pendingInject.detailInit': 'ペルソナを選択しました。次のメッセージ送信時にコンテキストへ自動注入されます',
+    'delivery.verified.short': '注入済み',
+    'delivery.verified.label': '注入済み · 確認完了',
+    'delivery.verified.detailStep': 'ステップ {step} で会話コンテキストへの書き込みを確認済み（{turns} ターン目）',
+    'delivery.verified.detailTranscript': '会話ログでペルソナ注入の適用を確認済みです',
+    'delivery.dropped.short': '未検出',
+    'delivery.dropped.labelExhausted': '注入未検出 · 設定を確認',
+    'delivery.dropped.labelRetrying': '注入未検出 · 次回自動リトライ',
+    'delivery.dropped.detail':
+      'Hook は実行されましたが会話ログに <agy_soul> が見つかりませんでした。バッジ表示を「ネイティブ折りたたみ」にするか「魂を再固定」を押してください',
+    'delivery.unverified.short': '送信済み',
+    'delivery.unverified.label': '注入済み · 確認中',
+    'delivery.unverified.detail': 'Hook が魂パックを出力しました。会話ログの反映を待って確認します',
+
+    // Budget levels
+    'budget.green': '軽やか',
+    'budget.yellow': '標準',
+    'budget.orange': '長め',
+
+    // Warnings & Errors
+    'warn.missingCharacter': 'キャラクターカード「{id}」が見つからないため、カードなしに切り替えました。',
+    'warn.missingUser': 'ユーザーカード「{id}」が見つからないため、カードなしに切り替えました。',
+    'error.invalidId': '無効なカード ID です：{id}',
+    'error.cardNotFound': 'カードが見つかりません：{id}',
+    'error.favoritesLimit': 'お気に入りは最大 {max} 件まで登録できます。',
+    'error.avatarTooLarge': 'アバター画像は 2MB 以下にしてください。',
+    'error.avatarInvalid': '安全な PNG・JPEG・WebP・スクリプトなしの SVG 画像のみ対応しています。',
+  },
 };
 
 /**
@@ -288,7 +442,7 @@ export function getDictionary(lang = DEFAULT_LANGUAGE) {
 
 /**
  * Translate a message key and substitute `{var}` placeholders.
- * Defaults to `'en'` and falls back: `dict[key]` -> `MESSAGES.en[key]` -> `MESSAGES['zh-CN'][key]` -> `key`.
+ * Defaults to `'en'` and falls back: `dict[key]` -> `MESSAGES.en[key]` -> `MESSAGES['zh-CN'][key]` -> `MESSAGES.ja[key]` -> `key`.
  *
  * @param {string} key
  * @param {Record<string, string | number | null | undefined>} [vars={}]
@@ -298,7 +452,7 @@ export function getDictionary(lang = DEFAULT_LANGUAGE) {
 export function t(key, vars = {}, lang = DEFAULT_LANGUAGE) {
   const normalized = normalizeLanguage(lang);
   const dict = MESSAGES[normalized] ?? MESSAGES[DEFAULT_LANGUAGE];
-  const template = dict[key] ?? MESSAGES.en[key] ?? MESSAGES['zh-CN'][key] ?? key;
+  const template = dict[key] ?? MESSAGES.en[key] ?? MESSAGES['zh-CN'][key] ?? MESSAGES.ja[key] ?? key;
   if (!vars || typeof vars !== 'object') return template;
   return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name) => {
     if (!Object.prototype.hasOwnProperty.call(vars, name)) return match;

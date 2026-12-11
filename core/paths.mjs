@@ -98,6 +98,8 @@ export function getPaths(opts = {}) {
     sharedMemoriesDir: path.join(memoriesDir, 'shared'),
     pairMemoriesDir: path.join(memoriesDir, 'pairs'),
     runtimeDir: path.join(dataDir, 'runtime'),
+    marketCacheDir: path.join(dataDir, 'market-cache'),
+    marketReceiptsFile: path.join(dataDir, 'market-receipts.json'),
     bindingsFile: path.join(dataDir, 'bindings.json'),
     settingsFile: path.join(dataDir, 'settings.json'),
     hostEnvFile: path.join(dataDir, 'host-env.json'),

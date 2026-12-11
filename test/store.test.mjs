@@ -37,7 +37,11 @@ import {
   DEFAULT_BINDINGS,
   DEFAULT_SETTINGS,
   INHERIT_SENTINEL,
+  MAX_CARD_BACKUPS,
+  MAX_CARD_BACKUP_BYTES,
   MAX_FAVORITES,
+  MAX_MARKET_CUSTOM_FEEDS,
+  backupCard,
   bumpReanchorToken,
   claimPendingDraft,
   clearPendingDraft,
@@ -47,24 +51,25 @@ import {
   getCard,
   getPair,
   isPendingDraftValid,
+  listCardBackups,
   listCards,
   manageFavorite,
   pruneRuntimeFiles,
   readBindings,
-  backupCard,
+  readCardBackup,
   readRuntime,
   readSettings,
   resolveAvatarPath,
+  restoreCardBackup,
   saveAvatar,
   saveCard,
   savePair,
   saveSettings,
-  seedExamplesIfNeeded,
   setBindingScope,
   setPendingDraft,
-  listCardBackups,
   writeRuntime,
 } from '../core/store.mjs';
+import * as storeModule from '../core/store.mjs';
 
 // Minimal valid 1x1 PNG bytes
 const VALID_PNG_BASE64 =
@@ -104,6 +109,8 @@ describe('core/paths & core/atomic-fs', () => {
     assert.equal(p.sharedMemoriesDir, path.join(tmpDir, 'memories', 'shared'));
     assert.equal(p.pairMemoriesDir, path.join(tmpDir, 'memories', 'pairs'));
     assert.equal(p.runtimeDir, path.join(tmpDir, 'runtime'));
+    assert.equal(p.marketCacheDir, path.join(tmpDir, 'market-cache'));
+    assert.equal(p.marketReceiptsFile, path.join(tmpDir, 'market-receipts.json'));
     assert.equal(p.bindingsFile, path.join(tmpDir, 'bindings.json'));
     assert.equal(p.settingsFile, path.join(tmpDir, 'settings.json'));
     assert.equal(p.hostEnvFile, path.join(tmpDir, 'host-env.json'));
@@ -210,30 +217,31 @@ describe('core/store', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('seeds 2 minimal example cards once and never resurrects deleted example cards', () => {
-    const first = seedExamplesIfNeeded(opts);
-    assert.equal(first.seeded, true);
-    assert.equal(first.created.length, 2);
-    assert.deepEqual(first.created, ['character/example-character', 'user/example-user']);
+  it('starts a fresh dataDir with 0 character cards and 0 user cards without auto-seeding', () => {
+    assert.equal('seedExamplesIfNeeded' in storeModule, false);
+    assert.equal('buildSeedExamples' in storeModule, false);
 
-    assert.equal(readSettings(opts).seededExamples, true);
-    const charCard = getCard('character', 'example-character', opts);
-    assert.equal(charCard?.name, '示例角色');
-    assert.equal(charCard?.defaultMode, 'companion');
-    assert.deepEqual(charCard?.tags, ['example']);
-    assert.ok(charCard?.anchor.includes('{{char}}'));
-    assert.ok(charCard?.anchor.includes('{{user}}'));
-    const userCard = getCard('user', 'example-user', opts);
-    assert.equal(userCard?.name, '示例用户');
-    assert.deepEqual(userCard?.tags, ['example']);
-
-    // Delete one seeded card and run seeder again
-    deleteCard('character', 'example-character', opts);
+    ensureDataStore(opts);
+    assert.deepEqual(listCards('character', opts), []);
+    assert.deepEqual(listCards('user', opts), []);
     assert.equal(getCard('character', 'example-character', opts), null);
+    assert.equal(getCard('user', 'example-user', opts), null);
 
-    const second = seedExamplesIfNeeded(opts);
-    assert.equal(second.seeded, false);
-    assert.equal(getCard('character', 'example-character', opts), null);
+    // Explicit user-created cards still work normally
+    const createdChar = saveCard(
+      'character',
+      { id: 'custom-guide', meta: { name: 'Guide', defaultMode: 'companion', tags: ['custom'] }, body: 'Hello {{user}}.' },
+      opts,
+    );
+    const createdUser = saveCard(
+      'user',
+      { id: 'custom-user', meta: { name: 'Builder', tags: ['dev'] }, body: 'Concise style.' },
+      opts,
+    );
+    assert.equal(listCards('character', opts).length, 1);
+    assert.equal(listCards('user', opts).length, 1);
+    assert.equal(getCard('character', 'custom-guide', opts)?.name, createdChar.name);
+    assert.equal(getCard('user', 'custom-user', opts)?.name, createdUser.name);
   });
 
   it('supports card CRUD, unique createNew slugs, immutable id on edit, and horizontal rules', () => {
@@ -466,20 +474,73 @@ describe('core/store', () => {
     assert.equal(readSettings(opts).chatBadgeStyle, 'native_collapsible');
     assert.equal(readSettings(opts).language, 'en');
 
-    // Existing 2.36.0 / zh-CN user settings must be preserved verbatim
+    // Existing 2.36.0 / zh-CN / legacy seededExamples user settings must be parsed tolerantly
     ensureDataStore(opts);
     atomicWriteJsonSync(path.join(tmpDir, 'settings.json'), {
       version: 1,
       language: 'zh-CN',
       chatBadgeStyle: 'inline_badge',
+      seededExamples: true,
     });
     const legacy = readSettings(opts);
     assert.equal(legacy.chatBadgeStyle, 'inline_badge');
     assert.equal(legacy.language, 'zh-CN');
+    assert.equal('seededExamples' in legacy, false);
+    assert.equal(legacy.dismissedUpdateVersion, '');
+    assert.deepEqual(legacy.marketCustomFeeds, []);
 
-    // Locale variants normalize cleanly
+    // Locale variants normalize cleanly (including Japanese)
     assert.equal(saveSettings({ language: 'en-US' }, opts).language, 'en');
     assert.equal(saveSettings({ language: 'zh' }, opts).language, 'zh-CN');
+    assert.equal(saveSettings({ language: 'ja-JP' }, opts).language, 'ja');
+    assert.equal(saveSettings({ language: 'jp' }, opts).language, 'ja');
+  });
+
+  it('persists and sanitizes dismissedUpdateVersion and marketCustomFeeds (HTTPS-only, deduped, max 10)', () => {
+    assert.equal(DEFAULT_SETTINGS.dismissedUpdateVersion, '');
+    assert.deepEqual(DEFAULT_SETTINGS.marketCustomFeeds, []);
+    assert.equal(MAX_MARKET_CUSTOM_FEEDS, 10);
+
+    ensureDataStore(opts);
+    const saved = saveSettings(
+      {
+        dismissedUpdateVersion: '  1.0.0  ',
+        marketCustomFeeds: [
+          'https://EXAMPLE.COM/cards/index.json#frag',
+          'https://example.com/cards/index.json', // duplicate after canonicalization
+          'http://insecure.example.com/index.json', // rejected: non-HTTPS
+          'file:///etc/passwd', // rejected: file scheme
+          'javascript:alert(1)', // rejected
+          'https://user:pass@secret.example.com/index.json', // rejected: credentials
+          'not-a-url',
+          'https://bad.example.com/a\nb', // rejected: control char
+          '  https://feeds.example.org/v1/index.json  ',
+          123,
+          null,
+        ],
+      },
+      opts,
+    );
+    assert.equal(saved.dismissedUpdateVersion, '1.0.0');
+    assert.deepEqual(saved.marketCustomFeeds, [
+      'https://example.com/cards/index.json',
+      'https://feeds.example.org/v1/index.json',
+    ]);
+
+    const reloaded = readSettings(opts);
+    assert.equal(reloaded.dismissedUpdateVersion, '1.0.0');
+    assert.deepEqual(reloaded.marketCustomFeeds, saved.marketCustomFeeds);
+
+    // Enforces MAX_MARKET_CUSTOM_FEEDS = 10 cap
+    const manyFeeds = Array.from({ length: 15 }, (_, i) => `https://feed-${i}.example.com/index.json`);
+    const capped = saveSettings({ marketCustomFeeds: manyFeeds }, opts);
+    assert.equal(capped.marketCustomFeeds.length, MAX_MARKET_CUSTOM_FEEDS);
+    assert.equal(capped.marketCustomFeeds[0], 'https://feed-0.example.com/index.json');
+    assert.equal(capped.marketCustomFeeds[9], 'https://feed-9.example.com/index.json');
+
+    // Control characters or non-string dismissedUpdateVersion sanitize cleanly to ''
+    assert.equal(saveSettings({ dismissedUpdateVersion: '1.0.0\ninjected' }, opts).dismissedUpdateVersion, '');
+    assert.equal(saveSettings({ dismissedUpdateVersion: 123 }, opts).dismissedUpdateVersion, '');
   });
 
   it('persists and normalizes runtime lastDeliveryMode, claimedDraftToken, and delivery verification fields', () => {
@@ -892,16 +953,112 @@ describe('core/host-compat', () => {
     assert.equal(fs.existsSync(path.join(tmpDir, 'avatars', cloned.avatar)), false);
   });
 
-  it('creates timestamped card backups inside backups/cards and lists them newest-first', () => {
+  it('creates timestamped card backups inside backups/cards, previews them, restores safely with backup-before-restore, and rejects traversal/cross-card misuse', () => {
     ensureDataStore(opts);
-    saveCard('character', { id: 'alpha', createNew: true, meta: { name: 'Alpha' }, body: 'v1' }, opts);
+    saveCard(
+      'character',
+      { id: 'alpha', createNew: true, meta: { name: 'Alpha v1', tagline: 'First draft', defaultMode: 'immersive' }, body: 'Body v1' },
+      opts,
+    );
+    saveCard('user', { id: 'beta', createNew: true, meta: { name: 'Beta' }, body: 'Beta user body' }, opts);
     assert.equal(backupCard('character', 'does-not-exist', opts), null);
-    const snap = backupCard('character', 'alpha', opts);
-    assert.ok(snap);
-    assert.ok(snap.filePath.startsWith(getPaths(opts).cardBackupsDir));
-    assert.match(fs.readFileSync(snap.filePath, 'utf8'), /v1/);
+
+    const snap1 = backupCard('character', 'alpha', opts);
+    assert.ok(snap1);
+    assert.ok(snap1.filePath.startsWith(getPaths(opts).cardBackupsDir));
+    assert.match(fs.readFileSync(snap1.filePath, 'utf8'), /Body v1/);
+
     const backups = listCardBackups('character', 'alpha', opts);
     assert.equal(backups.length, 1);
-    assert.equal(backups[0].fileName, snap.fileName);
+    assert.equal(backups[0].fileName, snap1.fileName);
+
+    // Update card to v2 before previewing and restoring v1
+    saveCard(
+      'character',
+      { id: 'alpha', meta: { name: 'Alpha v2', tagline: 'Second draft' }, body: 'Body v2' },
+      opts,
+    );
+
+    // Preview snapshot via readCardBackup
+    const preview = readCardBackup('character', 'alpha', snap1.fileName, opts);
+    assert.equal(preview.kind, 'character');
+    assert.equal(preview.id, 'alpha');
+    assert.equal(preview.fileName, snap1.fileName);
+    assert.equal(preview.filePath, snap1.filePath);
+    assert.ok(preview.size > 0);
+    assert.ok(Number.isFinite(preview.mtimeMs));
+    assert.equal(preview.card.name, 'Alpha v1');
+    assert.equal(preview.card.defaultMode, 'immersive');
+    assert.equal(preview.card.body, 'Body v1');
+
+    // Restore v1 -> automatically backs up current v2 first, then writes v1 atomically
+    const restored = restoreCardBackup('character', 'alpha', snap1.fileName, opts);
+    assert.equal(restored.ok, true);
+    assert.equal(restored.restoredFrom, snap1.fileName);
+    assert.equal(restored.restoredFromPath, snap1.filePath);
+    assert.ok(restored.backedUpCurrent);
+    assert.notEqual(restored.backedUpCurrent.fileName, snap1.fileName);
+    assert.match(fs.readFileSync(restored.backedUpCurrent.filePath, 'utf8'), /Body v2/);
+    assert.equal(restored.card.id, 'alpha');
+    assert.equal(restored.card.name, 'Alpha v1');
+    assert.equal(restored.card.defaultMode, 'immersive');
+    assert.equal(restored.card.body, 'Body v1');
+    assert.equal(getCard('character', 'alpha', opts)?.body, 'Body v1');
+
+    // Restoring when current card was deleted succeeds with backedUpCurrent === null
+    deleteCard('character', 'alpha', opts);
+    assert.equal(getCard('character', 'alpha', opts), null);
+    const restoredAfterDelete = restoreCardBackup('character', 'alpha', snap1.fileName, opts);
+    assert.equal(restoredAfterDelete.ok, true);
+    assert.equal(restoredAfterDelete.backedUpCurrent, null);
+    assert.equal(getCard('character', 'alpha', opts)?.body, 'Body v1');
+
+    // Restoring oldest snapshot in a full MAX_CARD_BACKUPS ring reads snapshot before pruning
+    const ringSnapshots = [];
+    for (let i = 0; i < MAX_CARD_BACKUPS; i += 1) {
+      saveCard('character', { id: 'ring', meta: { name: `Ring ${i}` }, body: `Ring body ${i}` }, opts);
+      const b = backupCard('character', 'ring', opts);
+      const t = new Date(Date.now() - (MAX_CARD_BACKUPS - i) * 5000);
+      fs.utimesSync(b.filePath, t, t);
+      ringSnapshots.push(b);
+    }
+    saveCard('character', { id: 'ring', meta: { name: 'Ring Latest' }, body: 'Ring latest body' }, opts);
+    const oldestRestore = restoreCardBackup('character', 'ring', ringSnapshots[0].fileName, opts);
+    assert.equal(oldestRestore.ok, true);
+    assert.equal(oldestRestore.card.body, 'Ring body 0');
+    assert.ok(oldestRestore.backedUpCurrent);
+    assert.match(fs.readFileSync(oldestRestore.backedUpCurrent.filePath, 'utf8'), /Ring latest body/);
+
+    // Reject path traversal, cross-card ownership, bare prefix without stamp, symlinks, empty, and oversized files
+    const betaSnap = backupCard('user', 'beta', opts);
+    assert.ok(betaSnap);
+    assert.throws(() => readCardBackup('character', 'alpha', '../bindings.json', opts), /Invalid backup filename/);
+    assert.throws(() => readCardBackup('character', 'alpha', 'sub/character-alpha.1.md', opts), /Invalid backup filename/);
+    assert.throws(() => readCardBackup('character', 'alpha', '/etc/passwd', opts), /Invalid backup filename/);
+    assert.throws(() => readCardBackup('character', 'alpha', 'character-alpha.md', opts), /does not belong/);
+    assert.throws(() => readCardBackup('character', 'alpha', betaSnap.fileName, opts), /does not belong/);
+    assert.throws(() => restoreCardBackup('character', 'alpha', betaSnap.fileName, opts), /does not belong/);
+    assert.throws(() => restoreCardBackup('character', 'alpha', 'character-alpha.missing.md', opts), /not found/);
+    assert.throws(() => restoreCardBackup('invalid', 'alpha', snap1.fileName, opts), /Invalid card kind/);
+    assert.throws(() => restoreCardBackup('character', '../bad', snap1.fileName, opts), /Invalid card id/);
+
+    // Symlink escape inside backups/cards is blocked
+    const outsideMd = path.join(tmpDir, 'outside.md');
+    fs.writeFileSync(outsideMd, '---\nname: "Escape"\n---\nEscape body\n', 'utf8');
+    fs.symlinkSync(outsideMd, path.join(getPaths(opts).cardBackupsDir, 'character-alpha.symlink.md'));
+    assert.throws(() => readCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
+    assert.throws(() => restoreCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
+
+    // Empty and oversized backup files are rejected
+    const emptyName = 'character-alpha.empty.md';
+    fs.writeFileSync(path.join(getPaths(opts).cardBackupsDir, emptyName), '', 'utf8');
+    assert.throws(() => readCardBackup('character', 'alpha', emptyName, opts), /empty/);
+
+    const hugeName = 'character-alpha.huge.md';
+    fs.writeFileSync(
+      path.join(getPaths(opts).cardBackupsDir, hugeName),
+      Buffer.alloc(MAX_CARD_BACKUP_BYTES + 16, 0x61),
+    );
+    assert.throws(() => readCardBackup('character', 'alpha', hugeName, opts), /exceeds maximum size/);
   });
 });

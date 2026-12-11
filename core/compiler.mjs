@@ -167,15 +167,7 @@ function buildTransitionBlock(reason) {
   return '';
 }
 
-/**
- * Compile the full soul system prompt injected on initialization, card switch,
- * card edit, compaction recovery, or manual re-anchor.
- *
- * @param {object} resolved - Output of `resolveEffectiveConfig()`
- * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, temporalAwareness?: boolean, reunionGapMinutes?: number, memoryBlock?: string, reason?: string, lang?: string }} [opts]
- * @returns {string}
- */
-export function compileFullPrompt(
+function buildFullPromptSections(
   resolved,
   {
     now = new Date(),
@@ -187,7 +179,21 @@ export function compileFullPrompt(
     lang = DEFAULT_LANGUAGE,
   } = {},
 ) {
-  if (!resolved || !resolved.active) return '';
+  if (!resolved || !resolved.active) {
+    return {
+      active: false,
+      wrapperOpen: '',
+      protocolBlock: '',
+      transitionBlock: '',
+      characterBlock: '',
+      userBlock: '',
+      pairBlock: '',
+      memoryBlock: '',
+      timeBlock: '',
+      wrapperClose: '',
+      prompt: '',
+    };
+  }
 
   const effectiveLang = normalizeLanguage(lang);
   const macros = {
@@ -199,20 +205,15 @@ export function compileFullPrompt(
   const hasUser = Boolean(resolved.user);
   const hasPair = Boolean(resolved.pair && typeof resolved.pair.body === 'string' && resolved.pair.body.trim());
   const mode = resolved.mode === 'immersive' && hasCharacter ? 'immersive' : 'companion';
-  const sections = [];
 
-  sections.push(`<agy_soul mode="${mode}">`);
-  sections.push(
+  const wrapperOpen = `<agy_soul mode="${mode}">`;
+  const protocolBlock =
     mode === 'immersive'
       ? buildImmersiveProtocol({ hasUser, hasPair, macros })
-      : buildCompanionProtocol({ hasCharacter, hasUser, hasPair, macros }),
-  );
-
+      : buildCompanionProtocol({ hasCharacter, hasUser, hasPair, macros });
   const transitionBlock = buildTransitionBlock(reason);
-  if (transitionBlock) {
-    sections.push(transitionBlock);
-  }
 
+  let characterBlock = '';
   if (resolved.character) {
     const charLines = [`<character_persona name="${escapeXmlAttr(resolved.character.name)}">`];
     if (resolved.character.tagline && resolved.character.tagline.trim()) {
@@ -223,9 +224,10 @@ export function compileFullPrompt(
       charLines.push(expandedBody);
     }
     charLines.push('</character_persona>');
-    sections.push(charLines.join('\n'));
+    characterBlock = charLines.join('\n');
   }
 
+  let userBlock = '';
   if (resolved.user) {
     const userLines = [`<user_persona name="${escapeXmlAttr(resolved.user.name)}">`];
     if (resolved.user.tagline && resolved.user.tagline.trim()) {
@@ -236,37 +238,137 @@ export function compileFullPrompt(
       userLines.push(expandedBody);
     }
     userLines.push('</user_persona>');
-    sections.push(userLines.join('\n'));
+    userBlock = userLines.join('\n');
   }
 
+  let pairBlock = '';
   if (resolved.pair && typeof resolved.pair.body === 'string' && resolved.pair.body.trim()) {
     const expandedPair = applyMacros(resolved.pair.body.trim(), macros);
-    sections.push(`<relationship_notes>\n${expandedPair}\n</relationship_notes>`);
+    pairBlock = `<relationship_notes>\n${expandedPair}\n</relationship_notes>`;
   }
 
+  let compiledMemoryBlock = '';
   if (typeof memoryBlock === 'string' && memoryBlock.trim()) {
     const expandedMem = applyMacros(memoryBlock.trim(), macros);
     if (expandedMem.startsWith('<soul_memory')) {
-      sections.push(expandedMem);
+      compiledMemoryBlock = expandedMem;
     } else {
-      sections.push(
-        [
-          '<soul_memory>',
-          "Long-term impressions and first-person memories below are internalized background—weave them in only when naturally relevant, never recite them like a database. If anything conflicts with what the user says now, trust the user's latest statement.",
-          '',
-          expandedMem,
-          '</soul_memory>',
-        ].join('\n'),
-      );
+      compiledMemoryBlock = [
+        '<soul_memory>',
+        "Long-term impressions and first-person memories below are internalized background—weave them in only when naturally relevant, never recite them like a database. If anything conflicts with what the user says now, trust the user's latest statement.",
+        '',
+        expandedMem,
+        '</soul_memory>',
+      ].join('\n');
     }
   }
 
-  if (temporalAwareness !== false) {
-    sections.push(buildContextTimeBlock({ now, lastInteractionAt, reunionGapMinutes }));
-  }
+  const timeBlock =
+    temporalAwareness !== false
+      ? buildContextTimeBlock({ now, lastInteractionAt, reunionGapMinutes })
+      : '';
+  const wrapperClose = '</agy_soul>';
 
-  sections.push('</agy_soul>');
-  return sections.join('\n\n');
+  const sections = [
+    wrapperOpen,
+    protocolBlock,
+    transitionBlock,
+    characterBlock,
+    userBlock,
+    pairBlock,
+    compiledMemoryBlock,
+    timeBlock,
+    wrapperClose,
+  ].filter(Boolean);
+
+  return {
+    active: true,
+    wrapperOpen,
+    protocolBlock,
+    transitionBlock,
+    characterBlock,
+    userBlock,
+    pairBlock,
+    memoryBlock: compiledMemoryBlock,
+    timeBlock,
+    wrapperClose,
+    prompt: sections.join('\n\n'),
+  };
+}
+
+function tokenBreakdownFromBuilt(built) {
+  if (!built || !built.active || !built.prompt) {
+    return {
+      protocol: 0,
+      character: 0,
+      user: 0,
+      pair: 0,
+      memory: 0,
+      total: 0,
+    };
+  }
+  const protocolShell = [
+    built.wrapperOpen,
+    built.protocolBlock,
+    built.transitionBlock,
+    built.timeBlock,
+    built.wrapperClose,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return {
+    protocol: estimateTokens(protocolShell),
+    character: estimateTokens(built.characterBlock),
+    user: estimateTokens(built.userBlock),
+    pair: estimateTokens(built.pairBlock),
+    memory: estimateTokens(built.memoryBlock),
+    total: estimateTokens(built.prompt),
+  };
+}
+
+/**
+ * Compile the full soul system prompt injected on initialization, card switch,
+ * card edit, compaction recovery, or manual re-anchor.
+ *
+ * @param {object} resolved - Output of `resolveEffectiveConfig()`
+ * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, temporalAwareness?: boolean, reunionGapMinutes?: number, memoryBlock?: string, reason?: string, lang?: string }} [opts]
+ * @returns {string}
+ */
+export function compileFullPrompt(resolved, opts = {}) {
+  return buildFullPromptSections(resolved, opts).prompt;
+}
+
+/**
+ * Compute per-section token estimates (`protocol`, `character`, `user`, `pair`, `memory`, `total`)
+ * using the exact compiled prompt blocks from `compileFullPrompt()`.
+ *
+ * @param {object} resolved - Output of `resolveEffectiveConfig()`
+ * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, temporalAwareness?: boolean, reunionGapMinutes?: number, memoryBlock?: string, reason?: string, lang?: string }} [opts]
+ * @returns {{ protocol: number, character: number, user: number, pair: number, memory: number, total: number }}
+ */
+export function computePromptTokenBreakdown(resolved, opts = {}) {
+  return tokenBreakdownFromBuilt(buildFullPromptSections(resolved, opts));
+}
+
+/**
+ * Compile the full soul system prompt together with exact character count, estimated tokens,
+ * traffic-light budget level, and per-section `tokenBreakdown` in a single pass.
+ *
+ * @param {object} resolved - Output of `resolveEffectiveConfig()`
+ * @param {{ now?: Date | string | number, lastInteractionAt?: Date | string | number | null, temporalAwareness?: boolean, reunionGapMinutes?: number, memoryBlock?: string, reason?: string, lang?: string }} [opts]
+ * @returns {{ prompt: string, charCount: number, estimatedTokens: number, tokenLevel: 'green' | 'yellow' | 'orange', tokenBreakdown: { protocol: number, character: number, user: number, pair: number, memory: number, total: number } }}
+ */
+export function compileFullPromptDetailed(resolved, opts = {}) {
+  const built = buildFullPromptSections(resolved, opts);
+  const tokenBreakdown = tokenBreakdownFromBuilt(built);
+  const estimatedTokens = tokenBreakdown.total;
+  return {
+    prompt: built.prompt,
+    charCount: built.prompt.length,
+    estimatedTokens,
+    tokenLevel: classifyTokenBudget(estimatedTokens),
+    tokenBreakdown,
+  };
 }
 
 /**

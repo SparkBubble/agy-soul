@@ -12,7 +12,9 @@ import {
   compileClearPrompt,
   compileFlashbackPrompt,
   compileFullPrompt,
+  compileFullPromptDetailed,
   compileReunionPrompt,
+  computePromptTokenBreakdown,
   estimateTokens,
 } from '../core/compiler.mjs';
 import { resolveInstalledPluginName } from '../core/paths.mjs';
@@ -57,6 +59,7 @@ describe('core/compiler & core/i18n', () => {
     );
     assert.equal(applyMacros('{{char}} -> {{user}}'), 'Assistant -> the user');
     assert.equal(applyMacros('{{char}} -> {{user}}', { lang: 'zh-CN' }), '助手 -> 用户');
+    assert.equal(applyMacros('{{char}} -> {{user}}', { lang: 'ja' }), 'アシスタント -> ユーザー');
     // Immune to regex `$&` / `$$` replacement traps
     assert.equal(applyMacros('Hello {{char}} & {{user}}', { charName: '$&$$1', userName: '$`' }), 'Hello $&$$1 & $`');
   });
@@ -367,9 +370,86 @@ describe('core/compiler & core/i18n', () => {
       }).includes('闪回一段旧回忆（2 条）'),
     );
 
+    // Japanese ('ja') badges
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'init',
+        lang: 'ja',
+      }).includes('露娜 × 旅人（相棒）· 有効化'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: { ...SAMPLE_COMPANION_RESOLVED, mode: 'immersive' },
+        reason: 'switch',
+        lang: 'ja-JP',
+      }).includes('露娜 × 旅人（没入）· 切り替え完了'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'compact',
+        extra: { memoryIncluded: true },
+        lang: 'ja',
+      }).includes('圧縮後に再注入 · 思い出記憶つき'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'reanchor',
+        lang: 'ja',
+      }).includes('魂を再固定'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'recover',
+        lang: 'ja',
+      }).includes('互換復旧で再注入'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'full',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        reason: 'retry',
+        lang: 'ja',
+      }).includes('安全に再注入'),
+    );
+    assert.ok(compileBadgeMarkdown({ type: 'clear', reason: 'paused', lang: 'ja' }).includes('ペルソナ一時停止'));
+    assert.ok(compileBadgeMarkdown({ type: 'clear', lang: 'ja' }).includes('標準アシスタントに戻しました'));
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'anchor',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        extra: { withReunion: true },
+        lang: 'ja',
+      }).includes('アンカー補強済み · 久しぶりの再会'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'reunion',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        extra: { gapLabel: '約 5 時間' },
+        lang: 'ja',
+      }).includes('久しぶりの再会（約 5 時間）'),
+    );
+    assert.ok(
+      compileBadgeMarkdown({
+        type: 'flashback',
+        resolved: SAMPLE_COMPANION_RESOLVED,
+        extra: { count: 2 },
+        lang: 'ja',
+      }).includes('記憶フラッシュバック（2 件）'),
+    );
+
     // normalizeLanguage, dictionary parity, and default 'en' behavior
     assert.equal(DEFAULT_LANGUAGE, 'en');
-    assert.deepEqual(SUPPORTED_LANGUAGES, ['en', 'zh-CN']);
+    assert.deepEqual(SUPPORTED_LANGUAGES, ['en', 'zh-CN', 'ja']);
     assert.equal(normalizeLanguage(''), 'en');
     assert.equal(normalizeLanguage(null), 'en');
     assert.equal(normalizeLanguage('en'), 'en');
@@ -377,30 +457,135 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(normalizeLanguage('zh'), 'zh-CN');
     assert.equal(normalizeLanguage('zh-CN'), 'zh-CN');
     assert.equal(normalizeLanguage('zh_TW'), 'zh-CN');
+    assert.equal(normalizeLanguage('ja'), 'ja');
+    assert.equal(normalizeLanguage('ja-JP'), 'ja');
+    assert.equal(normalizeLanguage('jp'), 'ja');
     assert.equal(normalizeLanguage('fr-FR'), 'en');
 
     assert.equal(t('mode.companion'), 'Companion');
     assert.equal(t('mode.companion', {}, 'zh-CN'), '伴生');
+    assert.equal(t('mode.companion', {}, 'ja'), '相棒');
     assert.equal(t('source.draft'), 'Draft');
     assert.equal(t('source.draft', {}, 'zh-CN'), '新对话预选');
+    assert.equal(t('source.draft', {}, 'ja'), '新規下書き');
     assert.equal(t('scope.draft'), 'New Chat Draft');
     assert.equal(t('scope.draft', {}, 'zh-CN'), '新对话预选');
+    assert.equal(t('scope.draft', {}, 'ja'), '新規チャット下書き');
     assert.equal(t('unknown.key'), 'unknown.key');
     assert.equal(getDictionary()['app.brand'], 'agy-soul');
     assert.equal(getDictionary('zh-CN')['mode.companion'], '伴生');
+    assert.equal(getDictionary('ja')['mode.companion'], '相棒');
     assert.equal(getDictionary('en-US')['mode.companion'], 'Companion');
 
-    // Full key parity between 'en' and 'zh-CN'
+    // Full key parity across 'en', 'zh-CN', and 'ja'
     const enKeys = Object.keys(MESSAGES.en).sort();
     const zhKeys = Object.keys(MESSAGES['zh-CN']).sort();
+    const jaKeys = Object.keys(MESSAGES.ja).sort();
     assert.deepEqual(enKeys, zhKeys);
+    assert.deepEqual(enKeys, jaKeys);
 
-    // Zero unintended CJK leakage in MESSAGES.en (only intentional lang.zhCN & lang.toggle)
-    const intentionalCjkKeys = new Set(['lang.zhCN', 'lang.toggle']);
+    // Zero unintended CJK/Kana leakage in MESSAGES.en (only intentional native autonyms)
+    const intentionalCjkKeys = new Set(['lang.zhCN', 'lang.ja', 'lang.toggle']);
     const leakedEnKeys = enKeys.filter(
-      (k) => !intentionalCjkKeys.has(k) && /[\u4e00-\u9fff]/.test(MESSAGES.en[k]),
+      (k) =>
+        !intentionalCjkKeys.has(k) &&
+        /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(MESSAGES.en[k]),
     );
     assert.deepEqual(leakedEnKeys, [], `Unexpected CJK in MESSAGES.en: ${leakedEnKeys.join(', ')}`);
+  });
+
+  it('computes accurate per-section tokenBreakdown via computePromptTokenBreakdown and compileFullPromptDetailed', () => {
+    // Inactive / null config returns all zeros
+    assert.deepEqual(computePromptTokenBreakdown(null), {
+      protocol: 0,
+      character: 0,
+      user: 0,
+      pair: 0,
+      memory: 0,
+      total: 0,
+    });
+    assert.deepEqual(computePromptTokenBreakdown({ active: false }), {
+      protocol: 0,
+      character: 0,
+      user: 0,
+      pair: 0,
+      memory: 0,
+      total: 0,
+    });
+    const inactiveDetailed = compileFullPromptDetailed({ active: false });
+    assert.equal(inactiveDetailed.prompt, '');
+    assert.equal(inactiveDetailed.charCount, 0);
+    assert.equal(inactiveDetailed.estimatedTokens, 0);
+    assert.equal(inactiveDetailed.tokenLevel, 'green');
+    assert.equal(inactiveDetailed.tokenBreakdown.total, 0);
+
+    // Full companion prompt with character + user + pair + memory + temporal
+    const fixedNow = new Date(2026, 10, 29, 1, 35);
+    const opts = {
+      now: fixedNow,
+      temporalAwareness: true,
+      memoryBlock: '记住{{user}}喜欢零依赖架构。',
+    };
+    const prompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, opts);
+    const breakdown = computePromptTokenBreakdown(SAMPLE_COMPANION_RESOLVED, opts);
+    const detailed = compileFullPromptDetailed(SAMPLE_COMPANION_RESOLVED, opts);
+
+    assert.equal(detailed.prompt, prompt);
+    assert.equal(detailed.charCount, prompt.length);
+    assert.equal(detailed.estimatedTokens, estimateTokens(prompt));
+    assert.equal(detailed.tokenLevel, classifyTokenBudget(detailed.estimatedTokens));
+    assert.deepEqual(detailed.tokenBreakdown, breakdown);
+
+    // Every bucket is exact estimateTokens() of its compiled XML block
+    const charMatch = /^<character_persona\b[\s\S]*?^<\/character_persona>/m.exec(prompt);
+    const userMatch = /^<user_persona\b[\s\S]*?^<\/user_persona>/m.exec(prompt);
+    const pairMatch = /^<relationship_notes>[\s\S]*?^<\/relationship_notes>/m.exec(prompt);
+    const memMatch = /^<soul_memory>[\s\S]*?^<\/soul_memory>/m.exec(prompt);
+    assert.ok(charMatch && userMatch && pairMatch && memMatch);
+
+    assert.equal(breakdown.character, estimateTokens(charMatch[0]));
+    assert.equal(breakdown.user, estimateTokens(userMatch[0]));
+    assert.equal(breakdown.pair, estimateTokens(pairMatch[0]));
+    assert.equal(breakdown.memory, estimateTokens(memMatch[0]));
+    assert.ok(breakdown.protocol > 0);
+    assert.equal(breakdown.total, estimateTokens(prompt));
+
+    // Character-only config zeros out user, pair, and memory cleanly
+    const charOnlyBreakdown = computePromptTokenBreakdown(
+      {
+        active: true,
+        paused: false,
+        mode: 'immersive',
+        character: SAMPLE_COMPANION_RESOLVED.character,
+        user: null,
+        pair: null,
+      },
+      { temporalAwareness: false, reason: 'switch' },
+    );
+    assert.ok(charOnlyBreakdown.protocol > 0);
+    assert.ok(charOnlyBreakdown.character > 0);
+    assert.equal(charOnlyBreakdown.user, 0);
+    assert.equal(charOnlyBreakdown.pair, 0);
+    assert.equal(charOnlyBreakdown.memory, 0);
+    assert.ok(charOnlyBreakdown.total >= charOnlyBreakdown.protocol + charOnlyBreakdown.character - 2);
+
+    // User-only config zeros out character, pair, and memory cleanly
+    const userOnlyBreakdown = computePromptTokenBreakdown(
+      {
+        active: true,
+        paused: false,
+        mode: 'companion',
+        character: null,
+        user: SAMPLE_COMPANION_RESOLVED.user,
+        pair: null,
+      },
+      { temporalAwareness: false },
+    );
+    assert.ok(userOnlyBreakdown.protocol > 0);
+    assert.equal(userOnlyBreakdown.character, 0);
+    assert.ok(userOnlyBreakdown.user > 0);
+    assert.equal(userOnlyBreakdown.pair, 0);
+    assert.equal(userOnlyBreakdown.memory, 0);
   });
 
   it('resolves installed pluginName dynamically for scoped installs in badges and paths', () => {
