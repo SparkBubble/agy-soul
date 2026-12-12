@@ -15,8 +15,8 @@ import {
   readBindings,
   readSettings,
   saveAvatar,
+  saveCard,
   saveSettings,
-  seedExamplesIfNeeded,
 } from '../core/store.mjs';
 import {
   buildCompactStateSnapshot,
@@ -29,7 +29,7 @@ import {
   isAllowedLoopbackOrigin,
   selectHubTargets,
 } from '../sidecars/soul_studio/cdp_pill_bridge.mjs';
-import { buildHostPillScript } from '../sidecars/soul_studio/host_pill_script.mjs';
+import { PILL_I18N, buildHostPillScript } from '../sidecars/soul_studio/host_pill_script.mjs';
 import { createStudioController } from '../sidecars/soul_studio/main.mjs';
 
 const VALID_PNG_BASE64 =
@@ -38,6 +38,36 @@ const VALID_SVG_BASE64 = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#8b5cf6"/></svg>',
   'utf8',
 ).toString('base64');
+
+function createFixtureCards(dataDir) {
+  const character = saveCard(
+    'character',
+    {
+      id: 'example-character',
+      meta: {
+        name: 'Fixture Companion',
+        tagline: 'Calm coding partner for pill bridge tests',
+        defaultMode: 'companion',
+        anchor: 'Stay concise and helpful.',
+      },
+      body: 'You are a calm coding companion for automated pill bridge verification.',
+    },
+    { dataDir },
+  );
+  const user = saveCard(
+    'user',
+    {
+      id: 'example-user',
+      meta: {
+        name: 'Fixture User',
+        tagline: 'Developer profile for pill bridge tests',
+      },
+      body: 'Prefers clear, direct engineering feedback.',
+    },
+    { dataDir },
+  );
+  return { character, user };
+}
 
 function rawHttpRequest({ port, method = 'GET', path: reqPath = '/', headers = {}, body = '' }) {
   return new Promise((resolve, reject) => {
@@ -366,7 +396,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
   });
 
   it('enforces security guards, CORS/PNA, avatar serving, SSE sync, RPC actions, and intent TTL', async () => {
-    seedExamplesIfNeeded({ dataDir: tmpDir });
+    createFixtureCards(tmpDir);
     const pngRes = saveAvatar({ kind: 'character', id: 'example-character', base64: VALID_PNG_BASE64 }, { dataDir: tmpDir });
     const svgRes = saveAvatar({ kind: 'user', id: 'example-user', base64: VALID_SVG_BASE64 }, { dataDir: tmpDir });
     const favAdded = manageFavorite(
@@ -791,7 +821,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
   });
 
   it('supports draft.set, draft.clear, draft.claim, and draft-scope favorites.apply without mutating global/workspace', async () => {
-    seedExamplesIfNeeded({ dataDir: tmpDir });
+    createFixtureCards(tmpDir);
     const favAdded = manageFavorite(
       {
         action: 'add',
@@ -2004,8 +2034,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       const langToggle = findButtons(popHost.shadowRoot).find(
         (b) => b.getAttribute('data-testid') === 'pill-lang-toggle',
       );
-      assert.ok(langToggle, 'Popover header must render compact 中/EN toggle button');
-      assert.equal(langToggle.textContent, '中/EN');
+      assert.ok(langToggle, 'Popover header must render compact EN/中/日 toggle button');
+      assert.equal(langToggle.textContent, 'EN/中/日');
       assert.equal(langToggle.getAttribute('data-lang'), 'en');
 
       const text = popHost.shadowRoot.textContent;
@@ -2013,9 +2043,13 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       assert.ok(text.includes('Edit workspace & global defaults in the side panel'));
       assert.ok(text.includes('Inherit'));
       assert.ok(text.includes('Side Panel'));
-      // Strip ONLY the intentional 中/EN toggle button label before checking zero CJK leakage
-      const textWithoutToggle = text.replace(/中\/EN/g, '');
-      assert.equal(/[\u4e00-\u9fff]/.test(textWithoutToggle), false, 'English mode popover must contain zero Chinese-only strings');
+      // Strip ONLY the intentional EN/中/日 toggle button label before checking zero CJK/Kana leakage
+      const textWithoutToggle = text.replace(/EN\/中\/日/g, '');
+      assert.equal(
+        /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(textWithoutToggle),
+        false,
+        'English mode popover must contain zero CJK/Kana strings',
+      );
 
       const openBtn = findButtons(popHost.shadowRoot).find((b) => b.textContent.includes('Side Panel'));
       assert.ok(openBtn);
@@ -2026,7 +2060,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         'English Tier 3 hint should render cleanly',
       );
       assert.equal(
-        /[\u4e00-\u9fff]/.test(popHost.shadowRoot.textContent.replace(/中\/EN/g, '')),
+        /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(popHost.shadowRoot.textContent.replace(/EN\/中\/日/g, '')),
         false,
       );
     } finally {
@@ -2034,7 +2068,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     }
   });
 
-  it('defaults bridge language to "en", enforces safe settings.setLanguage RPC + SSE without touching bindings, and toggles Pill 中/EN live', async () => {
+  it('defaults bridge language to "en", enforces safe trilingual settings.setLanguage RPC + SSE without touching bindings, and cycles Pill EN/中/日 live', async () => {
     const controller = createStudioController({ dataDir: tmpDir });
     let capturedExpr = '';
     const bridge = createPillBridge({
@@ -2105,7 +2139,18 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       assert.equal(readSettings({ dataDir: tmpDir }).language, 'zh-CN');
       assert.deepEqual(readBindings({ dataDir: tmpDir }), initialBindings);
 
-      // 4. Switch back to 'en'
+      // 4. Switch to 'ja' (normalizing 'ja_JP' -> 'ja')
+      const sseJaPromise = sse.waitForEvent(
+        (e) => e.type === 'state-changed' && e.action === 'settings.setLanguage' && e.language === 'ja',
+      );
+      const setJaRes = await rpcCall('settings.setLanguage', { language: 'ja_JP', conversationId: '' });
+      assert.equal(setJaRes.status, 200);
+      assert.equal(setJaRes.json.language, 'ja');
+      await sseJaPromise;
+      assert.equal(readSettings({ dataDir: tmpDir }).language, 'ja');
+      assert.deepEqual(readBindings({ dataDir: tmpDir }), initialBindings);
+
+      // 5. Switch back to 'en'
       const sseEnPromise = sse.waitForEvent(
         (e) => e.type === 'state-changed' && e.action === 'settings.setLanguage' && e.language === 'en',
       );
@@ -2116,7 +2161,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       assert.equal(readSettings({ dataDir: tmpDir }).language, 'en');
       assert.deepEqual(readBindings({ dataDir: tmpDir }), initialBindings);
 
-      // 5. Synthetic DOM Pill clicks compact 中/EN toggle -> calls settings.setLanguage -> re-renders bilingual UI live
+      // 6. Synthetic DOM Pill clicks compact EN/中/日 toggle -> calls settings.setLanguage -> re-renders trilingual UI live
       let currentLang = 'en';
       const buildMockSnap = (lang) => ({
         ok: true,
@@ -2148,7 +2193,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
             return { ok: true, status: 200, json: async () => buildMockSnap(currentLang) };
           }
           if (parsed.action === 'settings.setLanguage') {
-            currentLang = parsed.payload.language === 'zh-CN' ? 'zh-CN' : 'en';
+            const raw = String(parsed.payload.language || '').toLowerCase();
+            currentLang = raw.startsWith('ja') || raw === 'jp' ? 'ja' : raw.startsWith('zh') ? 'zh-CN' : 'en';
             return { ok: true, status: 200, json: async () => buildMockSnap(currentLang) };
           }
           return { ok: true, status: 200, json: async () => ({ ok: true }) };
@@ -2188,14 +2234,24 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         langBtn = findButtons(popHost.shadowRoot).find((b) => b.getAttribute('data-testid') === 'pill-lang-toggle');
         assert.equal(langBtn.getAttribute('data-lang'), 'zh-CN');
 
-        // Click #2: zh-CN -> en
+        // Click #2: zh-CN -> ja
+        langBtn.click();
+        await new Promise((r) => setTimeout(r, 40));
+        assert.ok(rpcCalls.some((c) => c.body.action === 'settings.setLanguage' && c.body.payload.language === 'ja'));
+        assert.ok(pillBtn.textContent.includes('標準'));
+        assert.ok(popHost.shadowRoot.textContent.includes('サイドパネル'));
+        assert.ok(popHost.shadowRoot.textContent.includes('キャラクター'));
+        langBtn = findButtons(popHost.shadowRoot).find((b) => b.getAttribute('data-testid') === 'pill-lang-toggle');
+        assert.equal(langBtn.getAttribute('data-lang'), 'ja');
+
+        // Click #3: ja -> en
         langBtn.click();
         await new Promise((r) => setTimeout(r, 40));
         assert.ok(rpcCalls.some((c) => c.body.action === 'settings.setLanguage' && c.body.payload.language === 'en'));
         assert.ok(pillBtn.textContent.includes('Vanilla'));
         assert.ok(popHost.shadowRoot.textContent.includes('Side Panel'));
         assert.equal(
-          /[\u4e00-\u9fff]/.test(popHost.shadowRoot.textContent.replace(/中\/EN/g, '')),
+          /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(popHost.shadowRoot.textContent.replace(/EN\/中\/日/g, '')),
           false,
         );
       } finally {
@@ -2378,5 +2434,691 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
       assert.equal(intervals.size, 0, 'cleanup() must clear all intervals');
     }
+  });
+
+  it('maintains 100% trilingual PILL_I18N parity across en/zh-CN/ja with zero CJK/Kana in en and update styles in pill script', () => {
+    const langs = ['en', 'zh-CN', 'ja'];
+    assert.deepEqual(Object.keys(PILL_I18N).sort(), [...langs].sort());
+
+    const enKeys = Object.keys(PILL_I18N.en).sort();
+    const zhKeys = Object.keys(PILL_I18N['zh-CN']).sort();
+    const jaKeys = Object.keys(PILL_I18N.ja).sort();
+    assert.deepEqual(zhKeys, enKeys, 'zh-CN dictionary must match en keys exactly');
+    assert.deepEqual(jaKeys, enKeys, 'ja dictionary must match en keys exactly');
+
+    const requiredUpdateKeys = [
+      'update.ariaLabel',
+      'update.badgeTooltip',
+      'update.title',
+      'update.titleSimple',
+      'update.multiVersion',
+      'update.breakingTag',
+      'update.fallbackSummary',
+      'update.apply',
+      'update.applying',
+      'update.applied',
+      'update.viewDetails',
+      'update.dismiss',
+      'update.devRepoHint',
+      'update.failed',
+    ];
+    for (const k of requiredUpdateKeys) {
+      assert.ok(enKeys.includes(k), `Expected update key "${k}" in PILL_I18N`);
+    }
+
+    const extractPlaceholders = (str) =>
+      Array.from(String(str).matchAll(/\{([A-Za-z0-9_]+)\}/g), (m) => m[1]).sort();
+
+    for (const key of enKeys) {
+      for (const lang of langs) {
+        const val = PILL_I18N[lang][key];
+        assert.equal(typeof val, 'string', `${lang}.${key} must be a string`);
+        assert.ok(val.trim().length > 0, `${lang}.${key} must be non-empty`);
+      }
+      // Strict zero CJK / Kana / fullwidth check in English dictionary
+      assert.equal(
+        /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(PILL_I18N.en[key]),
+        false,
+        `PILL_I18N.en["${key}"] must contain zero CJK/Kana characters (got: ${PILL_I18N.en[key]})`,
+      );
+      // Placeholder parity across all 3 languages
+      const enPh = extractPlaceholders(PILL_I18N.en[key]);
+      assert.deepEqual(extractPlaceholders(PILL_I18N['zh-CN'][key]), enPh, `zh-CN.${key} placeholders must match en`);
+      assert.deepEqual(extractPlaceholders(PILL_I18N.ja[key]), enPh, `ja.${key} placeholders must match en`);
+    }
+
+    const script = buildHostPillScript({
+      bridgeOrigin: 'http://127.0.0.1:45557',
+      capToken: 'c'.repeat(64),
+      rpcToken: 'r'.repeat(64),
+    });
+    assert.doesNotThrow(() => new vm.Script(script));
+    assert.ok(script.includes('pill-update-dot'), 'Pill script must define edge update indicator dot');
+    assert.ok(script.includes('agySoulUpdatePulse'), 'Pill script must define gentle pulse animation for update dot');
+    assert.ok(script.includes('pop-update-card'), 'Pill script must define popover top update card');
+    assert.ok(script.includes("callRpc('update.apply'"), 'Pill script must wire update.apply RPC');
+    assert.ok(script.includes("callRpc('update.dismiss'"), 'Pill script must wire update.dismiss RPC');
+    assert.ok(script.includes("action: 'open_update'"), 'Pill script must wire studio.intent open_update RPC');
+  });
+
+  it('normalizes ja / ja-JP / jp and renders natural Japanese UI strings across Pill button, tooltip, and Popover update card', async () => {
+    const convId = '44444444-5555-6666-7777-888888888888';
+    const cases = ['ja', 'ja-JP', 'jp'];
+
+    for (const langTag of cases) {
+      const dom = createSyntheticHubDom({
+        pathname: `/c/${convId}`,
+        fetchHandler: async (parsed) => {
+          if (parsed.action === 'state.resolve') {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                ok: true,
+                language: langTag,
+                conversationId: convId,
+                workspacePath: '/ws/ja',
+                pendingDraft: null,
+                isDraft: false,
+                resolved: {
+                  active: true,
+                  paused: false,
+                  mode: 'immersive',
+                  source: 'conversation',
+                  characterId: 'hana',
+                  userId: null,
+                  character: { id: 'hana', name: 'ハナ', avatar: '' },
+                  user: null,
+                },
+                favorites: [],
+                cards: { characters: [{ id: 'hana', name: 'ハナ', avatar: '' }], users: [] },
+                bindings: { global: {}, workspaces: {}, conversations: { [convId]: { characterId: 'hana' } } },
+                memorySummary: { pendingReflection: true },
+                updateStatus: {
+                  currentVersion: '0.3.0',
+                  latestVersion: '1.0.0',
+                  updateAvailable: true,
+                  canAutoUpdate: true,
+                  installMode: 'copy',
+                  releaseUrl: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.0',
+                  dismissedVersion: '',
+                  dismissed: false,
+                  shouldNotify: true,
+                  summary: {
+                    currentVersion: '0.3.0',
+                    latestVersion: '1.0.0',
+                    lang: 'ja',
+                    versionsSkipped: 3,
+                    isMultiVersion: true,
+                    hasBreaking: false,
+                    headlineHighlights: [
+                      { version: '1.0.0', text: 'Soul Market と日本語 UI を追加', breaking: false },
+                      { version: '0.9.0', text: '複数バージョンの更新サマリーに対応', breaking: false },
+                    ],
+                    groupedDetails: [],
+                    source: 'releases.json',
+                  },
+                },
+              }),
+            };
+          }
+          return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        },
+      });
+
+      const { FakeNode, body, fakeDoc, fakeWin } = dom;
+      const convView = new FakeNode('DIV');
+      convView.setAttribute('data-testid', 'conversation-view');
+      convView.setAttribute('data-cascade-id', convId);
+      const mainFooter = new FakeNode('DIV');
+      mainFooter.className = 'agy-composer-footer';
+      mainFooter.appendChild(new FakeNode('DIV'));
+      convView.appendChild(mainFooter);
+      body.appendChild(convView);
+
+      dom.runScript();
+      try {
+        await new Promise((r) => setTimeout(r, 30));
+        const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+        const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+        assert.ok(pillBtn.textContent.includes('ハナ'));
+        assert.ok(pillBtn.textContent.includes('没'), `Expected Japanese immersive badge for ${langTag}`);
+        assert.ok(pillBtn.title.includes('没入モード'));
+        assert.ok(pillBtn.title.includes('適用元：このチャット'));
+        assert.ok(pillBtn.title.includes('新バージョン v1.0.0 あり'));
+
+        pillBtn.click();
+        await new Promise((r) => setTimeout(r, 30));
+        const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+        const popText = popHost.shadowRoot.textContent;
+        assert.ok(popText.includes('新バージョン v0.3.0 → v1.0.0'));
+        assert.ok(popText.includes('(3 バージョン)'));
+        assert.ok(popText.includes('今すぐ更新'));
+        assert.ok(popText.includes('詳細を見る'));
+        assert.ok(popText.includes('サイドパネル'));
+        assert.ok(popText.includes('キャラクター'));
+        assert.ok(popText.includes('ユーザー'));
+
+        const dismissBtn = popHost.shadowRoot.querySelector('[data-testid="pill-update-dismiss"]');
+        assert.ok(dismissBtn);
+        assert.equal(dismissBtn.title, 'このバージョンを無視');
+      } finally {
+        fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
+      }
+    }
+  });
+
+  it('cycles Pill EN/中/日 language toggle live across en -> zh-CN -> ja -> en and supports saveCard fixture creation', async () => {
+    // Verify saveCard-based fixture helper creates explicit character & user cards without auto-seed
+    const fixtures = createFixtureCards(tmpDir);
+    assert.equal(fixtures.character.id, 'example-character');
+    assert.equal(fixtures.user.id, 'example-user');
+
+    let currentLang = 'en';
+    const buildSnap = (lang) => ({
+      ok: true,
+      language: lang,
+      conversationId: '',
+      workspacePath: '',
+      pendingDraft: null,
+      isDraft: false,
+      resolved: {
+        active: false,
+        paused: false,
+        mode: 'companion',
+        source: 'none',
+        characterId: null,
+        userId: null,
+        character: null,
+        user: null,
+      },
+      favorites: [],
+      cards: { characters: [{ id: 'guide', name: 'Guide', avatar: '' }], users: [] },
+      bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft: null },
+      memorySummary: { pendingReflection: false },
+    });
+
+    const dom = createSyntheticHubDom({
+      pathname: '/',
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return { ok: true, status: 200, json: async () => buildSnap(currentLang) };
+        }
+        if (parsed.action === 'settings.setLanguage') {
+          const raw = String(parsed.payload.language || '').toLowerCase();
+          currentLang = raw.startsWith('ja') || raw === 'jp' ? 'ja' : raw.startsWith('zh') ? 'zh-CN' : 'en';
+          return { ok: true, status: 200, json: async () => buildSnap(currentLang) };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+
+    const { FakeNode, body, fakeDoc, fakeWin, rpcCalls, findButtons } = dom;
+    const convView = new FakeNode('DIV');
+    convView.setAttribute('data-testid', 'conversation-view');
+    const mainFooter = new FakeNode('DIV');
+    mainFooter.className = 'agy-composer-footer';
+    mainFooter.appendChild(new FakeNode('DIV'));
+    convView.appendChild(mainFooter);
+    body.appendChild(convView);
+
+    dom.runScript();
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+      const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
+      const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+      pillBtn.click();
+      await new Promise((r) => setTimeout(r, 30));
+
+      const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
+      const getLangBtn = () =>
+        findButtons(popHost.shadowRoot).find((b) => b.getAttribute('data-testid') === 'pill-lang-toggle');
+
+      assert.equal(getLangBtn().getAttribute('data-lang'), 'en');
+      // Cycle en -> zh-CN -> ja -> en
+      getLangBtn().click();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(getLangBtn().getAttribute('data-lang'), 'zh-CN');
+      assert.ok(popHost.shadowRoot.textContent.includes('半屏面板'));
+
+      getLangBtn().click();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(getLangBtn().getAttribute('data-lang'), 'ja');
+      assert.ok(popHost.shadowRoot.textContent.includes('サイドパネル'));
+
+      getLangBtn().click();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(getLangBtn().getAttribute('data-lang'), 'en');
+      assert.ok(popHost.shadowRoot.textContent.includes('Side Panel'));
+      assert.deepEqual(
+        rpcCalls.filter((c) => c.body.action === 'settings.setLanguage').map((c) => c.body.payload.language),
+        ['zh-CN', 'ja', 'en'],
+      );
+    } finally {
+      fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
+    }
+  });
+
+  it('renders distinct pill edge update indicator alongside reflection dot, escapes XSS in popover update card, and drives update.apply / studio.intent(open_update) / update.dismiss', async () => {
+    const convId = '55555555-6666-7777-8888-999999999999';
+    const xssPayload = '<img src=x onerror=alert(1)><script>window.__pillXss = 1;</script>Safe highlight';
+
+    const makeUpdateStatus = (overrides = {}) => ({
+      currentVersion: '0.3.0',
+      latestVersion: '1.0.0',
+      updateAvailable: true,
+      canAutoUpdate: true,
+      installMode: 'copy',
+      releaseUrl: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.0',
+      dismissedVersion: '',
+      dismissed: false,
+      shouldNotify: true,
+      summary: {
+        currentVersion: '0.3.0',
+        latestVersion: '1.0.0',
+        lang: 'en',
+        versionsSkipped: 3,
+        isMultiVersion: true,
+        hasBreaking: true,
+        headlineHighlights: [
+          { version: '1.0.0', text: xssPayload, breaking: false },
+          { version: '0.9.0', text: 'Storage format upgraded', breaking: true },
+          { version: '0.8.0', text: 'Third highlight must stay truncated in compact pill card', breaking: false },
+        ],
+        groupedDetails: [],
+        source: 'releases.json',
+      },
+      ...overrides,
+    });
+
+    const makeSnap = (updateStatus) => ({
+      ok: true,
+      language: 'en',
+      conversationId: convId,
+      workspacePath: '/ws/upd',
+      pendingDraft: null,
+      isDraft: false,
+      resolved: {
+        active: true,
+        paused: false,
+        mode: 'companion',
+        source: 'conversation',
+        characterId: 'guide',
+        userId: null,
+        character: { id: 'guide', name: 'Guide', avatar: '' },
+        user: null,
+      },
+      favorites: [],
+      cards: { characters: [{ id: 'guide', name: 'Guide', avatar: '' }], users: [] },
+      bindings: { global: {}, workspaces: {}, conversations: { [convId]: { characterId: 'guide' } } },
+      memorySummary: { pendingReflection: true },
+      updateStatus,
+    });
+
+    const mountConvAndAux = (dom) => {
+      const { FakeNode, body } = dom;
+      const convView = new FakeNode('DIV');
+      convView.setAttribute('data-testid', 'conversation-view');
+      convView.setAttribute('data-cascade-id', convId);
+      const mainFooter = new FakeNode('DIV');
+      mainFooter.className = 'agy-composer-footer';
+      mainFooter.appendChild(new FakeNode('DIV'));
+      convView.appendChild(mainFooter);
+      body.appendChild(convView);
+
+      const auxTabList = new FakeNode('DIV');
+      auxTabList.setAttribute('role', 'tablist');
+      const auxSoulTab = new FakeNode('BUTTON');
+      auxSoulTab.setAttribute('role', 'tab');
+      auxSoulTab.setAttribute('data-sidecar-id', 'agy-soul/soul_studio');
+      auxSoulTab.textContent = 'Soul Studio';
+      auxTabList.appendChild(auxSoulTab);
+      body.appendChild(auxTabList);
+      return { auxSoulTab };
+    };
+
+    const findNodesByTag = (node, tag, acc = []) => {
+      for (const c of node.children || []) {
+        if (c.tagName === tag) acc.push(c);
+        findNodesByTag(c, tag, acc);
+      }
+      return acc;
+    };
+
+    // Scenario 1: Coexisting reflection + update dots, XSS safety, error -> retry -> apply success extinguishes pill dot
+    let applyAttempt = 0;
+    let resolveApplyDeferred = null;
+    let currentUpdateStatus = makeUpdateStatus();
+
+    const dom1 = createSyntheticHubDom({
+      pathname: `/c/${convId}`,
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return { ok: true, status: 200, json: async () => makeSnap(currentUpdateStatus) };
+        }
+        if (parsed.action === 'update.apply') {
+          applyAttempt += 1;
+          if (applyAttempt === 1) {
+            return { ok: false, status: 500, json: async () => ({ ok: false, error: 'Network timeout' }) };
+          }
+          return new Promise((resolve) => {
+            resolveApplyDeferred = () => {
+              currentUpdateStatus = makeUpdateStatus({
+                currentVersion: '1.0.0',
+                updateAvailable: false,
+                shouldNotify: false,
+              });
+              resolve({ ok: true, status: 200, json: async () => ({ ok: true, updateStatus: currentUpdateStatus }) });
+            };
+          });
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    const { auxSoulTab } = mountConvAndAux(dom1);
+    dom1.runScript();
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+      const pillHost = dom1.fakeDoc.getElementById('agy-soul-pill-host');
+      const pillStyle = pillHost.shadowRoot.children.find((c) => c.tagName === 'STYLE');
+      assert.ok(pillStyle.textContent.includes('.pill-update-dot'), 'Pill shadow CSS must include .pill-update-dot');
+      assert.ok(pillStyle.textContent.includes('position: absolute'), 'Update dot must be positioned on pill edge');
+      assert.ok(pillStyle.textContent.includes('#0ea5e9'), 'Update dot must use distinct sky accent color');
+      assert.ok(pillStyle.textContent.includes('#f59e0b'), 'Reflection dot must retain distinct amber color');
+
+      const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+      assert.ok(pillBtn.className.includes('has-update'));
+      const reflectDot = pillBtn.children.find((c) => c.className === 'pill-dot');
+      const updateDot = pillBtn.children.find((c) => c.className === 'pill-update-dot');
+      assert.ok(reflectDot, 'Reflection dot must still render when pendingReflection is true');
+      assert.ok(updateDot, 'Edge update indicator dot must render when updateStatus.shouldNotify is true');
+      assert.equal(updateDot.getAttribute('data-testid'), 'pill-update-dot');
+      assert.equal(updateDot.getAttribute('data-version'), '1.0.0');
+      assert.ok(pillBtn.title.includes('Pending memory reflection'));
+      assert.ok(pillBtn.title.includes('Update available: v1.0.0'));
+
+      // Open popover and verify Update Card is pinned FIRST above .pop-header
+      pillBtn.click();
+      await new Promise((r) => setTimeout(r, 30));
+      const popHost = dom1.fakeDoc.getElementById('agy-soul-pill-popover-host');
+      const popCard = popHost.shadowRoot.querySelector('.pop-card');
+      assert.ok(popCard);
+      assert.equal(popCard.children[0].className, 'pop-update-card', 'Update card must be pinned at the very top above .pop-header');
+      assert.equal(popCard.children[1].className, 'pop-header');
+
+      const updCard = popCard.children[0];
+      assert.ok(updCard.textContent.includes('New version v0.3.0 → v1.0.0'));
+      assert.equal(updCard.querySelector('[data-testid="pill-update-multi"]').textContent, '(3 versions)');
+
+      // Top 2 highlights only + intermediate version tag + Breaking tag + strict XSS safety
+      const items = updCard.querySelectorAll('.pop-update-item');
+      assert.equal(items.length, 2, 'Compact popover update card should display at most 2 headline highlights');
+      assert.ok(items[0].textContent.includes(xssPayload), 'Highlight text should be rendered safely via textContent');
+      assert.ok(items[1].textContent.includes('v0.9.0'));
+      assert.ok(items[1].textContent.includes('Breaking'));
+      assert.equal(updCard.textContent.includes('Third highlight'), false);
+      assert.equal(findNodesByTag(updCard, 'IMG').length, 0, 'Must NEVER inject raw HTML <img> nodes');
+      assert.equal(findNodesByTag(updCard, 'SCRIPT').length, 0, 'Must NEVER inject raw HTML <script> nodes');
+      assert.equal(dom1.fakeWin.__pillXss, undefined);
+
+      // View details -> sends studio.intent { action: 'open_update' } & activates Aux Pane tab
+      const detailsBtn = updCard.querySelector('[data-testid="pill-update-details"]');
+      assert.ok(detailsBtn && detailsBtn.textContent === 'View details');
+      detailsBtn.click();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.ok(
+        dom1.rpcCalls.some((c) => c.body.action === 'studio.intent' && c.body.payload.action === 'open_update'),
+        'View details must send studio.intent with action: open_update',
+      );
+      assert.equal(auxSoulTab.clicked, 1, 'View details must activate Soul Studio Aux Pane tab');
+
+      // Re-open popover -> click Update now -> Attempt #1 fails -> stays open with inline error
+      pillBtn.click();
+      await new Promise((r) => setTimeout(r, 30));
+      let applyBtn = popHost.shadowRoot.querySelector('[data-testid="pill-update-apply"]');
+      assert.ok(applyBtn && applyBtn.textContent === 'Update now');
+      applyBtn.click();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(popHost.style.display, 'block', 'Popover must remain open on update failure');
+      let statusEl = popHost.shadowRoot.querySelector('[data-testid="pill-update-status"]');
+      assert.ok(statusEl && statusEl.getAttribute('data-tone') === 'error');
+      assert.ok(statusEl.textContent.includes('Update failed: Network timeout'));
+
+      // Attempt #2 -> shows inline Updating… -> resolves -> shows Updated! Reloading… & extinguishes pill dot!
+      applyBtn = popHost.shadowRoot.querySelector('[data-testid="pill-update-apply"]');
+      assert.equal(applyBtn.disabled, false, 'Retry must be enabled after failure');
+      applyBtn.click();
+      await new Promise((r) => setTimeout(r, 15));
+      statusEl = popHost.shadowRoot.querySelector('[data-testid="pill-update-status"]');
+      assert.ok(statusEl && statusEl.textContent === 'Updating…');
+      assert.equal(popHost.shadowRoot.querySelector('[data-testid="pill-update-apply"]').disabled, true);
+      assert.equal(popHost.shadowRoot.querySelector('[data-testid="pill-update-dismiss"]').disabled, true);
+      const applyRpc = dom1.rpcCalls.find((c) => c.body.action === 'update.apply');
+      assert.deepEqual(applyRpc.body.payload, { expectedVersion: '1.0.0' });
+
+      resolveApplyDeferred();
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(popHost.style.display, 'block', 'Popover must stay open to show Updated! Reloading…');
+      statusEl = popHost.shadowRoot.querySelector('[data-testid="pill-update-status"]');
+      assert.ok(statusEl && statusEl.getAttribute('data-tone') === 'ok');
+      assert.equal(statusEl.textContent, 'Updated! Reloading…');
+      assert.equal(pillBtn.children.some((c) => c.className === 'pill-update-dot'), false, 'Pill update indicator must extinguish immediately after apply');
+      assert.equal(pillBtn.className.includes('has-update'), false);
+      assert.equal(pillBtn.title.includes('Update available'), false);
+    } finally {
+      dom1.fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
+    }
+
+    // Scenario 2: canAutoUpdate === false (dev-git) + Dismiss (×) immediately hides card & extinguishes pill dot
+    let devStatus = makeUpdateStatus({ canAutoUpdate: false, installMode: 'dev-git' });
+    const dom2 = createSyntheticHubDom({
+      pathname: `/c/${convId}`,
+      fetchHandler: async (parsed) => {
+        if (parsed.action === 'state.resolve') {
+          return { ok: true, status: 200, json: async () => makeSnap(devStatus) };
+        }
+        if (parsed.action === 'update.dismiss') {
+          devStatus = makeUpdateStatus({
+            canAutoUpdate: false,
+            installMode: 'dev-git',
+            dismissedVersion: parsed.payload.version,
+            dismissed: true,
+            shouldNotify: false,
+          });
+          return { ok: true, status: 200, json: async () => ({ ok: true, updateStatus: devStatus }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      },
+    });
+    mountConvAndAux(dom2);
+    dom2.runScript();
+    try {
+      await new Promise((r) => setTimeout(r, 30));
+      const pillHost = dom2.fakeDoc.getElementById('agy-soul-pill-host');
+      const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
+      assert.ok(pillBtn.children.some((c) => c.className === 'pill-update-dot'));
+
+      pillBtn.click();
+      await new Promise((r) => setTimeout(r, 30));
+      const popHost = dom2.fakeDoc.getElementById('agy-soul-pill-popover-host');
+      assert.equal(popHost.shadowRoot.querySelector('[data-testid="pill-update-apply"]'), null, 'Update now button must be hidden when canAutoUpdate is false');
+      const devHint = popHost.shadowRoot.querySelector('[data-testid="pill-update-dev-hint"]');
+      assert.ok(devHint && devHint.textContent.includes('Dev repo checkout'));
+      const detailsBtn = popHost.shadowRoot.querySelector('[data-testid="pill-update-details"]');
+      assert.ok(detailsBtn && detailsBtn.className.includes('is-primary'), 'View details must become primary when canAutoUpdate is false');
+
+      // Click Dismiss (×) -> hides card + extinguishes pill dot immediately + calls update.dismiss RPC
+      const dismissBtn = popHost.shadowRoot.querySelector('[data-testid="pill-update-dismiss"]');
+      assert.ok(dismissBtn && dismissBtn.title === 'Dismiss this version');
+      dismissBtn.click();
+      assert.equal(popHost.shadowRoot.querySelector('[data-testid="pill-update-card"]'), null, 'Update card must disappear immediately on dismiss');
+      assert.equal(pillBtn.children.some((c) => c.className === 'pill-update-dot'), false, 'Pill update dot must extinguish immediately on dismiss');
+      assert.equal(pillBtn.title.includes('Update available'), false);
+
+      await new Promise((r) => setTimeout(r, 30));
+      const dismissRpc = dom2.rpcCalls.find((c) => c.body.action === 'update.dismiss');
+      assert.ok(dismissRpc, 'Expected update.dismiss RPC call');
+      assert.deepEqual(dismissRpc.body.payload, { version: '1.0.0' });
+    } finally {
+      dom2.fakeWin.__AGY_SOUL_PILL_CLEANUP__?.();
+    }
+  });
+
+  it('routes studio.intent(open_update), update.dismiss, and update.apply RPC actions through createPillBridge', async () => {
+    const dispatchedPosts = [];
+    let stateRevision = 1;
+    let updateStatus = {
+      currentVersion: '0.3.0',
+      latestVersion: '1.0.0',
+      updateAvailable: true,
+      canAutoUpdate: true,
+      installMode: 'copy',
+      releaseUrl: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.0',
+      dismissedVersion: '',
+      dismissed: false,
+      shouldNotify: true,
+      summary: {
+        currentVersion: '0.3.0',
+        latestVersion: '1.0.0',
+        lang: 'en',
+        versionsSkipped: 1,
+        isMultiVersion: false,
+        hasBreaking: false,
+        headlineHighlights: [{ version: '1.0.0', text: 'Soul Market & trilingual UI', breaking: false }],
+        groupedDetails: [],
+        source: 'releases.json',
+      },
+    };
+
+    const mockController = {
+      getStateRevision: () => stateRevision,
+      buildBootstrapSnapshot: ({ conversationId = '', workspacePath = '' } = {}) => ({
+        ok: true,
+        stateRevision,
+        language: 'en',
+        conversationId,
+        workspacePath,
+        pendingDraft: null,
+        isDraft: false,
+        updateStatus: { ...updateStatus },
+        resolved: {
+          active: false,
+          paused: false,
+          mode: 'companion',
+          source: 'none',
+          characterId: null,
+          userId: null,
+          character: null,
+          user: null,
+        },
+        favorites: [],
+        cards: { characters: [], users: [] },
+        bindings: { version: 1, global: {}, workspaces: {}, conversations: {}, favorites: [], pendingDraft: null },
+        memorySummary: { enabled: false, pendingReflection: false },
+      }),
+      dispatchPost: async (route, body) => {
+        dispatchedPosts.push({ route, body });
+        if (route === '/api/update/dismiss') {
+          stateRevision += 1;
+          updateStatus = {
+            ...updateStatus,
+            dismissedVersion: String(body?.version || ''),
+            dismissed: true,
+            shouldNotify: false,
+          };
+          return {
+            status: 200,
+            json: { ok: true, stateRevision, updateStatus: { ...updateStatus } },
+          };
+        }
+        if (route === '/api/update/apply') {
+          stateRevision += 1;
+          updateStatus = {
+            ...updateStatus,
+            currentVersion: String(body?.expectedVersion || '1.0.0'),
+            updateAvailable: false,
+            shouldNotify: false,
+          };
+          return {
+            status: 200,
+            json: { ok: true, stateRevision, applied: true, status: { ...updateStatus }, updateStatus: { ...updateStatus } },
+          };
+        }
+        return { status: 404, json: { ok: false, error: `Unexpected route ${route}` } };
+      },
+    };
+
+    let capturedExpr = '';
+    const bridge = createPillBridge({
+      controller: mockController,
+      enabled: true,
+      cdpDeps: {
+        discoverCdpPort: async () => 36139,
+        discoverHubPorts: () => new Set([44444]),
+        listTargets: async () => [
+          {
+            id: 'hub-upd',
+            type: 'page',
+            url: 'https://127.0.0.1:44444/',
+            webSocketDebuggerUrl: 'ws://127.0.0.1:36139/devtools/page/hub-upd',
+          },
+        ],
+        evaluateTarget: async (_wsUrl, expr) => {
+          if (expr.includes('pill.js')) capturedExpr = expr;
+          return true;
+        },
+        reattachIntervalMs: 60_000,
+      },
+    });
+    activeBridges.push(bridge);
+
+    const st = await bridge.start();
+    const bridgePort = Number(new URL(st.bridgeUrl).port);
+    const hubOrigin = 'https://127.0.0.1:44444';
+    const capToken = extractBridgeTokensFromLoader(capturedExpr);
+    const pillRes = await rawHttpRequest({
+      port: bridgePort,
+      path: `/host/${capToken}/pill.js`,
+      headers: { Origin: hubOrigin },
+    });
+    const rpcToken = extractRpcTokenFromPillScript(pillRes.text);
+    const rpcCall = (action, payload = {}) =>
+      rawHttpRequest({
+        port: bridgePort,
+        method: 'POST',
+        path: `/host/${capToken}/rpc`,
+        headers: { Origin: hubOrigin, 'Content-Type': 'application/json', 'X-Soul-Token': rpcToken },
+        body: JSON.stringify({ action, payload }),
+      });
+
+    // 1. studio.intent with action: 'open_update'
+    const openUpdRes = await rpcCall('studio.intent', {
+      tab: 'stage',
+      action: 'open_update',
+      conversationId: 'conv-upd-1',
+    });
+    assert.equal(openUpdRes.status, 200);
+    assert.equal(openUpdRes.json.ok, true);
+    const consumedIntent = bridge.consumeIntent();
+    assert.equal(consumedIntent?.action, 'open_update');
+    assert.equal(consumedIntent?.conversationId, 'conv-upd-1');
+
+    // 2. state.resolve forwards updateStatus in compact snapshot
+    const snapRes = await rpcCall('state.resolve', { conversationId: 'conv-upd-1' });
+    assert.equal(snapRes.status, 200);
+    assert.equal(snapRes.json.updateStatus?.shouldNotify, true);
+    assert.equal(snapRes.json.updateStatus?.latestVersion, '1.0.0');
+
+    // 3. update.dismiss RPC delegates to /api/update/dismiss
+    const dismissRes = await rpcCall('update.dismiss', { version: '1.0.0' });
+    assert.equal(dismissRes.status, 200);
+    assert.equal(dismissRes.json.ok, true);
+    assert.ok(dispatchedPosts.some((p) => p.route === '/api/update/dismiss' && p.body?.version === '1.0.0'));
+
+    // 4. update.apply RPC delegates to /api/update/apply
+    const applyRes = await rpcCall('update.apply', { expectedVersion: '1.0.0', targetTag: 'v1.0.0' });
+    assert.equal(applyRes.status, 200);
+    assert.equal(applyRes.json.ok, true);
+    assert.ok(dispatchedPosts.some((p) => p.route === '/api/update/apply' && p.body?.expectedVersion === '1.0.0'));
   });
 });

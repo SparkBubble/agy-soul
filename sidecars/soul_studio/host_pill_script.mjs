@@ -11,6 +11,264 @@ function safeJsonLiteral(value) {
     .replace(/\u2029/g, '\\u2029');
 }
 
+export const PILL_I18N = Object.freeze({
+  en: Object.freeze({
+    srcDraft: 'New Chat Draft',
+    srcConv: 'This Chat',
+    srcWs: 'Workspace',
+    srcGlobal: 'Global',
+    srcNone: 'Vanilla',
+    vanillaAssistant: 'Vanilla Assistant',
+    vanillaShort: 'Vanilla',
+    badgeImmersive: 'Imm',
+    badgeCompanion: 'Cmp',
+    pendingReflectAria: 'Pending memory reflection',
+    tipPaused: 'Paused',
+    tipImmersive: 'Immersive mode',
+    tipCompanion: 'Companion mode',
+    tipSourcePrefix: 'Source: ',
+    tipReflect: 'Pending memory reflection',
+    statusPaused: 'Paused (OOC)',
+    statusImmersive: 'Immersive',
+    statusCompanion: 'Companion',
+    reflectTag: '● Reflect',
+    btnImmersive: '🎭 Immersive',
+    btnCompanion: '🤝 Companion',
+    tipToCompanion: 'Switch to Companion mode',
+    tipToImmersive: 'Switch to Immersive mode',
+    btnResume: '▶ Resume',
+    btnPause: '⏸ Pause',
+    tipResume: 'Resume persona for this chat',
+    tipPause: 'Pause persona for this chat (OOC)',
+    tipPauseDraft: 'Available after sending the first message',
+    btnReanchor: '🔄 Re-anchor',
+    tipReanchor: 'Re-inject full persona package on next turn',
+    tipReanchorDraft: 'Available after sending the first message',
+    hintReanchored: 'Scheduled full persona re-anchor for next turn',
+    secFavorites: '⭐ Favorites',
+    favFallback: 'Favorite',
+    secCharacter: 'Character',
+    scopeDraft: 'New Chat Draft · This chat only',
+    scopeConv: 'Scope: This chat',
+    secUser: 'User',
+    chipInherit: '↩ Inherit',
+    chipVanilla: '✦ Vanilla',
+    scopeNote: 'Edit workspace & global defaults in the side panel',
+    errPrefix: 'Action failed: ',
+    errRetry: 'Please try again',
+    tier3Hint: 'Ready: click ··· → Plugins → Soul Studio at top-right (or + on 2.36) to open',
+    btnEditCard: '✏️ Edit Card',
+    tipEditCard: 'Edit active card in the side panel',
+    btnNewCard: '➕ New Card',
+    tipNewCard: 'Create a new character card in the side panel',
+    btnSidePanel: '⚙ Side Panel',
+    tipSidePanel: 'Open Soul Studio side panel (workspace/global defaults & memory)',
+    tipLangToggle: 'Switch interface language (EN / ZH / JA)',
+    deliveryVanilla: 'Vanilla',
+    deliveryPending: 'Pending',
+    deliveryVerified: 'Verified',
+    deliveryDrop: 'Dropped',
+    hintPendingInject: ' · Injects on next message',
+    hintPendingClear: ' · Reverts on next message',
+    hintVerified: ' · Verified active',
+    actionModeCompanion: 'Switched to Companion',
+    actionModeImmersive: 'Switched to Immersive',
+    actionPaused: 'Persona paused (OOC)',
+    actionResumed: 'Persona resumed',
+    actionFavApplied: 'Applied favorite',
+    actionCharInherit: 'Character reverted to inherit',
+    actionCharVanilla: 'Character set to vanilla',
+    actionCharSelected: 'Character: ',
+    actionUserInherit: 'User reverted to inherit',
+    actionUserVanilla: 'User card cleared',
+    actionUserSelected: 'User: ',
+    'update.ariaLabel': 'Update available',
+    'update.badgeTooltip': 'Update available: v{version}',
+    'update.title': 'New version v{current} → v{latest}',
+    'update.titleSimple': 'New version v{latest}',
+    'update.multiVersion': '({count} versions)',
+    'update.breakingTag': 'Breaking',
+    'update.fallbackSummary': 'A newer release is ready to install.',
+    'update.apply': 'Update now',
+    'update.applying': 'Updating…',
+    'update.applied': 'Updated! Reloading…',
+    'update.viewDetails': 'View details',
+    'update.dismiss': 'Dismiss this version',
+    'update.devRepoHint': 'Dev repo checkout — auto-update disabled',
+    'update.failed': 'Update failed: ',
+  }),
+  'zh-CN': Object.freeze({
+    srcDraft: '新对话预选',
+    srcConv: '本对话',
+    srcWs: '继承项目',
+    srcGlobal: '继承全局',
+    srcNone: '原版',
+    vanillaAssistant: '原版助手',
+    vanillaShort: '原版',
+    badgeImmersive: '沉',
+    badgeCompanion: '伴',
+    pendingReflectAria: '有待记录的记忆反思',
+    tipPaused: '已暂停',
+    tipImmersive: '沉浸模式',
+    tipCompanion: '伴生模式',
+    tipSourcePrefix: '来源：',
+    tipReflect: '有待整理的记忆手账',
+    statusPaused: '已暂停 (OOC)',
+    statusImmersive: '沉浸扮演',
+    statusCompanion: '伴生工作',
+    reflectTag: '● 待反思',
+    btnImmersive: '🎭 沉浸',
+    btnCompanion: '🤝 伴生',
+    tipToCompanion: '切换为伴生工作模式',
+    tipToImmersive: '切换为沉浸扮演模式',
+    btnResume: '▶ 恢复',
+    btnPause: '⏸ 暂停',
+    tipResume: '恢复当前对话灵魂扮演',
+    tipPause: '临时暂停当前对话 (OOC)',
+    tipPauseDraft: '发送首条消息进入对话后可暂停',
+    btnReanchor: '🔄 巩固',
+    tipReanchor: '在下一轮重新注入完整灵魂包',
+    tipReanchorDraft: '发送首条消息进入对话后可巩固',
+    hintReanchored: '已安排下一轮重新巩固灵魂',
+    secFavorites: '⭐ 常用搭配',
+    favFallback: '常用搭配',
+    secCharacter: '角色卡',
+    scopeDraft: '新对话预选 · 仅作用于本次对话',
+    scopeConv: '作用：本对话',
+    secUser: '用户卡',
+    chipInherit: '↩ 继承上级',
+    chipVanilla: '✦ 无卡原版',
+    scopeNote: '项目/全局默认配置请在右侧半屏面板中修改',
+    errPrefix: '操作失败：',
+    errRetry: '请稍后重试',
+    tier3Hint: '已就绪：点击右上角 ··· → Plugins → Soul Studio（2.36 点击右侧 +）即可直达',
+    btnEditCard: '✏️ 编辑当前卡',
+    tipEditCard: '在右侧半屏面板中编辑当前生效卡片',
+    btnNewCard: '➕ 新建卡片',
+    tipNewCard: '在右侧半屏面板中新建空白角色卡',
+    btnSidePanel: '⚙ 半屏面板',
+    tipSidePanel: '打开右侧半屏 Soul Studio（管理项目默认、全局默认与完整记忆）',
+    tipLangToggle: '切换界面语言 (EN / 中 / 日)',
+    deliveryVanilla: '原版',
+    deliveryPending: '待注入',
+    deliveryVerified: '已核验',
+    deliveryDrop: '未落盘',
+    hintPendingInject: ' · 将在下条消息注入',
+    hintPendingClear: ' · 将在下条消息回归原版',
+    hintVerified: ' · 当前对话已核验',
+    actionModeCompanion: '已切换为伴生工作',
+    actionModeImmersive: '已切换为沉浸扮演',
+    actionPaused: '已暂停扮演 (OOC)',
+    actionResumed: '已恢复灵魂扮演',
+    actionFavApplied: '已切换常用搭配',
+    actionCharInherit: '角色卡已恢复继承上级',
+    actionCharVanilla: '已切换为无卡原版',
+    actionCharSelected: '已切换角色：',
+    actionUserInherit: '用户卡已恢复继承上级',
+    actionUserVanilla: '已清除用户卡',
+    actionUserSelected: '已切换用户：',
+    'update.ariaLabel': '发现新版本',
+    'update.badgeTooltip': '有新版本 v{version} 可用',
+    'update.title': '有新版本 v{current} → v{latest}',
+    'update.titleSimple': '有新版本 v{latest}',
+    'update.multiVersion': '(含 {count} 个版本)',
+    'update.breakingTag': '含破坏性变更',
+    'update.fallbackSummary': '新版本已准备就绪，可立即升级。',
+    'update.apply': '立即更新',
+    'update.applying': '正在更新…',
+    'update.applied': '已更新！正在重载…',
+    'update.viewDetails': '查看详情',
+    'update.dismiss': '忽略此版本',
+    'update.devRepoHint': '开发仓库目录，已禁用自动更新',
+    'update.failed': '更新失败：',
+  }),
+  ja: Object.freeze({
+    srcDraft: '新規下書き',
+    srcConv: 'このチャット',
+    srcWs: 'プロジェクト継承',
+    srcGlobal: 'グローバル継承',
+    srcNone: '標準',
+    vanillaAssistant: '標準アシスタント',
+    vanillaShort: '標準',
+    badgeImmersive: '没',
+    badgeCompanion: '相',
+    pendingReflectAria: '未記録の思い出振り返りあり',
+    tipPaused: '一時停止中',
+    tipImmersive: '没入モード',
+    tipCompanion: '相棒モード',
+    tipSourcePrefix: '適用元：',
+    tipReflect: '未整理の思い出手帳あり',
+    statusPaused: '一時停止中 (OOC)',
+    statusImmersive: '没入モード',
+    statusCompanion: '相棒モード',
+    reflectTag: '● 要記録',
+    btnImmersive: '🎭 没入',
+    btnCompanion: '🤝 相棒',
+    tipToCompanion: '相棒モードに切り替え',
+    tipToImmersive: '没入モードに切り替え',
+    btnResume: '▶ 再開',
+    btnPause: '⏸ 一時停止',
+    tipResume: 'このチャットのペルソナを再開',
+    tipPause: 'このチャットを一時停止 (OOC)',
+    tipPauseDraft: '最初のメッセージ送信後に利用できます',
+    btnReanchor: '🔄 再固定',
+    tipReanchor: '次のターンで完全な魂パックを再注入',
+    tipReanchorDraft: '最初のメッセージ送信後に利用できます',
+    hintReanchored: '次のターンでの魂再固定を予約しました',
+    secFavorites: '⭐ お気に入り',
+    favFallback: 'お気に入り',
+    secCharacter: 'キャラクター',
+    scopeDraft: '新規下書き · このチャットのみ',
+    scopeConv: '範囲：このチャット',
+    secUser: 'ユーザー',
+    chipInherit: '↩ 上位を継承',
+    chipVanilla: '✦ カードなし',
+    scopeNote: 'プロジェクト・グローバル既定は右側のサイドパネルで変更できます',
+    errPrefix: '操作に失敗しました：',
+    errRetry: 'しばらくしてから再試行してください',
+    tier3Hint: '準備完了：右上の ··· → Plugins → Soul Studio（2.36 は右側の +）から開けます',
+    btnEditCard: '✏️ カード編集',
+    tipEditCard: '有効なカードをサイドパネルで編集',
+    btnNewCard: '➕ 新規作成',
+    tipNewCard: 'サイドパネルで新しいキャラクターカードを作成',
+    btnSidePanel: '⚙ サイドパネル',
+    tipSidePanel: '右側の Soul Studio パネルを開く（プロジェクト既定・思い出管理）',
+    tipLangToggle: '表示言語を切り替え (EN / 中 / 日)',
+    deliveryVanilla: '標準',
+    deliveryPending: '注入待ち',
+    deliveryVerified: '確認完了',
+    deliveryDrop: '未検出',
+    hintPendingInject: ' · 次のメッセージで注入',
+    hintPendingClear: ' · 次のメッセージで標準へ戻ります',
+    hintVerified: ' · 適用確認済み',
+    actionModeCompanion: '相棒モードに切り替えました',
+    actionModeImmersive: '没入モードに切り替えました',
+    actionPaused: 'ペルソナを一時停止しました (OOC)',
+    actionResumed: 'ペルソナを再開しました',
+    actionFavApplied: 'お気に入りを適用しました',
+    actionCharInherit: 'キャラクターを上位継承に戻しました',
+    actionCharVanilla: 'キャラクターをカードなしにしました',
+    actionCharSelected: 'キャラクター変更：',
+    actionUserInherit: 'ユーザーを上位継承に戻しました',
+    actionUserVanilla: 'ユーザーカードを解除しました',
+    actionUserSelected: 'ユーザー変更：',
+    'update.ariaLabel': '新バージョンあり',
+    'update.badgeTooltip': '新バージョン v{version} あり',
+    'update.title': '新バージョン v{current} → v{latest}',
+    'update.titleSimple': '新バージョン v{latest}',
+    'update.multiVersion': '({count} バージョン)',
+    'update.breakingTag': '破壊的変更',
+    'update.fallbackSummary': '新しいリリースをインストールできます。',
+    'update.apply': '今すぐ更新',
+    'update.applying': '更新中…',
+    'update.applied': '更新完了！再読み込み中…',
+    'update.viewDetails': '詳細を見る',
+    'update.dismiss': 'このバージョンを無視',
+    'update.devRepoHint': '開発リポジトリのため自動更新は無効です',
+    'update.failed': '更新に失敗しました：',
+  }),
+});
+
 /**
  * Build the classic-JS IIFE served at `GET /host/<capToken>/pill.js`.
  *
@@ -94,6 +352,13 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   var popoverAnchorPill = null;
   var popoverBusy = false;
   var popoverHint = '';
+  var updateUiState = {
+    status: 'idle', // 'idle' | 'applying' | 'applied' | 'error'
+    version: '',
+    appliedVersion: '',
+    message: '',
+    snapshotUpdateStatus: null,
+  };
 
   function escapeHtml(str) {
     return String(str == null ? '' : str)
@@ -135,150 +400,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     return AVATAR_URL_PREFIX + encodeURIComponent(f);
   }
 
-  var I18N = {
-    'zh-CN': {
-      srcDraft: '新对话预选',
-      srcConv: '本对话',
-      srcWs: '继承项目',
-      srcGlobal: '继承全局',
-      srcNone: '原版',
-      vanillaAssistant: '原版助手',
-      vanillaShort: '原版',
-      badgeImmersive: '沉',
-      badgeCompanion: '伴',
-      pendingReflectAria: '有待记录的记忆反思',
-      tipPaused: '已暂停',
-      tipImmersive: '沉浸模式',
-      tipCompanion: '伴生模式',
-      tipSourcePrefix: '来源：',
-      tipReflect: '有待整理的记忆手账',
-      statusPaused: '已暂停 (OOC)',
-      statusImmersive: '沉浸扮演',
-      statusCompanion: '伴生工作',
-      reflectTag: '● 待反思',
-      btnImmersive: '🎭 沉浸',
-      btnCompanion: '🤝 伴生',
-      tipToCompanion: '切换为伴生工作模式',
-      tipToImmersive: '切换为沉浸扮演模式',
-      btnResume: '▶ 恢复',
-      btnPause: '⏸ 暂停',
-      tipResume: '恢复当前对话灵魂扮演',
-      tipPause: '临时暂停当前对话 (OOC)',
-      tipPauseDraft: '发送首条消息进入对话后可暂停',
-      btnReanchor: '🔄 巩固',
-      tipReanchor: '在下一轮重新注入完整灵魂包',
-      tipReanchorDraft: '发送首条消息进入对话后可巩固',
-      hintReanchored: '已安排下一轮重新巩固灵魂',
-      secFavorites: '⭐ 常用搭配',
-      favFallback: '常用搭配',
-      secCharacter: '角色卡',
-      scopeDraft: '新对话预选 · 仅作用于本次对话',
-      scopeConv: '作用：本对话',
-      secUser: '用户卡',
-      chipInherit: '↩ 继承上级',
-      chipVanilla: '✦ 无卡原版',
-      scopeNote: '项目/全局默认配置请在右侧半屏面板中修改',
-      errPrefix: '操作失败：',
-      errRetry: '请稍后重试',
-      tier3Hint: '已就绪：点击右上角 ··· → Plugins → Soul Studio（2.36 点击右侧 +）即可直达',
-      btnEditCard: '✏️ 编辑当前卡',
-      tipEditCard: '在右侧半屏面板中编辑当前生效卡片',
-      btnNewCard: '➕ 新建卡片',
-      tipNewCard: '在右侧半屏面板中新建空白角色卡',
-      btnSidePanel: '⚙ 半屏面板',
-      tipSidePanel: '打开右侧半屏 Soul Studio（管理项目默认、全局默认与完整记忆）',
-      tipLangToggle: '切换界面语言 (中/EN)',
-      deliveryVanilla: '原版',
-      deliveryPending: '待注入',
-      deliveryVerified: '已核验',
-      deliveryDrop: '未落盘',
-      hintPendingInject: ' · 将在下条消息注入',
-      hintPendingClear: ' · 将在下条消息回归原版',
-      hintVerified: ' · 当前对话已核验',
-      actionModeCompanion: '已切换为伴生工作',
-      actionModeImmersive: '已切换为沉浸扮演',
-      actionPaused: '已暂停扮演 (OOC)',
-      actionResumed: '已恢复灵魂扮演',
-      actionFavApplied: '已切换常用搭配',
-      actionCharInherit: '角色卡已恢复继承上级',
-      actionCharVanilla: '已切换为无卡原版',
-      actionCharSelected: '已切换角色：',
-      actionUserInherit: '用户卡已恢复继承上级',
-      actionUserVanilla: '已清除用户卡',
-      actionUserSelected: '已切换用户：',
-    },
-    en: {
-      srcDraft: 'New Chat Draft',
-      srcConv: 'This Chat',
-      srcWs: 'Workspace',
-      srcGlobal: 'Global',
-      srcNone: 'Vanilla',
-      vanillaAssistant: 'Vanilla Assistant',
-      vanillaShort: 'Vanilla',
-      badgeImmersive: 'Imm',
-      badgeCompanion: 'Cmp',
-      pendingReflectAria: 'Pending memory reflection',
-      tipPaused: 'Paused',
-      tipImmersive: 'Immersive mode',
-      tipCompanion: 'Companion mode',
-      tipSourcePrefix: 'Source: ',
-      tipReflect: 'Pending memory reflection',
-      statusPaused: 'Paused (OOC)',
-      statusImmersive: 'Immersive',
-      statusCompanion: 'Companion',
-      reflectTag: '● Reflect',
-      btnImmersive: '🎭 Immersive',
-      btnCompanion: '🤝 Companion',
-      tipToCompanion: 'Switch to Companion mode',
-      tipToImmersive: 'Switch to Immersive mode',
-      btnResume: '▶ Resume',
-      btnPause: '⏸ Pause',
-      tipResume: 'Resume persona for this chat',
-      tipPause: 'Pause persona for this chat (OOC)',
-      tipPauseDraft: 'Available after sending the first message',
-      btnReanchor: '🔄 Re-anchor',
-      tipReanchor: 'Re-inject full persona package on next turn',
-      tipReanchorDraft: 'Available after sending the first message',
-      hintReanchored: 'Scheduled full persona re-anchor for next turn',
-      secFavorites: '⭐ Favorites',
-      favFallback: 'Favorite',
-      secCharacter: 'Character',
-      scopeDraft: 'New Chat Draft · This chat only',
-      scopeConv: 'Scope: This chat',
-      secUser: 'User',
-      chipInherit: '↩ Inherit',
-      chipVanilla: '✦ Vanilla',
-      scopeNote: 'Edit workspace & global defaults in the side panel',
-      errPrefix: 'Action failed: ',
-      errRetry: 'Please try again',
-      tier3Hint: 'Ready: click ··· → Plugins → Soul Studio at top-right (or + on 2.36) to open',
-      btnEditCard: '✏️ Edit Card',
-      tipEditCard: 'Edit active card in the side panel',
-      btnNewCard: '➕ New Card',
-      tipNewCard: 'Create a new character card in the side panel',
-      btnSidePanel: '⚙ Side Panel',
-      tipSidePanel: 'Open Soul Studio side panel (workspace/global defaults & memory)',
-      tipLangToggle: 'Switch interface language (中/EN)',
-      deliveryVanilla: 'Vanilla',
-      deliveryPending: 'Pending',
-      deliveryVerified: 'Verified',
-      deliveryDrop: 'Dropped',
-      hintPendingInject: ' · Injects on next message',
-      hintPendingClear: ' · Reverts on next message',
-      hintVerified: ' · Verified active',
-      actionModeCompanion: 'Switched to Companion',
-      actionModeImmersive: 'Switched to Immersive',
-      actionPaused: 'Persona paused (OOC)',
-      actionResumed: 'Persona resumed',
-      actionFavApplied: 'Applied favorite',
-      actionCharInherit: 'Character reverted to inherit',
-      actionCharVanilla: 'Character set to vanilla',
-      actionCharSelected: 'Character: ',
-      actionUserInherit: 'User reverted to inherit',
-      actionUserVanilla: 'User card cleared',
-      actionUserSelected: 'User: ',
-    },
-  };
+  var I18N = ${safeJsonLiteral(PILL_I18N)};
 
   function resolveLang(snap) {
     var raw =
@@ -286,16 +408,66 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       (snap && snap.settings && typeof snap.settings.language === 'string' && snap.settings.language) ||
       '';
     var norm = String(raw || '').trim().toLowerCase();
+    if (
+      norm === 'ja' ||
+      norm.indexOf('ja-') === 0 ||
+      norm.indexOf('ja_') === 0 ||
+      norm === 'jp' ||
+      norm.indexOf('jp-') === 0 ||
+      norm.indexOf('jp_') === 0
+    ) {
+      return 'ja';
+    }
     if (norm === 'zh' || norm.indexOf('zh-') === 0 || norm.indexOf('zh_') === 0) {
       return 'zh-CN';
     }
     return 'en';
   }
 
-  function tr(snap, key) {
+  function tr(snap, key, vars) {
     var lang = resolveLang(snap);
     var dict = I18N[lang] || I18N.en;
-    return dict[key] || I18N.en[key] || I18N['zh-CN'][key] || key;
+    var template = dict[key] || I18N.en[key] || I18N['zh-CN'][key] || I18N.ja[key] || key;
+    if (!vars || typeof vars !== 'object') return template;
+    return String(template).replace(/\\{([A-Za-z0-9_]+)\\}/g, function (match, name) {
+      if (!Object.prototype.hasOwnProperty.call(vars, name)) return match;
+      var val = vars[name];
+      return val === null || val === undefined ? '' : String(val);
+    });
+  }
+
+  function cleanVersionText(v) {
+    return String(v == null ? '' : v).trim().replace(/^v/i, '');
+  }
+
+  function getNotifiableUpdate(snap) {
+    if (!snap || typeof snap !== 'object') return null;
+    var u = snap.updateStatus;
+    if (!u || typeof u !== 'object') return null;
+    if (u.shouldNotify !== true) return null;
+    if (u.updateAvailable === false || u.dismissed === true) return null;
+    var latest = cleanVersionText(u.latestVersion);
+    if (updateUiState.appliedVersion && latest && updateUiState.appliedVersion === latest) {
+      return null;
+    }
+    return u;
+  }
+
+  function applyUpdateStatusToAllSnapshots(nextUpdateStatus) {
+    var cloneObj = nextUpdateStatus && typeof nextUpdateStatus === 'object'
+      ? Object.assign({}, nextUpdateStatus)
+      : null;
+    mountedPills.forEach(function (p) {
+      if (p && p.snapshot) {
+        p.snapshot.updateStatus = cloneObj ? Object.assign({}, cloneObj) : null;
+        renderPillEntry(p);
+      }
+    });
+    snapshotCache.forEach(function (cached) {
+      if (cached && typeof cached === 'object') {
+        cached.updateStatus = cloneObj ? Object.assign({}, cloneObj) : null;
+      }
+    });
   }
 
   function sourceLabel(source, snap) {
@@ -536,8 +708,13 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   }
 
   var PILL_CSS = [
-    ':host { all: initial; display: inline-flex; align-items: center; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif); }',
+    ':host { all: initial; display: inline-flex; align-items: center; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Yu Gothic UI", "Microsoft YaHei", sans-serif); }',
+    '@keyframes agySoulUpdatePulse {',
+    '  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55); transform: scale(1); }',
+    '  50% { box-shadow: 0 0 0 4px rgba(14, 165, 233, 0); transform: scale(1.08); }',
+    '}',
     '.pill-btn {',
+    '  position: relative; overflow: visible;',
     '  appearance: none; box-sizing: border-box;',
     '  display: inline-flex; align-items: center; gap: 5px;',
     '  height: 24px; max-width: 168px; padding: 0 8px 0 4px;',
@@ -557,6 +734,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '.pill-btn.is-immersive { border-color: color-mix(in srgb, var(--primary, #8b5cf6) 55%, var(--border, rgba(148,163,184,0.3))); }',
     '.pill-btn.is-paused { opacity: 0.72; border-style: dashed; }',
     '.pill-btn.is-vanilla { color: var(--muted-foreground, #94a3b8); }',
+    '.pill-btn.has-update { border-color: color-mix(in srgb, #0ea5e9 52%, var(--border, rgba(148,163,184,0.3))); }',
     '.soul-av {',
     '  position: relative; flex-shrink: 0;',
     '  display: inline-flex; align-items: center; justify-content: center;',
@@ -578,6 +756,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px;',
     '  background: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);',
     '}',
+    '.pill-update-dot {',
+    '  position: absolute; top: -2px; right: -2px;',
+    '  width: 8px; height: 8px; border-radius: 999px; box-sizing: border-box;',
+    '  background: linear-gradient(135deg, #38bdf8, #0ea5e9);',
+    '  border: 1.5px solid var(--background, #18181b);',
+    '  pointer-events: none;',
+    '  animation: agySoulUpdatePulse 2.2s ease-in-out infinite;',
+    '}',
+    '@media (prefers-reduced-motion: reduce) { .pill-update-dot { animation: none; } }',
     '.pill-delivery-dot {',
     '  flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px;',
     '  background: var(--muted-foreground, #94a3b8);',
@@ -588,10 +775,10 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   ].join('\\n');
 
   var POPOVER_CSS = [
-    ':host { all: initial; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif); color: var(--foreground, #e5e7eb); }',
+    ':host { all: initial; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Yu Gothic UI", "Microsoft YaHei", sans-serif); color: var(--foreground, #e5e7eb); }',
     '.pop-card {',
     '  box-sizing: border-box; width: 316px; max-width: calc(100vw - 16px);',
-    '  max-height: min(468px, calc(100vh - 28px));',
+    '  max-height: min(500px, calc(100vh - 28px));',
     '  display: flex; flex-direction: column;',
     '  border-radius: 12px;',
     '  border: 1px solid var(--border, rgba(148, 163, 184, 0.26));',
@@ -600,6 +787,73 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.2);',
     '  overflow: hidden; font-size: 12px; line-height: 1.4;',
     '}',
+    '.pop-update-card {',
+    '  flex-shrink: 0; padding: 9px 11px;',
+    '  border-bottom: 1px solid color-mix(in srgb, #0ea5e9 28%, var(--border, rgba(148, 163, 184, 0.24)));',
+    '  background: linear-gradient(135deg, color-mix(in srgb, #0ea5e9 12%, var(--card, var(--background, #18181b))), color-mix(in srgb, var(--primary, #8b5cf6) 8%, var(--card, var(--background, #18181b))));',
+    '  display: flex; flex-direction: column; gap: 6px;',
+    '}',
+    '.pop-update-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }',
+    '.pop-update-title-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; flex: 1; }',
+    '.pop-update-spark { font-size: 12px; line-height: 1; flex-shrink: 0; }',
+    '.pop-update-title { font-size: 11.5px; font-weight: 600; color: var(--foreground, #e5e7eb); line-height: 1.3; }',
+    '.pop-update-multi {',
+    '  display: inline-flex; align-items: center; padding: 0 5px; height: 16px; border-radius: 999px;',
+    '  font-size: 10px; font-weight: 600; white-space: nowrap;',
+    '  background: color-mix(in srgb, #0ea5e9 18%, transparent);',
+    '  color: color-mix(in srgb, #0ea5e9 85%, var(--foreground, #e5e7eb));',
+    '}',
+    '.pop-update-dismiss {',
+    '  appearance: none; box-sizing: border-box; flex-shrink: 0;',
+    '  width: 20px; height: 20px; padding: 0; border: none; border-radius: 6px;',
+    '  background: transparent; color: var(--muted-foreground, #94a3b8);',
+    '  font-size: 14px; line-height: 1; cursor: pointer;',
+    '  display: inline-flex; align-items: center; justify-content: center;',
+    '  transition: background-color 120ms ease, color 120ms ease;',
+    '}',
+    '.pop-update-dismiss:hover:not(:disabled) { background: var(--secondary, rgba(148, 163, 184, 0.2)); color: var(--foreground, #e5e7eb); }',
+    '.pop-update-dismiss:disabled { opacity: 0.4; cursor: not-allowed; }',
+    '.pop-update-list {',
+    '  margin: 0; padding: 0 0 0 14px;',
+    '  display: flex; flex-direction: column; gap: 3px;',
+    '  font-size: 11px; line-height: 1.38; color: var(--foreground, #e5e7eb); opacity: 0.92;',
+    '}',
+    '.pop-update-item { word-break: break-word; }',
+    '.pop-update-ver-tag {',
+    '  display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px;',
+    '  font-size: 9.5px; font-weight: 600;',
+    '  background: var(--secondary, rgba(148, 163, 184, 0.18));',
+    '  color: var(--muted-foreground, #94a3b8);',
+    '}',
+    '.pop-update-breaking {',
+    '  display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 4px;',
+    '  font-size: 9.5px; font-weight: 600;',
+    '  background: rgba(239, 68, 68, 0.16); color: #ef4444;',
+    '}',
+    '.pop-update-dev-hint { font-size: 10.5px; line-height: 1.35; color: var(--muted-foreground, #94a3b8); }',
+    '.pop-update-status {',
+    '  padding: 4px 7px; border-radius: 6px; font-size: 10.5px; line-height: 1.35;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.24));',
+    '  background: var(--secondary, rgba(148, 163, 184, 0.12));',
+    '  color: var(--foreground, #e5e7eb);',
+    '}',
+    '.pop-update-status[data-tone="ok"] { border-color: rgba(52, 199, 123, 0.42); background: rgba(52, 199, 123, 0.12); color: #16a34a; }',
+    '.pop-update-status[data-tone="error"] { border-color: rgba(239, 68, 68, 0.42); background: rgba(239, 68, 68, 0.12); color: #ef4444; }',
+    '.pop-update-actions { display: flex; align-items: center; gap: 6px; margin-top: 1px; }',
+    '.pop-update-btn {',
+    '  appearance: none; box-sizing: border-box;',
+    '  display: inline-flex; align-items: center; justify-content: center; gap: 4px;',
+    '  height: 25px; padding: 0 10px; border-radius: 7px;',
+    '  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));',
+    '  background: var(--card, transparent);',
+    '  color: var(--foreground, #e5e7eb);',
+    '  font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap;',
+    '  transition: border-color 120ms ease, background-color 120ms ease, opacity 120ms ease;',
+    '}',
+    '.pop-update-btn:hover:not(:disabled) { border-color: #0ea5e9; background: color-mix(in srgb, #0ea5e9 12%, transparent); }',
+    '.pop-update-btn.is-primary { border-color: #0ea5e9; background: #0ea5e9; color: #ffffff; font-weight: 600; }',
+    '.pop-update-btn.is-primary:hover:not(:disabled) { background: color-mix(in srgb, #0ea5e9 88%, #0284c7); border-color: #0284c7; }',
+    '.pop-update-btn:disabled { opacity: 0.55; cursor: not-allowed; }',
     '.pop-header {',
     '  padding: 10px 12px; border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.18));',
     '  display: flex; flex-direction: column; gap: 8px;',
@@ -667,7 +921,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '.act-btn:hover:not(:disabled) { border-color: var(--primary, #8b5cf6); background: color-mix(in srgb, var(--primary, #8b5cf6) 14%, transparent); }',
     '.act-btn.is-active { border-color: var(--primary, #8b5cf6); background: color-mix(in srgb, var(--primary, #8b5cf6) 20%, transparent); color: var(--foreground, #ffffff); }',
     '.act-btn:disabled { opacity: 0.45; cursor: not-allowed; }',
-    '.pop-body { padding: 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }',
+    '.pop-body { padding: 10px 12px; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }',
     '.sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-size: 11px; font-weight: 600; color: var(--muted-foreground, #94a3b8); }',
     '.chip-grid { display: flex; flex-wrap: wrap; gap: 5px; }',
     '.chip {',
@@ -734,11 +988,13 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     var isVanilla = !isActive && !isPaused;
     var primaryCard = (resolved && (resolved.character || resolved.user)) || null;
     var ds = snap && snap.deliveryStatus ? snap.deliveryStatus : null;
+    var updateInfo = getNotifiableUpdate(snap);
 
     btn.className = 'pill-btn' +
       (isImmersive ? ' is-immersive' : '') +
       (isPaused ? ' is-paused' : '') +
-      (isVanilla ? ' is-vanilla' : '');
+      (isVanilla ? ' is-vanilla' : '') +
+      (updateInfo ? ' has-update' : '');
 
     while (btn.firstChild) btn.removeChild(btn.firstChild);
 
@@ -776,12 +1032,27 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       btn.appendChild(dot);
     }
 
+    var updateTip = '';
+    if (updateInfo) {
+      var updVer = cleanVersionText(updateInfo.latestVersion);
+      updateTip = updVer
+        ? tr(snap, 'update.badgeTooltip', { version: updVer })
+        : tr(snap, 'update.ariaLabel');
+      var updDot = document.createElement('span');
+      updDot.className = 'pill-update-dot';
+      updDot.setAttribute('data-testid', 'pill-update-dot');
+      if (updVer) updDot.setAttribute('data-version', updVer);
+      updDot.setAttribute('aria-label', updateTip);
+      btn.appendChild(updDot);
+    }
+
     var tipParts = ['agy-soul · ' + buildPairTitle(resolved, snap)];
     if (isPaused) tipParts.push(tr(snap, 'tipPaused'));
     else if (isActive) tipParts.push(isImmersive ? tr(snap, 'tipImmersive') : tr(snap, 'tipCompanion'));
     tipParts.push(tr(snap, 'tipSourcePrefix') + sourceLabel(resolved && resolved.source, snap));
     if (ds && ds.label) tipParts.push(ds.label);
     if (mem && mem.pendingReflection) tipParts.push(tr(snap, 'tipReflect'));
+    if (updateTip) tipParts.push(updateTip);
     btn.title = tipParts.join(' · ');
   }
 
@@ -1051,7 +1322,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     var soulIdRe = new RegExp('(' + PLUGIN_PATTERN + '|agy-soul|soul_studio)', 'i');
     var sidecarUriRe = new RegExp('^sidecar:\\/\\/(?:' + PLUGIN_PATTERN + '|agy-soul)\\/soul_studio', 'i');
     var sidecarDataIdRe = new RegExp('^(?:' + PLUGIN_PATTERN + '|agy-soul)\\/soul_studio(?:$|[:\\/])', 'i');
-    var pluginsMenuRe = /^\\s*(?:plugins|插件)(?:\\s*[›▸>→]|\\s*\\(\\d+\\)|\\s+\\d+)?\\s*$/i;
+    var pluginsMenuRe = /^\\s*(?:plugins|插件|プラグイン)(?:\\s*[›▸>→]|\\s*\\(\\d+\\)|\\s+\\d+)?\\s*$/i;
 
     var strictAuxExcluded =
       '[data-testid="conversation-view"], [data-testid="overview-panel"], [data-testid="agent-response"], [data-testid="user-message"], #' +
@@ -1167,6 +1438,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         'button[aria-label="More"]',
         'button[aria-label="更多操作"]',
         'button[aria-label="更多"]',
+        'button[aria-label="その他の操作"]',
         'button[title="More actions"]',
         'button[title="More options"]',
       ].join(', ');
@@ -1196,6 +1468,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         'button[aria-label="New tab"]',
         'button[aria-label="Open panel"]',
         'button[aria-label="添加面板"]',
+        'button[aria-label="パネルを追加"]',
         'button[title="Add panel"]',
         'button[title="添加面板"]',
       ].join(', ');
@@ -1377,6 +1650,11 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     popoverOpen = false;
     popoverAnchorPill = null;
     popoverHint = '';
+    if (updateUiState.status !== 'applying') {
+      updateUiState.status = 'idle';
+      updateUiState.message = '';
+      updateUiState.snapshotUpdateStatus = null;
+    }
     if (popoverHost) {
       popoverHost.style.display = 'none';
     }
@@ -1516,6 +1794,275 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     var cardEl = document.createElement('div');
     cardEl.className = 'pop-card';
 
+    // --- Pinned Top Update Prompt Card ---
+    var liveUpdateInfo = getNotifiableUpdate(snap);
+    var showActiveUpdateCard = Boolean(
+      liveUpdateInfo ||
+      ((updateUiState.status === 'applying' || updateUiState.status === 'applied') &&
+        updateUiState.snapshotUpdateStatus)
+    );
+    if (showActiveUpdateCard) {
+      var upd = liveUpdateInfo || updateUiState.snapshotUpdateStatus;
+      var curVer = cleanVersionText(upd.currentVersion);
+      var latVer = cleanVersionText(upd.latestVersion);
+      var rawLatestVer = String(upd.latestVersion || latVer || '');
+      if (
+        updateUiState.status === 'error' &&
+        updateUiState.version &&
+        cleanVersionText(updateUiState.version) !== latVer
+      ) {
+        updateUiState.status = 'idle';
+        updateUiState.version = '';
+        updateUiState.message = '';
+      }
+
+      var updCard = document.createElement('div');
+      updCard.className = 'pop-update-card';
+      updCard.setAttribute('data-testid', 'pill-update-card');
+      if (latVer) updCard.setAttribute('data-version', latVer);
+
+      var updHead = document.createElement('div');
+      updHead.className = 'pop-update-head';
+
+      var updTitleWrap = document.createElement('div');
+      updTitleWrap.className = 'pop-update-title-wrap';
+
+      var sparkEl = document.createElement('span');
+      sparkEl.className = 'pop-update-spark';
+      sparkEl.setAttribute('aria-hidden', 'true');
+      sparkEl.textContent = '✨';
+      updTitleWrap.appendChild(sparkEl);
+
+      var updTitleEl = document.createElement('span');
+      updTitleEl.className = 'pop-update-title';
+      updTitleEl.textContent = curVer && latVer
+        ? tr(snap, 'update.title', { current: curVer, latest: latVer })
+        : tr(snap, 'update.titleSimple', { latest: latVer || rawLatestVer });
+      updTitleWrap.appendChild(updTitleEl);
+
+      var updSummary = upd.summary && typeof upd.summary === 'object' ? upd.summary : null;
+      var versionsSkipped = updSummary && typeof updSummary.versionsSkipped === 'number'
+        ? updSummary.versionsSkipped
+        : 0;
+      if (versionsSkipped > 1) {
+        var multiBadge = document.createElement('span');
+        multiBadge.className = 'pop-update-multi';
+        multiBadge.setAttribute('data-testid', 'pill-update-multi');
+        multiBadge.textContent = tr(snap, 'update.multiVersion', { count: versionsSkipped });
+        updTitleWrap.appendChild(multiBadge);
+      }
+
+      updHead.appendChild(updTitleWrap);
+
+      var dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'pop-update-dismiss';
+      dismissBtn.setAttribute('data-testid', 'pill-update-dismiss');
+      dismissBtn.disabled = updateUiState.status === 'applying';
+      var dismissLabel = tr(snap, 'update.dismiss');
+      dismissBtn.title = dismissLabel;
+      dismissBtn.setAttribute('aria-label', dismissLabel);
+      dismissBtn.textContent = '×';
+      dismissBtn.addEventListener('click', function () {
+        if (updateUiState.status === 'applying') return;
+        if (updateUiState.status === 'applied') {
+          updateUiState.status = 'idle';
+          updateUiState.message = '';
+          updateUiState.snapshotUpdateStatus = null;
+          renderPopover();
+          return;
+        }
+        var prevByPill = [];
+        mountedPills.forEach(function (p) {
+          prevByPill.push({ pill: p, prev: p.snapshot && p.snapshot.updateStatus ? Object.assign({}, p.snapshot.updateStatus) : null });
+        });
+        var prevCache = [];
+        snapshotCache.forEach(function (cached, key) {
+          prevCache.push({ key: key, prev: cached && cached.updateStatus ? Object.assign({}, cached.updateStatus) : null });
+        });
+
+        var optimisticDismissed = Object.assign({}, upd, {
+          dismissed: true,
+          dismissedVersion: rawLatestVer,
+          shouldNotify: false,
+        });
+        updateUiState.status = 'idle';
+        updateUiState.message = '';
+        updateUiState.snapshotUpdateStatus = null;
+        applyUpdateStatusToAllSnapshots(optimisticDismissed);
+        if (popoverOpen) renderPopover();
+
+        callRpc('update.dismiss', { version: rawLatestVer })
+          .then(function (res) {
+            if (res && res.updateStatus) {
+              applyUpdateStatusToAllSnapshots(res.updateStatus);
+              if (popoverOpen) renderPopover();
+            }
+          })
+          .catch(function (err) {
+            for (var pi = 0; pi < prevByPill.length; pi += 1) {
+              if (prevByPill[pi].pill && prevByPill[pi].pill.snapshot) {
+                prevByPill[pi].pill.snapshot.updateStatus = prevByPill[pi].prev;
+                renderPillEntry(prevByPill[pi].pill);
+              }
+            }
+            for (var ci = 0; ci < prevCache.length; ci += 1) {
+              var cSnap = snapshotCache.get(prevCache[ci].key);
+              if (cSnap) cSnap.updateStatus = prevCache[ci].prev;
+            }
+            var errSnap = (entry && entry.snapshot) || snap;
+            setPopoverHint(tr(errSnap, 'errPrefix') + ((err && err.message) || tr(errSnap, 'errRetry')), 3500);
+          });
+      });
+      updHead.appendChild(dismissBtn);
+      updCard.appendChild(updHead);
+
+      var rawHighlights = updSummary && Array.isArray(updSummary.headlineHighlights)
+        ? updSummary.headlineHighlights
+        : [];
+      var shownHighlights = [];
+      for (var hi = 0; hi < rawHighlights.length && shownHighlights.length < 2; hi += 1) {
+        var hItem = rawHighlights[hi];
+        var hText = typeof hItem === 'string'
+          ? hItem.trim()
+          : (hItem && typeof hItem.text === 'string' ? hItem.text.trim() : '');
+        if (!hText) continue;
+        shownHighlights.push({
+          version: hItem && typeof hItem === 'object' ? cleanVersionText(hItem.version) : '',
+          text: hText,
+          breaking: Boolean(hItem && typeof hItem === 'object' && hItem.breaking),
+        });
+      }
+
+      var hlList = document.createElement('ul');
+      hlList.className = 'pop-update-list';
+      hlList.setAttribute('data-testid', 'pill-update-highlights');
+      if (shownHighlights.length > 0) {
+        for (var si = 0; si < shownHighlights.length; si += 1) {
+          var hl = shownHighlights[si];
+          var li = document.createElement('li');
+          li.className = 'pop-update-item';
+          if (versionsSkipped > 1 && hl.version && hl.version !== latVer) {
+            var verTag = document.createElement('span');
+            verTag.className = 'pop-update-ver-tag';
+            verTag.textContent = 'v' + hl.version;
+            li.appendChild(verTag);
+          }
+          if (hl.breaking) {
+            var brkTag = document.createElement('span');
+            brkTag.className = 'pop-update-breaking';
+            brkTag.textContent = tr(snap, 'update.breakingTag');
+            li.appendChild(brkTag);
+          }
+          var txtSpan = document.createElement('span');
+          txtSpan.textContent = hl.text;
+          li.appendChild(txtSpan);
+          hlList.appendChild(li);
+        }
+      } else {
+        var fallbackLi = document.createElement('li');
+        fallbackLi.className = 'pop-update-item';
+        fallbackLi.textContent = tr(snap, 'update.fallbackSummary');
+        hlList.appendChild(fallbackLi);
+      }
+      updCard.appendChild(hlList);
+
+      var canAutoUpdate = Boolean(upd.canAutoUpdate);
+      if (!canAutoUpdate) {
+        var devHint = document.createElement('div');
+        devHint.className = 'pop-update-dev-hint';
+        devHint.setAttribute('data-testid', 'pill-update-dev-hint');
+        devHint.textContent = tr(snap, 'update.devRepoHint');
+        updCard.appendChild(devHint);
+      }
+
+      if (updateUiState.message && updateUiState.status !== 'idle') {
+        var statusEl = document.createElement('div');
+        statusEl.className = 'pop-update-status';
+        statusEl.setAttribute('data-testid', 'pill-update-status');
+        statusEl.setAttribute(
+          'data-tone',
+          updateUiState.status === 'applied' ? 'ok' : (updateUiState.status === 'error' ? 'error' : 'info')
+        );
+        statusEl.textContent = updateUiState.message;
+        updCard.appendChild(statusEl);
+      }
+
+      var updActions = document.createElement('div');
+      updActions.className = 'pop-update-actions';
+
+      if (canAutoUpdate) {
+        var applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'pop-update-btn is-primary';
+        applyBtn.setAttribute('data-testid', 'pill-update-apply');
+        var isApplying = updateUiState.status === 'applying';
+        var isApplied = updateUiState.status === 'applied';
+        applyBtn.disabled = isApplying || isApplied || popoverBusy;
+        applyBtn.textContent = isApplying
+          ? tr(snap, 'update.applying')
+          : (isApplied ? tr(snap, 'update.applied') : tr(snap, 'update.apply'));
+        applyBtn.addEventListener('click', function () {
+          if (updateUiState.status === 'applying' || updateUiState.status === 'applied') return;
+          updateUiState.status = 'applying';
+          updateUiState.version = rawLatestVer;
+          updateUiState.message = tr(entry.snapshot || snap, 'update.applying');
+          updateUiState.snapshotUpdateStatus = Object.assign({}, upd);
+          renderPopover();
+
+          var applyPayload = { expectedVersion: rawLatestVer };
+          if (upd.latestTag) applyPayload.targetTag = String(upd.latestTag);
+          callRpc('update.apply', applyPayload)
+            .then(function (res) {
+              updateUiState.status = 'applied';
+              updateUiState.version = rawLatestVer;
+              updateUiState.appliedVersion = latVer;
+              updateUiState.message = tr(entry.snapshot || snap, 'update.applied');
+              var nextSt = res && res.updateStatus
+                ? Object.assign({}, res.updateStatus, { updateAvailable: false, shouldNotify: false })
+                : Object.assign({}, upd, {
+                    currentVersion: rawLatestVer || upd.currentVersion,
+                    updateAvailable: false,
+                    shouldNotify: false,
+                  });
+              applyUpdateStatusToAllSnapshots(nextSt);
+              if (popoverOpen) renderPopover();
+            })
+            .catch(function (err) {
+              var errSnap = (entry && entry.snapshot) || snap;
+              updateUiState.status = 'error';
+              updateUiState.version = rawLatestVer;
+              updateUiState.appliedVersion = '';
+              updateUiState.message = tr(errSnap, 'update.failed') + ((err && err.message) || tr(errSnap, 'errRetry'));
+              if (popoverOpen) renderPopover();
+            });
+        });
+        updActions.appendChild(applyBtn);
+      }
+
+      var detailsBtn = document.createElement('button');
+      detailsBtn.type = 'button';
+      detailsBtn.className = 'pop-update-btn' + (canAutoUpdate ? '' : ' is-primary');
+      detailsBtn.setAttribute('data-testid', 'pill-update-details');
+      detailsBtn.disabled = updateUiState.status === 'applying';
+      detailsBtn.textContent = tr(snap, 'update.viewDetails');
+      detailsBtn.addEventListener('click', function () {
+        callRpc('studio.intent', {
+          tab: 'stage',
+          action: 'open_update',
+          conversationId: convId,
+        })
+          .catch(function () {})
+          .finally(function () {
+            activateSoulStudioSurface(entry);
+          });
+      });
+      updActions.appendChild(detailsBtn);
+
+      updCard.appendChild(updActions);
+      cardEl.appendChild(updCard);
+    }
+
     // --- Header ---
     var header = document.createElement('div');
     header.className = 'pop-header';
@@ -1582,21 +2129,39 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     langBtn.disabled = popoverBusy;
     langBtn.title = tr(snap, 'tipLangToggle');
     langBtn.setAttribute('aria-label', tr(snap, 'tipLangToggle'));
-    var zhSeg = document.createElement('span');
-    zhSeg.className = 'lang-seg' + (curLang === 'zh-CN' ? ' is-active' : '');
-    zhSeg.textContent = '中';
-    var langSep = document.createElement('span');
-    langSep.className = 'lang-sep';
-    langSep.setAttribute('aria-hidden', 'true');
-    langSep.textContent = '/';
-    var enSeg = document.createElement('span');
-    enSeg.className = 'lang-seg' + (curLang === 'en' ? ' is-active' : '');
-    enSeg.textContent = 'EN';
-    langBtn.appendChild(zhSeg);
-    langBtn.appendChild(langSep);
-    langBtn.appendChild(enSeg);
-    langBtn.addEventListener('click', function () {
-      var nextLang = resolveLang(entry.snapshot) === 'zh-CN' ? 'en' : 'zh-CN';
+    var langOrder = ['en', 'zh-CN', 'ja'];
+    var langLabels = { en: 'EN', 'zh-CN': '中', ja: '日' };
+    for (var li = 0; li < langOrder.length; li += 1) {
+      if (li > 0) {
+        var langSep = document.createElement('span');
+        langSep.className = 'lang-sep';
+        langSep.setAttribute('aria-hidden', 'true');
+        langSep.textContent = '/';
+        langBtn.appendChild(langSep);
+      }
+      var langCode = langOrder[li];
+      var langSeg = document.createElement('span');
+      langSeg.className = 'lang-seg' + (curLang === langCode ? ' is-active' : '');
+      langSeg.setAttribute('data-lang-opt', langCode);
+      langSeg.textContent = langLabels[langCode];
+      langBtn.appendChild(langSeg);
+    }
+    langBtn.addEventListener('click', function (ev) {
+      var activeCode = resolveLang(entry.snapshot);
+      var targetOpt = '';
+      try {
+        var t = ev && ev.target;
+        if (t && typeof t.getAttribute === 'function') {
+          targetOpt = String(t.getAttribute('data-lang-opt') || '');
+        }
+      } catch (_) {}
+      var nextLang = '';
+      if (targetOpt && targetOpt !== activeCode && langOrder.indexOf(targetOpt) >= 0) {
+        nextLang = targetOpt;
+      } else {
+        var curIdx = langOrder.indexOf(activeCode);
+        nextLang = langOrder[(curIdx + 1) % langOrder.length];
+      }
       runPopoverMutation(entry, function () {
         return callRpc('settings.setLanguage', {
           language: nextLang,
@@ -2251,6 +2816,13 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     knownConvIds.clear();
     claimingDraftKey = '';
     activationInFlight = null;
+    updateUiState = {
+      status: 'idle',
+      version: '',
+      appliedVersion: '',
+      message: '',
+      snapshotUpdateStatus: null,
+    };
 
     try {
       var leftovers = document.querySelectorAll('[' + PILL_HOST_ATTR + '], #' + PILL_HOST_ID + ', #' + POPOVER_HOST_ID + ', #' + LOADER_SCRIPT_ID);
