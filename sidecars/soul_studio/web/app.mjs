@@ -1,4 +1,4 @@
-// Soul Studio — Vanilla Frontend (Zero dependencies, zero build step)
+// Soul Studio v1.0.0 — Vanilla Frontend (Zero dependencies, zero build step)
 (() => {
 'use strict';
 window.__AGY_SOUL_STUDIO_BOOTED__ = true;
@@ -6,9 +6,14 @@ window.__AGY_SOUL_STUDIO_BOOTED__ = true;
 const INHERIT_SENTINEL = '__inherit__';
 const POLL_INTERVAL_MS = 1500;
 const WORKSPACE_URI_TIMEOUT_MS = 250;
-const API_TIMEOUT_MS = 10000;
+const API_TIMEOUT_MS = 12000;
+const MARKET_API_TIMEOUT_MS = 18000;
 const MAX_FAVORITES = 12;
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const DEFAULT_DISCUSSIONS_URL = 'https://github.com/SparkBubble/agy-soul-cards/discussions';
+const DEFAULT_RELEASES_URL = 'https://github.com/SparkBubble/agy-soul/releases';
+const DEFAULT_SUBMIT_GUIDE_URL = 'https://github.com/SparkBubble/agy-soul-cards#contributing';
+const MARKET_FALLBACK_ORDER = ['zh-CN', 'en', 'ja'];
 const CJK_REGEX = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/g;
 
 const AVATAR_PALETTE = [
@@ -22,6 +27,12 @@ const AVATAR_PALETTE = [
   '#ef4444',
 ];
 
+const LANGUAGE_OPTIONS = Object.freeze([
+  Object.freeze({ code: 'en', short: 'EN', label: 'English' }),
+  Object.freeze({ code: 'zh-CN', short: '中文', label: '简体中文' }),
+  Object.freeze({ code: 'ja', short: '日本語', label: '日本語' }),
+]);
+
 const SKELETON_CHARACTER_BY_LANG = {
   en: `I am {{char}}, … (describe identity or vibe in one line)
 
@@ -30,37 +41,701 @@ const SKELETON_CHARACTER_BY_LANG = {
 - How I address {{user}}:
 
 ### Dynamics & Boundaries
-- Rhythm, boundaries, and habits when working or chatting together:`,
+- Rhythm, boundaries, and habits when working or chatting together:
+
+### Sample Voice Lines
+- Greeting: ""
+- Praising {{user}}: ""
+- Catching a pitfall: ""`,
   'zh-CN': `我是{{char}}，……（一句话交代身份或气质）
 
 ### 性格与说话方式
 - 核心性格与表达口吻：
 - 称呼{{user}}的方式：
 
-### 相处默契
-- 一起工作或聊天时希望保持的节奏与边界：`,
+### 相处默契与边界
+- 一起工作或聊天时希望保持的节奏与边界：
+
+### 声线示例台词
+- 打招呼：「」
+- 夸奖{{user}}：「」
+- 提醒避坑：「」`,
+  ja: `私は{{char}}、……（ひとことで正体や雰囲気を紹介）
+
+### 性格・話し方
+- 基本の性格と口調：
+- {{user}}の呼び方と一人称：
+
+### 距離感とマイルール
+- 作業中や雑談で大事にしたいペース・境界線：
+
+### セリフ例
+- あいさつ：「」
+- ほめるとき：「」
+- 注意・フォローするとき：「」`,
 };
 
 const SKELETON_USER_BY_LANG = {
   en: `I am {{user}}, … (briefly share your role, craft, or what you are working on)
+
+### Tech Stack & Context
+- Languages, frameworks, and tools I use daily:
 
 ### Communication Preferences
 - Preferred pacing, depth, and how to address me:
 - Habits or pet peeves I want characters to remember:`,
   'zh-CN': `我是{{user}}，……（简短介绍自己的身份、领域或当下在忙的事）
 
+### 常用技术栈与背景
+- 日常使用的语言、框架、工具链或项目类型：
+
 ### 沟通偏好
 - 喜欢的回复节奏、深度与称呼方式：
 - 希望角色记住的习惯或雷区：`,
+  ja: `私は{{user}}、……（立場や取り組んでいることを簡潔に）
+
+### 技術スタック・背景
+- 普段使う言語・フレームワーク・ツール：
+
+### コミュニケーションの好み
+- 好みのテンポ・詳しさ・呼び方：
+- 覚えておいてほしい習慣やNG事項：`,
+};
+
+const GHOST_GUIDE_BY_LANG = {
+  en: {
+    character: {
+      items: [
+        {
+          title: 'Personality & vibe',
+          body: 'Are they lively, calm, sharp-tongued, or gentle? What endearing quirks or contrasts stand out?',
+        },
+        {
+          title: 'Addressing & self-reference',
+          body: 'How do they address you (supports {{user}} macro) and refer to themselves?',
+        },
+        {
+          title: 'Speech rhythm & boundaries',
+          body: 'Crisp short lines or warm detail? Signature phrasing habits or thoughtful limits?',
+        },
+        {
+          title: '2–3 sample voice lines (recommended)',
+          body: 'Write how they greet you, praise you, or catch a bug — real lines beat long adjective lists.',
+        },
+      ],
+      footer:
+        'Pure free-form Markdown with zero template restrictions. Code, docs, and commits stay strictly clean automatically via the Artifact Purity Shield.',
+    },
+    user: {
+      items: [
+        {
+          title: 'Preferred name & role',
+          body: 'How should characters address you (nickname, role, or persona)?',
+        },
+        {
+          title: 'Tech stack & context',
+          body: 'Daily languages, frameworks, toolchain, or the kinds of projects you build.',
+        },
+        {
+          title: 'Communication preferences',
+          body: 'Direct conclusions first, step-by-step explanations, or relaxed brainstorming?',
+        },
+      ],
+      footer: 'Pure free-form Markdown — write naturally in your own words.',
+    },
+  },
+  'zh-CN': {
+    character: {
+      items: [
+        {
+          title: '性格与底色',
+          body: 'Ta 是怎样的性格？平时元气、冷静、毒舌还是温柔？有哪些可爱的反差？',
+        },
+        {
+          title: '称呼与自称',
+          body: '怎么称呼你（支持 {{user}} 宏），Ta 平时如何自称？',
+        },
+        {
+          title: '说话节奏与小习惯',
+          body: '偏好短句还是细腻表达？有哪些标志性的语气词或克制边界？',
+        },
+        {
+          title: '2–3 句声线示例（强烈推荐）',
+          body: '写出 Ta 在「打招呼 / 夸你 / 帮你拦坑」时的真实台词，效果远胜堆砌形容词。',
+        },
+      ],
+      footer:
+        '正文为纯自由 Markdown，无格式限制；代码、文档与 Commit 的专业纯净护盾由插件自动保障，无需在正文重复写。',
+    },
+    user: {
+      items: [
+        {
+          title: '我的称呼与角色',
+          body: '希望角色怎么称呼你（昵称、身份或角色设定）？',
+        },
+        {
+          title: '常用技术栈与背景',
+          body: '日常使用的语言、框架、工具链或正在做的项目类型。',
+        },
+        {
+          title: '沟通偏好',
+          body: '偏好直接给结论、分步讲原理，还是轻松边聊边写？',
+        },
+      ],
+      footer: '正文为纯自由 Markdown，按你最顺手的方式自然记录即可。',
+    },
+  },
+  ja: {
+    character: {
+      items: [
+        {
+          title: '性格と雰囲気',
+          body: '元気・冷静・毒舌・穏やかなど、核となる性格や魅力的なギャップは？',
+        },
+        {
+          title: '呼び方と一人称',
+          body: 'あなたをどう呼ぶか（{{user}} マクロ対応）、自分のことを何と呼ぶか。',
+        },
+        {
+          title: '話し方のリズムと境界線',
+          body: 'テンポよく短めか丁寧か、口癖や大切にしたい距離感は？',
+        },
+        {
+          title: '2〜3個のセリフ例（おすすめ）',
+          body: '「あいさつ / ほめる / 落とし穴を止める」ときの自然なセリフを書くと声色が安定します。',
+        },
+      ],
+      footer:
+        '自由記述の Markdown でテンプレート制限なし。コード・文書・コミットの純粋性はプラグインが自動保護します。',
+    },
+    user: {
+      items: [
+        {
+          title: '呼び方と立場',
+          body: 'キャラクターに呼んでほしい名前や、あなたの役割・スタンス。',
+        },
+        {
+          title: '普段の技術スタック・背景',
+          body: 'よく使う言語・フレームワーク・ツールや取り組んでいる分野。',
+        },
+        {
+          title: 'コミュニケーションの好み',
+          body: '結論ファースト、段階的な解説、気軽に相談しながら進めるなど。',
+        },
+      ],
+      footer: '自由記述の Markdown — 自分の言葉で気楽に書けます。',
+    },
+  },
 };
 
 const REFLECTION_COPY_PROMPT_BY_LANG = {
   en: 'Based on our conversation just now, write any moments or agreements worth remembering into your first-person diary; if you have new long-term impressions, update your core impressions or my shared facts too.',
   'zh-CN':
     '请结合我们刚才的对话，用你的第一人称口吻把值得记住的瞬间或约定写进你的日记本；如果有新的长期认识，也顺手更新一下核心印象或我的基础事实。',
+  ja: '今の会話をもとに、覚えておきたい瞬間や約束をあなたの一人称日記に書き留めてください。新しい長期的な印象があれば、コア印象や私の基本情報もあわせて更新してね。',
 };
 
 const UI_I18N = {
+  en: {
+    // Common
+    'common.loading': 'Loading…',
+    'common.syncingSubline': 'Syncing current conversation state',
+    'common.retry': 'Retry',
+    'common.cancel': 'Cancel',
+    'common.save': 'Save',
+    'common.edit': 'Edit',
+    'common.delete': 'Delete',
+    'common.confirmDelete': 'Confirm Delete',
+    'common.close': 'Close',
+    'common.copy': 'Copy',
+    'common.copied': 'Copied',
+    'common.copyFailed': 'Copy failed',
+    'common.vanillaAgy': 'Vanilla AGY',
+    'common.vanillaShort': 'Vanilla',
+    'common.noCard': 'None',
+    'common.noCardVanilla': 'Vanilla (No Card)',
+    'common.inheritParent': 'Inherit Parent',
+    'common.pinned': 'Selected',
+    'common.charsUnit': 'chars',
+    'common.listSep': '; ',
+    'avatar.charGlyph': 'C',
+    'avatar.userGlyph': 'U',
+    'avatar.newGlyph': 'N',
+
+    // Language selector
+    'lang.toggleTitle': 'Switch interface language',
+    'lang.toggleAria': 'Switch interface language',
+
+    // Navigation & Tabs
+    'nav.ariaLabel': 'Soul Studio Navigation',
+    'tab.stage': 'Stage',
+    'tab.library': 'Cards',
+    'tab.market': 'Market',
+    'tab.journal': 'Journal',
+    'tab.settings': 'Settings',
+
+    // Zero-state welcome
+    'zero.title': 'Meet Your First Soul Partner',
+    'zero.desc': 'Your local library is fresh and empty. Adopt a curated persona from Soul Market in one click, or craft your own free-form Markdown card.',
+    'zero.exploreMarket': 'Explore Soul Market',
+    'zero.createFirst': '+ Write My First Card',
+    'zero.libCharDesc': 'No character cards yet. Browse Soul Market to adopt one in a click, or write your own.',
+    'zero.libUserDesc': 'No user profile cards yet. Create one to share your name, craft, and communication style.',
+
+    // Header & Hero Console
+    'header.pausedTitle': 'Paused ({pair})',
+    'header.pausedPill': 'Paused',
+    'header.modeCompanionFull': 'Companion Mode',
+    'header.modeImmersiveFull': 'Immersive Mode',
+    'header.sublinePaused': 'Paused (OOC); next message returns to vanilla',
+    'header.sublineVanilla': 'Zero-injection vanilla mode',
+    'header.sublineConv': 'Chat {id}',
+    'header.previewTooltipDefault': 'Click to preview full soul package & volume breakdown',
+    'header.previewTooltip': 'Full soul package ~{tokens} tokens ({chars} chars · {budget}) — click to inspect',
+    'header.pauseTooltip': 'Temporarily pause or resume persona for this chat',
+    'header.reanchorTooltip': 'Schedule full soul package re-injection on the next message',
+    'header.btnPause': 'Pause',
+    'header.btnResume': 'Resume',
+    'header.btnReanchor': 'Re-anchor',
+    'header.syncFailedTitle': 'Sync Failed',
+    'header.disconnectedPill': 'Offline',
+    'header.syncFailedBanner': 'Sync failed: {msg}',
+    'header.syncFailedFallback': 'Failed to sync current conversation state',
+    'header.bootFailed': 'UI initialization failed',
+    'header.deliveryDefault': 'Vanilla · Zero Inject',
+
+    // API errors
+    'error.requestTimeout': 'Request timed out; please retry',
+    'error.requestFailed': 'Request failed ({status})',
+
+    // Budget levels
+    'budget.green': 'Light',
+    'budget.yellow': 'Moderate',
+    'budget.orange': 'Long',
+
+    // Sources & Scopes
+    'source.conversation': 'This Chat',
+    'source.draft': 'New Chat Draft',
+    'source.workspace': 'Project',
+    'source.global': 'Global',
+    'source.none': 'Vanilla',
+    'subline.draftActive': 'New-chat draft · applies on message #1',
+    'subline.draftInherit': 'New chat · inherits parent default',
+    'scope.conversation': 'This Chat',
+    'scope.workspace': 'Project',
+    'scope.global': 'Global Default',
+    'scope.newChatDraft': 'New Chat Draft',
+    'scope.draftHintActive': 'Pre-selected (applies on message #1)',
+    'scope.draftHintEmpty': 'Blank new chat',
+    'scope.draftCaption': 'Applies only to this upcoming chat without modifying project or global defaults.',
+    'scope.convCaption': 'Applies only to this conversation; overrides project or global defaults.',
+    'scope.wsHintEmpty': 'No project detected',
+    'scope.wsCaption': 'Applies to all chats in this workspace unless overridden per conversation.',
+    'scope.globalHint': 'Default for all projects',
+    'scope.globalCaption': 'Global default persona pair; subagents stay isolated by default.',
+    'scope.clearDraft': 'Clear Draft',
+    'scope.modeLabel': 'Roleplay Mode',
+    'scope.modeInherit': 'Inherit Parent',
+    'scope.modeCardDefault': 'Card Default',
+    'scope.modeCompanion': 'Companion',
+    'scope.modeImmersive': 'Immersive',
+    'scope.modeHintCompanion': 'Pinned: Companion',
+    'scope.modeHintImmersive': 'Pinned: Immersive',
+    'scope.modeHintInherit': 'Inherited ({parent})',
+    'mode.companionShort': 'Companion',
+    'mode.immersiveShort': 'Immersive',
+    'mode.companionInitial': 'C',
+    'mode.immersiveInitial': 'I',
+    'scopeLabel.workspace': 'Project default',
+    'scopeLabel.conversation': 'This chat',
+
+    // Stage Tab
+    'stage.favoritesTitle': 'Quick-Switch Dock',
+    'stage.favoriteAddBtn': 'Save Current Combo',
+    'stage.favoriteAddShort': 'Save',
+    'stage.favoriteInputPlaceholder': 'Name this preset (e.g., Coding Partner)',
+    'stage.favoriteConfirmBtn': 'Save',
+    'stage.favoritesEmpty': 'Save your favorite combo for one-click switching.',
+    'stage.favoritesCount': '{count} / {max}',
+    'stage.favApplyTitle': 'Apply preset: {label}',
+    'stage.favRemoveAria': 'Remove favorite {label}',
+    'stage.favRemoveTitle': 'Remove favorite',
+    'stage.scopeTitle': 'Effective Scope',
+    'stage.scopeGroupAria': 'Binding Scope',
+    'stage.scopeModeAria': 'Scope Roleplay Mode',
+    'stage.tileInheritSub': 'Inherits: {parent}',
+    'stage.tileNoCharSub': 'No character persona active',
+    'stage.tileNoUserSub': 'No user profile attached',
+    'stage.tileDefaultTagline': 'Free-form Markdown persona card',
+
+    // Pair Relationship Notes
+    'pair.title': 'Character × User Relationship Notes',
+    'pair.needBoth': 'Select both cards',
+    'pair.written': 'Notes added',
+    'pair.blank': 'Empty',
+    'pair.emptyHint': 'Activate both a Character Card and a User Card to write custom nicknames, backstory, and shared dynamics for this pair.',
+    'pair.placeholder': 'Free-form Markdown: e.g., mutual nicknames, projects built together, unique dynamics…',
+    'pair.saveBtn': 'Save Relationship Notes',
+    'pair.statusUnsaved': 'Unsaved changes',
+    'pair.statusSaved': 'Saved',
+    'pair.statusNotCreated': 'No relationship notes yet',
+
+    // Cards & Editor Tab
+    'card.characterKind': 'Character Card',
+    'card.userKind': 'User Card',
+    'card.marketBadge': 'Market',
+    'library.kindGroupAria': 'Card Type',
+    'library.newBtn': '+ New',
+    'library.searchPlaceholder': 'Filter cards by name, tagline, or tags…',
+    'library.emptySearch': 'No matching cards found.',
+    'library.emptyList': 'No cards of this type yet. Click "+ New" to create one.',
+    'editor.backToList': 'Cards',
+    'editor.historyBtn': 'History',
+    'editor.historyTitle': 'Backup History & Rollback',
+    'editor.shareBtn': 'Share',
+    'editor.shareTitle': 'Export Markdown or Market Submission Bundle',
+    'editor.newCardId': 'New (ID generated on save)',
+    'editor.unsavedTitle': 'Unsaved changes',
+    'editor.rawToggle': 'Raw .md',
+    'editor.rawToggleTitle': 'Toggle raw .md file view',
+    'editor.clone': 'Clone',
+    'editor.deleteConfirm': 'Permanently delete "{name}" and clean up its bindings?',
+    'editor.unsavedConfirm': 'You have unsaved changes on this card. Save before leaving?',
+    'editor.saveAndContinue': 'Save & Continue',
+    'editor.discardChanges': 'Discard',
+    'editor.uploadAvatar': 'Upload Avatar',
+    'editor.removeAvatar': 'Remove Avatar',
+    'editor.avatarHint': 'Supports PNG / JPG / WebP / script-free SVG (≤ 2MB)',
+    'editor.avatarHintNew': 'Save the card first before uploading a local avatar (≤ 2MB)',
+    'editor.nameLabel': 'Name',
+    'editor.namePlaceholder': 'e.g., Nova, Kai, or your preferred name',
+    'editor.defaultModeLabel': 'Default Mode',
+    'editor.modeOptionCompanion': 'Companion (companion)',
+    'editor.modeOptionImmersive': 'Immersive (immersive)',
+    'editor.taglineLabel': 'Tagline',
+    'editor.taglinePlaceholder': 'Briefly capture character vibe or user profile',
+    'editor.anchorLabel': 'Light Anchor (optional 1-liner for periodic reinforcement)',
+    'editor.anchorPlaceholder': 'e.g., {{char}}: crisp, warm partner who calls {{user}} teammate',
+    'editor.tagsLabel': 'Tags (comma-separated)',
+    'editor.tagsPlaceholder': 'e.g., coding, companion, calm',
+    'editor.insertSkeleton': 'Insert Writing Skeleton',
+    'editor.rawLabel': 'Full .md source (including YAML Frontmatter; immutable ID is preserved on save)',
+    'editor.shortcutHint': 'Supports Ctrl/Cmd + S quick save',
+    'editor.saveCard': 'Save Card',
+    'editor.metricBody': '{chars} chars · ~{tokens} tok',
+    'editor.metricRaw': '{chars} chars',
+    'editor.statusDirty': 'Unsaved changes (Ctrl/Cmd + S to save)',
+    'editor.statusNew': 'Fill in details and click "Save Card" to create',
+    'editor.statusSynced': 'Synced to local .md file',
+    'editor.cloneSuffix': '{name} (Copy)',
+
+    // Backup History Modal
+    'history.title': 'Backup History',
+    'history.loading': 'Loading backup snapshots…',
+    'history.empty': 'No backup snapshots yet. Snapshots are automatically created before Market updates, restores, or AI edits.',
+    'history.restoreBtn': 'Restore this version',
+    'history.restoring': 'Restoring…',
+    'history.restoreHint': 'Your current version will be backed up automatically before restoring.',
+    'history.restoredToast': 'Restored card from backup snapshot',
+    'history.loadFailed': 'Failed to load backup history',
+    'history.previewLoading': 'Loading snapshot…',
+
+    // Export / Share Modal
+    'share.title': 'Export & Market Submission',
+    'share.tabMarkdown': 'Pure Markdown Card',
+    'share.tabSubmission': 'agy-soul-cards Submission',
+    'share.copyMarkdown': 'Copy Markdown',
+    'share.copyMeta': 'Copy meta.json',
+    'share.copyCardMd': 'Copy card.md',
+    'share.submitGuideLink': 'Open Submission Guide',
+    'share.dirHint': 'Place {file} and meta.json inside {dir}/ in your PR to SparkBubble/agy-soul-cards.',
+    'share.dirHintAvatar': 'Place {file}, meta.json, and {avatar} inside {dir}/ in your PR to SparkBubble/agy-soul-cards.',
+    'share.copiedMd': 'Copied pure Markdown card',
+    'share.copiedMeta': 'Copied meta.json submission template',
+    'share.loadFailed': 'Failed to build export bundle',
+
+    // Soul Market Tab
+    'market.cacheBanner': 'Showing local cache (offline)',
+    'market.cacheBannerStale': 'Offline · showing cached catalog',
+    'market.searchPlaceholder': 'Search name, author, tags, or vibe…',
+    'market.refreshTitle': 'Refresh catalog',
+    'market.importUrlTitle': 'Import card from GitHub URL',
+    'market.allLanguages': 'All Languages',
+    'market.sortAria': 'Sort catalog',
+    'market.sortRecommended': 'Recommended',
+    'market.sortLikes': 'Most Liked',
+    'market.sortNewest': 'Newest',
+    'market.sortLightweight': 'Lightweight',
+    'market.catAll': 'All',
+    'market.catFeatured': 'Featured',
+    'market.catCompanion': 'Companion',
+    'market.catCoding': 'Coding',
+    'market.catCreative': 'Creative',
+    'market.catImmersive': 'Immersive',
+    'market.catAssistant': 'Assistant',
+    'market.officialBadge': 'Official',
+    'market.adoptedBadge': 'Adopted',
+    'market.updateBadge': 'Update v{version}',
+    'market.emptyLangFilter': 'No cards match this language and filter yet.',
+    'market.showAllLangsBtn': 'Show All Languages',
+    'market.emptyCatalog': 'No cards found in catalog.',
+    'market.loadError': 'Unable to reach Soul Market catalog.',
+    'market.backToCatalog': 'Market',
+    'market.detailLoading': 'Loading card prompt…',
+    'market.promptPreview': 'Full Prompt Preview',
+    'market.upvoteDiscuss': 'Upvote / Discuss',
+    'market.licenseLabel': 'License',
+    'market.avatarCreditLabel': 'Avatar Credit',
+    'market.inspirationsLabel': 'Inspirations',
+    'market.adoptLibrary': 'Adopt to Library',
+    'market.adoptAndUse': 'Adopt & Use in This Chat',
+    'market.updateNow': 'Update to v{version} (Auto Backup)',
+    'market.adopting': 'Adopting…',
+    'market.updating': 'Updating…',
+    'market.adoptedToast': 'Adopted "{name}" into your card library',
+    'market.adoptedBoundToast': 'Adopted "{name}" and activated for this chat',
+    'market.updatedToast': 'Updated "{name}" to v{version} (previous version backed up)',
+    'market.promptCopied': 'Copied card Markdown',
+    'market.conflictTitle': 'Local Card Already Exists',
+    'market.conflictLocallyModified': 'Your local card "{id}" has been customized since adoption. How would you like to proceed?',
+    'market.conflictExisting': 'A local card with ID "{id}" already exists. Choose whether to save a new copy or back up and overwrite it.',
+    'market.conflictDifferentSource': 'A local card "{id}" from another source already exists. Choose how to proceed.',
+    'market.conflictSaveCopy': 'Save as New Copy ({id})',
+    'market.conflictOverwrite': 'Backup Original & Overwrite',
+    'market.importTitle': 'Import from GitHub URL',
+    'market.importSub': 'Paste a GitHub card folder (/tree/...) or .md URL for safe preflight inspection',
+    'market.importUrlPlaceholder': 'https://github.com/owner/repo/tree/main/cards/characters/...',
+    'market.preflightBtn': 'Preflight',
+    'market.preflighting': 'Checking…',
+    'market.importToLib': 'Import to Library',
+    'market.importAndUse': 'Import & Use Here',
+    'market.importing': 'Importing…',
+    'market.importUrlRequired': 'Please paste a GitHub HTTPS URL first',
+    'market.securityBlockedTitle': 'Import Blocked by Security Scan',
+    'market.securityWarnTitle': 'Security Advisory',
+    'market.importConflictHint': 'Note: a local card with ID "{id}" already exists; you will be asked to copy or overwrite on import.',
+    'market.importedToast': 'Imported "{name}" into your library',
+    'market.importedBoundToast': 'Imported "{name}" and activated for this chat',
+
+    // Journal Tab
+    'journal.pendingDotAria': 'Pending memories to organize',
+    'journal.reflectionTitle': 'Several turns accumulated — a good moment to log a memory',
+    'journal.reflectionDesc': 'Ask the character in chat to record a first-person entry, or write and organize memories directly here.',
+    'journal.copyReflectionBtn': 'Copy Reflection Prompt',
+    'journal.dismissReflectionBtn': 'Later',
+    'journal.contextTitle': 'Journal Perspective',
+    'journal.followActive': 'Follow Active Chat',
+    'journal.selectCharAria': 'Select Character Card',
+    'journal.selectUserAria': 'Select User Card',
+    'journal.noCharOption': '(No character selected)',
+    'journal.noUserOption': '(No user selected)',
+    'journal.loadingStats': 'Loading soul memory…',
+    'journal.statsDisabled': 'Soul memory injection is currently turned off in Settings (you can still edit entries here)',
+    'journal.statsSummary': 'Shared {shared} chars · Core {core} chars · Diary {count} ({pinned} pinned)',
+    'journal.statsSelectHint': 'Select a character or user card to view memory archives',
+    'journal.subviewAria': 'Memory Journal Views',
+    'journal.subviewJournal': 'First-Person Diary',
+    'journal.subviewCore': 'Core Impressions',
+    'journal.subviewShared': 'Shared User Facts',
+    'journal.emptyPairJournal': 'Select both a Character Card and a User Card to read or write this pair\'s first-person diary.',
+    'journal.countLabel': '{count} entries',
+    'journal.countPinnedSuffix': ' · {pinned} pinned',
+    'journal.newEntryBtn': '+ Write Entry',
+    'journal.addHint': 'Record a moment or agreement in the character\'s first-person voice',
+    'journal.addPlaceholder': 'e.g., Tackled a stubborn race condition with my partner today — they kept it clean down to the edge cases…',
+    'journal.dateLabel': 'Date',
+    'journal.tagsShort': 'Tags',
+    'journal.tagsCsvPlaceholder': 'Comma-separated',
+    'journal.tagsPlaceholder': 'e.g., design, pact',
+    'journal.pinPriorityLabel': 'Pin (prioritized on every full injection)',
+    'journal.saveEntryBtn': 'Save Entry',
+    'journal.filterAll': 'All ({count})',
+    'journal.filterPinned': 'Pinned ({count})',
+    'journal.emptyEntries': 'This first-person diary is empty. Ask the character to "write this in your diary" or click "+ Write Entry" above.',
+    'journal.emptyFiltered': 'No diary entries match the current filter.',
+    'journal.editTitle': 'Edit Entry · {id}',
+    'journal.pinShort': 'Pin',
+    'journal.unpin': 'Unpin',
+    'journal.pinTitle': 'Pin this entry',
+    'journal.deleteEntryConfirm': 'Delete this diary entry?',
+    'journal.emptyPairCore': 'Select both a Character Card and a User Card to edit isolated core impressions for this pair.',
+    'journal.coreDefaultLabel': 'Core impressions of the user (recommended ≤ 1000 chars)',
+    'journal.corePairLabel': '{char}\'s core impressions of {user} (recommended ≤ 1000 chars)',
+    'journal.corePlaceholder': 'Free-form Markdown: long-term impressions from the character\'s perspective, key agreements, shared projects, and relationship arc…',
+    'journal.coreStatusClean': 'Strictly isolated per Character × User pair',
+    'journal.saveCoreBtn': 'Save Core Impressions',
+    'journal.emptyUserShared': 'Select a User Card first to view or edit basic user facts shared across all characters.',
+    'journal.sharedDefaultLabel': 'Cross-character shared facts (recommended ≤ 800 chars)',
+    'journal.sharedUserLabel': '{user}\'s cross-character shared facts (recommended ≤ 800 chars)',
+    'journal.sharedPlaceholder': 'Free-form Markdown: your role, tech stack, habits, long-term preferences, and pet peeves — shared across every character without repeating yourself.',
+    'journal.sharedStatusClean': 'Shared across all characters for this user',
+    'journal.saveSharedBtn': 'Save Basic Facts',
+    'journal.loadFailed': 'Failed to load memory journal',
+
+    // Settings Tab
+    'settings.languageTitle': 'Interface Language',
+    'settings.languageDesc': 'Switch display language for Soul Studio, Soul Market filter, composer pill, and chat badges',
+    'settings.badgeStyleTitle': 'Chat Badge Style',
+    'settings.badgeStyleDesc': 'Control how injected system notifications appear in the chat canvas',
+    'settings.badgeInline': 'Inline Badge',
+    'settings.badgeNative': 'Native Collapsible',
+    'settings.pillTitle': 'Composer Status Bar Pill',
+    'settings.pillDesc': 'Show active persona & quick switcher in the bottom composer status bar',
+    'settings.pillStandby': 'Standby (CDP not detected)',
+    'settings.pillActivePort': 'Attached (port {port})',
+    'settings.pillActive': 'Attached',
+    'settings.pillConnectedWindows': 'Connected to {count} host window(s)',
+    'settings.pillDisabled': 'Disabled',
+    'settings.pillError': 'Error',
+    'settings.pillErrorDetail': 'CDP connection error; click Reconnect to retry',
+    'settings.pillConnecting': 'Connecting…',
+    'settings.pillReconnect': 'Reconnect',
+    'settings.reinjectCompactTitle': 'Auto Re-inject After /compact',
+    'settings.reinjectCompactDesc': 'Automatically re-inject full soul package after a context compaction checkpoint',
+    'settings.periodicAnchorTitle': 'Periodic Light Anchor Turns',
+    'settings.periodicAnchorDesc': 'Inject a 1-line anchor every N user turns (0 = off, preserves KV Cache)',
+    'settings.temporalTitle': 'Temporal & Reunion Awareness',
+    'settings.temporalDesc': 'Attach local time on full injection and a brief reunion whisper after long silence',
+    'settings.reunionThreshold': 'Reunion silence threshold (minutes)',
+    'settings.subagentsTitle': 'Apply Global Persona to Subagents',
+    'settings.subagentsDesc': 'Off by default (isolation guard): prevents background workers like /swarm from inheriting global persona',
+    'settings.dataDirTitle': 'Unified Data Directory',
+    'settings.dataDirDesc': 'All Markdown cards, relationship notes, avatars, and configs live here; uninstalling code never deletes your data',
+    'settings.copyPath': 'Copy Path',
+    'settings.memoryEnabledTitle': 'Enable Soul Memory & First-Person Diary',
+    'settings.memoryEnabledDesc': 'Load shared user facts, core impressions, and pinned/recent diary entries within a hard budget on full injection',
+    'settings.memoryMaxChars': 'Memory injection character cap (hard budget)',
+    'settings.memoryRecentCount': 'Recent diary entries loaded by default',
+    'settings.memoryFlashback': 'Keyword flashback of older diary entries (max once each)',
+    'settings.reflectionTurns': 'Reflection reminder turn threshold',
+
+    // Preview Modal & Visual Soul Volume Meter
+    'preview.title': 'Soul Volume & Package Preview',
+    'preview.closeAria': 'Close Preview',
+    'preview.volumeTitle': 'Token Breakdown',
+    'preview.segProtocol': 'Protocol',
+    'preview.segCharacter': 'Character',
+    'preview.segUser': 'User',
+    'preview.segPair': 'Pair Notes',
+    'preview.segMemory': 'Soul Memory',
+    'preview.volumeEmpty': '0 tokens — Vanilla mode injects nothing.',
+    'preview.kvSteady': 'KV-Cache Steady',
+    'preview.kvPending': 'Injects Next Turn',
+    'preview.kvIdle': 'Zero Inject',
+    'preview.badgeLabel': 'Chat Badge Preview (metadata.user_markdown)',
+    'preview.promptLabel': 'Injected System Prompt (systemMessage)',
+    'preview.emptyPrompt': 'Currently in Vanilla or Paused state; no system prompt will be injected.',
+    'preview.copyBtn': 'Copy Full Prompt',
+    'preview.compiling': 'Compiling live preview…',
+    'preview.metrics': '{chars} chars · ~{tokens} tokens ({budget})',
+    'preview.failed': 'Preview failed',
+
+    // Toasts
+    'toast.draftCleared': 'Cleared new-chat draft; reverted to inherited default',
+    'toast.draftModeSet': 'Pre-selected {mode} mode for new chat',
+    'toast.globalModeDefault': 'Global mode reset to follow card default',
+    'toast.globalModeSet': 'Global default mode set to {mode}',
+    'toast.scopeModeInherit': '{scope} mode reverted to inherit parent',
+    'toast.scopeModeSet': '{scope} mode set to {mode}',
+    'toast.draftFavApplied': 'Applied favorite preset to new-chat draft',
+    'toast.modeSwitched': 'Switched to {mode}',
+    'toast.paused': 'Persona paused for this chat (OOC)',
+    'toast.resumed': 'Persona resumed for this chat',
+    'toast.reanchored': 'Scheduled full soul re-injection for the next message',
+    'toast.pairSaved': 'Relationship notes saved',
+    'toast.cardNameRequired': 'Please enter a card name',
+    'toast.cardSaved': 'Card saved atomically',
+    'toast.cardCloned': 'Cloned as "{name}"',
+    'toast.cardDeleted': 'Card deleted and bindings cleaned up',
+    'toast.avatarTooLarge': 'Avatar file exceeds the 2MB limit',
+    'toast.avatarUpdated': 'Avatar updated',
+    'toast.settingsSaved': 'Settings saved',
+    'toast.sharedSaved': 'Shared user facts saved',
+    'toast.coreSaved': 'Core impressions saved',
+    'toast.journalContentRequired': 'Please write a diary entry first',
+    'toast.journalAdded': 'Added to first-person diary',
+    'toast.reflectionDismissed': 'Reflection reminder dismissed for now',
+    'toast.noPromptToCopy': 'No system prompt to copy right now',
+    'toast.previewCopied': 'Copied full soul prompt',
+    'toast.favLabelRequired': 'Please enter a preset name',
+    'toast.favAdded': 'Saved favorite "{label}"',
+    'toast.favApplied': 'Applied favorite preset',
+    'toast.favRemoved': 'Favorite removed',
+    'toast.saveBeforeRawToggle': 'Save current changes before switching Raw / Form view',
+    'toast.reflectionCopied': 'Reflection prompt copied; paste in chat for the character to record',
+    'toast.journalPinned': 'Diary entry pinned',
+    'toast.journalUnpinned': 'Diary entry unpinned',
+    'toast.journalEmptyEdit': 'Diary entry content cannot be empty',
+    'toast.journalUpdated': 'Diary entry updated',
+    'toast.journalDeleted': 'Diary entry deleted',
+    'toast.dataDirCopied': 'Copied data directory path',
+    'toast.pillReattachedPort': 'Reattached composer pill (port {port})',
+    'toast.pillReattached': 'Reattached composer pill',
+    'toast.pillDisabled': 'Composer status bar pill is disabled',
+    'toast.pillError': 'Composer pill connection error',
+    'toast.pillStandby': 'No reachable CDP port detected; pill is in standby',
+    'toast.pillRefreshFailed': 'Failed to refresh pill status',
+
+    // Compat & Updater
+    'compat.badgeDegraded':
+      'Detected {version} host metadata issue; automatically degraded to Native Collapsible so persona injection succeeds (inline badge auto-enables on Linux 2.36.x or fixed hosts).',
+    'compat.badgeInlineAdvisory':
+      'Compatibility note: Inline Badge attaches non-empty metadata.user_markdown, which triggers host ScrubInternalFields panic on Antigravity 2.37.0 or macOS 2.36.0. Switch back to Native Collapsible if injection is dropped (the plugin also auto-retries once).',
+    'compat.currentHost': 'current Antigravity version',
+    'feedback.savedToOverridden': 'Saved to {scope} (current chat is overridden by a narrower scope)',
+    'feedback.revertedInherit': 'Reverted to inherit parent',
+    'feedback.clearedChar': 'Switched to vanilla (no character)',
+    'feedback.clearedUser': 'Cleared user card',
+    'feedback.selectedCard': 'Selected "{name}"',
+    'feedback.suffixPendingInject': ' · injects on next message',
+    'feedback.suffixPendingClear': ' · returns to vanilla on next message',
+    'feedback.suffixPendingReinject': ' · re-injects on next message',
+    'feedback.suffixVerified': ' · verified in this chat',
+    'feedback.suffixDraft': ' · applies on new chat message #1',
+    'update.title': 'Plugin Version & Updates',
+    'update.bannerTitle': 'Update available v{current} → v{latest}',
+    'update.bannerTitleSingle': 'Update available v{latest}',
+    'update.versionsSpan': '{count} versions',
+    'update.breakingBadge': 'Breaking',
+    'update.showSkipped': 'Show {count} skipped versions',
+    'update.fallbackSummary': 'A new release of agy-soul is ready with improvements and fixes.',
+    'update.bannerUpdateNow': 'Update now',
+    'update.bannerUpdating': 'Updating…',
+    'update.bannerViewRelease': 'View Release',
+    'update.bannerLater': 'Later',
+    'update.bannerDismiss': 'Dismiss this version',
+    'update.bannerReleaseNotes': 'Release Notes',
+    'update.clearDismiss': 'Show Dismissed Alert',
+    'update.dismissedToast': 'Dismissed alerts for v{version}',
+    'update.dismissClearedToast': 'Update alerts re-enabled',
+    'update.devRepoHint': 'Running from a Git checkout — pull updates manually with git pull.',
+    'update.detailApplyingVer': 'Downloading and applying v{latest}…',
+    'update.detailApplying': 'Applying update…',
+    'update.detailChecking': 'Checking GitHub for the latest release…',
+    'update.detailDefault': 'Click to check GitHub for upstream updates',
+    'update.detailAvailableAuto': 'Click to auto-update (never touches your cards or memory data)',
+    'update.detailAvailable': 'New version v{latest} available · {suffix}',
+    'update.detailManualFallback': 'Auto-update is unavailable for this installation mode',
+    'update.detailOffline': 'Unable to reach GitHub; please retry later',
+    'update.detailRateLimited': 'GitHub API rate-limited; please retry later',
+    'update.detailUpToDate': 'Already up to date (v{current}){modeHint}',
+    'update.detailCurrentMode': 'Current version v{current} · {reason}',
+    'update.btnCheck': 'Check Updates',
+    'update.btnChecking': 'Checking…',
+    'update.btnApplyVer': 'Update to v{latest}',
+    'update.btnApply': 'Update Now',
+    'update.btnApplying': 'Updating…',
+    'update.toastAvailableAuto': 'New version v{latest} available — click Update now to apply',
+    'update.toastAvailableManual': 'New version v{latest} available',
+    'update.toastOffline': 'Unable to reach GitHub to check updates',
+    'update.toastRateLimited': 'GitHub API rate-limited; please try again later',
+    'update.toastUpToDate': 'Already up to date (v{current})',
+    'update.toastCheckFailed': 'Update check failed',
+    'update.toastRestarting': 'Updated to v{version}; restarting Soul Studio…',
+    'update.toastUpdatedReload': 'Updated to v{version}; reload plugin to apply',
+    'update.toastAlreadyLatest': 'Already on the latest version',
+    'update.toastApplyFailed': 'Auto-update failed',
+  },
   'zh-CN': {
     // Common
     'common.loading': '加载中…',
@@ -72,6 +747,8 @@ const UI_I18N = {
     'common.delete': '删除',
     'common.confirmDelete': '确认删除',
     'common.close': '关闭',
+    'common.copy': '复制',
+    'common.copied': '已复制',
     'common.copyFailed': '复制失败',
     'common.vanillaAgy': '原版 AGY',
     'common.vanillaShort': '原版',
@@ -85,18 +762,27 @@ const UI_I18N = {
     'avatar.userGlyph': '我',
     'avatar.newGlyph': '新',
 
-    // Language toggle
-    'lang.toggleTitle': '切换界面语言 (中/EN)',
-    'lang.toggleAria': '切换界面语言 (中/EN)',
+    // Language selector
+    'lang.toggleTitle': '切换界面语言',
+    'lang.toggleAria': '切换界面语言',
 
     // Navigation & Tabs
     'nav.ariaLabel': 'Soul Studio 导航',
     'tab.stage': '装配',
-    'tab.library': '卡片库',
-    'tab.journal': '记忆手账',
+    'tab.library': '卡片',
+    'tab.market': '集市',
+    'tab.journal': '记忆',
     'tab.settings': '设置',
 
-    // Header Console
+    // Zero-state welcome
+    'zero.title': '迎接你的第一位灵魂搭档',
+    'zero.desc': '本地卡片库还是清爽空白的。去人格集市一键领养精选角色，或亲手写下你的第一张自由 Markdown 卡片。',
+    'zero.exploreMarket': '逛逛人格集市',
+    'zero.createFirst': '+ 手写第一张卡',
+    'zero.libCharDesc': '还没有模型人格卡。去人格集市一键领养心仪搭档，或亲手创作一张。',
+    'zero.libUserDesc': '还没有用户人格卡。创建一张向所有角色介绍你的称呼、技术栈与沟通偏好。',
+
+    // Header & Hero Console
     'header.pausedTitle': '已暂停（{pair}）',
     'header.pausedPill': '已暂停',
     'header.modeCompanionFull': '伴生工作模式',
@@ -104,13 +790,13 @@ const UI_I18N = {
     'header.sublinePaused': '暂停中（OOC），下条消息将回归原版',
     'header.sublineVanilla': '零注入原生模式',
     'header.sublineConv': '会话 {id}',
-    'header.previewTooltipDefault': '点击预览完整灵魂包与徽章效果',
-    'header.previewTooltip': '完整灵魂包约 {tokens} tokens（{chars} 字 · {budget}）— 点击预览',
+    'header.previewTooltipDefault': '点击查看灵魂体量构成与完整提示词预览',
+    'header.previewTooltip': '完整灵魂包约 {tokens} tokens（{chars} 字 · {budget}）— 点击查看构成',
     'header.pauseTooltip': '临时暂停或恢复当前会话扮演',
     'header.reanchorTooltip': '标记下条消息重新注入完整灵魂包',
-    'header.btnPause': '⏸ 暂停',
-    'header.btnResume': '▶ 恢复',
-    'header.btnReanchor': '🔄 巩固灵魂',
+    'header.btnPause': '暂停',
+    'header.btnResume': '恢复',
+    'header.btnReanchor': '巩固灵魂',
     'header.syncFailedTitle': '同步失败',
     'header.disconnectedPill': '未连接',
     'header.syncFailedBanner': '同步失败：{msg}',
@@ -149,24 +835,28 @@ const UI_I18N = {
     'scope.globalCaption': '全局默认灵魂组合；子代理默认受防误染保护隔离。',
     'scope.clearDraft': '清除预选',
     'scope.modeLabel': '扮演模式',
-    'scope.modeInherit': '↩ 继承上级',
+    'scope.modeInherit': '继承上级',
     'scope.modeCardDefault': '跟随卡片默认',
-    'scope.modeCompanion': '🤝 伴生',
-    'scope.modeImmersive': '🎭 沉浸',
+    'scope.modeCompanion': '伴生',
+    'scope.modeImmersive': '沉浸',
     'scope.modeHintCompanion': '已指定：伴生',
     'scope.modeHintImmersive': '已指定：沉浸',
     'scope.modeHintInherit': '继承上级（{parent}）',
     'mode.companionShort': '伴生',
     'mode.immersiveShort': '沉浸',
+    'mode.companionInitial': '伴',
+    'mode.immersiveInitial': '沉',
     'scopeLabel.workspace': '项目默认',
     'scopeLabel.conversation': '本对话',
 
     // Stage Tab
-    'stage.favoritesTitle': '⭐ 常用搭配',
-    'stage.favoriteAddBtn': '⭐ 收藏当前',
+    'stage.favoritesTitle': '快捷切换坞',
+    'stage.favoriteAddBtn': '收藏当前搭配',
+    'stage.favoriteAddShort': '收藏',
     'stage.favoriteInputPlaceholder': '给这组搭配起个名字（如：写代码搭档）',
     'stage.favoriteConfirmBtn': '收藏',
-    'stage.favoritesEmpty': '暂无常用搭配。选好心仪组合后点击「⭐ 收藏当前」即可一键切换。',
+    'stage.favoritesEmpty': '选好组合后点击右侧「+」即可一秒切灵魂。',
+    'stage.favoritesCount': '{count} / {max}',
     'stage.favApplyTitle': '应用搭配：{label}',
     'stage.favRemoveAria': '移除收藏 {label}',
     'stage.favRemoveTitle': '移除收藏',
@@ -190,21 +880,27 @@ const UI_I18N = {
     'pair.statusSaved': '已保存',
     'pair.statusNotCreated': '尚未创建关系备注',
 
-    // Cards & Library Tab
+    // Cards & Editor Tab
     'card.characterKind': '模型人格卡',
     'card.userKind': '用户人格卡',
+    'card.marketBadge': '集市',
     'library.kindGroupAria': '卡片类型',
     'library.newBtn': '+ 新建',
     'library.searchPlaceholder': '按名称、标语或标签筛选卡片…',
     'library.emptySearch': '没有匹配的卡片。',
     'library.emptyList': '还没有此类卡片，点击「+ 新建」开始创作。',
+    'editor.backToList': '卡片列表',
+    'editor.historyBtn': '历史',
+    'editor.historyTitle': '历史备份快照与一键回滚',
+    'editor.shareBtn': '分享',
+    'editor.shareTitle': '导出纯 Markdown 或生成集市投稿模板',
     'editor.newCardId': '新建（保存自动生成 ID）',
     'editor.unsavedTitle': '有未保存更改',
     'editor.rawToggle': '源码 .md',
     'editor.rawToggleTitle': '切换原始 .md 文件视图',
     'editor.clone': '克隆',
     'editor.deleteConfirm': '确认永久删除「{name}」并清理相关绑定？',
-    'editor.unsavedConfirm': '当前卡片有未保存的改动，是否先保存再继续？',
+    'editor.unsavedConfirm': '当前卡片有未保存的改动，是否先保存再离开？',
     'editor.saveAndContinue': '保存并继续',
     'editor.discardChanges': '放弃改动',
     'editor.uploadAvatar': '上传头像',
@@ -212,7 +908,7 @@ const UI_I18N = {
     'editor.avatarHint': '支持 PNG / JPG / WebP / 无脚本 SVG（≤ 2MB）',
     'editor.avatarHintNew': '请先保存卡片，再上传本地头像（≤ 2MB）',
     'editor.nameLabel': '名称',
-    'editor.namePlaceholder': '输入角色或用户名称',
+    'editor.namePlaceholder': '例如：星野、林雾，或你的昵称',
     'editor.defaultModeLabel': '默认模式',
     'editor.modeOptionCompanion': '伴生工作（companion）',
     'editor.modeOptionImmersive': '沉浸扮演（immersive）',
@@ -221,8 +917,8 @@ const UI_I18N = {
     'editor.anchorLabel': '轻锚点（可选 1 行，周期巩固时优先使用）',
     'editor.anchorPlaceholder': '例如：{{char}}：简洁友好的对话搭档，自然称呼 {{user}}',
     'editor.tagsLabel': '标签（逗号分隔）',
-    'editor.insertSkeleton': '✨ 插入写作灵感骨架',
-    'editor.bodyPlaceholder': '正文完全自由 Markdown，没有任何模板限制——用你最顺手的方式描述 TA 的性格、说话风格、背景故事或相处偏好……',
+    'editor.tagsPlaceholder': '例如：coding, 伴生, 冷静',
+    'editor.insertSkeleton': '插入写作骨架',
     'editor.rawLabel': '完整 .md 源码（含 YAML Frontmatter；保存时仍保持不可变 id）',
     'editor.shortcutHint': '支持 Ctrl/Cmd + S 快捷保存',
     'editor.saveCard': '保存卡片',
@@ -233,14 +929,102 @@ const UI_I18N = {
     'editor.statusSynced': '已同步到本地 .md 文件',
     'editor.cloneSuffix': '{name} (副本)',
 
-    // Journal Tab (Phase 2)
+    // Backup History Modal
+    'history.title': '历史备份快照',
+    'history.loading': '正在读取备份快照…',
+    'history.empty': '暂无历史备份快照。在集市更新、恢复回滚或 AI 编辑前，系统会自动为你保留快照。',
+    'history.restoreBtn': '恢复此版本',
+    'history.restoring': '正在恢复…',
+    'history.restoreHint': '恢复前会自动为你先备份当前的最新版本，随时可再切回。',
+    'history.restoredToast': '已从历史快照恢复卡片',
+    'history.loadFailed': '读取历史备份失败',
+    'history.previewLoading': '正在读取快照正文…',
+
+    // Export / Share Modal
+    'share.title': '导出分享与集市投稿',
+    'share.tabMarkdown': '纯 Markdown 卡片',
+    'share.tabSubmission': 'agy-soul-cards 投稿包',
+    'share.copyMarkdown': '复制 Markdown',
+    'share.copyMeta': '复制 meta.json',
+    'share.copyCardMd': '复制 card.md',
+    'share.submitGuideLink': '查看集市投稿指南',
+    'share.dirHint': '向 SparkBubble/agy-soul-cards 提 PR 时，将 {file} 与 meta.json 放入 {dir}/ 目录即可。',
+    'share.dirHintAvatar': '向 SparkBubble/agy-soul-cards 提 PR 时，将 {file}、meta.json 与 {avatar} 放入 {dir}/ 目录即可。',
+    'share.copiedMd': '已复制纯 Markdown 卡片',
+    'share.copiedMeta': '已复制 meta.json 投稿模板',
+    'share.loadFailed': '生成导出包失败',
+
+    // Soul Market Tab
+    'market.cacheBanner': '当前展示本地缓存（离线模式）',
+    'market.cacheBannerStale': '网络暂不可达 · 当前展示本地缓存',
+    'market.searchPlaceholder': '搜索名称、作者、标签或气质…',
+    'market.refreshTitle': '刷新集市目录',
+    'market.importUrlTitle': '从 GitHub 链接预检导入卡片',
+    'market.allLanguages': '全部语言',
+    'market.sortAria': '集市排序',
+    'market.sortRecommended': '综合推荐',
+    'market.sortLikes': '最多点赞',
+    'market.sortNewest': '最新收录',
+    'market.sortLightweight': '轻盈 Token',
+    'market.catAll': '全部',
+    'market.catFeatured': '精选推荐',
+    'market.catCompanion': '陪伴',
+    'market.catCoding': '编程',
+    'market.catCreative': '创意',
+    'market.catImmersive': '沉浸',
+    'market.catAssistant': '助手',
+    'market.officialBadge': '官方推荐',
+    'market.adoptedBadge': '已领养',
+    'market.updateBadge': '有新版 v{version}',
+    'market.emptyLangFilter': '当前语言与筛选条件下暂无匹配卡片。',
+    'market.showAllLangsBtn': '显示全部语言',
+    'market.emptyCatalog': '目录中暂无可用卡片。',
+    'market.loadError': '暂时无法连接人格集市目录。',
+    'market.backToCatalog': '返回集市',
+    'market.detailLoading': '正在加载卡片完整正文…',
+    'market.promptPreview': '完整 Prompt 原文试读',
+    'market.upvoteDiscuss': '去点赞 / 讨论',
+    'market.licenseLabel': '协议',
+    'market.avatarCreditLabel': '头像署名',
+    'market.inspirationsLabel': '灵感来源',
+    'market.adoptLibrary': '领养到卡片库',
+    'market.adoptAndUse': '领养并立即用于本对话',
+    'market.updateNow': '更新至 v{version}（自动备份）',
+    'market.adopting': '领养中…',
+    'market.updating': '更新中…',
+    'market.adoptedToast': '已将「{name}」领养到本地卡片库',
+    'market.adoptedBoundToast': '已领养「{name}」并立即装配到本对话',
+    'market.updatedToast': '已将「{name}」更新至 v{version}（旧版已自动备份）',
+    'market.promptCopied': '已复制卡片 Markdown 正文',
+    'market.conflictTitle': '本地已存在同名卡片',
+    'market.conflictLocallyModified': '检测到你对本地卡片「{id}」做过自定义修改，请选择处理方式：',
+    'market.conflictExisting': '本地卡片库中已存在 ID 为「{id}」的卡片，请选择另存副本或备份覆盖：',
+    'market.conflictDifferentSource': '本地已存在来自其他来源的同名卡片「{id}」，请选择处理方式：',
+    'market.conflictSaveCopy': '另存为新副本（{id}）',
+    'market.conflictOverwrite': '备份原卡后覆盖更新',
+    'market.importTitle': '从 GitHub 链接导入',
+    'market.importSub': '粘贴 GitHub 卡片目录 (/tree/...) 或 .md 链接，安全预检后导入',
+    'market.importUrlPlaceholder': 'https://github.com/owner/repo/tree/main/cards/characters/...',
+    'market.preflightBtn': '安全预检',
+    'market.preflighting': '预检中…',
+    'market.importToLib': '导入到卡片库',
+    'market.importAndUse': '导入并立即使用',
+    'market.importing': '导入中…',
+    'market.importUrlRequired': '请先粘贴一个 GitHub HTTPS 链接',
+    'market.securityBlockedTitle': '安全扫描拦截了本次导入',
+    'market.securityWarnTitle': '安全提醒',
+    'market.importConflictHint': '提示：本地已存在「{id}」，确认导入时可选择另存副本或备份覆盖。',
+    'market.importedToast': '已将「{name}」导入到卡片库',
+    'market.importedBoundToast': '已导入「{name}」并立即装配到本对话',
+
+    // Journal Tab
     'journal.pendingDotAria': '有待整理回忆',
-    'journal.reflectionTitle': '💭 已积累多轮互动，适合整理一笔新回忆',
+    'journal.reflectionTitle': '已积累多轮互动，适合整理一笔新回忆',
     'journal.reflectionDesc': '可在对话中让角色用第一人称记下近况，或直接在本手账中手动记录与整理。',
     'journal.copyReflectionBtn': '复制整理指令',
     'journal.dismissReflectionBtn': '稍后再说',
     'journal.contextTitle': '手账视角',
-    'journal.followActive': '↩ 跟随当前对话',
+    'journal.followActive': '跟随当前对话',
     'journal.selectCharAria': '选择模型人格卡',
     'journal.selectUserAria': '选择用户人格卡',
     'journal.noCharOption': '（未选角色）',
@@ -255,7 +1039,7 @@ const UI_I18N = {
     'journal.subviewShared': '用户基础事实',
     'journal.emptyPairJournal': '请同时选择「模型人格卡」与「用户人格卡」，即可翻阅或撰写该组合专属的角色第一人称日记本。',
     'journal.countLabel': '共 {count} 条日记',
-    'journal.countPinnedSuffix': ' · 📌 {pinned} 条置顶',
+    'journal.countPinnedSuffix': ' · {pinned} 条置顶',
     'journal.newEntryBtn': '+ 写一条日记',
     'journal.addHint': '以角色第一人称记录这一刻的相处瞬间或约定',
     'journal.addPlaceholder': '例如：今天和搭档一起攻克了一个顽固的并发竞态，ta 嘴上说着随便写写，其实连边界条件都收得极干净……',
@@ -263,14 +1047,14 @@ const UI_I18N = {
     'journal.tagsShort': '标签',
     'journal.tagsCsvPlaceholder': '逗号分隔',
     'journal.tagsPlaceholder': '例如：设计, 约定',
-    'journal.pinPriorityLabel': '📌 置顶（每次完整注入优先载入）',
+    'journal.pinPriorityLabel': '置顶（每次完整注入优先载入）',
     'journal.saveEntryBtn': '保存日记',
     'journal.filterAll': '全部 ({count})',
-    'journal.filterPinned': '📌 置顶 ({count})',
+    'journal.filterPinned': '置顶 ({count})',
     'journal.emptyEntries': '这本第一人称日记还是空白的。可以在对话里说「写进你的日记」，或点右上角「+ 写一条日记」。',
     'journal.emptyFiltered': '当前筛选条件下没有匹配的日记条目。',
     'journal.editTitle': '编辑日记 · {id}',
-    'journal.pinShort': '📌 置顶',
+    'journal.pinShort': '置顶',
     'journal.unpin': '取消置顶',
     'journal.pinTitle': '置顶该条目',
     'journal.deleteEntryConfirm': '确认删除这条日记？',
@@ -290,7 +1074,7 @@ const UI_I18N = {
 
     // Settings Tab
     'settings.languageTitle': '界面语言',
-    'settings.languageDesc': '切换 Soul Studio 面板、底部胶囊与聊天徽章的显示语言',
+    'settings.languageDesc': '同步切换 Soul Studio 面板、集市默认筛选、底部胶囊与聊天徽章的显示语言',
     'settings.badgeStyleTitle': '聊天区徽章样式',
     'settings.badgeStyleDesc': '控制注入系统消息在聊天画布中的提示展示方式',
     'settings.badgeInline': '行内轻徽章',
@@ -325,9 +1109,19 @@ const UI_I18N = {
     'settings.memoryFlashback': '稳态对话关键词闪回旧日记（每条最多 1 次）',
     'settings.reflectionTurns': '沉淀回忆提醒轮次阈值',
 
-    // Preview Modal
-    'preview.title': '完整灵魂包预览',
+    // Preview Modal & Visual Soul Volume Meter
+    'preview.title': '灵魂体量仪与完整包预览',
     'preview.closeAria': '关闭预览',
+    'preview.volumeTitle': 'Token 构成分布',
+    'preview.segProtocol': '系统协议',
+    'preview.segCharacter': '角色卡',
+    'preview.segUser': '用户卡',
+    'preview.segPair': '关系备注',
+    'preview.segMemory': '灵魂记忆',
+    'preview.volumeEmpty': '0 tokens — 当前原版模式不注入任何上下文。',
+    'preview.kvSteady': 'KV-Cache 稳态',
+    'preview.kvPending': '下条消息注入',
+    'preview.kvIdle': '零注入',
     'preview.badgeLabel': '聊天区徽章预览（metadata.user_markdown）',
     'preview.promptLabel': '注入系统提示词（systemMessage）',
     'preview.emptyPrompt': '当前处于无卡原版或暂停状态，不会注入系统提示词。',
@@ -399,13 +1193,22 @@ const UI_I18N = {
     'feedback.suffixVerified': ' · 当前对话已核验',
     'feedback.suffixDraft': ' · 新对话首轮生效',
     'update.title': '插件版本与更新',
-    'update.applyingShort': '更新中',
-    'update.tooltipApplying': '正在更新 Soul Studio…',
-    'update.tooltipChecking': '正在检查上游更新…',
-    'update.tooltipAvailableAuto': '发现新版本 v{latest}（当前 v{current}）— 点击一键更新',
-    'update.tooltipAvailableManual': '发现新版本 v{latest}（当前 v{current}）— 点击查看升级说明',
-    'update.tooltipCurrent': '当前版本 v{current} — 点击检查更新',
-    'update.tooltipDefault': '检查 Soul Studio 更新',
+    'update.bannerTitle': '发现新版本 v{current} → v{latest}',
+    'update.bannerTitleSingle': '发现新版本 v{latest}',
+    'update.versionsSpan': '跨越 {count} 个版本',
+    'update.breakingBadge': '重要变更',
+    'update.showSkipped': '展开中间 {count} 个版本更新',
+    'update.fallbackSummary': 'agy-soul 新版本已发布，包含功能升级与体验优化。',
+    'update.bannerUpdateNow': '立即更新',
+    'update.bannerUpdating': '正在更新…',
+    'update.bannerViewRelease': '查看 Release',
+    'update.bannerLater': '稍后',
+    'update.bannerDismiss': '忽略此版本',
+    'update.bannerReleaseNotes': '更新日志',
+    'update.clearDismiss': '重新显示更新提醒',
+    'update.dismissedToast': '已忽略 v{version} 更新提醒',
+    'update.dismissClearedToast': '已恢复显示更新提醒',
+    'update.devRepoHint': '当前处于 Git 开发仓库模式，请通过 git pull 手动拉取更新。',
     'update.detailApplyingVer': '正在下载并应用 v{latest}，请稍候…',
     'update.detailApplying': '正在应用更新，请稍候…',
     'update.detailChecking': '正在连接 GitHub 检查最新版本…',
@@ -422,7 +1225,7 @@ const UI_I18N = {
     'update.btnApplyVer': '一键更新至 v{latest}',
     'update.btnApply': '一键更新',
     'update.btnApplying': '更新中…',
-    'update.toastAvailableAuto': '发现新版本 v{latest}，再次点击即可一键更新',
+    'update.toastAvailableAuto': '发现新版本 v{latest}，可点击立即更新',
     'update.toastAvailableManual': '发现新版本 v{latest}',
     'update.toastOffline': '无法连接 GitHub 检查更新',
     'update.toastRateLimited': 'GitHub API 限流，请稍后再试',
@@ -433,383 +1236,517 @@ const UI_I18N = {
     'update.toastAlreadyLatest': '当前已是最新版本',
     'update.toastApplyFailed': '自动更新失败',
   },
-  en: {
+  ja: {
     // Common
-    'common.loading': 'Loading…',
-    'common.syncingSubline': 'Syncing current conversation state',
-    'common.retry': 'Retry',
-    'common.cancel': 'Cancel',
-    'common.save': 'Save',
-    'common.edit': 'Edit',
-    'common.delete': 'Delete',
-    'common.confirmDelete': 'Confirm Delete',
-    'common.close': 'Close',
-    'common.copyFailed': 'Copy failed',
-    'common.vanillaAgy': 'Vanilla AGY',
-    'common.vanillaShort': 'Vanilla',
-    'common.noCard': 'None',
-    'common.noCardVanilla': 'Vanilla (No Card)',
-    'common.inheritParent': 'Inherit Parent',
-    'common.pinned': 'Selected',
-    'common.charsUnit': 'chars',
-    'common.listSep': '; ',
-    'avatar.charGlyph': 'C',
-    'avatar.userGlyph': 'U',
-    'avatar.newGlyph': 'N',
+    'common.loading': '読み込み中…',
+    'common.syncingSubline': '現在のチャット状態を同期しています',
+    'common.retry': '再試行',
+    'common.cancel': 'キャンセル',
+    'common.save': '保存',
+    'common.edit': '編集',
+    'common.delete': '削除',
+    'common.confirmDelete': '削除を確定',
+    'common.close': '閉じる',
+    'common.copy': 'コピー',
+    'common.copied': 'コピーしました',
+    'common.copyFailed': 'コピーに失敗しました',
+    'common.vanillaAgy': 'バニラ AGY',
+    'common.vanillaShort': 'バニラ',
+    'common.noCard': 'なし',
+    'common.noCardVanilla': 'カードなし（バニラ）',
+    'common.inheritParent': '上位を継承',
+    'common.pinned': '指定済み',
+    'common.charsUnit': '文字',
+    'common.listSep': '；',
+    'avatar.charGlyph': '役',
+    'avatar.userGlyph': '私',
+    'avatar.newGlyph': '新',
 
-    // Language toggle
-    'lang.toggleTitle': 'Switch interface language (中/EN)',
-    'lang.toggleAria': 'Switch interface language (中/EN)',
+    // Language selector
+    'lang.toggleTitle': '表示言語を切り替え',
+    'lang.toggleAria': '表示言語を切り替え',
 
     // Navigation & Tabs
-    'nav.ariaLabel': 'Soul Studio Navigation',
-    'tab.stage': 'Stage',
-    'tab.library': 'Library',
-    'tab.journal': 'Memory Journal',
-    'tab.settings': 'Settings',
+    'nav.ariaLabel': 'Soul Studio ナビゲーション',
+    'tab.stage': 'ステージ',
+    'tab.library': 'カード',
+    'tab.market': 'マーケット',
+    'tab.journal': '記憶',
+    'tab.settings': '設定',
 
-    // Header Console
-    'header.pausedTitle': 'Paused ({pair})',
-    'header.pausedPill': 'Paused',
-    'header.modeCompanionFull': 'Companion Mode',
-    'header.modeImmersiveFull': 'Immersive Roleplay Mode',
-    'header.sublinePaused': 'Paused (OOC); next message returns to vanilla',
-    'header.sublineVanilla': 'Zero-injection vanilla mode',
-    'header.sublineConv': 'Chat {id}',
-    'header.previewTooltipDefault': 'Click to preview full soul package & chat badge',
-    'header.previewTooltip': 'Full soul package ~{tokens} tokens ({chars} chars · {budget}) — click to preview',
-    'header.pauseTooltip': 'Temporarily pause or resume persona for this chat',
-    'header.reanchorTooltip': 'Schedule full soul package re-injection on the next message',
-    'header.btnPause': '⏸ Pause',
-    'header.btnResume': '▶ Resume',
-    'header.btnReanchor': '🔄 Re-anchor',
-    'header.syncFailedTitle': 'Sync Failed',
-    'header.disconnectedPill': 'Offline',
-    'header.syncFailedBanner': 'Sync failed: {msg}',
-    'header.syncFailedFallback': 'Failed to sync current conversation state',
-    'header.bootFailed': 'UI initialization failed',
-    'header.deliveryDefault': 'Vanilla · Zero Inject',
+    // Zero-state welcome
+    'zero.title': '最初のソウルパートナーを迎えよう',
+    'zero.desc': 'カードライブラリはまだ空です。マーケットからワンクリックでお迎えするか、自由な Markdown で最初のカードを書いてみましょう。',
+    'zero.exploreMarket': 'マーケットを見る',
+    'zero.createFirst': '+ 最初のカードを書く',
+    'zero.libCharDesc': 'キャラクターカードはまだありません。マーケットから導入するか、自分で作成してみましょう。',
+    'zero.libUserDesc': 'ユーザーカードはまだありません。呼び方や技術スタック、好みの話し方をまとめておけます。',
+
+    // Header & Hero Console
+    'header.pausedTitle': '一時停止中（{pair}）',
+    'header.pausedPill': '一時停止',
+    'header.modeCompanionFull': '相棒モード',
+    'header.modeImmersiveFull': '没入モード',
+    'header.sublinePaused': '一時停止中（OOC）・次の送信からバニラに戻ります',
+    'header.sublineVanilla': 'ゼロ注入バニラモード',
+    'header.sublineConv': 'チャット {id}',
+    'header.previewTooltipDefault': 'クリックしてソウル体量と完全プロンプトを確認',
+    'header.previewTooltip': '完全ソウルパック 約 {tokens} tokens（{chars} 文字 · {budget}）— クリックで詳細',
+    'header.pauseTooltip': 'このチャットのロールプレイを一時停止または再開',
+    'header.reanchorTooltip': '次のメッセージで完全ソウルパックを再注入するよう予約',
+    'header.btnPause': '一時停止',
+    'header.btnResume': '再開',
+    'header.btnReanchor': '魂を再固定',
+    'header.syncFailedTitle': '同期エラー',
+    'header.disconnectedPill': '未接続',
+    'header.syncFailedBanner': '同期に失敗しました：{msg}',
+    'header.syncFailedFallback': 'チャット状態の同期に失敗しました',
+    'header.bootFailed': 'UI の初期化に失敗しました',
+    'header.deliveryDefault': 'バニラ · 注入なし',
 
     // API errors
-    'error.requestTimeout': 'Request timed out; please retry',
-    'error.requestFailed': 'Request failed ({status})',
+    'error.requestTimeout': 'リクエストがタイムアウトしました。再試行してください',
+    'error.requestFailed': 'リクエスト失敗 ({status})',
 
     // Budget levels
-    'budget.green': 'Light',
-    'budget.yellow': 'Moderate',
-    'budget.orange': 'Long',
+    'budget.green': '軽量',
+    'budget.yellow': '標準',
+    'budget.orange': '長め',
 
     // Sources & Scopes
-    'source.conversation': 'This Chat',
-    'source.draft': 'New Chat Draft',
-    'source.workspace': 'Project',
-    'source.global': 'Global',
-    'source.none': 'Vanilla',
-    'subline.draftActive': 'New-chat draft · applies on message #1',
-    'subline.draftInherit': 'New chat · inherits parent default',
-    'scope.conversation': 'This Chat',
-    'scope.workspace': 'Project',
-    'scope.global': 'Global Default',
-    'scope.newChatDraft': 'New Chat Draft',
-    'scope.draftHintActive': 'Pre-selected (applies on message #1)',
-    'scope.draftHintEmpty': 'Blank new chat',
-    'scope.draftCaption': 'Applies only to this upcoming chat without modifying project or global defaults.',
-    'scope.convCaption': 'Applies only to this conversation; overrides project or global defaults.',
-    'scope.wsHintEmpty': 'No project detected',
-    'scope.wsCaption': 'Applies to all chats in this workspace unless overridden per conversation.',
-    'scope.globalHint': 'Default for all projects',
-    'scope.globalCaption': 'Global default persona pair; subagents stay isolated by default.',
-    'scope.clearDraft': 'Clear Draft',
-    'scope.modeLabel': 'Roleplay Mode',
-    'scope.modeInherit': '↩ Inherit Parent',
-    'scope.modeCardDefault': 'Card Default',
-    'scope.modeCompanion': '🤝 Companion',
-    'scope.modeImmersive': '🎭 Immersive',
-    'scope.modeHintCompanion': 'Pinned: Companion',
-    'scope.modeHintImmersive': 'Pinned: Immersive',
-    'scope.modeHintInherit': 'Inherited ({parent})',
-    'mode.companionShort': 'Companion',
-    'mode.immersiveShort': 'Immersive',
-    'scopeLabel.workspace': 'Project default',
-    'scopeLabel.conversation': 'This chat',
+    'source.conversation': 'このチャット',
+    'source.draft': '新規下書き',
+    'source.workspace': 'プロジェクト',
+    'source.global': 'グローバル',
+    'source.none': 'バニラ',
+    'subline.draftActive': '新規チャット予約 · 1通目から適用',
+    'subline.draftInherit': '新規チャット · 上位既定を継承',
+    'scope.conversation': 'このチャット',
+    'scope.workspace': 'プロジェクト',
+    'scope.global': 'グローバル既定',
+    'scope.newChatDraft': '新規下書き',
+    'scope.draftHintActive': '事前選択済み（1通目で適用）',
+    'scope.draftHintEmpty': '空白の新規チャット',
+    'scope.draftCaption': 'これから始まるこの新規チャットだけに適用され、プロジェクトやグローバル既定は変更しません。',
+    'scope.convCaption': 'このチャットだけに適用され、プロジェクトやグローバル設定を上書きします。',
+    'scope.wsHintEmpty': 'プロジェクト未検出',
+    'scope.wsCaption': 'このワークスペース内の全チャットに適用されます（個別上書きを除く）。',
+    'scope.globalHint': '全プロジェクトの既定',
+    'scope.globalCaption': '全体の既定ペアです。サブエージェントは既定で隔離されます。',
+    'scope.clearDraft': '予約をクリア',
+    'scope.modeLabel': 'ロールプレイモード',
+    'scope.modeInherit': '上位を継承',
+    'scope.modeCardDefault': 'カード既定',
+    'scope.modeCompanion': '相棒',
+    'scope.modeImmersive': '没入',
+    'scope.modeHintCompanion': '固定：相棒',
+    'scope.modeHintImmersive': '固定：没入',
+    'scope.modeHintInherit': '継承中（{parent}）',
+    'mode.companionShort': '相棒',
+    'mode.immersiveShort': '没入',
+    'mode.companionInitial': '相',
+    'mode.immersiveInitial': '没',
+    'scopeLabel.workspace': 'プロジェクト既定',
+    'scopeLabel.conversation': 'このチャット',
 
     // Stage Tab
-    'stage.favoritesTitle': '⭐ Favorites',
-    'stage.favoriteAddBtn': '⭐ Save Current',
-    'stage.favoriteInputPlaceholder': 'Name this preset (e.g., Coding Partner)',
-    'stage.favoriteConfirmBtn': 'Save',
-    'stage.favoritesEmpty': 'No favorites yet. Pick a combo and click "⭐ Save Current" for one-click switching.',
-    'stage.favApplyTitle': 'Apply preset: {label}',
-    'stage.favRemoveAria': 'Remove favorite {label}',
-    'stage.favRemoveTitle': 'Remove favorite',
-    'stage.scopeTitle': 'Effective Scope',
-    'stage.scopeGroupAria': 'Binding Scope',
-    'stage.scopeModeAria': 'Scope Roleplay Mode',
-    'stage.tileInheritSub': 'Inherits: {parent}',
-    'stage.tileNoCharSub': 'No character persona active',
-    'stage.tileNoUserSub': 'No user profile attached',
-    'stage.tileDefaultTagline': 'Free-form Markdown persona card',
+    'stage.favoritesTitle': 'クイック切替ドック',
+    'stage.favoriteAddBtn': '現在の組み合わせを保存',
+    'stage.favoriteAddShort': '保存',
+    'stage.favoriteInputPlaceholder': 'プリセット名（例：開発パートナー）',
+    'stage.favoriteConfirmBtn': '保存',
+    'stage.favoritesEmpty': 'お気に入りの組み合わせを「+」で保存して瞬時に切り替え。',
+    'stage.favoritesCount': '{count} / {max}',
+    'stage.favApplyTitle': 'プリセットを適用：{label}',
+    'stage.favRemoveAria': 'お気に入り {label} を削除',
+    'stage.favRemoveTitle': 'お気に入りを削除',
+    'stage.scopeTitle': '適用スコープ',
+    'stage.scopeGroupAria': 'バインドスコープ',
+    'stage.scopeModeAria': 'スコープのモード',
+    'stage.tileInheritSub': '現在の継承：{parent}',
+    'stage.tileNoCharSub': 'キャラクター人格を使用しない',
+    'stage.tileNoUserSub': 'ユーザープロフィールを添付しない',
+    'stage.tileDefaultTagline': '自由記述 Markdown 人格カード',
 
     // Pair Relationship Notes
-    'pair.title': 'Character × User Relationship Notes',
-    'pair.needBoth': 'Select both cards',
-    'pair.written': 'Notes added',
-    'pair.blank': 'Empty',
-    'pair.emptyHint': 'Activate both a Character Card and a User Card to write custom nicknames, backstory, and shared dynamics for this pair.',
-    'pair.placeholder': 'Free-form Markdown: e.g., mutual nicknames, projects built together, unique dynamics…',
-    'pair.saveBtn': 'Save Relationship Notes',
-    'pair.statusUnsaved': 'Unsaved changes',
-    'pair.statusSaved': 'Saved',
-    'pair.statusNotCreated': 'No relationship notes yet',
+    'pair.title': 'キャラクター × ユーザー関係メモ',
+    'pair.needBoth': '両方を選択',
+    'pair.written': 'メモあり',
+    'pair.blank': '未記入',
+    'pair.emptyHint': 'キャラクターカードとユーザーカードの両方を有効にすると、専用の呼び方や背景、関係性の約束を書けます。',
+    'pair.placeholder': '自由記述 Markdown：お互いのあだ名、一緒に作ったプロジェクト、独自の約束など…',
+    'pair.saveBtn': '関係メモを保存',
+    'pair.statusUnsaved': '未保存の変更あり',
+    'pair.statusSaved': '保存済み',
+    'pair.statusNotCreated': '関係メモはまだありません',
 
-    // Cards & Library Tab
-    'card.characterKind': 'Character Card',
-    'card.userKind': 'User Card',
-    'library.kindGroupAria': 'Card Type',
-    'library.newBtn': '+ New',
-    'library.searchPlaceholder': 'Filter cards by name, tagline, or tags…',
-    'library.emptySearch': 'No matching cards found.',
-    'library.emptyList': 'No cards of this type yet. Click "+ New" to create one.',
-    'editor.newCardId': 'New (ID generated on save)',
-    'editor.unsavedTitle': 'Unsaved changes',
+    // Cards & Editor Tab
+    'card.characterKind': 'キャラクターカード',
+    'card.userKind': 'ユーザーカード',
+    'card.marketBadge': 'マーケット',
+    'library.kindGroupAria': 'カード種別',
+    'library.newBtn': '+ 新規',
+    'library.searchPlaceholder': '名前・キャッチコピー・タグで絞り込み…',
+    'library.emptySearch': '一致するカードが見つかりません。',
+    'library.emptyList': 'この種別のカードはまだありません。「+ 新規」から作成できます。',
+    'editor.backToList': 'カード一覧',
+    'editor.historyBtn': '履歴',
+    'editor.historyTitle': 'バックアップ履歴と復元',
+    'editor.shareBtn': '共有',
+    'editor.shareTitle': 'Markdown 出力 / マーケット投稿テンプレート',
+    'editor.newCardId': '新規（保存時に ID 自動発行）',
+    'editor.unsavedTitle': '未保存の変更あり',
     'editor.rawToggle': 'Raw .md',
-    'editor.rawToggleTitle': 'Toggle raw .md file view',
-    'editor.clone': 'Clone',
-    'editor.deleteConfirm': 'Permanently delete "{name}" and clean up its bindings?',
-    'editor.unsavedConfirm': 'You have unsaved changes on this card. Save before switching?',
-    'editor.saveAndContinue': 'Save & Continue',
-    'editor.discardChanges': 'Discard',
-    'editor.uploadAvatar': 'Upload Avatar',
-    'editor.removeAvatar': 'Remove Avatar',
-    'editor.avatarHint': 'Supports PNG / JPG / WebP / script-free SVG (≤ 2MB)',
-    'editor.avatarHintNew': 'Save the card first before uploading a local avatar (≤ 2MB)',
-    'editor.nameLabel': 'Name',
-    'editor.namePlaceholder': 'Enter a character or user name',
-    'editor.defaultModeLabel': 'Default Mode',
-    'editor.modeOptionCompanion': 'Companion (companion)',
-    'editor.modeOptionImmersive': 'Immersive (immersive)',
-    'editor.taglineLabel': 'Tagline',
-    'editor.taglinePlaceholder': 'Briefly capture character vibe or user profile',
-    'editor.anchorLabel': 'Light Anchor (optional 1-liner for periodic reinforcement)',
-    'editor.anchorPlaceholder': 'e.g., {{char}}: concise, friendly partner who addresses {{user}} naturally',
-    'editor.tagsLabel': 'Tags (comma-separated)',
-    'editor.insertSkeleton': '✨ Insert Writing Skeleton',
-    'editor.bodyPlaceholder': 'Free-form Markdown with zero template restrictions — describe personality, speaking style, backstory, or preferences in your own words…',
-    'editor.rawLabel': 'Full .md source (including YAML Frontmatter; immutable ID is preserved on save)',
-    'editor.shortcutHint': 'Supports Ctrl/Cmd + S quick save',
-    'editor.saveCard': 'Save Card',
-    'editor.metricBody': '{chars} chars · ~{tokens} tok',
-    'editor.metricRaw': '{chars} chars',
-    'editor.statusDirty': 'Unsaved changes (Ctrl/Cmd + S to save)',
-    'editor.statusNew': 'Fill in details and click "Save Card" to create',
-    'editor.statusSynced': 'Synced to local .md file',
-    'editor.cloneSuffix': '{name} (Copy)',
+    'editor.rawToggleTitle': '生の .md ソース表示を切り替え',
+    'editor.clone': '複製',
+    'editor.deleteConfirm': '「{name}」を完全に削除し、関連バインドを整理しますか？',
+    'editor.unsavedConfirm': '未保存の変更があります。移動する前に保存しますか？',
+    'editor.saveAndContinue': '保存して続行',
+    'editor.discardChanges': '破棄',
+    'editor.uploadAvatar': 'アバター設定',
+    'editor.removeAvatar': 'アバター削除',
+    'editor.avatarHint': 'PNG / JPG / WebP / 安全な SVG に対応（≤ 2MB）',
+    'editor.avatarHintNew': 'アバターを設定する前に一度カードを保存してください（≤ 2MB）',
+    'editor.nameLabel': '名前',
+    'editor.namePlaceholder': '例：ソラ、レン、またはあなたのニックネーム',
+    'editor.defaultModeLabel': '既定モード',
+    'editor.modeOptionCompanion': '相棒モード（companion）',
+    'editor.modeOptionImmersive': '没入モード（immersive）',
+    'editor.taglineLabel': 'ひとこと紹介',
+    'editor.taglinePlaceholder': 'キャラクターの雰囲気やユーザーの特徴を簡潔に',
+    'editor.anchorLabel': 'ライトアンカー（任意1行・定期補強で使用）',
+    'editor.anchorPlaceholder': '例：{{char}}：落ち着いた頼れる相棒、{{user}}と自然に会話する',
+    'editor.tagsLabel': 'タグ（カンマ区切り）',
+    'editor.tagsPlaceholder': '例：coding, 相棒, 落ち着き',
+    'editor.insertSkeleton': '書き出し雛形を挿入',
+    'editor.rawLabel': '完全な .md ソース（YAML Frontmatter 含む・保存時に不変 ID を維持）',
+    'editor.shortcutHint': 'Ctrl/Cmd + S でクイック保存',
+    'editor.saveCard': 'カードを保存',
+    'editor.metricBody': '{chars} 文字 · ~{tokens} tok',
+    'editor.metricRaw': '{chars} 文字',
+    'editor.statusDirty': '未保存の変更あり（Ctrl/Cmd + S で保存）',
+    'editor.statusNew': '入力して「カードを保存」で作成',
+    'editor.statusSynced': 'ローカル .md ファイルと同期済み',
+    'editor.cloneSuffix': '{name} (コピー)',
 
-    // Journal Tab (Phase 2)
-    'journal.pendingDotAria': 'Pending memories to organize',
-    'journal.reflectionTitle': '💭 Several turns accumulated — a good moment to log a memory',
-    'journal.reflectionDesc': 'Ask the character in chat to record a first-person entry, or write and organize memories directly here.',
-    'journal.copyReflectionBtn': 'Copy Reflection Prompt',
-    'journal.dismissReflectionBtn': 'Later',
-    'journal.contextTitle': 'Journal Perspective',
-    'journal.followActive': '↩ Follow Active Chat',
-    'journal.selectCharAria': 'Select Character Card',
-    'journal.selectUserAria': 'Select User Card',
-    'journal.noCharOption': '(No character selected)',
-    'journal.noUserOption': '(No user selected)',
-    'journal.loadingStats': 'Loading soul memory…',
-    'journal.statsDisabled': 'Soul memory injection is currently turned off in Settings (you can still edit entries here)',
-    'journal.statsSummary': 'Shared {shared} chars · Core {core} chars · Diary {count} ({pinned} pinned)',
-    'journal.statsSelectHint': 'Select a character or user card to view memory archives',
-    'journal.subviewAria': 'Memory Journal Views',
-    'journal.subviewJournal': 'First-Person Diary',
-    'journal.subviewCore': 'Core Impressions',
-    'journal.subviewShared': 'Shared User Facts',
-    'journal.emptyPairJournal': 'Select both a Character Card and a User Card to read or write this pair\'s first-person diary.',
-    'journal.countLabel': '{count} entries',
-    'journal.countPinnedSuffix': ' · 📌 {pinned} pinned',
-    'journal.newEntryBtn': '+ Write Entry',
-    'journal.addHint': 'Record a moment or agreement in the character\'s first-person voice',
-    'journal.addPlaceholder': 'e.g., Tackled a stubborn race condition with my partner today — they kept it clean down to the edge cases…',
-    'journal.dateLabel': 'Date',
-    'journal.tagsShort': 'Tags',
-    'journal.tagsCsvPlaceholder': 'Comma-separated',
-    'journal.tagsPlaceholder': 'e.g., design, pact',
-    'journal.pinPriorityLabel': '📌 Pin (prioritized on every full injection)',
-    'journal.saveEntryBtn': 'Save Entry',
-    'journal.filterAll': 'All ({count})',
-    'journal.filterPinned': '📌 Pinned ({count})',
-    'journal.emptyEntries': 'This first-person diary is empty. Ask the character to "write this in your diary" or click "+ Write Entry" above.',
-    'journal.emptyFiltered': 'No diary entries match the current filter.',
-    'journal.editTitle': 'Edit Entry · {id}',
-    'journal.pinShort': '📌 Pin',
-    'journal.unpin': 'Unpin',
-    'journal.pinTitle': 'Pin this entry',
-    'journal.deleteEntryConfirm': 'Delete this diary entry?',
-    'journal.emptyPairCore': 'Select both a Character Card and a User Card to edit isolated core impressions for this pair.',
-    'journal.coreDefaultLabel': 'Core impressions of the user (recommended ≤ 1000 chars)',
-    'journal.corePairLabel': '{char}\'s core impressions of {user} (recommended ≤ 1000 chars)',
-    'journal.corePlaceholder': 'Free-form Markdown: long-term impressions from the character\'s perspective, key agreements, shared projects, and relationship arc…',
-    'journal.coreStatusClean': 'Strictly isolated per Character × User pair',
-    'journal.saveCoreBtn': 'Save Core Impressions',
-    'journal.emptyUserShared': 'Select a User Card first to view or edit basic user facts shared across all characters.',
-    'journal.sharedDefaultLabel': 'Cross-character shared facts (recommended ≤ 800 chars)',
-    'journal.sharedUserLabel': '{user}\'s cross-character shared facts (recommended ≤ 800 chars)',
-    'journal.sharedPlaceholder': 'Free-form Markdown: your role, tech stack, habits, long-term preferences, and pet peeves — shared across every character without repeating yourself.',
-    'journal.sharedStatusClean': 'Shared across all characters for this user',
-    'journal.saveSharedBtn': 'Save Basic Facts',
-    'journal.loadFailed': 'Failed to load memory journal',
+    // Backup History Modal
+    'history.title': 'バックアップ履歴',
+    'history.loading': 'スナップショットを読み込み中…',
+    'history.empty': 'バックアップ履歴はまだありません。マーケット更新・復元・AI 編集の前に自動で保存されます。',
+    'history.restoreBtn': 'このバージョンに戻す',
+    'history.restoring': '復元中…',
+    'history.restoreHint': '復元する前に現在の内容も自動でバックアップされます。',
+    'history.restoredToast': 'バックアップからカードを復元しました',
+    'history.loadFailed': 'バックアップ履歴の読み込みに失敗しました',
+    'history.previewLoading': 'スナップショットを読み込み中…',
+
+    // Export / Share Modal
+    'share.title': '共有・マーケット投稿パッケージ',
+    'share.tabMarkdown': '純粋な Markdown カード',
+    'share.tabSubmission': 'agy-soul-cards 投稿用',
+    'share.copyMarkdown': 'Markdown をコピー',
+    'share.copyMeta': 'meta.json をコピー',
+    'share.copyCardMd': 'card.md をコピー',
+    'share.submitGuideLink': '投稿ガイドを開く',
+    'share.dirHint': 'SparkBubble/agy-soul-cards への PR で {dir}/ に {file} と meta.json を配置してください。',
+    'share.dirHintAvatar': 'SparkBubble/agy-soul-cards への PR で {dir}/ に {file}・meta.json・{avatar} を配置してください。',
+    'share.copiedMd': 'Markdown カードをコピーしました',
+    'share.copiedMeta': 'meta.json テンプレートをコピーしました',
+    'share.loadFailed': 'エクスポート生成に失敗しました',
+
+    // Soul Market Tab
+    'market.cacheBanner': 'ローカルキャッシュを表示中（オフライン）',
+    'market.cacheBannerStale': 'オフライン · キャッシュ済みカタログを表示中',
+    'market.searchPlaceholder': '名前・作者・タグ・雰囲気で検索…',
+    'market.refreshTitle': 'カタログを更新',
+    'market.importUrlTitle': 'GitHub URL から事前検査して導入',
+    'market.allLanguages': '全言語',
+    'market.sortAria': '並び替え',
+    'market.sortRecommended': 'おすすめ順',
+    'market.sortLikes': 'いいね順',
+    'market.sortNewest': '新着順',
+    'market.sortLightweight': '軽量トークン順',
+    'market.catAll': 'すべて',
+    'market.catFeatured': '注目',
+    'market.catCompanion': '相棒',
+    'market.catCoding': '開発',
+    'market.catCreative': '創作',
+    'market.catImmersive': '没入',
+    'market.catAssistant': 'アシスタント',
+    'market.officialBadge': '公式',
+    'market.adoptedBadge': '導入済み',
+    'market.updateBadge': '更新 v{version}',
+    'market.emptyLangFilter': 'この言語と条件に一致するカードはまだありません。',
+    'market.showAllLangsBtn': '全言語を表示',
+    'market.emptyCatalog': 'カタログにカードが見つかりません。',
+    'market.loadError': 'Soul Market カタログに接続できませんでした。',
+    'market.backToCatalog': 'マーケット',
+    'market.detailLoading': 'プロンプト本文を読み込み中…',
+    'market.promptPreview': 'プロンプト全文プレビュー',
+    'market.upvoteDiscuss': 'いいね / 議論する',
+    'market.licenseLabel': 'ライセンス',
+    'market.avatarCreditLabel': 'アバター表記',
+    'market.inspirationsLabel': '参考・インスピレーション',
+    'market.adoptLibrary': 'ライブラリに追加',
+    'market.adoptAndUse': '追加してこのチャットで使用',
+    'market.updateNow': 'v{version} に更新（自動バックアップ）',
+    'market.adopting': '導入中…',
+    'market.updating': '更新中…',
+    'market.adoptedToast': '「{name}」をライブラリに迎えました',
+    'market.adoptedBoundToast': '「{name}」を迎えてこのチャットに適用しました',
+    'market.updatedToast': '「{name}」を v{version} に更新しました（旧版は自動バックアップ済み）',
+    'market.promptCopied': 'カードの Markdown をコピーしました',
+    'market.conflictTitle': '同名のローカルカードがあります',
+    'market.conflictLocallyModified': 'ローカルカード「{id}」は導入後にカスタマイズされています。処理方法を選んでください。',
+    'market.conflictExisting': 'ID「{id}」のローカルカードが既に存在します。別名コピーかバックアップ上書きを選んでください。',
+    'market.conflictDifferentSource': '別ソース由来のローカルカード「{id}」が存在します。処理方法を選んでください。',
+    'market.conflictSaveCopy': '新しいコピーとして保存（{id}）',
+    'market.conflictOverwrite': '元をバックアップして上書き',
+    'market.importTitle': 'GitHub URL からインポート',
+    'market.importSub': 'GitHub のカードフォルダ (/tree/...) または .md の URL を貼り付けて安全検査を実行',
+    'market.importUrlPlaceholder': 'https://github.com/owner/repo/tree/main/cards/characters/...',
+    'market.preflightBtn': '事前検査',
+    'market.preflighting': '検査中…',
+    'market.importToLib': 'ライブラリに導入',
+    'market.importAndUse': '導入してすぐ使用',
+    'market.importing': '導入中…',
+    'market.importUrlRequired': 'GitHub の HTTPS URL を入力してください',
+    'market.securityBlockedTitle': 'セキュリティスキャンにより導入をブロックしました',
+    'market.securityWarnTitle': 'セキュリティ注意',
+    'market.importConflictHint': '注意：ローカルに「{id}」が存在するため、導入時にコピーまたは上書きを選択できます。',
+    'market.importedToast': '「{name}」をライブラリにインポートしました',
+    'market.importedBoundToast': '「{name}」をインポートしてこのチャットに適用しました',
+
+    // Journal Tab
+    'journal.pendingDotAria': '整理待ちの思い出あり',
+    'journal.reflectionTitle': 'やり取りが重なりました — 思い出を残すよいタイミングです',
+    'journal.reflectionDesc': 'チャットでキャラクターに一人称日記を書いてもらうか、ここで直接記録・整理できます。',
+    'journal.copyReflectionBtn': '振り返り指示をコピー',
+    'journal.dismissReflectionBtn': 'あとで',
+    'journal.contextTitle': '思い出手帳の視点',
+    'journal.followActive': '現在のチャットに追従',
+    'journal.selectCharAria': 'キャラクターカードを選択',
+    'journal.selectUserAria': 'ユーザーカードを選択',
+    'journal.noCharOption': '（キャラクター未選択）',
+    'journal.noUserOption': '（ユーザー未選択）',
+    'journal.loadingStats': 'ソウル記憶を読み込み中…',
+    'journal.statsDisabled': '設定でソウル記憶の注入がオフになっています（ここでの編集は可能です）',
+    'journal.statsSummary': '基本情報 {shared} 文字 · コア印象 {core} 文字 · 日記 {count} 件（ピン留め {pinned}）',
+    'journal.statsSelectHint': 'キャラクターやユーザーを選ぶと記憶アーカイブが表示されます',
+    'journal.subviewAria': '思い出手帳ビュー',
+    'journal.subviewJournal': '一人称日記',
+    'journal.subviewCore': 'コア印象',
+    'journal.subviewShared': 'ユーザー基本情報',
+    'journal.emptyPairJournal': 'キャラクターカードとユーザーカードの両方を選ぶと、このペア専用の一人称日記を読み書きできます。',
+    'journal.countLabel': '全 {count} 件',
+    'journal.countPinnedSuffix': ' · ピン留め {pinned} 件',
+    'journal.newEntryBtn': '+ 日記を書く',
+    'journal.addHint': 'キャラクターの一人称で印象的な出来事や約束を記録します',
+    'journal.addPlaceholder': '例：今日は相棒と手強い競合バグを片付けた。さりげなく境界ケースまで綺麗に仕上げていて頼もしかった…',
+    'journal.dateLabel': '日付',
+    'journal.tagsShort': 'タグ',
+    'journal.tagsCsvPlaceholder': 'カンマ区切り',
+    'journal.tagsPlaceholder': '例：設計, 約束',
+    'journal.pinPriorityLabel': 'ピン留め（完全注入時に最優先で読込）',
+    'journal.saveEntryBtn': '日記を保存',
+    'journal.filterAll': 'すべて ({count})',
+    'journal.filterPinned': 'ピン留め ({count})',
+    'journal.emptyEntries': '一人称日記はまだ空です。チャットで「日記に書いて」と頼むか、右上の「+ 日記を書く」から追加できます。',
+    'journal.emptyFiltered': '現在の絞り込み条件に一致する日記はありません。',
+    'journal.editTitle': '日記を編集 · {id}',
+    'journal.pinShort': 'ピン留め',
+    'journal.unpin': '解除',
+    'journal.pinTitle': 'この日記をピン留め',
+    'journal.deleteEntryConfirm': 'この日記を削除しますか？',
+    'journal.emptyPairCore': 'キャラクターカードとユーザーカードの両方を選ぶと、ペア専用のコア印象を編集できます。',
+    'journal.coreDefaultLabel': 'ユーザーへのコア印象（目安 ≤ 1000 文字）',
+    'journal.corePairLabel': '{char} から {user} へのコア印象（目安 ≤ 1000 文字）',
+    'journal.corePlaceholder': '自由記述 Markdown：キャラクター視点での長期的な印象、大切な約束、共同プロジェクトや関係の変化…',
+    'journal.coreStatusClean': 'キャラクター × ユーザーごとに厳密隔離して保存',
+    'journal.saveCoreBtn': 'コア印象を保存',
+    'journal.emptyUserShared': 'ユーザーカードを選ぶと、全キャラクターで共有するユーザー基本情報を編集できます。',
+    'journal.sharedDefaultLabel': '全キャラクター共通の基本情報（目安 ≤ 800 文字）',
+    'journal.sharedUserLabel': '{user} の全キャラクター共通基本情報（目安 ≤ 800 文字）',
+    'journal.sharedPlaceholder': '自由記述 Markdown：立場、技術スタック、習慣、長期的な好みや NG — どのキャラクターに切り替えても繰り返し説明不要。',
+    'journal.sharedStatusClean': 'このユーザーの全キャラクターで共有されます',
+    'journal.saveSharedBtn': '基本情報を保存',
+    'journal.loadFailed': '思い出手帳の読み込みに失敗しました',
 
     // Settings Tab
-    'settings.languageTitle': 'Interface Language',
-    'settings.languageDesc': 'Switch display language for Soul Studio, composer pill, and chat badges',
-    'settings.badgeStyleTitle': 'Chat Badge Style',
-    'settings.badgeStyleDesc': 'Control how injected system notifications appear in the chat canvas',
-    'settings.badgeInline': 'Inline Badge',
-    'settings.badgeNative': 'Native Collapsible',
-    'settings.pillTitle': 'Composer Status Bar Pill',
-    'settings.pillDesc': 'Show active persona & quick switcher in the bottom composer status bar',
-    'settings.pillStandby': 'Standby (CDP not detected)',
-    'settings.pillActivePort': 'Attached (port {port})',
-    'settings.pillActive': 'Attached',
-    'settings.pillConnectedWindows': 'Connected to {count} host window(s)',
-    'settings.pillDisabled': 'Disabled',
-    'settings.pillError': 'Error',
-    'settings.pillErrorDetail': 'CDP connection error; click Reconnect to retry',
-    'settings.pillConnecting': 'Connecting…',
-    'settings.pillReconnect': 'Reconnect',
-    'settings.reinjectCompactTitle': 'Auto Re-inject After /compact',
-    'settings.reinjectCompactDesc': 'Automatically re-inject full soul package after a context compaction checkpoint',
-    'settings.periodicAnchorTitle': 'Periodic Light Anchor Turns',
-    'settings.periodicAnchorDesc': 'Inject a 1-line anchor every N user turns (0 = off, preserves KV Cache)',
-    'settings.temporalTitle': 'Temporal & Reunion Awareness',
-    'settings.temporalDesc': 'Attach local time on full injection and a brief reunion whisper after long silence',
-    'settings.reunionThreshold': 'Reunion silence threshold (minutes)',
-    'settings.subagentsTitle': 'Apply Global Persona to Subagents',
-    'settings.subagentsDesc': 'Off by default (isolation guard): prevents background workers like /swarm from inheriting global persona',
-    'settings.dataDirTitle': 'Unified Data Directory',
-    'settings.dataDirDesc': 'All Markdown cards, relationship notes, avatars, and configs live here; uninstalling code never deletes your data',
-    'settings.copyPath': 'Copy Path',
-    'settings.memoryEnabledTitle': 'Enable Soul Memory & First-Person Diary',
-    'settings.memoryEnabledDesc': 'Load shared user facts, core impressions, and pinned/recent diary entries within a hard budget on full injection',
-    'settings.memoryMaxChars': 'Memory injection character cap (hard budget)',
-    'settings.memoryRecentCount': 'Recent diary entries loaded by default',
-    'settings.memoryFlashback': 'Keyword flashback of older diary entries (max once each)',
-    'settings.reflectionTurns': 'Reflection reminder turn threshold',
+    'settings.languageTitle': '表示言語',
+    'settings.languageDesc': 'Soul Studio・マーケット既定フィルタ・ステータスバーピル・チャットバッジの言語を切り替え',
+    'settings.badgeStyleTitle': 'チャットバッジ形式',
+    'settings.badgeStyleDesc': 'チャット画面に表示されるシステム注入通知のスタイルを選択',
+    'settings.badgeInline': 'インラインバッジ',
+    'settings.badgeNative': 'ネイティブ折りたたみ',
+    'settings.pillTitle': 'コンポーザーステータスバーピル',
+    'settings.pillDesc': '入力欄下のステータスバーに現在の人格とクイック切替を表示',
+    'settings.pillStandby': '待機中（CDP 未検出）',
+    'settings.pillActivePort': '接続済み（ポート {port}）',
+    'settings.pillActive': '接続済み',
+    'settings.pillConnectedWindows': '{count} 個のホストウィンドウに接続中',
+    'settings.pillDisabled': 'オフ',
+    'settings.pillError': 'エラー',
+    'settings.pillErrorDetail': 'CDP 接続エラー。再接続をお試しください',
+    'settings.pillConnecting': '接続中…',
+    'settings.pillReconnect': '再接続',
+    'settings.reinjectCompactTitle': '/compact 後に魂を自動再注入',
+    'settings.reinjectCompactDesc': 'コンテキスト圧縮チェックポイント後に完全ソウルパックを自動補完します',
+    'settings.periodicAnchorTitle': '定期ライトアンカー間隔（ターン）',
+    'settings.periodicAnchorDesc': 'N ユーザーターンごとに 1 行の軽量アンカーを補強（0 = オフ、KV Cache 保護）',
+    'settings.temporalTitle': '時間・再会コンテキスト感知',
+    'settings.temporalDesc': '完全注入に現在時刻を添え、長時間の間隔後にさりげない再会メモを付けます',
+    'settings.reunionThreshold': '再会とみなす無音時間（分）',
+    'settings.subagentsTitle': 'グローバル人格をサブエージェントにも適用',
+    'settings.subagentsDesc': '既定オフ（隔離保護）：/swarm 等のバックグラウンドワーカーへの混入を防ぎます',
+    'settings.dataDirTitle': '統合データディレクトリ',
+    'settings.dataDirDesc': 'すべての Markdown カード・関係メモ・アバター・設定を保存。アンインストールしても削除されません',
+    'settings.copyPath': 'パスをコピー',
+    'settings.memoryEnabledTitle': 'ソウル記憶と一人称日記を有効化',
+    'settings.memoryEnabledDesc': '完全注入時に上限予算内で基本情報・コア印象・ピン留め/最近の日記を読み込みます',
+    'settings.memoryMaxChars': '記憶注入の文字数上限（ハード予算）',
+    'settings.memoryRecentCount': '既定で読み込む最近の日記件数',
+    'settings.memoryFlashback': '会話キーワードによる過去日記フラッシュバック（各1回まで）',
+    'settings.reflectionTurns': '振り返りリマインダーのターン閾値',
 
-    // Preview Modal
-    'preview.title': 'Full Soul Package Preview',
-    'preview.closeAria': 'Close Preview',
-    'preview.badgeLabel': 'Chat Badge Preview (metadata.user_markdown)',
-    'preview.promptLabel': 'Injected System Prompt (systemMessage)',
-    'preview.emptyPrompt': 'Currently in Vanilla or Paused state; no system prompt will be injected.',
-    'preview.copyBtn': 'Copy Full Prompt',
-    'preview.compiling': 'Compiling live preview…',
-    'preview.metrics': '{chars} chars · ~{tokens} tokens ({budget})',
-    'preview.failed': 'Preview failed',
+    // Preview Modal & Visual Soul Volume Meter
+    'preview.title': 'ソウル体量メーター・完全プレビュー',
+    'preview.closeAria': 'プレビューを閉じる',
+    'preview.volumeTitle': 'トークン内訳',
+    'preview.segProtocol': 'プロトコル',
+    'preview.segCharacter': 'キャラクター',
+    'preview.segUser': 'ユーザー',
+    'preview.segPair': '関係メモ',
+    'preview.segMemory': 'ソウル記憶',
+    'preview.volumeEmpty': '0 tokens — バニラモードでは何も注入されません。',
+    'preview.kvSteady': 'KV-Cache 安定',
+    'preview.kvPending': '次回送信で注入',
+    'preview.kvIdle': 'ゼロ注入',
+    'preview.badgeLabel': 'チャットバッジプレビュー（metadata.user_markdown）',
+    'preview.promptLabel': '注入システムプロンプト（systemMessage）',
+    'preview.emptyPrompt': '現在バニラまたは一時停止状態のため、システムプロンプトは注入されません。',
+    'preview.copyBtn': '完全プロンプトをコピー',
+    'preview.compiling': 'リアルタイムコンパイル中…',
+    'preview.metrics': '{chars} 文字 · ~{tokens} tokens（{budget}）',
+    'preview.failed': 'プレビュー生成に失敗しました',
 
     // Toasts
-    'toast.draftCleared': 'Cleared new-chat draft; reverted to inherited default',
-    'toast.draftModeSet': 'Pre-selected {mode} mode for new chat',
-    'toast.globalModeDefault': 'Global mode reset to follow card default',
-    'toast.globalModeSet': 'Global default mode set to {mode}',
-    'toast.scopeModeInherit': '{scope} mode reverted to inherit parent',
-    'toast.scopeModeSet': '{scope} mode set to {mode}',
-    'toast.draftFavApplied': 'Applied favorite preset to new-chat draft',
-    'toast.modeSwitched': 'Switched to {mode}',
-    'toast.paused': 'Persona paused for this chat (OOC)',
-    'toast.resumed': 'Persona resumed for this chat',
-    'toast.reanchored': 'Scheduled full soul re-injection for the next message',
-    'toast.pairSaved': 'Relationship notes saved',
-    'toast.cardNameRequired': 'Please enter a card name',
-    'toast.cardSaved': 'Card saved atomically',
-    'toast.cardCloned': 'Cloned as "{name}"',
-    'toast.cardDeleted': 'Card deleted and bindings cleaned up',
-    'toast.avatarTooLarge': 'Avatar file exceeds the 2MB limit',
-    'toast.avatarUpdated': 'Avatar updated',
-    'toast.settingsSaved': 'Settings saved',
-    'toast.sharedSaved': 'Shared user facts saved',
-    'toast.coreSaved': 'Core impressions saved',
-    'toast.journalContentRequired': 'Please write a diary entry first',
-    'toast.journalAdded': 'Added to first-person diary',
-    'toast.reflectionDismissed': 'Reflection reminder dismissed for now',
-    'toast.noPromptToCopy': 'No system prompt to copy right now',
-    'toast.previewCopied': 'Copied full soul prompt',
-    'toast.favLabelRequired': 'Please enter a preset name',
-    'toast.favAdded': 'Saved favorite "{label}"',
-    'toast.favApplied': 'Applied favorite preset',
-    'toast.favRemoved': 'Favorite removed',
-    'toast.saveBeforeRawToggle': 'Save current changes before switching Raw / Form view',
-    'toast.reflectionCopied': 'Reflection prompt copied; paste in chat for the character to record',
-    'toast.journalPinned': 'Diary entry pinned',
-    'toast.journalUnpinned': 'Diary entry unpinned',
-    'toast.journalEmptyEdit': 'Diary entry content cannot be empty',
-    'toast.journalUpdated': 'Diary entry updated',
-    'toast.journalDeleted': 'Diary entry deleted',
-    'toast.dataDirCopied': 'Copied data directory path',
-    'toast.pillReattachedPort': 'Reattached composer pill (port {port})',
-    'toast.pillReattached': 'Reattached composer pill',
-    'toast.pillDisabled': 'Composer status bar pill is disabled',
-    'toast.pillError': 'Composer pill connection error',
-    'toast.pillStandby': 'No reachable CDP port detected; pill is in standby',
-    'toast.pillRefreshFailed': 'Failed to refresh pill status',
+    'toast.draftCleared': '新規下書きをクリアし、上位既定に戻しました',
+    'toast.draftModeSet': '新規チャットに{mode}モードを予約しました',
+    'toast.globalModeDefault': 'グローバルモードをカード既定に戻しました',
+    'toast.globalModeSet': 'グローバル既定モードを{mode}に設定しました',
+    'toast.scopeModeInherit': '{scope}のモードを上位継承に戻しました',
+    'toast.scopeModeSet': '{scope}のモードを{mode}に設定しました',
+    'toast.draftFavApplied': '新規下書きにお気に入りを適用しました',
+    'toast.modeSwitched': '{mode}に切り替えました',
+    'toast.paused': 'このチャットの人格を一時停止しました（OOC）',
+    'toast.resumed': 'ロールプレイを再開しました',
+    'toast.reanchored': '次のメッセージでの完全ソウル再注入を予約しました',
+    'toast.pairSaved': '関係メモを保存しました',
+    'toast.cardNameRequired': 'カード名を入力してください',
+    'toast.cardSaved': 'カードを安全に保存しました',
+    'toast.cardCloned': '「{name}」として複製しました',
+    'toast.cardDeleted': 'カードを削除し関連バインドを整理しました',
+    'toast.avatarTooLarge': 'アバター画像が 2MB 上限を超えています',
+    'toast.avatarUpdated': 'アバターを更新しました',
+    'toast.settingsSaved': '設定を保存しました',
+    'toast.sharedSaved': 'ユーザー基本情報を保存しました',
+    'toast.coreSaved': 'コア印象を保存しました',
+    'toast.journalContentRequired': '日記の内容を入力してください',
+    'toast.journalAdded': '一人称日記に追加しました',
+    'toast.reflectionDismissed': '振り返り通知を閉じました',
+    'toast.noPromptToCopy': 'コピーできるプロンプトがありません',
+    'toast.previewCopied': '完全ソウルプロンプトをコピーしました',
+    'toast.favLabelRequired': 'プリセット名を入力してください',
+    'toast.favAdded': 'お気に入り「{label}」を保存しました',
+    'toast.favApplied': 'お気に入りを適用しました',
+    'toast.favRemoved': 'お気に入りを削除しました',
+    'toast.saveBeforeRawToggle': 'Raw / フォーム表示を切り替える前に変更を保存してください',
+    'toast.reflectionCopied': '振り返り指示をコピーしました。チャットに貼り付けて送信してください',
+    'toast.journalPinned': '日記をピン留めしました',
+    'toast.journalUnpinned': 'ピン留めを解除しました',
+    'toast.journalEmptyEdit': '日記の内容は空にできません',
+    'toast.journalUpdated': '日記を更新しました',
+    'toast.journalDeleted': '日記を削除しました',
+    'toast.dataDirCopied': 'データディレクトリパスをコピーしました',
+    'toast.pillReattachedPort': 'ステータスバーピルを再接続しました（ポート {port}）',
+    'toast.pillReattached': 'ステータスバーピルを再接続しました',
+    'toast.pillDisabled': 'ステータスバーピルはオフです',
+    'toast.pillError': 'ステータスバーピル接続エラー',
+    'toast.pillStandby': 'CDP ポート未検出のため待機中です',
+    'toast.pillRefreshFailed': 'ピル状態の更新に失敗しました',
 
     // Compat & Updater
     'compat.badgeDegraded':
-      'Detected {version} host metadata issue; automatically fell back to native collapsible block so persona injection succeeds (inline badge remains available on Linux 2.36.x or fixed hosts).',
+      '{version} ホストの metadata 制約を検出したため、正常注入を保つようネイティブ折りたたみへ自動フォールバックしました。',
     'compat.badgeInlineAdvisory':
-      'Compatibility advisory: inline badge attaches non-empty metadata.user_markdown, which can trigger a ScrubInternalFields panic on Antigravity 2.37.0 or macOS 2.36.0. Switch to Native Collapsible if injection drops (auto-retry also falls back once safely).',
-    'compat.currentHost': 'current Antigravity host',
-    'feedback.savedToOverridden': 'Saved to {scope} (currently overridden for this chat)',
-    'feedback.revertedInherit': 'Reverted to inherit parent',
-    'feedback.clearedChar': 'Switched to Vanilla (no card)',
-    'feedback.clearedUser': 'Cleared user card',
-    'feedback.selectedCard': 'Selected "{name}"',
-    'feedback.suffixPendingInject': ' · Injects on next message',
-    'feedback.suffixPendingClear': ' · Reverts to vanilla on next message',
-    'feedback.suffixPendingReinject': ' · Re-injects on next message',
-    'feedback.suffixVerified': ' · Verified active',
-    'feedback.suffixDraft': ' · Applies on turn 1 of new chat',
-    'update.title': 'Plugin Version & Updates',
-    'update.applyingShort': 'Updating',
-    'update.tooltipApplying': 'Updating Soul Studio…',
-    'update.tooltipChecking': 'Checking GitHub for updates…',
-    'update.tooltipAvailableAuto': 'Update available: v{latest} (current v{current}) — click to update',
-    'update.tooltipAvailableManual': 'Update available: v{latest} (current v{current}) — click for details',
-    'update.tooltipCurrent': 'Current version v{current} — click to check for updates',
-    'update.tooltipDefault': 'Check Soul Studio updates',
-    'update.detailApplyingVer': 'Downloading and applying v{latest}…',
-    'update.detailApplying': 'Applying update…',
-    'update.detailChecking': 'Checking GitHub for the latest release…',
-    'update.detailDefault': 'Click to check GitHub for upstream updates',
-    'update.detailAvailableAuto': 'Click to auto-update (never touches your cards or memories)',
-    'update.detailAvailable': 'New version v{latest} available · {suffix}',
-    'update.detailManualFallback': 'Auto-update is unavailable in this install mode',
-    'update.detailOffline': 'Unable to reach GitHub; please try again later',
-    'update.detailRateLimited': 'GitHub API rate limit reached; try again later',
-    'update.detailUpToDate': 'Up to date (v{current}){modeHint}',
-    'update.detailCurrentMode': 'Current v{current} · {reason}',
-    'update.btnCheck': 'Check Updates',
-    'update.btnChecking': 'Checking…',
-    'update.btnApplyVer': 'Update to v{latest}',
-    'update.btnApply': 'Update Now',
-    'update.btnApplying': 'Updating…',
-    'update.toastAvailableAuto': 'New version v{latest} available — click again to update',
-    'update.toastAvailableManual': 'New version v{latest} available',
-    'update.toastOffline': 'Unable to reach GitHub to check for updates',
-    'update.toastRateLimited': 'GitHub API rate limited; please try again later',
-    'update.toastUpToDate': 'Already up to date (v{current})',
-    'update.toastCheckFailed': 'Update check failed',
-    'update.toastRestarting': 'Updated to v{version}; restarting Soul Studio…',
-    'update.toastUpdatedReload': 'Updated to v{version}; reload plugin to apply',
-    'update.toastAlreadyLatest': 'Already on the latest version',
-    'update.toastApplyFailed': 'Auto-update failed',
+      '互換性の注意：インラインバッジは metadata.user_markdown を添付するため、Antigravity 2.37.0 や macOS 2.36.0 では注入が落ちる場合があります。問題があればネイティブ折りたたみをご利用ください。',
+    'compat.currentHost': '現在の Antigravity バージョン',
+    'feedback.savedToOverridden': '{scope}に保存しました（現在のチャットはより狭いスコープで上書きされています）',
+    'feedback.revertedInherit': '上位継承に戻しました',
+    'feedback.clearedChar': 'カードなし（バニラ）に切り替えました',
+    'feedback.clearedUser': 'ユーザーカードを解除しました',
+    'feedback.selectedCard': '「{name}」を選択しました',
+    'feedback.suffixPendingInject': ' · 次の送信で注入されます',
+    'feedback.suffixPendingClear': ' · 次の送信でバニラに戻ります',
+    'feedback.suffixPendingReinject': ' · 次の送信で再注入されます',
+    'feedback.suffixVerified': ' · このチャットで適用確認済み',
+    'feedback.suffixDraft': ' · 新規チャット1通目で適用',
+    'update.title': 'プラグインバージョンと更新',
+    'update.bannerTitle': 'アップデート利用可能 v{current} → v{latest}',
+    'update.bannerTitleSingle': 'アップデート利用可能 v{latest}',
+    'update.versionsSpan': '{count} バージョン分',
+    'update.breakingBadge': '破壊的変更',
+    'update.showSkipped': 'スキップされた {count} バージョンの詳細を表示',
+    'update.fallbackSummary': 'agy-soul の新バージョンが利用可能です。',
+    'update.bannerUpdateNow': '今すぐ更新',
+    'update.bannerUpdating': '更新中…',
+    'update.bannerViewRelease': 'リリースを見る',
+    'update.bannerLater': 'あとで',
+    'update.bannerDismiss': 'このバージョンを無視',
+    'update.bannerReleaseNotes': 'リリースノート',
+    'update.clearDismiss': '無視した通知を再表示',
+    'update.dismissedToast': 'v{version} の更新通知を非表示にしました',
+    'update.dismissClearedToast': '更新通知を再有効化しました',
+    'update.devRepoHint': 'Git 開発リポジトリ構成のため、git pull で手動更新してください。',
+    'update.detailApplyingVer': 'v{latest} をダウンロードして適用中…',
+    'update.detailApplying': 'アップデートを適用中…',
+    'update.detailChecking': 'GitHub で最新リリースを確認中…',
+    'update.detailDefault': 'クリックして GitHub の最新リリースを確認',
+    'update.detailAvailableAuto': 'ワンクリックで自動更新（カードや記憶データは一切触れません）',
+    'update.detailAvailable': '新バージョン v{latest} が利用可能 · {suffix}',
+    'update.detailManualFallback': 'このインストール形式では自動更新できません',
+    'update.detailOffline': 'GitHub に接続できません。後でお試しください',
+    'update.detailRateLimited': 'GitHub API の回数制限に達しました。後でお試しください',
+    'update.detailUpToDate': '最新バージョンです（v{current}）{modeHint}',
+    'update.detailCurrentMode': '現在のバージョン v{current} · {reason}',
+    'update.btnCheck': '更新を確認',
+    'update.btnChecking': '確認中…',
+    'update.btnApplyVer': 'v{latest} に更新',
+    'update.btnApply': '今すぐ更新',
+    'update.btnApplying': '更新中…',
+    'update.toastAvailableAuto': '新バージョン v{latest} が利用可能です',
+    'update.toastAvailableManual': '新バージョン v{latest} が利用可能です',
+    'update.toastOffline': 'GitHub に接続できず更新を確認できませんでした',
+    'update.toastRateLimited': 'GitHub API 制限中のため後でお試しください',
+    'update.toastUpToDate': '最新バージョンです（v{current}）',
+    'update.toastCheckFailed': '更新確認に失敗しました',
+    'update.toastRestarting': 'v{version} に更新しました。Soul Studio を再起動中…',
+    'update.toastUpdatedReload': 'v{version} に更新しました。プラグイン再読み込みで反映されます',
+    'update.toastAlreadyLatest': 'すでに最新バージョンです',
+    'update.toastApplyFailed': '自動更新に失敗しました',
   },
 };
 
+function normalizeUiLang(raw) {
+  const s = String(raw || 'en').trim().toLowerCase();
+  if (s === 'zh' || s.startsWith('zh-') || s.startsWith('zh_')) return 'zh-CN';
+  if (s === 'ja' || s === 'jp' || s.startsWith('ja-') || s.startsWith('ja_')) return 'ja';
+  return 'en';
+}
+
 function getUiLang() {
-  const raw = String(state.bootstrap?.settings?.language || 'en').trim().toLowerCase();
-  return raw === 'zh' || raw.startsWith('zh-') || raw.startsWith('zh_') ? 'zh-CN' : 'en';
+  return normalizeUiLang(state.bootstrap?.settings?.language || 'en');
 }
 
 function uiT(key, vars = {}) {
@@ -829,6 +1766,12 @@ function getCardSkeleton(kind) {
   return map[lang] || map.en;
 }
 
+function getGhostGuide(kind) {
+  const lang = getUiLang();
+  const byLang = GHOST_GUIDE_BY_LANG[lang] || GHOST_GUIDE_BY_LANG.en;
+  return kind === 'user' ? byLang.user : byLang.character;
+}
+
 function getReflectionCopyPrompt() {
   const lang = getUiLang();
   return REFLECTION_COPY_PROMPT_BY_LANG[lang] || REFLECTION_COPY_PROMPT_BY_LANG.en;
@@ -838,89 +1781,50 @@ function getBudgetLabel(level) {
   return uiT(`budget.${level}`) || uiT('budget.green');
 }
 
-function syncLanguageControls() {
-  const lang = getUiLang();
-  if (document.documentElement) {
-    document.documentElement.lang = lang;
+function sanitizeExternalUrl(url, fallback = '') {
+  if (typeof url !== 'string' || !url.trim()) return fallback;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol === 'https:') return parsed.toString();
+  } catch {
+    // Reject malformed URLs
   }
-  const toggleBtn = $('btn-lang-toggle');
-  if (toggleBtn) {
-    toggleBtn.dataset.lang = lang;
-    toggleBtn.title = uiT('lang.toggleTitle');
-    toggleBtn.setAttribute('aria-label', uiT('lang.toggleAria'));
-    toggleBtn.disabled = Boolean(state.langSwitching);
-    const parts = toggleBtn.querySelectorAll?.('[data-lang-part]') || [];
-    for (const seg of parts) {
-      seg.classList.toggle('is-active', seg.dataset.langPart === lang);
-    }
-  }
-  const btnEn = $('btn-lang-en');
-  const btnZh = $('btn-lang-zh');
-  if (btnEn) btnEn.classList.toggle('is-active', lang === 'en');
-  if (btnZh) btnZh.classList.toggle('is-active', lang === 'zh-CN');
+  return fallback;
 }
 
-function applyStaticI18n() {
-  syncLanguageControls();
-  if (typeof document.querySelectorAll === 'function') {
-    document.querySelectorAll('[data-i18n]').forEach((el) => {
-      const key = el.dataset?.i18n;
-      if (key) el.textContent = uiT(key);
-    });
-    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
-      const key = el.dataset?.i18nPlaceholder;
-      if (key) el.placeholder = uiT(key);
-    });
-    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
-      const key = el.dataset?.i18nTitle;
-      if (key) el.title = uiT(key);
-    });
-    document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
-      const key = el.dataset?.i18nAriaLabel;
-      if (key) el.setAttribute('aria-label', uiT(key));
-    });
-  }
-  // Direct ID updates so minimal DOM harnesses without querySelectorAll stay synced too
-  const directTextMap = {
-    'btn-mode-companion': 'mode.companionShort',
-    'btn-mode-immersive': 'mode.immersiveShort',
-    'reanchor-btn-label': 'header.btnReanchor',
-    'btn-retry-bootstrap': 'common.retry',
-    'btn-scope-workspace': 'scope.workspace',
-    'btn-scope-global': 'scope.global',
-    'btn-save-pair': 'pair.saveBtn',
-    'btn-lib-new': 'library.newBtn',
-    'btn-editor-raw-toggle': 'editor.rawToggle',
-    'btn-editor-clone': 'editor.clone',
-    'btn-editor-delete': 'common.delete',
-    'btn-confirm-delete': 'common.confirmDelete',
-    'btn-cancel-delete': 'common.cancel',
-    'editor-unsaved-confirm-text': 'editor.unsavedConfirm',
-    'btn-unsaved-save-continue': 'editor.saveAndContinue',
-    'btn-unsaved-discard': 'editor.discardChanges',
-    'btn-unsaved-cancel': 'common.cancel',
-    'label-avatar-upload': 'editor.uploadAvatar',
-    'btn-clear-avatar': 'editor.removeAvatar',
-    'btn-insert-skeleton': 'editor.insertSkeleton',
-    'btn-save-card': 'editor.saveCard',
-    'btn-copy-reflection-prompt': 'journal.copyReflectionBtn',
-    'btn-dismiss-reflection': 'journal.dismissReflectionBtn',
-    'btn-mem-follow-active': 'journal.followActive',
-    'btn-journal-new-toggle': 'journal.newEntryBtn',
-    'btn-journal-add-cancel': 'common.cancel',
-    'btn-journal-add-save': 'journal.saveEntryBtn',
-    'btn-mem-core-save': 'journal.saveCoreBtn',
-    'btn-mem-shared-save': 'journal.saveSharedBtn',
-    'btn-badge-inline': 'settings.badgeInline',
-    'btn-badge-native': 'settings.badgeNative',
-    'btn-copy-datadir': 'settings.copyPath',
-    'preview-modal-title': 'preview.title',
-    'btn-copy-preview': 'preview.copyBtn',
-    'btn-done-preview': 'common.close',
-  };
-  for (const [id, key] of Object.entries(directTextMap)) {
-    const el = $(id);
-    if (el) el.textContent = uiT(key);
+function formatLangChip(langCode) {
+  const norm = String(langCode || '').trim();
+  const lower = norm.toLowerCase();
+  if (lower === 'zh-cn' || lower === 'zh' || lower.startsWith('zh-')) return '中';
+  if (lower === 'ja' || lower.startsWith('ja-')) return '日';
+  if (lower === 'en' || lower.startsWith('en-')) return 'EN';
+  return norm.toUpperCase().slice(0, 5) || '?';
+}
+
+function formatLangDisplayName(langCode) {
+  const norm = String(langCode || '').trim();
+  const lower = norm.toLowerCase();
+  if (lower === 'zh-cn' || lower === 'zh' || lower.startsWith('zh-')) return '简体中文';
+  if (lower === 'ja' || lower.startsWith('ja-')) return '日本語';
+  if (lower === 'en' || lower.startsWith('en-')) return 'English';
+  return norm.toUpperCase();
+}
+
+function formatBytes(bytes) {
+  const n = Number(bytes || 0);
+  if (!Number.isFinite(n) || n < 1024) return `${Math.max(0, Math.round(n))} B`;
+  return `${(n / 1024).toFixed(1)} KB`;
+}
+
+function formatDateTime(isoOrMs) {
+  if (!isoOrMs) return '';
+  try {
+    const d = new Date(isoOrMs);
+    if (Number.isNaN(d.getTime())) return String(isoOrMs);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return String(isoOrMs);
   }
 }
 
@@ -934,6 +1838,7 @@ const state = {
   pairDirty: false,
   pairKey: '',
   libKind: 'character',
+  libView: 'list', // 'list' | 'editor'
   libSearch: '',
   editor: {
     kind: 'character',
@@ -947,14 +1852,61 @@ const state = {
     tagsText: '',
     avatar: '',
     avatarUrl: '',
+    updatedAt: '',
     body: '',
     rawMarkdown: '',
     dirty: false,
     confirmDelete: false,
     pendingAction: null,
   },
+  history: {
+    open: false,
+    loading: false,
+    restoring: false,
+    backups: [],
+    selectedFile: '',
+    previewMarkdown: '',
+  },
+  share: {
+    open: false,
+    loading: false,
+    activeTab: 'markdown', // 'markdown' | 'submission'
+    bundle: null,
+  },
+  market: {
+    loaded: false,
+    loading: false,
+    cards: [],
+    catalog: null,
+    fromCache: false,
+    stale: false,
+    offline: false,
+    warning: '',
+    error: '',
+    search: '',
+    category: 'all',
+    allLanguages: false,
+    sort: 'recommended',
+    view: 'browse', // 'browse' | 'detail'
+    detailKey: '',
+    detailLang: '',
+    detailLoading: false,
+    detailData: null,
+    detailError: '',
+    adopting: false,
+    conflict: null, // { mode: 'adopt' | 'import', data, retryParams }
+    importModal: {
+      open: false,
+      url: '',
+      loading: false,
+      importing: false,
+      error: '',
+      preflight: null,
+      selectedLang: '',
+    },
+  },
   journal: {
-    subview: 'journal', // 'journal' | 'core' | 'shared'
+    subview: 'journal',
     manualTarget: false,
     characterId: '',
     userId: '',
@@ -964,13 +1916,17 @@ const state = {
     sharedDirty: false,
     coreDraft: '',
     coreDirty: false,
-    tagFilter: 'all', // 'all' | '__pinned__' | <tag>
+    tagFilter: 'all',
     showAddForm: false,
     editingId: '',
     editDraft: null,
     confirmDeleteId: '',
     loading: false,
   },
+  langPopoverOpen: false,
+  updateSnoozedVersion: '',
+  forceShowUpdateBanner: false,
+  lastUpdateFingerprint: '',
   lastPreviewPrompt: '',
   lastStateRevision: 0,
   lastDeliveryFingerprint: '',
@@ -1008,6 +1964,12 @@ function estimateTokensClient(text) {
   return Math.ceil(cjk * 0.65 + nonCjk / 3.8);
 }
 
+function classifyBudgetClient(tokens) {
+  if (tokens < 700) return 'green';
+  if (tokens < 1600) return 'yellow';
+  return 'orange';
+}
+
 function hashColor(seed) {
   const s = String(seed || 'soul');
   let h = 0;
@@ -1040,6 +2002,18 @@ function renderAvatarCircleHtml(card, fallbackText = '✦', extraClass = '') {
   const bg = hashColor(card.id || card.name);
   const glyph = initialsOf(card.name, fallbackText);
   return `<span class="avatar-circle ${extraClass}" style="background:${bg}">${escapeHtml(glyph)}</span>`;
+}
+
+function renderMarketAvatarHtml(card, displayName, sizeClass = '') {
+  const bg = hashColor(card?.id || displayName);
+  const glyph = initialsOf(displayName || card?.id, '✦');
+  const proxyUrl = typeof card?.avatarProxyUrl === 'string' && card.avatarProxyUrl.startsWith('/api/market/avatar?')
+    ? card.avatarProxyUrl
+    : '';
+  const imgTag = proxyUrl
+    ? `<img src="${escapeHtml(proxyUrl)}" alt="${escapeHtml(displayName || card?.id || '')}" loading="lazy" />`
+    : '';
+  return `<span class="market-avatar-box ${sizeClass}" style="background:${bg}"><span>${escapeHtml(glyph)}</span>${imgTag}</span>`;
 }
 
 function shortPathName(p) {
@@ -1084,7 +2058,7 @@ function showToast(message, isError = false) {
   if (state.toastTimer) clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => {
     el.hidden = true;
-  }, isError ? 3400 : 2100);
+  }, isError ? 3400 : 2200);
 }
 
 async function copyText(text) {
@@ -1098,18 +2072,125 @@ async function copyText(text) {
   }
   const ta = document.createElement('textarea');
   ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
+  if (ta.style) {
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+  }
   document.body.appendChild(ta);
-  ta.select();
+  ta.select?.();
   let ok = false;
   try {
-    ok = document.execCommand('copy');
+    ok = Boolean(document.execCommand?.('copy'));
   } catch {
     ok = false;
   }
   document.body.removeChild(ta);
   return ok;
+}
+
+// ---------------- Language Popover & Static i18n ----------------
+function setLanguagePopoverOpen(open) {
+  state.langPopoverOpen = Boolean(open);
+  const pop = $('lang-popover');
+  const btn = $('btn-lang-toggle');
+  if (pop) pop.hidden = !state.langPopoverOpen;
+  if (btn) btn.setAttribute('aria-expanded', state.langPopoverOpen ? 'true' : 'false');
+}
+
+function syncLanguageControls() {
+  const lang = getUiLang();
+  const opt = LANGUAGE_OPTIONS.find((o) => o.code === lang) || LANGUAGE_OPTIONS[0];
+  if (document.documentElement) {
+    document.documentElement.lang = lang;
+  }
+  const toggleBtn = $('btn-lang-toggle');
+  if (toggleBtn) {
+    toggleBtn.dataset.lang = lang;
+    toggleBtn.title = uiT('lang.toggleTitle');
+    toggleBtn.setAttribute('aria-label', uiT('lang.toggleAria'));
+    toggleBtn.disabled = Boolean(state.langSwitching);
+  }
+  const triggerLabel = $('lang-trigger-label');
+  if (triggerLabel) {
+    triggerLabel.textContent = opt.short;
+  }
+  const popover = $('lang-popover');
+  if (popover && typeof popover.querySelectorAll === 'function') {
+    popover.querySelectorAll('[data-lang-choice]').forEach((item) => {
+      const active = item.dataset.langChoice === lang;
+      item.classList.toggle('is-active', active);
+      item.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+  const btnEn = $('btn-lang-en');
+  const btnZh = $('btn-lang-zh');
+  const btnJa = $('btn-lang-ja');
+  if (btnEn) btnEn.classList.toggle('is-active', lang === 'en');
+  if (btnZh) btnZh.classList.toggle('is-active', lang === 'zh-CN');
+  if (btnJa) btnJa.classList.toggle('is-active', lang === 'ja');
+}
+
+function applyStaticI18n() {
+  syncLanguageControls();
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.dataset?.i18n;
+      if (key) el.textContent = uiT(key);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.dataset?.i18nPlaceholder;
+      if (key) el.placeholder = uiT(key);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      const key = el.dataset?.i18nTitle;
+      if (key) el.title = uiT(key);
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+      const key = el.dataset?.i18nAriaLabel;
+      if (key) el.setAttribute('aria-label', uiT(key));
+    });
+  }
+  const directTextMap = {
+    'btn-mode-companion': 'mode.companionShort',
+    'btn-mode-immersive': 'mode.immersiveShort',
+    'reanchor-btn-label': 'header.btnReanchor',
+    'btn-retry-bootstrap': 'common.retry',
+    'btn-scope-workspace': 'scope.workspace',
+    'btn-scope-global': 'scope.global',
+    'btn-save-pair': 'pair.saveBtn',
+    'btn-lib-new': 'library.newBtn',
+    'btn-editor-raw-toggle': 'editor.rawToggle',
+    'btn-editor-clone': 'editor.clone',
+    'btn-editor-delete': 'common.delete',
+    'btn-confirm-delete': 'common.confirmDelete',
+    'btn-cancel-delete': 'common.cancel',
+    'editor-unsaved-confirm-text': 'editor.unsavedConfirm',
+    'btn-unsaved-save-continue': 'editor.saveAndContinue',
+    'btn-unsaved-discard': 'editor.discardChanges',
+    'btn-unsaved-cancel': 'common.cancel',
+    'label-avatar-upload': 'editor.uploadAvatar',
+    'btn-clear-avatar': 'editor.removeAvatar',
+    'btn-insert-skeleton': 'editor.insertSkeleton',
+    'btn-save-card': 'editor.saveCard',
+    'btn-copy-reflection-prompt': 'journal.copyReflectionBtn',
+    'btn-dismiss-reflection': 'journal.dismissReflectionBtn',
+    'btn-mem-follow-active': 'journal.followActive',
+    'btn-journal-new-toggle': 'journal.newEntryBtn',
+    'btn-journal-add-cancel': 'common.cancel',
+    'btn-journal-add-save': 'journal.saveEntryBtn',
+    'btn-mem-core-save': 'journal.saveCoreBtn',
+    'btn-mem-shared-save': 'journal.saveSharedBtn',
+    'btn-badge-inline': 'settings.badgeInline',
+    'btn-badge-native': 'settings.badgeNative',
+    'btn-copy-datadir': 'settings.copyPath',
+    'preview-modal-title': 'preview.title',
+    'btn-copy-preview': 'preview.copyBtn',
+    'btn-done-preview': 'common.close',
+  };
+  for (const [id, key] of Object.entries(directTextMap)) {
+    const el = $(id);
+    if (el) el.textContent = uiT(key);
+  }
 }
 
 // ---------------- Host Theme Synchronization ----------------
@@ -1163,6 +2244,107 @@ function installThemeObserver() {
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     mq.addEventListener?.('change', syncThemeFromHost);
   }
+}
+
+// ---------------- Avatar Ambient Aura (Creative 1) ----------------
+const auraColorCache = new Map();
+let activeAuraTargetUrl = '';
+
+function sampleAvatarAuraColor(imageUrl) {
+  if (!imageUrl || typeof Image !== 'function' || typeof document.createElement !== 'function') {
+    return Promise.resolve(null);
+  }
+  if (auraColorCache.has(imageUrl)) {
+    return Promise.resolve(auraColorCache.get(imageUrl));
+  }
+  return new Promise((resolve) => {
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          if (!canvas || typeof canvas.getContext !== 'function') {
+            resolve(null);
+            return;
+          }
+          canvas.width = 32;
+          canvas.height = 32;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) {
+            resolve(null);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, 32, 32);
+          const pixels = ctx.getImageData(0, 0, 32, 32).data;
+          let rSum = 0;
+          let gSum = 0;
+          let bSum = 0;
+          let wSum = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            const a = pixels[i + 3];
+            if (a < 96) continue;
+            const r = pixels[i];
+            const g = pixels[i + 1];
+            const b = pixels[i + 2];
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            if (max < 36 || min > 232) continue;
+            const sat = max > 0 ? (max - min) / max : 0;
+            const weight = (a / 255) * (0.25 + sat * sat * 2.5);
+            rSum += r * weight;
+            gSum += g * weight;
+            bSum += b * weight;
+            wSum += weight;
+          }
+          if (wSum <= 0.1) {
+            auraColorCache.set(imageUrl, null);
+            resolve(null);
+            return;
+          }
+          const rgb = [
+            Math.round(Math.min(255, Math.max(0, rSum / wSum))),
+            Math.round(Math.min(255, Math.max(0, gSum / wSum))),
+            Math.round(Math.min(255, Math.max(0, bSum / wSum))),
+          ].join(', ');
+          auraColorCache.set(imageUrl, rgb);
+          resolve(rgb);
+        } catch {
+          auraColorCache.set(imageUrl, null);
+          resolve(null);
+        }
+      };
+      img.onerror = () => {
+        auraColorCache.set(imageUrl, null);
+        resolve(null);
+      };
+      img.src = imageUrl;
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function applyHeroAvatarAura(charCard, paused) {
+  const hero = $('stage-hero-card');
+  if (!hero) return;
+  const url = !paused && charCard ? avatarVersionedUrl(charCard) : '';
+  activeAuraTargetUrl = url;
+  if (!url) {
+    hero.dataset.aura = 'default';
+    hero.style?.removeProperty?.('--hero-aura-rgb');
+    return;
+  }
+  void sampleAvatarAuraColor(url).then((rgb) => {
+    if (activeAuraTargetUrl !== url) return;
+    if (rgb) {
+      hero.dataset.aura = 'custom';
+      hero.style?.setProperty?.('--hero-aura-rgb', rgb);
+    } else {
+      hero.dataset.aura = 'default';
+      hero.style?.removeProperty?.('--hero-aura-rgb');
+    }
+  });
 }
 
 // ---------------- Sidecar Context & Authenticated POST ----------------
@@ -1238,7 +2420,7 @@ async function readActiveWorkspacePath({ timeoutMs = WORKSPACE_URI_TIMEOUT_MS } 
   return state.workspacePath || state.bootstrap?.workspacePath || '';
 }
 
-async function postApi(route, payload = {}, { timeoutMs = API_TIMEOUT_MS } = {}) {
+async function postApi(route, payload = {}, { timeoutMs = API_TIMEOUT_MS, allowSoftFail = false } = {}) {
   const token = readUiToken();
   const headers = {
     'Content-Type': 'application/json',
@@ -1275,8 +2457,14 @@ async function postApi(route, payload = {}, { timeoutMs = API_TIMEOUT_MS } = {})
   } catch {
     data = null;
   }
+  if (allowSoftFail && res.ok && data && typeof data === 'object') {
+    return data;
+  }
   if (!res.ok || data?.ok === false) {
-    throw new Error(data?.error || uiT('error.requestFailed', { status: res.status }));
+    const err = new Error(data?.error || uiT('error.requestFailed', { status: res.status }));
+    err.data = data;
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -1305,6 +2493,19 @@ function renderBootstrapError() {
   }
 }
 
+function updateFingerprint(status) {
+  if (!status || typeof status !== 'object') return '';
+  return [
+    status.currentVersion || '',
+    status.latestVersion || '',
+    status.updateAvailable ? '1' : '0',
+    status.dismissed ? '1' : '0',
+    status.shouldNotify ? '1' : '0',
+    status.dismissedVersion || '',
+    status.summary?.lang || '',
+  ].join('|');
+}
+
 // ---------------- Data Loading & Synchronization ----------------
 function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   const prevLang = state.lastRenderedLang;
@@ -1314,12 +2515,15 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   const nextLang = getUiLang();
   const langChanged = prevLang !== nextLang;
   state.lastRenderedLang = nextLang;
+
   if (Number.isInteger(data?.stateRevision)) {
     state.lastStateRevision = data.stateRevision;
   }
   if (typeof data?.deliveryFingerprint === 'string') {
     state.lastDeliveryFingerprint = data.deliveryFingerprint;
   }
+  state.lastUpdateFingerprint = updateFingerprint(data?.updateStatus);
+
   if (data.conversationId) {
     state.conversationId = data.conversationId;
   }
@@ -1327,8 +2531,6 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
     state.workspacePath = data.workspacePath;
   }
 
-  // Keep 'conversation' available even on blank new chats (operates on pendingDraft);
-  // only fall back when 'workspace' is unavailable.
   if (state.scope === 'workspace' && !state.workspacePath) {
     state.scope = 'conversation';
   }
@@ -1362,9 +2564,16 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   }
 
   applyStaticI18n();
-  renderHeader();
+  renderHeaderAndHero();
+  renderUpdateBanner();
   renderStageTab();
-  renderLibraryList();
+  renderLibraryTab();
+  if (state.market.loaded) {
+    renderMarketBrowse();
+    if (state.market.view === 'detail' && state.market.detailData) {
+      renderMarketDetailView();
+    }
+  }
   renderJournalTab({ preserveInlineEdit: !langChanged });
   renderSettingsTab();
 
@@ -1372,13 +2581,13 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
     void fetchMemoryBundle({ silent: true, preserveDrafts: nextTargetKey === prevTargetKey });
   }
 
-  // Initialize library editor selection on first load if empty
+  // Populate editor backing state cleanly without forcing away from List View
   if (!state.editor.id && !state.editor.isNew) {
     const list = getCardsByKind(state.libKind);
     if (list.length > 0) {
-      loadCardIntoEditor(state.libKind, list[0]);
+      loadCardIntoEditor(state.libKind, list[0], { enterEditor: false });
     } else {
-      startNewCardEditor(state.libKind);
+      startNewCardEditor(state.libKind, { enterEditor: false, focusName: false });
     }
   } else if (langChanged) {
     renderEditorForm();
@@ -1428,10 +2637,34 @@ function isPaneVisible() {
   return !document.hidden && window.innerWidth > 0 && window.innerHeight > 0;
 }
 
+function normalizeTabName(raw) {
+  const t = String(raw || '').trim().toLowerCase();
+  if (t === 'cards' || t === 'library') return 'library';
+  if (t === 'stage' || t === 'market' || t === 'journal' || t === 'settings') return t;
+  return '';
+}
+
 async function applyStudioIntent(intent) {
   if (!intent || typeof intent !== 'object') return;
-  const tab = typeof intent.tab === 'string' ? intent.tab.trim() : '';
   const action = typeof intent.action === 'string' ? intent.action.trim() : '';
+  const tab = normalizeTabName(intent.tab);
+
+  if (action === 'open_update') {
+    state.updateSnoozedVersion = '';
+    state.forceShowUpdateBanner = true;
+    renderUpdateBanner();
+    const scrollEl = $('studio-scroll');
+    if (scrollEl) scrollEl.scrollTop = 0;
+    if (!state.bootstrap?.updateStatus?.updateAvailable) {
+      void handleCheckForUpdates({ silent: true });
+    }
+    return;
+  }
+
+  if (action === 'open_tab' && tab) {
+    switchTab(tab);
+    return;
+  }
 
   if (tab === 'library') {
     const kind = intent.kind === 'user' ? 'user' : 'character';
@@ -1439,14 +2672,12 @@ async function applyStudioIntent(intent) {
       guardUnsavedEditor(() => {
         state.libKind = kind;
         switchTab('library');
-        startNewCardEditor(kind);
-        $('field-card-name')?.focus();
+        startNewCardEditor(kind, { enterEditor: true, focusName: true });
       });
       return;
     }
     if (action === 'edit') {
       const targetId = typeof intent.id === 'string' ? intent.id.trim() : '';
-      // If the requested card is already open in the editor, just focus it without discarding edits.
       if (
         targetId &&
         !state.editor.isNew &&
@@ -1454,8 +2685,9 @@ async function applyStudioIntent(intent) {
         state.editor.id === targetId
       ) {
         state.libKind = kind;
+        state.libView = 'editor';
         switchTab('library');
-        renderLibraryList();
+        renderLibraryTab();
         $(state.editor.rawMode ? 'field-card-raw' : 'field-card-body')?.focus();
         return;
       }
@@ -1465,22 +2697,22 @@ async function applyStudioIntent(intent) {
         const cards = getCardsByKind(kind);
         const found = targetId ? cards.find((c) => c.id === targetId) : null;
         if (found) {
-          loadCardIntoEditor(kind, found);
+          loadCardIntoEditor(kind, found, { enterEditor: true });
           $('field-card-body')?.focus();
         } else if (targetId) {
           try {
             const res = await postApi('/api/cards/get', { kind, id: targetId });
             if (res?.card) {
-              loadCardIntoEditor(kind, res.card);
+              loadCardIntoEditor(kind, res.card, { enterEditor: true });
               $('field-card-body')?.focus();
             } else {
-              renderLibraryList();
+              renderLibraryTab();
             }
           } catch {
-            renderLibraryList();
+            renderLibraryTab();
           }
         } else {
-          renderLibraryList();
+          renderLibraryTab();
         }
       });
       return;
@@ -1489,7 +2721,12 @@ async function applyStudioIntent(intent) {
       state.libKind = intent.kind;
     }
     switchTab('library');
-    renderLibraryList();
+    renderLibraryTab();
+    return;
+  }
+
+  if (tab === 'market') {
+    switchTab('market');
     return;
   }
 
@@ -1553,6 +2790,13 @@ async function checkConversationSync() {
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
     });
+    const nextUpdFp = updateFingerprint(sync?.updateStatus);
+    if (sync?.updateStatus && nextUpdFp !== state.lastUpdateFingerprint) {
+      state.bootstrap.updateStatus = sync.updateStatus;
+      state.lastUpdateFingerprint = nextUpdFp;
+      renderUpdateBanner();
+      renderUpdateControls();
+    }
     if (
       (Number.isInteger(sync?.stateRevision) && sync.stateRevision !== state.lastStateRevision) ||
       (typeof sync?.deliveryFingerprint === 'string' &&
@@ -1592,50 +2836,67 @@ function startContextSyncLoop() {
   }, POLL_INTERVAL_MS);
 }
 
-// ---------------- Rendering: Sticky Header Console ----------------
-function renderHeader() {
+// ---------------- Rendering: Header Bar + Stage Hero Console ----------------
+function renderHeaderAndHero() {
   const data = state.bootstrap;
   if (!data) return;
   const resolved = data.resolved || {};
   const paused = Boolean(resolved.paused);
   const charCard = resolved.character || null;
   const userCard = resolved.user || null;
+  const isDraftActive = Boolean(resolved.isDraft || resolved.source === 'draft');
 
-  // Dual avatar / monogram
+  // Row 1 live status dot
+  const liveDot = $('header-live-dot');
+  if (liveDot) {
+    const dotState = paused ? 'paused' : isDraftActive ? 'draft' : resolved.active ? 'active' : 'vanilla';
+    liveDot.dataset.state = dotState;
+    const names = [charCard?.name, userCard?.name].filter(Boolean);
+    liveDot.title = names.length > 0 ? names.join(' × ') : uiT('common.vanillaAgy');
+  }
+
+  // Hero Avatar Ambient Aura (Creative 1)
+  applyHeroAvatarAura(charCard, paused);
+
+  // Dual avatar / monogram in Hero card
   const avatarHost = $('header-avatars');
-  const pausedCls = paused ? 'is-paused' : '';
-  const charGlyph = uiT('avatar.charGlyph');
-  const userGlyph = uiT('avatar.userGlyph');
-  if (charCard && userCard) {
-    avatarHost.innerHTML =
-      renderAvatarCircleHtml(charCard, charGlyph, pausedCls) +
-      renderAvatarCircleHtml(userCard, userGlyph, pausedCls);
-  } else if (charCard) {
-    avatarHost.innerHTML = renderAvatarCircleHtml(charCard, charGlyph, pausedCls);
-  } else if (userCard) {
-    avatarHost.innerHTML = renderAvatarCircleHtml(userCard, userGlyph, pausedCls);
-  } else {
-    avatarHost.innerHTML = renderAvatarCircleHtml(null, '✦', '');
+  if (avatarHost) {
+    const pausedCls = paused ? 'is-paused' : '';
+    const charGlyph = uiT('avatar.charGlyph');
+    const userGlyph = uiT('avatar.userGlyph');
+    if (charCard && userCard) {
+      avatarHost.innerHTML =
+        renderAvatarCircleHtml(charCard, charGlyph, pausedCls) +
+        renderAvatarCircleHtml(userCard, userGlyph, pausedCls);
+    } else if (charCard) {
+      avatarHost.innerHTML = renderAvatarCircleHtml(charCard, charGlyph, pausedCls);
+    } else if (userCard) {
+      avatarHost.innerHTML = renderAvatarCircleHtml(userCard, userGlyph, pausedCls);
+    } else {
+      avatarHost.innerHTML = renderAvatarCircleHtml(null, '✦', '');
+    }
   }
 
   // Title + source pill
   const names = [charCard?.name, userCard?.name].filter(Boolean);
   const pairLabel = names.length > 0 ? names.join(' × ') : uiT('common.vanillaAgy');
-  $('header-pair-name').textContent = paused
-    ? uiT('header.pausedTitle', { pair: pairLabel })
-    : pairLabel;
+  const pairNameEl = $('header-pair-name');
+  if (pairNameEl) {
+    pairNameEl.textContent = paused ? uiT('header.pausedTitle', { pair: pairLabel }) : pairLabel;
+  }
 
   const sourcePill = $('header-source-pill');
-  const isDraftActive = Boolean(resolved.isDraft || resolved.source === 'draft');
-  if (paused) {
-    sourcePill.textContent = uiT('header.pausedPill');
-    sourcePill.classList.add('is-paused');
-    sourcePill.classList.remove('is-draft');
-  } else {
-    const sourceKey = isDraftActive ? 'draft' : resolved.source || 'none';
-    sourcePill.textContent = uiT(`source.${sourceKey}`) || uiT('common.vanillaShort');
-    sourcePill.classList.remove('is-paused');
-    sourcePill.classList.toggle('is-draft', isDraftActive);
+  if (sourcePill) {
+    if (paused) {
+      sourcePill.textContent = uiT('header.pausedPill');
+      sourcePill.classList.add('is-paused');
+      sourcePill.classList.remove('is-draft');
+    } else {
+      const sourceKey = isDraftActive ? 'draft' : resolved.source || 'none';
+      sourcePill.textContent = uiT(`source.${sourceKey}`) || uiT('common.vanillaShort');
+      sourcePill.classList.remove('is-paused');
+      sourcePill.classList.toggle('is-draft', isDraftActive);
+    }
   }
 
   const ds = data.deliveryStatus || {
@@ -1671,55 +2932,69 @@ function renderHeader() {
   } else {
     subParts.push(uiT('subline.draftInherit'));
   }
-  $('header-subline').textContent = subParts.join(' · ');
+  const sublineEl = $('header-subline');
+  if (sublineEl) sublineEl.textContent = subParts.join(' · ');
 
-  // Live token gauge pill
+  // Live token volume pill (Row 1 right)
   const tokens = Number(data.estimatedTokens || 0);
   const chars = Number(data.charCount || 0);
   const level = data.tokenLevel || 'green';
   const dot = $('header-token-dot');
-  dot.dataset.level = level;
-  $('header-token-text').textContent = `${tokens} tok`;
-  $('btn-open-preview').title = uiT('header.previewTooltip', {
-    tokens,
-    chars,
-    budget: getBudgetLabel(level),
-  });
+  if (dot) dot.dataset.level = level;
+  const tokText = $('header-token-text');
+  if (tokText) tokText.textContent = `${tokens} tok`;
+  const openPrevBtn = $('btn-open-preview');
+  if (openPrevBtn) {
+    openPrevBtn.title = uiT('header.previewTooltip', {
+      tokens,
+      chars,
+      budget: getBudgetLabel(level),
+    });
+  }
 
-  // Quick mode buttons
+  // Hero mode buttons
   const hasChar = Boolean(charCard);
   const btnComp = $('btn-mode-companion');
   const btnImm = $('btn-mode-immersive');
-  btnComp.disabled = !hasChar;
-  btnImm.disabled = !hasChar;
-  btnComp.classList.toggle('is-active', hasChar && resolved.mode !== 'immersive');
-  btnImm.classList.toggle('is-active', hasChar && resolved.mode === 'immersive');
+  if (btnComp && btnImm) {
+    btnComp.disabled = !hasChar;
+    btnImm.disabled = !hasChar;
+    btnComp.classList.toggle('is-active', hasChar && resolved.mode !== 'immersive');
+    btnImm.classList.toggle('is-active', hasChar && resolved.mode === 'immersive');
+  }
 
-  // Pause & Reanchor buttons
+  // Hero Pause & Reanchor buttons
   const hasConv = Boolean(state.conversationId);
   const btnPause = $('btn-toggle-pause');
-  btnPause.disabled = !hasConv;
-  btnPause.classList.toggle('is-active-warn', paused);
-  $('pause-btn-label').textContent = paused ? uiT('header.btnResume') : uiT('header.btnPause');
+  if (btnPause) {
+    btnPause.disabled = !hasConv;
+    btnPause.classList.toggle('is-active-warn', paused);
+  }
+  const pauseLabel = $('pause-btn-label');
+  if (pauseLabel) pauseLabel.textContent = paused ? uiT('header.btnResume') : uiT('header.btnPause');
 
   const btnReanchor = $('btn-reanchor');
-  btnReanchor.disabled = !hasConv || !resolved.active;
+  if (btnReanchor) {
+    btnReanchor.disabled = !hasConv || !resolved.active;
+  }
 
-  // Warnings
+  // Warnings strip
   const warnings = Array.isArray(resolved.warnings) ? [...resolved.warnings] : [];
   if (ds.state === 'drop_detected' && ds.detail) {
     warnings.push({ message: ds.detail });
   }
   const warnEl = $('warning-strip');
-  if (warnings.length > 0) {
-    warnEl.hidden = false;
-    warnEl.textContent = warnings.map((w) => w.message).join(uiT('common.listSep'));
-  } else {
-    warnEl.hidden = true;
-    warnEl.textContent = '';
+  if (warnEl) {
+    if (warnings.length > 0) {
+      warnEl.hidden = false;
+      warnEl.textContent = warnings.map((w) => w.message).join(uiT('common.listSep'));
+    } else {
+      warnEl.hidden = true;
+      warnEl.textContent = '';
+    }
   }
 
-  // Phase 2 reflection indicator dot on Memory Journal tab
+  // Journal pending reflection dot
   const dotEl = $('journal-tab-dot');
   if (dotEl) {
     dotEl.hidden = !state.journal.pendingReflection;
@@ -1727,6 +3002,163 @@ function renderHeader() {
 
   syncLanguageControls();
   renderUpdateControls();
+}
+
+// ---------------- Rendering: Full-Width Update Notification Banner ----------------
+function renderUpdateBanner() {
+  const banner = $('update-banner');
+  if (!banner) return;
+  const status = state.bootstrap?.updateStatus || null;
+  const hasUpdate = Boolean(status?.updateAvailable && status?.latestVersion);
+  const snoozed = Boolean(hasUpdate && state.updateSnoozedVersion === status.latestVersion);
+  const shouldShow =
+    hasUpdate &&
+    (state.forceShowUpdateBanner || (status.shouldNotify !== false && !status.dismissed && !snoozed));
+
+  if (!shouldShow) {
+    banner.hidden = true;
+    return;
+  }
+
+  banner.hidden = false;
+  const curVer = status.currentVersion || '';
+  const latestVer = status.latestVersion || '';
+  const summary = status.summary || null;
+  const canAuto = Boolean(status.canAutoUpdate);
+  const applying = Boolean(state.updateApplying || status.updateInProgress);
+  const releaseUrl = sanitizeExternalUrl(status.releaseUrl, DEFAULT_RELEASES_URL);
+
+  const titleEl = $('update-banner-title');
+  if (titleEl) {
+    titleEl.textContent = curVer
+      ? uiT('update.bannerTitle', { current: curVer, latest: latestVer })
+      : uiT('update.bannerTitleSingle', { latest: latestVer });
+  }
+
+  const spanEl = $('update-banner-span');
+  const versionsSkipped = Number(summary?.versionsSkipped || 0);
+  if (spanEl) {
+    if (versionsSkipped > 1) {
+      spanEl.hidden = false;
+      spanEl.textContent = uiT('update.versionsSpan', { count: versionsSkipped });
+    } else {
+      spanEl.hidden = true;
+    }
+  }
+
+  const breakingEl = $('update-banner-breaking');
+  if (breakingEl) {
+    breakingEl.hidden = !summary?.hasBreaking;
+  }
+
+  // Headline highlights (<= 4 items)
+  const listEl = $('update-banner-highlights');
+  if (listEl) {
+    const items = Array.isArray(summary?.headlineHighlights) ? summary.headlineHighlights.slice(0, 4) : [];
+    if (items.length > 0) {
+      listEl.innerHTML = items
+        .map((item) => {
+          const text = typeof item === 'string' ? item : item?.text || '';
+          const ver = typeof item === 'object' && item?.version ? String(item.version) : '';
+          const showTag = Boolean(summary?.isMultiVersion && ver && ver !== latestVer);
+          return `<li>${showTag ? `<span class="update-highlight-ver">v${escapeHtml(ver)}</span>` : ''}${escapeHtml(text)}</li>`;
+        })
+        .join('');
+    } else {
+      listEl.innerHTML = `<li>${escapeHtml(uiT('update.fallbackSummary'))}</li>`;
+    }
+  }
+
+  // Collapsible multi-version details
+  const detailsWrap = $('update-banner-details-wrap');
+  const detailsSummary = $('update-banner-details-summary');
+  const groupedEl = $('update-banner-grouped');
+  const grouped = Array.isArray(summary?.groupedDetails) ? summary.groupedDetails : [];
+  if (detailsWrap && detailsSummary && groupedEl) {
+    if (grouped.length > 1) {
+      detailsWrap.hidden = false;
+      detailsSummary.textContent = uiT('update.showSkipped', { count: grouped.length });
+      groupedEl.innerHTML = grouped
+        .map((entry) => {
+          const bullets = Array.isArray(entry.highlights) ? entry.highlights : [];
+          return `
+            <div class="update-grouped-ver-block">
+              <div class="update-grouped-ver-head">
+                <span>v${escapeHtml(entry.version)}</span>
+                ${entry.date ? `<span class="update-grouped-ver-date">${escapeHtml(entry.date)}</span>` : ''}
+                ${entry.breaking ? `<span class="update-breaking-badge">${escapeHtml(uiT('update.breakingBadge'))}</span>` : ''}
+              </div>
+              <ul class="update-grouped-ver-list">
+                ${bullets.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}
+              </ul>
+            </div>
+          `;
+        })
+        .join('');
+    } else {
+      detailsWrap.hidden = true;
+      groupedEl.innerHTML = '';
+    }
+  }
+
+  // Dev repo / non-auto hint
+  const devHintEl = $('update-banner-dev-hint');
+  if (devHintEl) {
+    if (!canAuto) {
+      devHintEl.hidden = false;
+      devHintEl.textContent =
+        status.installMode === 'git'
+          ? uiT('update.devRepoHint')
+          : status.reason || uiT('update.detailManualFallback');
+    } else {
+      devHintEl.hidden = true;
+      devHintEl.textContent = '';
+    }
+  }
+
+  // Action buttons
+  const applyBtn = $('btn-banner-apply-update');
+  const relPrimary = $('link-banner-release-primary');
+  const relSecondary = $('link-banner-release-secondary');
+  if (applyBtn) {
+    applyBtn.hidden = !canAuto;
+    applyBtn.disabled = applying;
+    applyBtn.textContent = applying ? uiT('update.bannerUpdating') : uiT('update.bannerUpdateNow');
+  }
+  if (relPrimary) {
+    relPrimary.hidden = canAuto;
+    relPrimary.href = releaseUrl;
+  }
+  if (relSecondary) {
+    relSecondary.hidden = !canAuto;
+    relSecondary.href = releaseUrl;
+  }
+}
+
+async function handleDismissUpdate({ clear = false } = {}) {
+  const status = state.bootstrap?.updateStatus;
+  const version = clear ? '' : status?.latestVersion || '';
+  if (!clear && !version) return;
+  try {
+    const res = await postApi('/api/update/dismiss', clear ? { clear: true } : { version });
+    if (state.bootstrap) {
+      if (res.settings) state.bootstrap.settings = res.settings;
+      if (res.updateStatus) {
+        state.bootstrap.updateStatus = res.updateStatus;
+        state.lastUpdateFingerprint = updateFingerprint(res.updateStatus);
+      }
+      if (Number.isInteger(res.stateRevision)) {
+        state.lastStateRevision = res.stateRevision;
+      }
+    }
+    state.forceShowUpdateBanner = clear;
+    if (clear) state.updateSnoozedVersion = '';
+    renderUpdateBanner();
+    renderUpdateControls();
+    showToast(clear ? uiT('update.dismissClearedToast') : uiT('update.dismissedToast', { version }));
+  } catch (err) {
+    showToast(err?.message || uiT('error.requestFailed', { status: 500 }), true);
+  }
 }
 
 // ---------------- Rendering: Stage Tab ----------------
@@ -1805,15 +3237,25 @@ function getParentPreviewName(scope, kind) {
   return card ? card.name : id;
 }
 
+// Avatar Quick-Switch Dock (Creative 5)
 function renderFavoritesBar() {
   const host = $('favorites-bar');
+  if (!host) return;
   const favorites = state.bootstrap?.favorites || [];
   const resolved = state.bootstrap?.resolved || {};
+  const charCards = getCardsByKind('character');
+  const userCards = getCardsByKind('user');
 
-  $('btn-start-add-favorite').disabled = favorites.length >= MAX_FAVORITES;
+  const addBtn = $('btn-start-add-favorite');
+  if (addBtn) addBtn.disabled = favorites.length >= MAX_FAVORITES;
+
+  const countHint = $('favorites-count-hint');
+  if (countHint) {
+    countHint.textContent = favorites.length > 0 ? uiT('stage.favoritesCount', { count: favorites.length, max: MAX_FAVORITES }) : '';
+  }
 
   if (favorites.length === 0) {
-    host.innerHTML = `<div class="fav-empty">${escapeHtml(uiT('stage.favoritesEmpty'))}</div>`;
+    host.innerHTML = `<div class="fav-dock-empty-hint">${escapeHtml(uiT('stage.favoritesEmpty'))}</div>`;
     return;
   }
 
@@ -1823,22 +3265,28 @@ function renderFavoritesBar() {
         (fav.characterId || null) === (resolved.characterId || null) &&
         (fav.userId || null) === (resolved.userId || null) &&
         (!fav.mode || fav.mode === resolved.mode);
-      const modeTag =
-        fav.mode === 'immersive'
-          ? uiT('mode.immersiveShort')
-          : fav.mode === 'companion'
-            ? uiT('mode.companionShort')
-            : '';
+      const charCard = fav.characterId ? charCards.find((c) => c.id === fav.characterId) : null;
+      const userCard = fav.userId ? userCards.find((c) => c.id === fav.userId) : null;
+      const avatarCard = charCard || userCard || null;
+      const effectiveMode = fav.mode || charCard?.defaultMode || '';
+      const modeDot = effectiveMode
+        ? `<span class="fav-dock-mode-dot" data-mode="${escapeHtml(effectiveMode)}" aria-hidden="true">${escapeHtml(
+            effectiveMode === 'immersive' ? uiT('mode.immersiveInitial') : uiT('mode.companionInitial'),
+          )}</span>`
+        : '';
       const applyTitle = escapeHtml(uiT('stage.favApplyTitle', { label: fav.label }));
       const removeAria = escapeHtml(uiT('stage.favRemoveAria', { label: fav.label }));
       const removeTitle = escapeHtml(uiT('stage.favRemoveTitle'));
       return `
-        <div class="fav-pill ${isCurrent ? 'is-current' : ''}">
-          <button type="button" class="fav-apply-btn" data-fav-apply="${escapeHtml(fav.id)}" title="${applyTitle}">
-            <span>${escapeHtml(fav.label)}</span>
-            ${modeTag ? `<span class="fav-mode-tag">${escapeHtml(modeTag)}</span>` : ''}
+        <div class="fav-dock-item ${isCurrent ? 'is-current' : ''}">
+          <button type="button" class="fav-dock-btn" data-fav-apply="${escapeHtml(fav.id)}" title="${applyTitle}">
+            <span class="fav-dock-avatar-wrap">
+              ${renderAvatarCircleHtml(avatarCard, '✦')}
+              ${modeDot}
+            </span>
+            <span class="fav-dock-label">${escapeHtml(fav.label)}</span>
           </button>
-          <button type="button" class="fav-del-btn" data-fav-delete="${escapeHtml(fav.id)}" aria-label="${removeAria}" title="${removeTitle}">×</button>
+          <button type="button" class="fav-dock-del" data-fav-delete="${escapeHtml(fav.id)}" aria-label="${removeAria}" title="${removeTitle}">×</button>
         </div>
       `;
     })
@@ -1847,6 +3295,7 @@ function renderFavoritesBar() {
 
 function renderStageGrid(kind, containerId) {
   const container = $(containerId);
+  if (!container) return;
   const key = kind === 'character' ? 'characterId' : 'userId';
   const selectedVal = getSelectedFieldValue(state.scope, key);
   const cards = getCardsByKind(kind);
@@ -1890,6 +3339,9 @@ function renderStageGrid(kind, containerId) {
       kind === 'character'
         ? `<span class="mini-pill">${escapeHtml(card.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>`
         : '';
+    const marketPill = card.marketSource
+      ? `<span class="mini-pill mini-pill-market">${escapeHtml(uiT('card.marketBadge'))}</span>`
+      : '';
     tiles.push(`
       <button type="button" class="persona-tile ${isSel ? 'is-selected' : ''}" data-bind-kind="${kind}" data-bind-value="${escapeHtml(card.id)}">
         ${isSel ? '<span class="tile-check">✓</span>' : ''}
@@ -1897,7 +3349,7 @@ function renderStageGrid(kind, containerId) {
           ${renderAvatarCircleHtml(card, fallbackGlyph)}
           <div class="tile-title-col">
             <div class="tile-name">${escapeHtml(card.name)}</div>
-            ${modePill ? `<div class="tile-badge-row">${modePill}</div>` : ''}
+            ${modePill || marketPill ? `<div class="tile-badge-row">${modePill}${marketPill}</div>` : ''}
           </div>
         </div>
         <div class="tile-tagline">${escapeHtml(card.tagline || uiT('stage.tileDefaultTagline'))}</div>
@@ -1910,6 +3362,14 @@ function renderStageGrid(kind, containerId) {
 
 function renderStageTab() {
   if (!state.bootstrap) return;
+
+  // Zero-state welcome card when 0 characters AND 0 users
+  const zeroEl = $('stage-zero-state');
+  const isZeroCards = getCardsByKind('character').length === 0 && getCardsByKind('user').length === 0;
+  if (zeroEl) {
+    zeroEl.hidden = !isZeroCards;
+  }
+
   renderFavoritesBar();
 
   // Scope selector state
@@ -1939,27 +3399,23 @@ function renderStageTab() {
   const captionEl = $('scope-caption');
   if (state.scope === 'conversation') {
     if (state.conversationId) {
-      hintEl.textContent = `ID: ${state.conversationId.slice(0, 12)}`;
-      captionEl.textContent = uiT('scope.convCaption');
+      if (hintEl) hintEl.textContent = `ID: ${state.conversationId.slice(0, 12)}`;
+      if (captionEl) captionEl.textContent = uiT('scope.convCaption');
     } else {
-      hintEl.textContent = hasActiveDraft
-        ? uiT('scope.draftHintActive')
-        : uiT('scope.draftHintEmpty');
-      captionEl.textContent = uiT('scope.draftCaption');
+      if (hintEl) hintEl.textContent = hasActiveDraft ? uiT('scope.draftHintActive') : uiT('scope.draftHintEmpty');
+      if (captionEl) captionEl.textContent = uiT('scope.draftCaption');
     }
   } else if (state.scope === 'workspace') {
-    hintEl.textContent = shortPathName(state.workspacePath) || uiT('scope.wsHintEmpty');
-    captionEl.textContent = uiT('scope.wsCaption');
+    if (hintEl) hintEl.textContent = shortPathName(state.workspacePath) || uiT('scope.wsHintEmpty');
+    if (captionEl) captionEl.textContent = uiT('scope.wsCaption');
   } else {
-    hintEl.textContent = uiT('scope.globalHint');
-    captionEl.textContent = uiT('scope.globalCaption');
+    if (hintEl) hintEl.textContent = uiT('scope.globalHint');
+    if (captionEl) captionEl.textContent = uiT('scope.globalCaption');
   }
 
-  // Per-scope playing mode tri-state selector (User decision A3)
+  // Per-scope playing mode selector
   const scopeModeLabelEl = $('scope-mode-label');
-  if (scopeModeLabelEl) {
-    scopeModeLabelEl.textContent = uiT('scope.modeLabel');
-  }
+  if (scopeModeLabelEl) scopeModeLabelEl.textContent = uiT('scope.modeLabel');
   const modeVal = getSelectedFieldValue(state.scope, 'mode');
   const btnScopeInherit = $('btn-scope-mode-inherit');
   const btnScopeCompanion = $('btn-scope-mode-companion');
@@ -1994,21 +3450,26 @@ function renderStageTab() {
     }
   }
 
-  // Scope status hints
   const charVal = getSelectedFieldValue(state.scope, 'characterId');
   const userVal = getSelectedFieldValue(state.scope, 'userId');
-  $('char-scope-status').textContent =
-    charVal === INHERIT_SENTINEL
-      ? uiT('common.inheritParent')
-      : charVal === null
-        ? uiT('common.noCard')
-        : uiT('common.pinned');
-  $('user-scope-status').textContent =
-    userVal === INHERIT_SENTINEL
-      ? uiT('common.inheritParent')
-      : userVal === null
-        ? uiT('common.noCard')
-        : uiT('common.pinned');
+  const charStatusEl = $('char-scope-status');
+  const userStatusEl = $('user-scope-status');
+  if (charStatusEl) {
+    charStatusEl.textContent =
+      charVal === INHERIT_SENTINEL
+        ? uiT('common.inheritParent')
+        : charVal === null
+          ? uiT('common.noCard')
+          : uiT('common.pinned');
+  }
+  if (userStatusEl) {
+    userStatusEl.textContent =
+      userVal === INHERIT_SENTINEL
+        ? uiT('common.inheritParent')
+        : userVal === null
+          ? uiT('common.noCard')
+          : uiT('common.pinned');
+  }
 
   renderStageGrid('character', 'stage-character-grid');
   renderStageGrid('user', 'stage-user-grid');
@@ -2016,29 +3477,43 @@ function renderStageTab() {
   // Pair relationship notes section
   const resolved = state.bootstrap.resolved || {};
   const hasPair = Boolean(resolved.character && resolved.user);
-  $('pair-empty-hint').hidden = hasPair;
-  $('pair-editor-active').hidden = !hasPair;
+  const pairEmpty = $('pair-empty-hint');
+  const pairActive = $('pair-editor-active');
+  if (pairEmpty) pairEmpty.hidden = hasPair;
+  if (pairActive) pairActive.hidden = !hasPair;
   if (hasPair) {
     const label = `${resolved.character.name} × ${resolved.user.name}`;
-    $('pair-summary-badge').textContent = state.pairDraft.trim()
-      ? uiT('pair.written')
-      : uiT('pair.blank');
-    $('pair-active-label').textContent = label;
+    const badgeEl = $('pair-summary-badge');
+    if (badgeEl) badgeEl.textContent = state.pairDraft.trim() ? uiT('pair.written') : uiT('pair.blank');
+    const actLabel = $('pair-active-label');
+    if (actLabel) actLabel.textContent = label;
     const input = $('pair-body-input');
-    if (document.activeElement !== input && input.value !== state.pairDraft) {
+    if (input && document.activeElement !== input && input.value !== state.pairDraft) {
       input.value = state.pairDraft;
     }
-    $('pair-save-status').textContent = state.pairDirty
-      ? uiT('pair.statusUnsaved')
-      : state.bootstrap.pair?.updatedAt
-        ? uiT('pair.statusSaved')
-        : uiT('pair.statusNotCreated');
+    const saveStatus = $('pair-save-status');
+    if (saveStatus) {
+      saveStatus.textContent = state.pairDirty
+        ? uiT('pair.statusUnsaved')
+        : state.bootstrap.pair?.updatedAt
+          ? uiT('pair.statusSaved')
+          : uiT('pair.statusNotCreated');
+    }
   } else {
-    $('pair-summary-badge').textContent = uiT('pair.needBoth');
+    const badgeEl = $('pair-summary-badge');
+    if (badgeEl) badgeEl.textContent = uiT('pair.needBoth');
   }
 }
 
-// ---------------- Rendering: Library Tab ----------------
+// ---------------- Rendering: Cards Tab (List <-> Focus Editor) ----------------
+function renderLibraryTab() {
+  const listView = $('lib-list-view');
+  const editorView = $('lib-editor-view');
+  if (listView) listView.hidden = state.libView !== 'list';
+  if (editorView) editorView.hidden = state.libView !== 'editor';
+  renderLibraryList();
+}
+
 function renderLibraryList() {
   const kindBtns = document.querySelectorAll('[data-lib-kind]');
   for (const btn of kindBtns) {
@@ -2046,6 +3521,7 @@ function renderLibraryList() {
   }
 
   const listEl = $('lib-card-list');
+  if (!listEl) return;
   const cards = getCardsByKind(state.libKind);
   const q = state.libSearch.trim().toLowerCase();
   const filtered = q
@@ -2056,9 +3532,20 @@ function renderLibraryList() {
     : cards;
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `<div class="fav-empty">${escapeHtml(
-      q ? uiT('library.emptySearch') : uiT('library.emptyList'),
-    )}</div>`;
+    if (q) {
+      listEl.innerHTML = `<div class="fav-empty">${escapeHtml(uiT('library.emptySearch'))}</div>`;
+    } else {
+      const isChar = state.libKind === 'character';
+      listEl.innerHTML = `
+        <div class="welcome-zero-card">
+          <p class="welcome-zero-desc">${escapeHtml(isChar ? uiT('zero.libCharDesc') : uiT('zero.libUserDesc'))}</p>
+          <div class="welcome-zero-actions">
+            ${isChar ? `<button type="button" class="btn-primary btn-sm" data-lib-goto-market="1">${escapeHtml(uiT('zero.exploreMarket'))}</button>` : ''}
+            <button type="button" class="${isChar ? 'btn-subtle' : 'btn-primary'} btn-sm" data-lib-create-new="1">${escapeHtml(uiT('zero.createFirst'))}</button>
+          </div>
+        </div>
+      `;
+    }
     return;
   }
 
@@ -2070,6 +3557,13 @@ function renderLibraryList() {
         state.libKind === 'character'
           ? `<span class="mini-pill">${escapeHtml(card.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>`
           : '';
+      const marketPill = card.marketSource
+        ? `<span class="mini-pill mini-pill-market">${escapeHtml(uiT('card.marketBadge'))}</span>`
+        : '';
+      const estTokens = Number.isFinite(Number(card.estimatedTokens))
+        ? Number(card.estimatedTokens)
+        : estimateTokensClient(card.body || '');
+      const lvl = classifyBudgetClient(estTokens);
       return `
         <button type="button" class="lib-item ${isSelected ? 'is-selected' : ''}" data-lib-select="${escapeHtml(card.id)}">
           ${renderAvatarCircleHtml(card, fallbackGlyph)}
@@ -2077,8 +3571,14 @@ function renderLibraryList() {
             <div class="lib-item-title">
               <span>${escapeHtml(card.name)}</span>
               ${modePill}
+              ${marketPill}
             </div>
             <div class="lib-item-sub">${escapeHtml(card.tagline || card.id)}</div>
+          </div>
+          <div class="lib-item-right">
+            <span class="token-dot" data-level="${lvl}"></span>
+            <span>~${estTokens}</span>
+            <span aria-hidden="true">›</span>
           </div>
         </button>
       `;
@@ -2107,8 +3607,11 @@ function guardUnsavedEditor(actionFn) {
   }
   state.editor.confirmDelete = false;
   state.editor.pendingAction = actionFn;
+  state.libView = 'editor';
   if (state.activeTab !== 'library') {
     switchTab('library');
+  } else {
+    renderLibraryTab();
   }
   const delEl = $('editor-delete-confirm');
   if (delEl) delEl.hidden = true;
@@ -2116,7 +3619,7 @@ function guardUnsavedEditor(actionFn) {
   $('editor-unsaved-confirm')?.scrollIntoView?.({ block: 'nearest' });
 }
 
-function loadCardIntoEditor(kind, card) {
+function loadCardIntoEditor(kind, card, { enterEditor = true } = {}) {
   state.editor = {
     kind,
     id: card.id,
@@ -2136,11 +3639,14 @@ function loadCardIntoEditor(kind, card) {
     confirmDelete: false,
     pendingAction: null,
   };
+  if (enterEditor) {
+    state.libView = 'editor';
+  }
   renderEditorForm();
-  renderLibraryList();
+  renderLibraryTab();
 }
 
-function startNewCardEditor(kind) {
+function startNewCardEditor(kind, { enterEditor = true, focusName = true } = {}) {
   state.editor = {
     kind,
     id: '',
@@ -2160,81 +3666,1135 @@ function startNewCardEditor(kind) {
     confirmDelete: false,
     pendingAction: null,
   };
+  if (enterEditor) {
+    state.libView = 'editor';
+  }
   renderEditorForm();
-  renderLibraryList();
-  $('field-card-name')?.focus();
+  renderLibraryTab();
+  if (enterEditor && focusName) {
+    $('field-card-name')?.focus();
+  }
+}
+
+function renderEditorGhostGuide() {
+  const guideEl = $('editor-ghost-guide');
+  if (!guideEl) return;
+  const hasContent = (state.editor.body || '').length > 0;
+  guideEl.classList.toggle('is-hidden', hasContent);
+  const guide = getGhostGuide(state.editor.kind);
+  guideEl.innerHTML =
+    guide.items
+      .map(
+        (item) =>
+          `<div class="ghost-guide-item"><strong>${escapeHtml(item.title)}</strong>: ${escapeHtml(item.body)}</div>`,
+      )
+      .join('') +
+    `<div class="ghost-guide-footer">${escapeHtml(guide.footer)}</div>`;
 }
 
 function updateEditorMetrics() {
   const ed = state.editor;
   const body = ed.body || '';
   const tokens = estimateTokensClient(body);
-  $('editor-body-metric').textContent = uiT('editor.metricBody', { chars: body.length, tokens });
-  $('editor-raw-metric').textContent = uiT('editor.metricRaw', { chars: (ed.rawMarkdown || '').length });
-  $('btn-insert-skeleton').hidden = Boolean(body.trim());
-  $('editor-dirty-dot').hidden = !ed.dirty;
-  $('editor-save-status').textContent = ed.dirty
-    ? uiT('editor.statusDirty')
-    : ed.isNew
-      ? uiT('editor.statusNew')
-      : uiT('editor.statusSynced');
+  const bodyMetric = $('editor-body-metric');
+  const rawMetric = $('editor-raw-metric');
+  const skelBtn = $('btn-insert-skeleton');
+  const dirtyDot = $('editor-dirty-dot');
+  const saveStatus = $('editor-save-status');
+  if (bodyMetric) bodyMetric.textContent = uiT('editor.metricBody', { chars: body.length, tokens });
+  if (rawMetric) rawMetric.textContent = uiT('editor.metricRaw', { chars: (ed.rawMarkdown || '').length });
+  if (skelBtn) skelBtn.hidden = Boolean(body.trim());
+  if (dirtyDot) dirtyDot.hidden = !ed.dirty;
+  if (saveStatus) {
+    saveStatus.textContent = ed.dirty
+      ? uiT('editor.statusDirty')
+      : ed.isNew
+        ? uiT('editor.statusNew')
+        : uiT('editor.statusSynced');
+  }
+  const guideEl = $('editor-ghost-guide');
+  if (guideEl) {
+    guideEl.classList.toggle('is-hidden', body.length > 0);
+  }
 }
 
 function renderEditorForm() {
   const ed = state.editor;
   const isChar = ed.kind === 'character';
 
-  $('editor-kind-tag').textContent = isChar ? uiT('card.characterKind') : uiT('card.userKind');
-  $('editor-id-label').textContent = ed.isNew ? uiT('editor.newCardId') : ed.id;
+  const kindTag = $('editor-kind-tag');
+  const idLabel = $('editor-id-label');
+  if (kindTag) kindTag.textContent = isChar ? uiT('card.characterKind') : uiT('card.userKind');
+  if (idLabel) idLabel.textContent = ed.isNew ? uiT('editor.newCardId') : ed.id;
 
-  // Buttons state
   const rawBtn = $('btn-editor-raw-toggle');
-  rawBtn.classList.toggle('is-active', ed.rawMode);
-  rawBtn.disabled = ed.isNew;
-  $('btn-editor-clone').disabled = ed.isNew;
-  $('btn-editor-delete').disabled = ed.isNew;
+  if (rawBtn) {
+    rawBtn.classList.toggle('is-active', ed.rawMode);
+    rawBtn.disabled = ed.isNew;
+  }
+  const historyBtn = $('btn-editor-history');
+  const shareBtn = $('btn-editor-share');
+  const cloneBtn = $('btn-editor-clone');
+  const deleteBtn = $('btn-editor-delete');
+  if (historyBtn) historyBtn.disabled = ed.isNew;
+  if (shareBtn) shareBtn.disabled = ed.isNew;
+  if (cloneBtn) cloneBtn.disabled = ed.isNew;
+  if (deleteBtn) deleteBtn.disabled = ed.isNew;
 
-  // Inline delete confirm & unsaved draft guard
   const confirmEl = $('editor-delete-confirm');
-  confirmEl.hidden = !ed.confirmDelete || ed.isNew;
-  $('editor-delete-confirm-text').textContent = uiT('editor.deleteConfirm', { name: ed.name || ed.id });
+  if (confirmEl) confirmEl.hidden = !ed.confirmDelete || ed.isNew;
+  const confirmText = $('editor-delete-confirm-text');
+  if (confirmText) confirmText.textContent = uiT('editor.deleteConfirm', { name: ed.name || ed.id });
   renderUnsavedConfirmBanner();
 
-  // Structured vs Raw toggle
-  $('editor-structured-view').hidden = ed.rawMode;
-  $('editor-raw-view').hidden = !ed.rawMode;
+  const structView = $('editor-structured-view');
+  const rawView = $('editor-raw-view');
+  if (structView) structView.hidden = ed.rawMode;
+  if (rawView) rawView.hidden = !ed.rawMode;
 
-  // Avatar preview
-  const previewCard = ed.name || ed.avatar ? { id: ed.id || ed.name, name: ed.name || uiT('avatar.newGlyph'), avatarUrl: ed.avatarUrl, updatedAt: ed.updatedAt } : null;
-  $('editor-avatar-preview').innerHTML = renderAvatarCircleHtml(
-    previewCard,
-    isChar ? uiT('avatar.charGlyph') : uiT('avatar.userGlyph'),
-  );
-  $('btn-clear-avatar').hidden = !ed.avatar;
+  const previewCard =
+    ed.name || ed.avatar
+      ? { id: ed.id || ed.name, name: ed.name || uiT('avatar.newGlyph'), avatarUrl: ed.avatarUrl, updatedAt: ed.updatedAt }
+      : null;
+  const avPreview = $('editor-avatar-preview');
+  if (avPreview) {
+    avPreview.innerHTML = renderAvatarCircleHtml(
+      previewCard,
+      isChar ? uiT('avatar.charGlyph') : uiT('avatar.userGlyph'),
+    );
+  }
+  const clearAvBtn = $('btn-clear-avatar');
+  if (clearAvBtn) clearAvBtn.hidden = !ed.avatar;
   const uploadInput = $('input-avatar-file');
-  uploadInput.disabled = ed.isNew;
-  $('label-avatar-upload').classList.toggle('is-disabled', ed.isNew);
-  $('avatar-upload-hint').textContent = ed.isNew
-    ? uiT('editor.avatarHintNew')
-    : uiT('editor.avatarHint');
+  if (uploadInput) uploadInput.disabled = ed.isNew;
+  const uploadLabel = $('label-avatar-upload');
+  if (uploadLabel) uploadLabel.classList.toggle('is-disabled', ed.isNew);
+  const uploadHint = $('avatar-upload-hint');
+  if (uploadHint) uploadHint.textContent = ed.isNew ? uiT('editor.avatarHintNew') : uiT('editor.avatarHint');
 
-  // Character-only fields
-  $('field-default-mode-wrap').hidden = !isChar;
-  $('field-anchor-wrap').hidden = !isChar;
+  const modeWrap = $('field-default-mode-wrap');
+  const anchorWrap = $('field-anchor-wrap');
+  if (modeWrap) modeWrap.hidden = !isChar;
+  if (anchorWrap) anchorWrap.hidden = !isChar;
 
-  // Field values
-  $('field-card-name').value = ed.name;
-  $('field-card-tagline').value = ed.tagline;
-  $('field-card-default-mode').value = ed.defaultMode;
-  $('field-card-anchor').value = ed.anchor;
-  $('field-card-tags').value = ed.tagsText;
-  $('field-card-body').value = ed.body;
-  $('field-card-raw').value = ed.rawMarkdown;
+  const setVal = (id, v) => {
+    const el = $(id);
+    if (el) el.value = v;
+  };
+  setVal('field-card-name', ed.name);
+  setVal('field-card-tagline', ed.tagline);
+  setVal('field-card-default-mode', ed.defaultMode);
+  setVal('field-card-anchor', ed.anchor);
+  setVal('field-card-tags', ed.tagsText);
+  setVal('field-card-body', ed.body);
+  setVal('field-card-raw', ed.rawMarkdown);
 
+  renderEditorGhostGuide();
   updateEditorMetrics();
 }
 
-// ---------------- Rendering: Journal Tab (Phase 2) ----------------
+// ---------------- Card Backup History Modal (Creative 2) ----------------
+function closeHistoryModal() {
+  state.history.open = false;
+  const modal = $('history-modal');
+  if (modal) modal.hidden = true;
+}
+
+function renderHistoryModal() {
+  const h = state.history;
+  const listEl = $('history-backup-list');
+  const previewBox = $('history-preview-box');
+  const previewLabel = $('history-preview-label');
+  const previewText = $('history-preview-text');
+  const restoreBtn = $('btn-history-restore');
+
+  if (listEl) {
+    if (h.loading) {
+      listEl.innerHTML = `<div class="fav-empty">${escapeHtml(uiT('history.loading'))}</div>`;
+    } else if (h.backups.length === 0) {
+      listEl.innerHTML = `<div class="fav-empty">${escapeHtml(uiT('history.empty'))}</div>`;
+    } else {
+      listEl.innerHTML = h.backups
+        .map((bk) => {
+          const isSel = bk.fileName === h.selectedFile;
+          return `
+            <button type="button" class="history-item ${isSel ? 'is-selected' : ''}" data-backup-file="${escapeHtml(bk.fileName)}">
+              <span class="history-item-time">${escapeHtml(formatDateTime(bk.createdAt || bk.mtimeMs))}</span>
+              <span class="history-item-meta">${escapeHtml(formatBytes(bk.size))}</span>
+            </button>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  if (previewBox) {
+    previewBox.hidden = !h.selectedFile;
+  }
+  if (previewLabel && h.selectedFile) {
+    previewLabel.textContent = h.selectedFile;
+  }
+  if (previewText) {
+    previewText.textContent = h.previewMarkdown || uiT('history.previewLoading');
+  }
+  if (restoreBtn) {
+    restoreBtn.disabled = h.restoring || !h.selectedFile;
+    restoreBtn.textContent = h.restoring ? uiT('history.restoring') : uiT('history.restoreBtn');
+  }
+}
+
+async function openHistoryModal() {
+  const ed = state.editor;
+  if (ed.isNew || !ed.id) return;
+  const modal = $('history-modal');
+  if (!modal) return;
+  state.history = {
+    open: true,
+    loading: true,
+    restoring: false,
+    backups: [],
+    selectedFile: '',
+    previewMarkdown: '',
+  };
+  const subEl = $('history-modal-sub');
+  if (subEl) subEl.textContent = `${ed.name || ed.id} (${ed.id})`;
+  modal.hidden = false;
+  renderHistoryModal();
+
+  try {
+    const res = await postApi('/api/cards/backups', { kind: ed.kind, id: ed.id });
+    state.history.backups = Array.isArray(res.backups) ? res.backups : [];
+    state.history.loading = false;
+    renderHistoryModal();
+    if (state.history.backups.length > 0) {
+      void selectBackupSnapshot(state.history.backups[0].fileName);
+    }
+  } catch (err) {
+    state.history.loading = false;
+    renderHistoryModal();
+    showToast(err?.message || uiT('history.loadFailed'), true);
+  }
+}
+
+async function selectBackupSnapshot(fileName) {
+  const ed = state.editor;
+  if (!fileName || ed.isNew || !ed.id) return;
+  state.history.selectedFile = fileName;
+  state.history.previewMarkdown = '';
+  renderHistoryModal();
+  try {
+    const res = await postApi('/api/cards/backups', {
+      kind: ed.kind,
+      id: ed.id,
+      previewFile: fileName,
+    });
+    if (state.history.selectedFile !== fileName) return;
+    const prev = res.preview;
+    state.history.previewMarkdown =
+      typeof prev === 'string'
+        ? prev
+        : prev?.rawMarkdown || prev?.content || prev?.body || '';
+    renderHistoryModal();
+  } catch (err) {
+    showToast(err?.message || uiT('history.loadFailed'), true);
+  }
+}
+
+async function handleRestoreBackup() {
+  const ed = state.editor;
+  const fileName = state.history.selectedFile;
+  if (ed.isNew || !ed.id || !fileName || state.history.restoring) return;
+  state.history.restoring = true;
+  renderHistoryModal();
+  try {
+    const res = await postApi('/api/cards/restore', {
+      kind: ed.kind,
+      id: ed.id,
+      fileName,
+      conversationId: state.conversationId,
+      workspacePath: state.workspacePath,
+    });
+    if (res.bootstrap) {
+      applyBootstrapData(res.bootstrap, { preservePairDraft: true });
+    } else {
+      await fetchBootstrap({ silent: true });
+    }
+    if (res.card) {
+      loadCardIntoEditor(ed.kind, res.card, { enterEditor: true });
+    }
+    closeHistoryModal();
+    showToast(uiT('history.restoredToast'));
+  } catch (err) {
+    showToast(err?.message || uiT('error.requestFailed', { status: 500 }), true);
+  } finally {
+    state.history.restoring = false;
+    renderHistoryModal();
+  }
+}
+
+// ---------------- Export / Market Submission Modal (Creative 3) ----------------
+function closeShareModal() {
+  state.share.open = false;
+  const modal = $('share-modal');
+  if (modal) modal.hidden = true;
+}
+
+function renderShareModal() {
+  const sh = state.share;
+  const bar = $('share-mode-bar');
+  if (bar && typeof bar.querySelectorAll === 'function') {
+    bar.querySelectorAll('[data-share-tab]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.shareTab === sh.activeTab);
+    });
+  }
+  const mdPane = $('share-pane-markdown');
+  const subPane = $('share-pane-submission');
+  if (mdPane) mdPane.hidden = sh.activeTab !== 'markdown';
+  if (subPane) subPane.hidden = sh.activeTab !== 'submission';
+
+  const b = sh.bundle;
+  if (!b) return;
+  const fnEl = $('share-md-filename');
+  const mdEl = $('share-md-content');
+  const metaEl = $('share-meta-content');
+  const dirEl = $('share-submission-dir');
+  const guideLink = $('link-share-submit-guide');
+
+  if (fnEl) fnEl.textContent = b.suggestedFilename || `card.${b.lang || 'en'}.md`;
+  if (mdEl) mdEl.textContent = b.pureMarkdown || '';
+  if (metaEl) metaEl.textContent = b.metaJson || '';
+  if (dirEl) {
+    dirEl.textContent = b.avatarFilename
+      ? uiT('share.dirHintAvatar', {
+          file: b.suggestedFilename || 'card.md',
+          avatar: b.avatarFilename,
+          dir: b.suggestedDirectory || `cards/characters/${b.id}`,
+        })
+      : uiT('share.dirHint', {
+          file: b.suggestedFilename || 'card.md',
+          dir: b.suggestedDirectory || `cards/characters/${b.id}`,
+        });
+  }
+  if (guideLink) {
+    guideLink.href = sanitizeExternalUrl(b.submitGuideUrl, DEFAULT_SUBMIT_GUIDE_URL);
+  }
+}
+
+async function openShareModal() {
+  const ed = state.editor;
+  if (ed.isNew || !ed.id) return;
+  const modal = $('share-modal');
+  if (!modal) return;
+  state.share = {
+    open: true,
+    loading: true,
+    activeTab: 'markdown',
+    bundle: null,
+  };
+  const subEl = $('share-modal-sub');
+  if (subEl) subEl.textContent = `${ed.name || ed.id} (${ed.id})`;
+  const mdEl = $('share-md-content');
+  if (mdEl) mdEl.textContent = uiT('common.loading');
+  modal.hidden = false;
+  renderShareModal();
+
+  try {
+    const res = await postApi('/api/cards/export-bundle', {
+      kind: ed.kind,
+      id: ed.id,
+      lang: getUiLang(),
+    });
+    state.share.bundle = res.bundle || null;
+    state.share.loading = false;
+    renderShareModal();
+  } catch (err) {
+    state.share.loading = false;
+    showToast(err?.message || uiT('share.loadFailed'), true);
+    closeShareModal();
+  }
+}
+
+// ---------------- Soul Market Tab ----------------
+function normalizeVariantLang(lang) {
+  const s = String(lang || '').trim();
+  if (!s) return '';
+  const l = s.toLowerCase();
+  if (l === 'zh' || l.startsWith('zh-') || l.startsWith('zh_')) return 'zh-CN';
+  if (l === 'ja' || l === 'jp' || l.startsWith('ja-') || l.startsWith('ja_')) return 'ja';
+  if (l === 'en' || l.startsWith('en-') || l.startsWith('en_')) return 'en';
+  return s.replace(/_/g, '-');
+}
+
+function findMatchingCardLang(langs, target) {
+  if (!target || !Array.isArray(langs) || langs.length === 0) return null;
+  const targetLower = String(target).toLowerCase();
+  for (const l of langs) {
+    if (String(l).toLowerCase() === targetLower) return l;
+  }
+  const targetNorm = normalizeVariantLang(target).toLowerCase();
+  for (const l of langs) {
+    if (normalizeVariantLang(l).toLowerCase() === targetNorm) return l;
+  }
+  return null;
+}
+
+function resolveMarketDisplayVariant(card, uiLang, allLanguages) {
+  const langs = Array.isArray(card?.languages) && card.languages.length > 0
+    ? card.languages
+    : Object.keys(card?.variants || {});
+  if (langs.length === 0) return null;
+
+  const direct = findMatchingCardLang(langs, uiLang);
+  if (direct) {
+    return { lang: direct, variant: card.variants?.[direct] || {}, matchedUiLang: true, languages: langs };
+  }
+  if (!allLanguages) return null;
+
+  const order = [...MARKET_FALLBACK_ORDER, ...langs];
+  for (const cand of order) {
+    const found = findMatchingCardLang(langs, cand);
+    if (found) {
+      return { lang: found, variant: card.variants?.[found] || {}, matchedUiLang: false, languages: langs };
+    }
+  }
+  return null;
+}
+
+function getFilteredSortedMarketCards() {
+  const m = state.market;
+  const uiLang = getUiLang();
+  const qTokens = m.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const cat = m.category || 'all';
+  const matched = [];
+
+  for (const card of m.cards) {
+    const display = resolveMarketDisplayVariant(card, uiLang, m.allLanguages);
+    if (!display) continue;
+    if (cat === 'featured') {
+      if (!card.featured && card.tier !== 'official') continue;
+    } else if (cat !== 'all') {
+      if (String(card.category || '').toLowerCase() !== cat) continue;
+    }
+    if (qTokens.length > 0) {
+      const hay = [
+        card.id,
+        card.category,
+        card.tier,
+        display.variant?.name,
+        display.variant?.tagline,
+        display.variant?.summary,
+        card.author?.name,
+        card.author?.github,
+        ...(Array.isArray(card.tags) ? card.tags : []),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!qTokens.every((t) => hay.includes(t))) continue;
+    }
+    matched.push({ card, display });
+  }
+
+  const ts = (iso) => {
+    const n = Date.parse(iso || '');
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  matched.sort((a, b) => {
+    if (m.sort === 'likes') {
+      const diff = (b.card.stats?.likes || 0) - (a.card.stats?.likes || 0);
+      if (diff !== 0) return diff;
+      return ts(b.card.updatedAt) - ts(a.card.updatedAt);
+    }
+    if (m.sort === 'newest') {
+      return ts(b.card.createdAt || b.card.updatedAt) - ts(a.card.createdAt || a.card.updatedAt);
+    }
+    if (m.sort === 'lightweight') {
+      const ta = Number(a.display.variant?.estimatedTokens || 999999);
+      const tb = Number(b.display.variant?.estimatedTokens || 999999);
+      if (ta !== tb) return ta - tb;
+      return (b.card.stats?.likes || 0) - (a.card.stats?.likes || 0);
+    }
+    // recommended: featured/official -> likes -> updatedAt
+    const featA = a.card.featured ? 2 : a.card.tier === 'official' ? 1 : 0;
+    const featB = b.card.featured ? 2 : b.card.tier === 'official' ? 1 : 0;
+    if (featB !== featA) return featB - featA;
+    const likesDiff = (b.card.stats?.likes || 0) - (a.card.stats?.likes || 0);
+    if (likesDiff !== 0) return likesDiff;
+    return ts(b.card.updatedAt) - ts(a.card.updatedAt);
+  });
+
+  return matched;
+}
+
+function renderMarketTabVisibility() {
+  const browseEl = $('market-browse-view');
+  const detailEl = $('market-detail-view');
+  if (browseEl) browseEl.hidden = state.market.view !== 'browse';
+  if (detailEl) detailEl.hidden = state.market.view !== 'detail';
+}
+
+function renderMarketBrowse() {
+  renderMarketTabVisibility();
+  const m = state.market;
+
+  // Offline / stale cache banner
+  const cacheBanner = $('market-cache-banner');
+  const cacheText = $('market-cache-text');
+  if (cacheBanner) {
+    const showCache = Boolean(m.loaded && (m.offline || (m.fromCache && m.stale)));
+    cacheBanner.hidden = !showCache;
+    if (cacheText && showCache) {
+      cacheText.textContent = m.offline ? uiT('market.cacheBannerStale') : uiT('market.cacheBanner');
+    }
+  }
+
+  // Toolbar state
+  const refreshBtn = $('btn-market-refresh');
+  if (refreshBtn) {
+    refreshBtn.disabled = m.loading;
+    refreshBtn.classList.toggle('is-spinning', m.loading);
+  }
+  const allLangBtn = $('btn-market-all-langs');
+  if (allLangBtn) {
+    allLangBtn.classList.toggle('is-active', m.allLanguages);
+    allLangBtn.setAttribute('aria-pressed', m.allLanguages ? 'true' : 'false');
+  }
+  const sortSel = $('market-sort-select');
+  if (sortSel && sortSel.value !== m.sort) {
+    sortSel.value = m.sort;
+  }
+  const catBar = $('market-category-bar');
+  if (catBar && typeof catBar.querySelectorAll === 'function') {
+    catBar.querySelectorAll('[data-market-cat]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.marketCat === m.category);
+    });
+  }
+
+  const listEl = $('market-card-list');
+  if (!listEl) return;
+
+  if (m.loading && m.cards.length === 0) {
+    listEl.innerHTML =
+      '<div class="market-skeleton-card"></div><div class="market-skeleton-card"></div><div class="market-skeleton-card"></div>';
+    return;
+  }
+
+  if (m.error && m.cards.length === 0) {
+    listEl.innerHTML = `
+      <div class="market-empty-card">
+        <div>${escapeHtml(uiT('market.loadError'))}</div>
+        <div class="field-caption">${escapeHtml(m.error)}</div>
+        <button type="button" class="btn-primary btn-xs" data-market-retry="1">${escapeHtml(uiT('common.retry'))}</button>
+      </div>
+    `;
+    return;
+  }
+
+  const rows = getFilteredSortedMarketCards();
+  if (rows.length === 0) {
+    const showAllCta = !m.allLanguages && m.cards.length > 0;
+    listEl.innerHTML = `
+      <div class="market-empty-card">
+        <div>${escapeHtml(showAllCta ? uiT('market.emptyLangFilter') : uiT('market.emptyCatalog'))}</div>
+        ${
+          showAllCta
+            ? `<button type="button" class="btn-primary btn-xs" data-market-enable-all-langs="1">${escapeHtml(uiT('market.showAllLangsBtn'))}</button>`
+            : ''
+        }
+      </div>
+    `;
+    return;
+  }
+
+  const uiLang = getUiLang();
+  listEl.innerHTML = rows
+    .map(({ card, display }) => {
+      const name = display.variant?.name || card.id;
+      const summary = display.variant?.summary || display.variant?.tagline || '';
+      const estTokens = Number(display.variant?.estimatedTokens || 0);
+      const budgetLvl = display.variant?.budgetLevel || classifyBudgetClient(estTokens);
+      const likes = Number(card.stats?.likes || 0);
+      const adoption = card.adoption || {};
+
+      const tierOrAuthor =
+        card.tier === 'official'
+          ? `<span class="mini-pill mini-pill-market">${escapeHtml(uiT('market.officialBadge'))}</span>`
+          : card.author?.github || card.author?.name
+            ? `<span class="market-author-badge">@${escapeHtml(card.author.github || card.author.name)}</span>`
+            : '';
+
+      let statusPill = '';
+      if (adoption.adopted && adoption.hasUpdate) {
+        statusPill = `<span class="mini-pill mini-pill-accent">${escapeHtml(uiT('market.updateBadge', { version: card.version }))}</span>`;
+      } else if (adoption.adopted) {
+        statusPill = `<span class="mini-pill mini-pill-ok">${escapeHtml(uiT('market.adoptedBadge'))}</span>`;
+      }
+
+      const langChips = (display.languages || [])
+        .map((l) => {
+          const isMatched = normalizeVariantLang(l) === uiLang;
+          return `<span class="lang-chip ${isMatched ? 'is-matched' : ''}">${escapeHtml(formatLangChip(l))}</span>`;
+        })
+        .join('');
+
+      return `
+        <button type="button" class="market-card-row" data-market-open="${escapeHtml(card.key)}" data-market-lang="${escapeHtml(display.lang)}">
+          ${renderMarketAvatarHtml(card, name)}
+          <div class="market-card-main">
+            <div class="market-card-head">
+              <span class="market-card-name">${escapeHtml(name)}</span>
+              ${tierOrAuthor}
+              ${statusPill}
+            </div>
+            <div class="market-card-summary">${escapeHtml(summary)}</div>
+            <div class="market-card-foot">
+              <div class="market-lang-pills">${langChips}</div>
+              <div class="market-card-metrics">
+                <span class="market-metric-item">
+                  <svg class="ui-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 10v12" />
+                    <path d="M15 5.88L14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88z" />
+                  </svg>
+                  <span>${likes}</span>
+                </span>
+                <span class="market-metric-item">
+                  <span class="token-dot" data-level="${escapeHtml(budgetLvl)}"></span>
+                  <span>~${estTokens}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </button>
+      `;
+    })
+    .join('');
+}
+
+async function fetchMarketCatalog({ forceRefresh = false, silent = false } = {}) {
+  const m = state.market;
+  if (m.loading) return;
+  m.loading = true;
+  m.error = '';
+  renderMarketBrowse();
+  try {
+    const res = await postApi(
+      '/api/market/catalog',
+      { forceRefresh: Boolean(forceRefresh) },
+      { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
+    );
+    if (res.ok === false) {
+      m.error = res.error || uiT('market.loadError');
+      if (!silent) showToast(m.error, true);
+    } else {
+      m.loaded = true;
+      m.catalog = res.catalog || null;
+      m.cards = Array.isArray(res.cards) ? res.cards : Array.isArray(res.catalog?.cards) ? res.catalog.cards : [];
+      m.fromCache = Boolean(res.fromCache);
+      m.stale = Boolean(res.stale);
+      m.offline = Boolean(res.offline);
+      m.warning = res.warning || '';
+      m.error = '';
+    }
+  } catch (err) {
+    m.error = err?.message || uiT('market.loadError');
+    if (!silent) showToast(m.error, true);
+  } finally {
+    m.loading = false;
+    renderMarketBrowse();
+  }
+}
+
+function renderMarketDetailView() {
+  renderMarketTabVisibility();
+  const m = state.market;
+  const badgesEl = $('market-detail-badges');
+  const contentEl = $('market-detail-content');
+  const actionsEl = $('market-detail-actions');
+  if (!contentEl || !actionsEl) return;
+
+  const catalogCard = m.cards.find((c) => c.key === m.detailKey) || null;
+  const detail = m.detailData;
+  const card = detail?.card || catalogCard;
+
+  if (!card) {
+    contentEl.innerHTML = `<div class="market-empty-card">${escapeHtml(uiT('market.detailLoading'))}</div>`;
+    actionsEl.innerHTML = '';
+    return;
+  }
+
+  const activeLang = detail?.lang || m.detailLang || card.defaultLanguage || 'en';
+  const variant = detail?.variant || card.variants?.[activeLang] || {};
+  const languages = Array.isArray(detail?.languages) && detail.languages.length > 0
+    ? detail.languages
+    : Array.isArray(card.languages) && card.languages.length > 0
+      ? card.languages
+      : [activeLang];
+  const adoption = detail?.adoption || card.adoption || {};
+  const displayName = detail?.parsed?.meta?.name || variant.name || card.id;
+  const tagline = detail?.parsed?.meta?.tagline || variant.tagline || variant.summary || '';
+  const estTokens = Number(detail?.estimatedTokens || variant.estimatedTokens || 0);
+  const budgetLvl = detail?.budgetLevel || variant.budgetLevel || classifyBudgetClient(estTokens);
+  const likes = Number(card.stats?.likes || 0);
+  const discussionUrl = sanitizeExternalUrl(card.stats?.discussionUrl, DEFAULT_DISCUSSIONS_URL);
+  const authorUrl = sanitizeExternalUrl(card.author?.url, card.author?.github ? `https://github.com/${encodeURIComponent(card.author.github)}` : '');
+  const avatarCardObj = { ...card, avatarProxyUrl: detail?.avatarProxyUrl || card.avatarProxyUrl || '' };
+
+  if (badgesEl) {
+    badgesEl.innerHTML = [
+      card.tier === 'official' ? `<span class="mini-pill mini-pill-market">${escapeHtml(uiT('market.officialBadge'))}</span>` : '',
+      `<span class="mini-pill">v${escapeHtml(card.version || '1.0.0')}</span>`,
+      `<span class="mini-pill">${escapeHtml(card.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>`,
+    ]
+      .filter(Boolean)
+      .join('');
+  }
+
+  const authorHtml = card.author?.name || card.author?.github
+    ? authorUrl
+      ? `<a href="${escapeHtml(authorUrl)}" target="_blank" rel="noopener noreferrer">@${escapeHtml(card.author.github || card.author.name)}</a>`
+      : `<span>@${escapeHtml(card.author.github || card.author.name)}</span>`
+    : '';
+
+  const creditParts = [];
+  if (card.license) {
+    creditParts.push(`<div><strong>${escapeHtml(uiT('market.licenseLabel'))}:</strong> ${escapeHtml(card.license)}</div>`);
+  }
+  if (card.avatar?.credit || card.avatar?.creditNote) {
+    const creditText = [card.avatar.credit, card.avatar.creditNote].filter(Boolean).join(' · ');
+    creditParts.push(`<div><strong>${escapeHtml(uiT('market.avatarCreditLabel'))}:</strong> ${escapeHtml(creditText)}</div>`);
+  }
+  if (Array.isArray(card.inspirations) && card.inspirations.length > 0) {
+    const links = card.inspirations
+      .map((insp) => {
+        const safeHref = sanitizeExternalUrl(insp.url);
+        return safeHref
+          ? `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(insp.name)}</a>`
+          : escapeHtml(insp.name);
+      })
+      .join(', ');
+    creditParts.push(`<div><strong>${escapeHtml(uiT('market.inspirationsLabel'))}:</strong> ${links}</div>`);
+  }
+
+  const tagsHtml = Array.isArray(card.tags) && card.tags.length > 0
+    ? `<div class="market-detail-tags">${card.tags.map((t) => `<span class="mini-pill">#${escapeHtml(t)}</span>`).join('')}</div>`
+    : '';
+
+  const langTabsHtml = languages
+    .map(
+      (l) =>
+        `<button type="button" class="cat-pill ${l === activeLang ? 'is-active' : ''}" data-detail-lang="${escapeHtml(l)}">${escapeHtml(formatLangDisplayName(l))}</button>`,
+    )
+    .join('');
+
+  const promptContent = m.detailLoading
+    ? uiT('market.detailLoading')
+    : m.detailError
+      ? m.detailError
+      : detail?.rawMarkdown || detail?.parsed?.body || '';
+
+  contentEl.innerHTML = `
+    <div class="market-detail-hero">
+      <div class="market-detail-profile">
+        ${renderMarketAvatarHtml(avatarCardObj, displayName, 'is-lg')}
+        <div class="market-detail-titles">
+          <h3 class="market-detail-name">${escapeHtml(displayName)}</h3>
+          <div class="market-detail-tagline">${escapeHtml(tagline)}</div>
+          <div class="market-detail-meta-row">
+            ${authorHtml}
+            <span>👍 ${likes}</span>
+            <span class="market-metric-item"><span class="token-dot" data-level="${escapeHtml(budgetLvl)}"></span>~${estTokens} tok</span>
+          </div>
+        </div>
+      </div>
+      ${tagsHtml}
+      ${creditParts.length > 0 ? `<div class="market-detail-credits">${creditParts.join('')}</div>` : ''}
+    </div>
+
+    <div class="market-detail-lang-bar" role="tablist">
+      ${langTabsHtml}
+    </div>
+
+    <div class="market-prompt-card">
+      <div class="editor-mini-bar">
+        <span class="preview-label">${escapeHtml(uiT('market.promptPreview'))}</span>
+        <div class="market-prompt-actions">
+          <button type="button" class="btn-subtle btn-xs" id="btn-market-copy-prompt">${escapeHtml(uiT('common.copy'))}</button>
+          <a class="btn-subtle btn-xs" href="${escapeHtml(discussionUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(uiT('market.upvoteDiscuss'))}</a>
+        </div>
+      </div>
+      <pre class="preview-pre">${escapeHtml(promptContent)}</pre>
+    </div>
+  `;
+
+  // Sticky bottom actions
+  const busy = m.adopting || m.detailLoading;
+  const canCleanUpdate = Boolean(adoption.adopted && adoption.hasUpdate && !adoption.locallyModified);
+  if (canCleanUpdate) {
+    actionsEl.innerHTML = `
+      <button type="button" class="btn-subtle btn-sm" data-market-adopt="bind" ${busy ? 'disabled' : ''}>
+        ${escapeHtml(uiT('market.adoptAndUse'))}
+      </button>
+      <button type="button" class="btn-primary btn-sm" data-market-adopt="update" ${busy ? 'disabled' : ''}>
+        ${escapeHtml(m.adopting ? uiT('market.updating') : uiT('market.updateNow', { version: card.version }))}
+      </button>
+    `;
+  } else {
+    actionsEl.innerHTML = `
+      <button type="button" class="btn-subtle btn-sm" data-market-adopt="library" ${busy ? 'disabled' : ''}>
+        ${escapeHtml(m.adopting ? uiT('market.adopting') : uiT('market.adoptLibrary'))}
+      </button>
+      <button type="button" class="btn-primary btn-sm" data-market-adopt="bind" ${busy ? 'disabled' : ''}>
+        ${escapeHtml(m.adopting ? uiT('market.adopting') : uiT('market.adoptAndUse'))}
+      </button>
+    `;
+  }
+}
+
+async function openMarketDetail(key, preferredLang = '') {
+  const m = state.market;
+  m.view = 'detail';
+  m.detailKey = key;
+  m.detailLang = preferredLang || getUiLang();
+  m.detailData = null;
+  m.detailError = '';
+  m.detailLoading = true;
+  renderMarketDetailView();
+  const scrollEl = $('studio-scroll');
+  if (scrollEl) scrollEl.scrollTop = 0;
+
+  try {
+    const res = await postApi(
+      '/api/market/card-detail',
+      { key, lang: m.detailLang },
+      { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
+    );
+    if (m.detailKey !== key) return;
+    if (res.ok === false) {
+      m.detailError = res.error || uiT('error.requestFailed', { status: 500 });
+    } else {
+      m.detailData = res;
+      if (res.lang) m.detailLang = res.lang;
+    }
+  } catch (err) {
+    if (m.detailKey !== key) return;
+    m.detailError = err?.message || uiT('error.requestFailed', { status: 500 });
+  } finally {
+    if (m.detailKey === key) {
+      m.detailLoading = false;
+      renderMarketDetailView();
+    }
+  }
+}
+
+function openConflictModal(conflictInfo, onResolve) {
+  state.market.conflict = { info: conflictInfo, onResolve };
+  const modal = $('market-conflict-modal');
+  const descEl = $('market-conflict-desc');
+  const copyBtn = $('btn-conflict-copy');
+  if (!modal) return;
+  const localId = conflictInfo.localId || '';
+  const suggested = conflictInfo.suggestedCopyId || `${localId}-2`;
+  const reason = conflictInfo.reason || 'existing_local_card';
+  if (descEl) {
+    if (reason === 'locally_modified') {
+      descEl.textContent = uiT('market.conflictLocallyModified', { id: localId });
+    } else if (reason === 'different_source') {
+      descEl.textContent = uiT('market.conflictDifferentSource', { id: localId });
+    } else {
+      descEl.textContent = uiT('market.conflictExisting', { id: localId });
+    }
+  }
+  if (copyBtn) {
+    copyBtn.textContent = uiT('market.conflictSaveCopy', { id: suggested });
+  }
+  modal.hidden = false;
+}
+
+function closeConflictModal() {
+  state.market.conflict = null;
+  const modal = $('market-conflict-modal');
+  if (modal) modal.hidden = true;
+}
+
+async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy = '', copyId = '' }) {
+  const m = state.market;
+  if (m.adopting) return;
+  m.adopting = true;
+  renderMarketDetailView();
+  try {
+    const res = await postApi(
+      '/api/market/adopt',
+      {
+        key,
+        lang,
+        bindNow: Boolean(bindNow),
+        ...(conflictStrategy ? { conflictStrategy } : {}),
+        ...(copyId ? { copyId } : {}),
+        conversationId: state.conversationId,
+        workspacePath: state.workspacePath,
+      },
+      { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
+    );
+
+    if (res.conflict) {
+      m.adopting = false;
+      renderMarketDetailView();
+      openConflictModal(res, (strategy) => {
+        closeConflictModal();
+        void executeMarketAdopt({
+          key,
+          lang,
+          bindNow,
+          conflictStrategy: strategy,
+          copyId: strategy === 'copy' ? res.suggestedCopyId || '' : '',
+        });
+      });
+      return;
+    }
+
+    if (res.ok === false) {
+      throw new Error(res.error || uiT('error.requestFailed', { status: 400 }));
+    }
+
+    if (res.bootstrap) {
+      applyBootstrapData(res.bootstrap, { preservePairDraft: true });
+    } else {
+      await fetchBootstrap({ silent: true });
+    }
+
+    const cardName = res.card?.name || res.localId || key;
+    if (res.action === 'update') {
+      showToast(uiT('market.updatedToast', { name: cardName, version: res.version || '' }));
+    } else if (bindNow) {
+      showToast(uiT('market.adoptedBoundToast', { name: cardName }));
+    } else {
+      showToast(uiT('market.adoptedToast', { name: cardName }));
+    }
+
+    // Refresh catalog adoption state and detail view
+    void fetchMarketCatalog({ forceRefresh: false, silent: true }).then(() => {
+      if (state.market.view === 'detail' && state.market.detailKey === key) {
+        void openMarketDetail(key, lang);
+      }
+    });
+  } catch (err) {
+    showToast(err?.message || uiT('error.requestFailed', { status: 500 }), true);
+  } finally {
+    m.adopting = false;
+    renderMarketDetailView();
+  }
+}
+
+// ---------------- GitHub URL Preflight Import Modal ----------------
+function openImportModal() {
+  state.market.importModal = {
+    open: true,
+    url: '',
+    loading: false,
+    importing: false,
+    error: '',
+    preflight: null,
+    selectedLang: '',
+  };
+  const modal = $('market-import-modal');
+  const input = $('input-market-import-url');
+  if (input) input.value = '';
+  if (modal) modal.hidden = false;
+  renderImportModal();
+  input?.focus();
+}
+
+function closeImportModal() {
+  state.market.importModal.open = false;
+  const modal = $('market-import-modal');
+  if (modal) modal.hidden = true;
+}
+
+function renderImportModal() {
+  const im = state.market.importModal;
+  const preBtn = $('btn-market-preflight');
+  const errEl = $('market-import-error');
+  const prevEl = $('market-import-preview');
+  const btnLib = $('btn-import-confirm-lib');
+  const btnBind = $('btn-import-confirm-bind');
+
+  if (preBtn) {
+    preBtn.disabled = im.loading || im.importing;
+    preBtn.textContent = im.loading ? uiT('market.preflighting') : uiT('market.preflightBtn');
+  }
+  if (errEl) {
+    errEl.hidden = !im.error;
+    errEl.textContent = im.error || '';
+  }
+
+  const pf = im.preflight;
+  if (!pf) {
+    if (prevEl) {
+      prevEl.hidden = true;
+      prevEl.innerHTML = '';
+    }
+    if (btnLib) btnLib.hidden = true;
+    if (btnBind) btnBind.hidden = true;
+    return;
+  }
+
+  if (prevEl) {
+    prevEl.hidden = false;
+    const warnings = Array.isArray(pf.securityWarnings) ? pf.securityWarnings : [];
+    const securityHtml =
+      warnings.length > 0
+        ? `
+          <div class="security-box ${pf.blocked ? 'is-blocked' : 'is-warn'}">
+            <div class="security-box-title">${escapeHtml(pf.blocked ? uiT('market.securityBlockedTitle') : uiT('market.securityWarnTitle'))}</div>
+            <ul>${warnings.map((w) => `<li>${escapeHtml(w.message || w.code || '')}</li>`).join('')}</ul>
+          </div>
+        `
+        : '';
+
+    const langs = Array.isArray(pf.availableLanguages) ? pf.availableLanguages : [];
+    const langBar =
+      langs.length > 1
+        ? `<div class="market-detail-lang-bar">${langs
+            .map(
+              (l) =>
+                `<button type="button" class="cat-pill ${l === (im.selectedLang || pf.lang) ? 'is-active' : ''}" data-import-lang="${escapeHtml(l)}">${escapeHtml(formatLangDisplayName(l))}</button>`,
+            )
+            .join('')}</div>`
+        : '';
+
+    const conflictNote = pf.existingLocalConflict
+      ? `<div class="field-caption">${escapeHtml(uiT('market.importConflictHint', { id: pf.id }))}</div>`
+      : '';
+
+    const budgetLvl = pf.budgetLevel || classifyBudgetClient(pf.estimatedTokens || 0);
+    prevEl.innerHTML = `
+      <div class="tonal-card">
+        <div class="market-card-head">
+          <span class="market-card-name">${escapeHtml(pf.name || pf.id)}</span>
+          <code class="share-path-pill">${escapeHtml(pf.id)}</code>
+          <span class="mini-pill">${escapeHtml(pf.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>
+          <span class="market-metric-item"><span class="token-dot" data-level="${escapeHtml(budgetLvl)}"></span>~${Number(pf.estimatedTokens || 0)} tok</span>
+        </div>
+        ${pf.tagline ? `<div class="market-detail-tagline">${escapeHtml(pf.tagline)}</div>` : ''}
+        ${conflictNote}
+      </div>
+      ${securityHtml}
+      ${langBar}
+      <pre class="preview-pre history-pre">${escapeHtml(pf.rawMarkdown || pf.body || '')}</pre>
+    `;
+  }
+
+  const canImport = Boolean(pf.ok !== false && !pf.blocked);
+  if (btnLib) {
+    btnLib.hidden = false;
+    btnLib.disabled = !canImport || im.importing || im.loading;
+    btnLib.textContent = im.importing ? uiT('market.importing') : uiT('market.importToLib');
+  }
+  if (btnBind) {
+    btnBind.hidden = false;
+    btnBind.disabled = !canImport || im.importing || im.loading;
+    btnBind.textContent = im.importing ? uiT('market.importing') : uiT('market.importAndUse');
+  }
+}
+
+async function handlePreflightUrl(langOverride = '') {
+  const im = state.market.importModal;
+  const urlInput = $('input-market-import-url');
+  const url = (urlInput ? urlInput.value : im.url).trim();
+  if (!url) {
+    im.error = uiT('market.importUrlRequired');
+    renderImportModal();
+    return;
+  }
+  im.url = url;
+  im.loading = true;
+  im.error = '';
+  if (langOverride) im.selectedLang = langOverride;
+  renderImportModal();
+  try {
+    const res = await postApi(
+      '/api/market/import-url',
+      {
+        url,
+        action: 'preflight',
+        ...(im.selectedLang ? { lang: im.selectedLang } : {}),
+      },
+      { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
+    );
+    if (res.ok === false) {
+      im.preflight = null;
+      im.error = res.error || uiT('error.requestFailed', { status: 400 });
+    } else {
+      im.preflight = res;
+      im.selectedLang = res.lang || im.selectedLang;
+    }
+  } catch (err) {
+    im.preflight = null;
+    im.error = err?.message || uiT('error.requestFailed', { status: 500 });
+  } finally {
+    im.loading = false;
+    renderImportModal();
+  }
+}
+
+async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', copyId = '' } = {}) {
+  const im = state.market.importModal;
+  if (!im.url || !im.preflight || im.preflight.blocked || im.importing) return;
+  im.importing = true;
+  im.error = '';
+  renderImportModal();
+  try {
+    const res = await postApi(
+      '/api/market/import-url',
+      {
+        url: im.url,
+        action: 'import',
+        ...(im.selectedLang ? { lang: im.selectedLang } : {}),
+        ...(conflictStrategy ? { conflictStrategy } : {}),
+        ...(copyId ? { copyId } : {}),
+        bindNow: Boolean(bindNow),
+        conversationId: state.conversationId,
+        workspacePath: state.workspacePath,
+      },
+      { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
+    );
+    if (res.conflict) {
+      im.importing = false;
+      renderImportModal();
+      openConflictModal(res, (strategy) => {
+        closeConflictModal();
+        void handleExecuteUrlImport({
+          bindNow,
+          conflictStrategy: strategy,
+          copyId: strategy === 'copy' ? res.suggestedCopyId || '' : '',
+        });
+      });
+      return;
+    }
+    if (res.ok === false) {
+      im.error = res.error || uiT('error.requestFailed', { status: 400 });
+      renderImportModal();
+      return;
+    }
+    if (res.bootstrap) {
+      applyBootstrapData(res.bootstrap, { preservePairDraft: true });
+    } else {
+      await fetchBootstrap({ silent: true });
+    }
+    const name = res.card?.name || res.localId || im.preflight.name;
+    closeImportModal();
+    showToast(bindNow ? uiT('market.importedBoundToast', { name }) : uiT('market.importedToast', { name }));
+  } catch (err) {
+    im.error = err?.message || uiT('error.requestFailed', { status: 500 });
+    renderImportModal();
+  } finally {
+    im.importing = false;
+    renderImportModal();
+  }
+}
+
+// ---------------- Rendering: Journal Tab ----------------
 function todayIsoDate() {
   const now = new Date();
   const y = now.getFullYear();
@@ -2268,7 +4828,6 @@ function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit =
       j.coreDraft = res.bundle.core?.content || '';
       j.coreDirty = false;
     }
-    // If the entry being edited inline was deleted externally, clear edit state cleanly
     if (j.editingId) {
       const stillExists =
         Array.isArray(res.bundle.journal) && res.bundle.journal.some((e) => e.id === j.editingId);
@@ -2289,7 +4848,7 @@ function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit =
     state.bootstrap.estimatedTokens = res.previewMeta.estimatedTokens;
     state.bootstrap.tokenLevel = res.previewMeta.tokenLevel;
   }
-  renderHeader();
+  renderHeaderAndHero();
   renderJournalTab({ preserveInlineEdit });
 }
 
@@ -2322,28 +4881,22 @@ function renderJournalSelectors() {
   const userSel = $('mem-select-user');
   if (!charSel || !userSel) return;
 
-  const charOptions = [
+  charSel.innerHTML = [
     `<option value="">${escapeHtml(uiT('journal.noCharOption'))}</option>`,
-    ...chars.map(
-      (c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`,
-    ),
-  ];
-  const userOptions = [
+    ...chars.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`),
+  ].join('');
+  userSel.innerHTML = [
     `<option value="">${escapeHtml(uiT('journal.noUserOption'))}</option>`,
-    ...users.map(
-      (u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`,
-    ),
-  ];
-
-  charSel.innerHTML = charOptions.join('');
-  userSel.innerHTML = userOptions.join('');
+    ...users.map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`),
+  ].join('');
   charSel.value = j.characterId || '';
   userSel.value = j.userId || '';
 
   const activeDiffers =
     (j.characterId || '') !== (resolved.characterId || '') ||
     (j.userId || '') !== (resolved.userId || '');
-  $('btn-mem-follow-active').hidden = !j.manualTarget || !activeDiffers;
+  const followBtn = $('btn-mem-follow-active');
+  if (followBtn) followBtn.hidden = !j.manualTarget || !activeDiffers;
 }
 
 function syncInlineJournalDraftFromDom(cardEl) {
@@ -2374,7 +4927,6 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   const j = state.journal;
   const entries = Array.isArray(j.bundle?.journal) ? j.bundle.journal : [];
 
-  // Build unique tags for filter pills
   const tagSet = new Set();
   for (const entry of entries) {
     if (Array.isArray(entry.tags)) {
@@ -2389,20 +4941,25 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   }
 
   const pinnedCount = entries.filter((e) => e.pinned).length;
-  $('mem-journal-count-label').textContent =
-    uiT('journal.countLabel', { count: entries.length }) +
-    (pinnedCount > 0 ? uiT('journal.countPinnedSuffix', { pinned: pinnedCount }) : '');
+  const countLabel = $('mem-journal-count-label');
+  if (countLabel) {
+    countLabel.textContent =
+      uiT('journal.countLabel', { count: entries.length }) +
+      (pinnedCount > 0 ? uiT('journal.countPinnedSuffix', { pinned: pinnedCount }) : '');
+  }
 
   const tagBar = $('journal-tag-bar');
-  const filterPills = [
-    `<button type="button" class="tag-filter-pill ${j.tagFilter === 'all' ? 'is-active' : ''}" data-journal-tag="all">${escapeHtml(uiT('journal.filterAll', { count: entries.length }))}</button>`,
-    `<button type="button" class="tag-filter-pill ${j.tagFilter === '__pinned__' ? 'is-active' : ''}" data-journal-tag="__pinned__">${escapeHtml(uiT('journal.filterPinned', { count: pinnedCount }))}</button>`,
-    ...allTags.map(
-      (tg) =>
-        `<button type="button" class="tag-filter-pill ${j.tagFilter === tg ? 'is-active' : ''}" data-journal-tag="${escapeHtml(tg)}">#${escapeHtml(tg)}</button>`,
-    ),
-  ];
-  tagBar.innerHTML = filterPills.join('');
+  if (tagBar) {
+    const filterPills = [
+      `<button type="button" class="tag-filter-pill ${j.tagFilter === 'all' ? 'is-active' : ''}" data-journal-tag="all">${escapeHtml(uiT('journal.filterAll', { count: entries.length }))}</button>`,
+      `<button type="button" class="tag-filter-pill ${j.tagFilter === '__pinned__' ? 'is-active' : ''}" data-journal-tag="__pinned__">${escapeHtml(uiT('journal.filterPinned', { count: pinnedCount }))}</button>`,
+      ...allTags.map(
+        (tg) =>
+          `<button type="button" class="tag-filter-pill ${j.tagFilter === tg ? 'is-active' : ''}" data-journal-tag="${escapeHtml(tg)}">#${escapeHtml(tg)}</button>`,
+      ),
+    ];
+    tagBar.innerHTML = filterPills.join('');
+  }
 
   const filtered = entries.filter((entry) => {
     if (j.tagFilter === 'all') return true;
@@ -2411,7 +4968,7 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   });
 
   const listEl = $('journal-entry-list');
-  // Protect an active inline journal edit box from background polling / sync refreshes
+  if (!listEl) return;
   if (preserveInlineEdit && j.editingId) {
     const activeEditCard = listEl.querySelector?.('[data-edit-content]')?.closest?.('.journal-card');
     const mountedId = activeEditCard?.dataset?.journalCard || '';
@@ -2513,92 +5070,104 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
 
 function updateMemoryTextMetrics() {
   const j = state.journal;
-  const sharedLen = (j.sharedDraft || '').length;
-  const coreLen = (j.coreDraft || '').length;
-  $('mem-shared-metric').textContent = uiT('editor.metricBody', {
-    chars: sharedLen,
-    tokens: estimateTokensClient(j.sharedDraft),
-  });
-  $('mem-core-metric').textContent = uiT('editor.metricBody', {
-    chars: coreLen,
-    tokens: estimateTokensClient(j.coreDraft),
-  });
-  $('mem-shared-status').textContent = j.sharedDirty
-    ? uiT('editor.statusDirty')
-    : uiT('journal.sharedStatusClean');
-  $('mem-core-status').textContent = j.coreDirty
-    ? uiT('editor.statusDirty')
-    : uiT('journal.coreStatusClean');
+  const sharedMetric = $('mem-shared-metric');
+  const coreMetric = $('mem-core-metric');
+  const sharedStatus = $('mem-shared-status');
+  const coreStatus = $('mem-core-status');
+  if (sharedMetric) {
+    sharedMetric.textContent = uiT('editor.metricBody', {
+      chars: (j.sharedDraft || '').length,
+      tokens: estimateTokensClient(j.sharedDraft),
+    });
+  }
+  if (coreMetric) {
+    coreMetric.textContent = uiT('editor.metricBody', {
+      chars: (j.coreDraft || '').length,
+      tokens: estimateTokensClient(j.coreDraft),
+    });
+  }
+  if (sharedStatus) {
+    sharedStatus.textContent = j.sharedDirty ? uiT('editor.statusDirty') : uiT('journal.sharedStatusClean');
+  }
+  if (coreStatus) {
+    coreStatus.textContent = j.coreDirty ? uiT('editor.statusDirty') : uiT('journal.coreStatusClean');
+  }
 }
 
 function renderJournalTab({ preserveInlineEdit = true } = {}) {
   if (!state.bootstrap) return;
   const j = state.journal;
 
-  // Reflection banner
-  $('journal-reflection-banner').hidden = !j.pendingReflection;
+  const reflBanner = $('journal-reflection-banner');
+  if (reflBanner) reflBanner.hidden = !j.pendingReflection;
 
-  // Target pair selectors
   renderJournalSelectors();
 
-  // Stats line
   const stats = j.bundle?.stats;
   const memEnabled = state.bootstrap.settings?.memoryEnabled !== false;
-  if (!memEnabled) {
-    $('mem-stats-line').textContent = uiT('journal.statsDisabled');
-  } else if (stats) {
-    $('mem-stats-line').textContent = uiT('journal.statsSummary', {
-      shared: stats.sharedChars,
-      core: stats.coreChars,
-      count: stats.journalCount,
-      pinned: stats.pinnedCount,
-    });
-  } else {
-    $('mem-stats-line').textContent = uiT('journal.statsSelectHint');
+  const statsLine = $('mem-stats-line');
+  if (statsLine) {
+    if (!memEnabled) {
+      statsLine.textContent = uiT('journal.statsDisabled');
+    } else if (stats) {
+      statsLine.textContent = uiT('journal.statsSummary', {
+        shared: stats.sharedChars,
+        core: stats.coreChars,
+        count: stats.journalCount,
+        pinned: stats.pinnedCount,
+      });
+    } else {
+      statsLine.textContent = uiT('journal.statsSelectHint');
+    }
   }
 
-  // Subview pills & panels
   document.querySelectorAll('#journal-subview-bar [data-mem-subview]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.memSubview === j.subview);
   });
-  $('mem-view-journal').hidden = j.subview !== 'journal';
-  $('mem-view-core').hidden = j.subview !== 'core';
-  $('mem-view-shared').hidden = j.subview !== 'shared';
+  const vj = $('mem-view-journal');
+  const vc = $('mem-view-core');
+  const vs = $('mem-view-shared');
+  if (vj) vj.hidden = j.subview !== 'journal';
+  if (vc) vc.hidden = j.subview !== 'core';
+  if (vs) vs.hidden = j.subview !== 'shared';
 
   const hasPair = Boolean(j.characterId && j.userId);
   const hasUser = Boolean(j.userId);
   const charName = getCardName('character', j.characterId);
   const userName = getCardName('user', j.userId);
 
-  // Journal subview
-  $('mem-journal-empty-pair').hidden = hasPair;
-  $('mem-journal-active').hidden = !hasPair;
-  $('journal-add-form').hidden = !j.showAddForm || !hasPair;
+  const emptyPairJ = $('mem-journal-empty-pair');
+  const activeJ = $('mem-journal-active');
+  const addForm = $('journal-add-form');
+  if (emptyPairJ) emptyPairJ.hidden = hasPair;
+  if (activeJ) activeJ.hidden = !hasPair;
+  if (addForm) addForm.hidden = !j.showAddForm || !hasPair;
   if (hasPair) {
     renderJournalEntries({ preserveInlineEdit });
   }
 
-  // Core subview
-  $('mem-core-empty-pair').hidden = hasPair;
-  $('mem-core-active').hidden = !hasPair;
+  const emptyPairC = $('mem-core-empty-pair');
+  const activeC = $('mem-core-active');
+  if (emptyPairC) emptyPairC.hidden = hasPair;
+  if (activeC) activeC.hidden = !hasPair;
   if (hasPair) {
-    $('mem-core-pair-label').textContent = uiT('journal.corePairLabel', {
-      char: charName,
-      user: userName,
-    });
+    const coreLabel = $('mem-core-pair-label');
+    if (coreLabel) coreLabel.textContent = uiT('journal.corePairLabel', { char: charName, user: userName });
     const coreInput = $('mem-core-input');
-    if (document.activeElement !== coreInput && coreInput.value !== j.coreDraft) {
+    if (coreInput && document.activeElement !== coreInput && coreInput.value !== j.coreDraft) {
       coreInput.value = j.coreDraft;
     }
   }
 
-  // Shared subview
-  $('mem-shared-empty-user').hidden = hasUser;
-  $('mem-shared-active').hidden = !hasUser;
+  const emptyUserS = $('mem-shared-empty-user');
+  const activeS = $('mem-shared-active');
+  if (emptyUserS) emptyUserS.hidden = hasUser;
+  if (activeS) activeS.hidden = !hasUser;
   if (hasUser) {
-    $('mem-shared-user-label').textContent = uiT('journal.sharedUserLabel', { user: userName });
+    const sharedLabel = $('mem-shared-user-label');
+    if (sharedLabel) sharedLabel.textContent = uiT('journal.sharedUserLabel', { user: userName });
     const sharedInput = $('mem-shared-input');
-    if (document.activeElement !== sharedInput && sharedInput.value !== j.sharedDraft) {
+    if (sharedInput && document.activeElement !== sharedInput && sharedInput.value !== j.sharedDraft) {
       sharedInput.value = j.sharedDraft;
     }
   }
@@ -2710,8 +5279,10 @@ function renderSettingsTab() {
 
   syncLanguageControls();
 
-  $('btn-badge-inline').classList.toggle('is-active', settings.chatBadgeStyle !== 'native_collapsible');
-  $('btn-badge-native').classList.toggle('is-active', settings.chatBadgeStyle === 'native_collapsible');
+  const btnInline = $('btn-badge-inline');
+  const btnNative = $('btn-badge-native');
+  if (btnInline) btnInline.classList.toggle('is-active', settings.chatBadgeStyle !== 'native_collapsible');
+  if (btnNative) btnNative.classList.toggle('is-active', settings.chatBadgeStyle === 'native_collapsible');
 
   const compat = state.bootstrap?.hostCompat || null;
   const noticeEl = $('badge-compat-notice');
@@ -2731,46 +5302,52 @@ function renderSettingsTab() {
 
   renderPillStatus();
 
-  $('setting-reinject-compact').checked = Boolean(settings.reinjectOnCompact);
+  const reinjectEl = $('setting-reinject-compact');
+  if (reinjectEl) reinjectEl.checked = Boolean(settings.reinjectOnCompact);
   const anchorInput = $('setting-periodic-anchor');
-  if (document.activeElement !== anchorInput) {
+  if (anchorInput && document.activeElement !== anchorInput) {
     anchorInput.value = String(settings.periodicAnchorTurns ?? 0);
   }
 
-  $('setting-temporal-awareness').checked = Boolean(settings.temporalAwareness);
+  const temporalEl = $('setting-temporal-awareness');
+  if (temporalEl) temporalEl.checked = Boolean(settings.temporalAwareness);
   const gapInput = $('setting-reunion-gap');
-  if (document.activeElement !== gapInput) {
+  if (gapInput && document.activeElement !== gapInput) {
     gapInput.value = String(settings.reunionGapMinutes ?? 240);
   }
-  $('setting-reunion-row').style.opacity = settings.temporalAwareness ? '1' : '0.5';
-  gapInput.disabled = !settings.temporalAwareness;
+  const reunionRow = $('setting-reunion-row');
+  if (reunionRow && reunionRow.style) reunionRow.style.opacity = settings.temporalAwareness ? '1' : '0.5';
+  if (gapInput) gapInput.disabled = !settings.temporalAwareness;
 
-  $('setting-apply-subagents').checked = Boolean(settings.applyToSubagents);
-  $('setting-data-dir').textContent = state.bootstrap?.dataDir || '~/.gemini/config/agy-soul';
+  const subagentEl = $('setting-apply-subagents');
+  if (subagentEl) subagentEl.checked = Boolean(settings.applyToSubagents);
+  const dataDirEl = $('setting-data-dir');
+  if (dataDirEl) dataDirEl.textContent = state.bootstrap?.dataDir || '~/.gemini/config/agy-soul';
 
-  // Phase 2 Memory Preferences
   const memEnabled = settings.memoryEnabled !== false;
-  $('setting-memory-enabled').checked = memEnabled;
+  const memEnabledEl = $('setting-memory-enabled');
+  if (memEnabledEl) memEnabledEl.checked = memEnabled;
   const maxCharsInput = $('setting-memory-max-chars');
-  if (document.activeElement !== maxCharsInput) {
+  if (maxCharsInput && document.activeElement !== maxCharsInput) {
     maxCharsInput.value = String(settings.memoryMaxChars ?? 3200);
   }
   const recentInput = $('setting-memory-recent-count');
-  if (document.activeElement !== recentInput) {
+  if (recentInput && document.activeElement !== recentInput) {
     recentInput.value = String(settings.memoryRecentJournalCount ?? 5);
   }
   const flashbackInput = $('setting-memory-flashback');
-  flashbackInput.checked = settings.memoryFlashbackEnabled !== false;
+  if (flashbackInput) flashbackInput.checked = settings.memoryFlashbackEnabled !== false;
   const reflectInput = $('setting-reflection-turns');
-  if (document.activeElement !== reflectInput) {
+  if (reflectInput && document.activeElement !== reflectInput) {
     reflectInput.value = String(settings.reflectionSuggestTurns ?? 10);
   }
 
-  $('setting-memory-subcontrols').style.opacity = memEnabled ? '1' : '0.5';
-  maxCharsInput.disabled = !memEnabled;
-  recentInput.disabled = !memEnabled;
-  flashbackInput.disabled = !memEnabled;
-  reflectInput.disabled = !memEnabled;
+  const memSub = $('setting-memory-subcontrols');
+  if (memSub && memSub.style) memSub.style.opacity = memEnabled ? '1' : '0.5';
+  if (maxCharsInput) maxCharsInput.disabled = !memEnabled;
+  if (recentInput) recentInput.disabled = !memEnabled;
+  if (flashbackInput) flashbackInput.disabled = !memEnabled;
+  if (reflectInput) reflectInput.disabled = !memEnabled;
 
   renderUpdateControls();
 }
@@ -2785,57 +5362,14 @@ function renderUpdateControls() {
   const latestVer = status?.latestVersion || '';
   const canAuto = Boolean(status?.canAutoUpdate);
 
-  // Header compact update pill
-  const headerBtn = $('btn-header-update');
-  const headerLabel = $('header-update-label');
-  const headerDot = $('header-update-dot');
-  const headerIcon = $('header-update-icon');
-  if (headerBtn) {
-    headerBtn.disabled = busy;
-    headerBtn.classList.toggle('is-busy', busy);
-    headerBtn.classList.toggle('has-update', hasUpdate && !busy);
-    if (headerIcon) {
-      headerIcon.textContent = applying ? '↻' : hasUpdate ? '↑' : '↻';
-    }
-    if (headerLabel) {
-      if (applying) {
-        headerLabel.textContent = uiT('update.applyingShort');
-        headerLabel.hidden = false;
-      } else if (hasUpdate) {
-        headerLabel.textContent = `v${latestVer}`;
-        headerLabel.hidden = false;
-      } else {
-        headerLabel.textContent = '';
-        headerLabel.hidden = true;
-      }
-    }
-    if (headerDot) {
-      headerDot.hidden = !hasUpdate || busy;
-    }
-    if (applying) {
-      headerBtn.title = uiT('update.tooltipApplying');
-    } else if (checking) {
-      headerBtn.title = uiT('update.tooltipChecking');
-    } else if (hasUpdate) {
-      headerBtn.title = canAuto
-        ? uiT('update.tooltipAvailableAuto', { latest: latestVer, current: curVer })
-        : uiT('update.tooltipAvailableManual', { latest: latestVer, current: curVer });
-    } else {
-      headerBtn.title = curVer
-        ? uiT('update.tooltipCurrent', { current: curVer })
-        : uiT('update.tooltipDefault');
-    }
-  }
-
-  // Settings tab updater card
   const titleEl = $('update-card-title');
-  if (titleEl) {
-    titleEl.textContent = uiT('update.title');
-  }
+  if (titleEl) titleEl.textContent = uiT('update.title');
+
   const badgeEl = $('update-version-badge');
   const detailEl = $('update-status-detail');
   const checkBtn = $('btn-check-update');
   const applyBtn = $('btn-apply-update');
+  const clearDismissBtn = $('btn-clear-dismiss-update');
 
   if (badgeEl) {
     badgeEl.textContent = curVer ? `v${curVer}` : 'v—';
@@ -2889,6 +5423,9 @@ function renderUpdateControls() {
         : uiT('update.btnApply');
     applyBtn.title = canAuto ? '' : status?.reason || uiT('update.detailManualFallback');
   }
+  if (clearDismissBtn) {
+    clearDismissBtn.hidden = !(hasUpdate && status?.dismissed);
+  }
 }
 
 async function handleCheckForUpdates({ silent = false } = {}) {
@@ -2899,7 +5436,10 @@ async function handleCheckForUpdates({ silent = false } = {}) {
     const res = await postApi('/api/update/check', { force: true });
     if (state.bootstrap && res.status) {
       state.bootstrap.updateStatus = res.status;
+      state.lastUpdateFingerprint = updateFingerprint(res.status);
     }
+    state.updateSnoozedVersion = '';
+    renderUpdateBanner();
     renderUpdateControls();
     if (!silent && res.status) {
       if (res.status.updateAvailable && res.status.latestVersion) {
@@ -2920,6 +5460,7 @@ async function handleCheckForUpdates({ silent = false } = {}) {
     if (!silent) showToast(err?.message || uiT('update.toastCheckFailed'), true);
   } finally {
     state.updateChecking = false;
+    renderUpdateBanner();
     renderUpdateControls();
   }
 }
@@ -2937,6 +5478,7 @@ async function handleApplyUpdate() {
     return;
   }
   state.updateApplying = true;
+  renderUpdateBanner();
   renderUpdateControls();
   try {
     const res = await postApi('/api/update/apply', {
@@ -2945,7 +5487,9 @@ async function handleApplyUpdate() {
     });
     if (state.bootstrap && res.status) {
       state.bootstrap.updateStatus = res.status;
+      state.lastUpdateFingerprint = updateFingerprint(res.status);
     }
+    state.forceShowUpdateBanner = false;
     if (res.willRestart) {
       showToast(uiT('update.toastRestarting', { version: res.toVersion || status.latestVersion }));
       setTimeout(() => {
@@ -2964,22 +5508,9 @@ async function handleApplyUpdate() {
     showToast(err?.message || uiT('update.toastApplyFailed'), true);
   } finally {
     state.updateApplying = false;
+    renderUpdateBanner();
     renderUpdateControls();
   }
-}
-
-async function handleHeaderUpdateClick() {
-  const status = state.bootstrap?.updateStatus;
-  if (status?.updateAvailable) {
-    if (status.canAutoUpdate) {
-      await handleApplyUpdate();
-    } else {
-      switchTab('settings');
-      showToast(status.reason || uiT('update.detailManualFallback'), true);
-    }
-    return;
-  }
-  await handleCheckForUpdates();
 }
 
 // ---------------- User Actions ----------------
@@ -3098,9 +5629,7 @@ async function handleScopeModeClick(rawMode) {
     } else {
       await setBinding(state.scope, { mode: val });
       const scopeLabel =
-        state.scope === 'workspace'
-          ? uiT('scopeLabel.workspace')
-          : uiT('scopeLabel.conversation');
+        state.scope === 'workspace' ? uiT('scopeLabel.workspace') : uiT('scopeLabel.conversation');
       const base =
         val === INHERIT_SENTINEL
           ? uiT('toast.scopeModeInherit', { scope: scopeLabel })
@@ -3138,10 +5667,84 @@ async function handleReanchor() {
   }
 }
 
+// ---------------- Visual Soul Volume Meter & Preview Modal (Creative 4) ----------------
+function renderVolumeMeter(breakdown, deliveryStatus, active) {
+  const barEl = $('volume-meter-bar');
+  const legendEl = $('volume-meter-legend');
+  const delPill = $('preview-delivery-pill');
+  const kvPill = $('preview-kv-pill');
+
+  if (delPill) {
+    const ds = deliveryStatus || state.bootstrap?.deliveryStatus || null;
+    delPill.textContent = ds?.label || uiT('header.deliveryDefault');
+    delPill.dataset.tone = ds?.tone || 'muted';
+  }
+  if (kvPill) {
+    const dsState = deliveryStatus?.state || state.bootstrap?.deliveryStatus?.state || 'inactive';
+    if (dsState === 'verified') {
+      kvPill.dataset.kv = 'steady';
+      kvPill.textContent = uiT('preview.kvSteady');
+    } else if (active || dsState === 'pending_inject') {
+      kvPill.dataset.kv = 'pending';
+      kvPill.textContent = uiT('preview.kvPending');
+    } else {
+      kvPill.dataset.kv = 'idle';
+      kvPill.textContent = uiT('preview.kvIdle');
+    }
+  }
+
+  const segments = [
+    { key: 'protocol', label: uiT('preview.segProtocol'), tokens: Number(breakdown?.protocol || 0) },
+    { key: 'character', label: uiT('preview.segCharacter'), tokens: Number(breakdown?.character || 0) },
+    { key: 'user', label: uiT('preview.segUser'), tokens: Number(breakdown?.user || 0) },
+    { key: 'pair', label: uiT('preview.segPair'), tokens: Number(breakdown?.pair || 0) },
+    { key: 'memory', label: uiT('preview.segMemory'), tokens: Number(breakdown?.memory || 0) },
+  ];
+  const sumSegs = segments.reduce((acc, s) => acc + Math.max(0, s.tokens), 0);
+  const total = Math.max(Number(breakdown?.total || 0), sumSegs);
+
+  if (barEl) {
+    if (total <= 0) {
+      barEl.innerHTML = '';
+    } else {
+      barEl.innerHTML = segments
+        .filter((s) => s.tokens > 0)
+        .map((s) => {
+          const pct = ((s.tokens / total) * 100).toFixed(2);
+          return `<span class="volume-bar-seg" data-seg="${s.key}" style="width:${pct}%" title="${escapeHtml(`${s.label}: ~${s.tokens} tok (${Math.round((s.tokens / total) * 100)}%)`)}"></span>`;
+        })
+        .join('');
+    }
+  }
+
+  if (legendEl) {
+    if (total <= 0) {
+      legendEl.innerHTML = `<div class="field-caption">${escapeHtml(uiT('preview.volumeEmpty'))}</div>`;
+    } else {
+      legendEl.innerHTML = segments
+        .map((s) => {
+          const pct = total > 0 ? Math.round((s.tokens / total) * 100) : 0;
+          return `
+            <div class="volume-legend-item">
+              <span class="volume-legend-dot" data-seg="${s.key}"></span>
+              <span>${escapeHtml(s.label)}</span>
+              <span class="volume-legend-val">${s.tokens} (${pct}%)</span>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+}
+
 async function openPreviewModal() {
   const modal = $('preview-modal');
+  if (!modal) return;
   modal.hidden = false;
-  $('preview-modal-metrics').textContent = uiT('preview.compiling');
+  const metricsEl = $('preview-modal-metrics');
+  if (metricsEl) metricsEl.textContent = uiT('preview.compiling');
+  renderVolumeMeter(state.bootstrap?.previewMetrics?.tokenBreakdown || null, state.bootstrap?.deliveryStatus || null, Boolean(state.bootstrap?.resolved?.active));
+
   try {
     const res = await postApi('/api/preview', {
       conversationId: state.conversationId,
@@ -3149,21 +5752,28 @@ async function openPreviewModal() {
     });
     state.lastPreviewPrompt = res.promptText || '';
     const levelLabel = getBudgetLabel(res.tokenLevel);
-    $('preview-modal-metrics').textContent = uiT('preview.metrics', {
-      chars: res.charCount,
-      tokens: res.estimatedTokens,
-      budget: levelLabel,
-    });
-    $('preview-badge-text').textContent = res.badgeMarkdown || '—';
-    $('preview-prompt-text').textContent = res.promptText || uiT('preview.emptyPrompt');
+    if (metricsEl) {
+      metricsEl.textContent = uiT('preview.metrics', {
+        chars: res.charCount,
+        tokens: res.estimatedTokens,
+        budget: levelLabel,
+      });
+    }
+    renderVolumeMeter(res.tokenBreakdown || null, res.deliveryStatus || state.bootstrap?.deliveryStatus || null, Boolean(res.active));
+    const badgeText = $('preview-badge-text');
+    const promptText = $('preview-prompt-text');
+    if (badgeText) badgeText.textContent = res.badgeMarkdown || '—';
+    if (promptText) promptText.textContent = res.promptText || uiT('preview.emptyPrompt');
   } catch (err) {
-    $('preview-modal-metrics').textContent = uiT('preview.failed');
-    $('preview-prompt-text').textContent = err.message;
+    if (metricsEl) metricsEl.textContent = uiT('preview.failed');
+    const promptText = $('preview-prompt-text');
+    if (promptText) promptText.textContent = err.message;
   }
 }
 
 function closePreviewModal() {
-  $('preview-modal').hidden = true;
+  const modal = $('preview-modal');
+  if (modal) modal.hidden = true;
 }
 
 async function handleSavePair() {
@@ -3187,7 +5797,7 @@ async function handleSavePair() {
 async function handleSelectLibraryCard(id) {
   try {
     const res = await postApi('/api/cards/get', { kind: state.libKind, id });
-    loadCardIntoEditor(state.libKind, res.card);
+    loadCardIntoEditor(state.libKind, res.card, { enterEditor: true });
   } catch (err) {
     showToast(err.message, true);
   }
@@ -3249,7 +5859,7 @@ async function handleSaveCard() {
     }
 
     const res = await postApi('/api/cards/save', payload);
-    loadCardIntoEditor(ed.kind, res.card);
+    loadCardIntoEditor(ed.kind, res.card, { enterEditor: state.libView === 'editor' });
     await fetchBootstrap({ silent: true });
     showToast(uiT('toast.cardSaved'));
     return true;
@@ -3296,7 +5906,7 @@ async function handleCloneCard() {
       };
     }
     const res = await postApi('/api/cards/save', payload);
-    loadCardIntoEditor(ed.kind, res.card);
+    loadCardIntoEditor(ed.kind, res.card, { enterEditor: true });
     await fetchBootstrap({ silent: true });
     showToast(uiT('toast.cardCloned', { name: res.card.name }));
   } catch (err) {
@@ -3310,12 +5920,14 @@ async function handleConfirmDeleteCard() {
   try {
     await postApi('/api/cards/delete', { kind: ed.kind, id: ed.id });
     state.editor.confirmDelete = false;
+    state.editor.dirty = false;
+    state.libView = 'list';
     await fetchBootstrap({ silent: true });
     const remaining = getCardsByKind(state.libKind);
     if (remaining.length > 0) {
-      loadCardIntoEditor(state.libKind, remaining[0]);
+      loadCardIntoEditor(state.libKind, remaining[0], { enterEditor: false });
     } else {
-      startNewCardEditor(state.libKind);
+      startNewCardEditor(state.libKind, { enterEditor: false, focusName: false });
     }
     showToast(uiT('toast.cardDeleted'));
   } catch (err) {
@@ -3388,10 +6000,17 @@ async function saveSettingsPatch(patch) {
     if (isLangChange) {
       state.lastRenderedLang = getUiLang();
       applyStaticI18n();
-      renderHeader();
+      renderHeaderAndHero();
+      renderUpdateBanner();
       renderStageTab();
-      renderLibraryList();
+      renderLibraryTab();
       renderEditorForm();
+      if (state.market.loaded) {
+        renderMarketBrowse();
+        if (state.market.view === 'detail' && state.market.detailData) {
+          renderMarketDetailView();
+        }
+      }
       renderJournalTab();
       renderSettingsTab();
     } else {
@@ -3410,14 +6029,10 @@ async function saveSettingsPatch(patch) {
 }
 
 async function handleSetLanguage(nextLang) {
-  const target = nextLang === 'zh-CN' ? 'zh-CN' : 'en';
+  setLanguagePopoverOpen(false);
+  const target = normalizeUiLang(nextLang);
   if (target === getUiLang() && state.bootstrap?.settings?.language === target) return;
   await saveSettingsPatch({ language: target });
-}
-
-async function handleToggleLanguage() {
-  const nextLang = getUiLang() === 'zh-CN' ? 'en' : 'zh-CN';
-  await saveSettingsPatch({ language: nextLang });
 }
 
 function insertTextAtCursor(textarea, text) {
@@ -3433,7 +6048,8 @@ function insertTextAtCursor(textarea, text) {
   textarea.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function switchTab(tabName) {
+function switchTab(rawTabName) {
+  const tabName = normalizeTabName(rawTabName) || 'stage';
   state.activeTab = tabName;
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     const active = btn.dataset.tab === tabName;
@@ -3445,13 +6061,20 @@ function switchTab(tabName) {
     panel.hidden = !active;
     panel.classList.toggle('is-active', active);
   });
-  if (tabName === 'journal') {
+  if (tabName === 'market') {
+    if (!state.market.loaded && !state.market.loading) {
+      void fetchMarketCatalog({ forceRefresh: false });
+    } else {
+      renderMarketBrowse();
+    }
+  } else if (tabName === 'journal') {
     void fetchMemoryBundle({ silent: true, preserveDrafts: true });
   } else if (tabName === 'settings') {
     void refreshPillStatus({ action: 'status', silent: true });
   }
 }
 
+// ---------------- Journal Actions ----------------
 async function handleSaveSharedMemory() {
   const j = state.journal;
   if (!j.userId) return;
@@ -3591,29 +6214,62 @@ async function handleDismissReflection() {
 // ---------------- Event Wiring ----------------
 function bindEvents() {
   // Tabs
-  document.querySelector('.tab-bar').addEventListener('click', (e) => {
-    const btn = e.target.closest('.tab-btn');
-    if (btn && btn.dataset.tab) {
+  document.querySelector('.tab-bar')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('.tab-btn');
+    if (btn && btn.dataset?.tab) {
       switchTab(btn.dataset.tab);
     }
   });
 
+  // Language Popover
+  $('btn-lang-toggle')?.addEventListener('click', (e) => {
+    e?.stopPropagation?.();
+    setLanguagePopoverOpen(!state.langPopoverOpen);
+  });
+  $('lang-popover')?.addEventListener('click', (e) => {
+    const opt = e.target?.closest?.('[data-lang-choice]');
+    if (opt && opt.dataset?.langChoice) {
+      void handleSetLanguage(opt.dataset.langChoice);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (state.langPopoverOpen && !e.target?.closest?.('#lang-popover-wrap')) {
+      setLanguagePopoverOpen(false);
+    }
+  });
+
   // Bootstrap error retry
-  $('btn-retry-bootstrap').addEventListener('click', () => {
+  $('btn-retry-bootstrap')?.addEventListener('click', () => {
     state.bootstrapError = '';
     renderBootstrapError();
     void fetchBootstrap({ silent: false });
   });
 
-  // Top Status Console Actions
-  $('btn-lang-toggle')?.addEventListener('click', () => void handleToggleLanguage());
-  $('btn-open-preview').addEventListener('click', () => void openPreviewModal());
-  $('btn-close-preview').addEventListener('click', closePreviewModal);
-  $('btn-done-preview').addEventListener('click', closePreviewModal);
-  $('preview-modal').addEventListener('click', (e) => {
+  // Update Banner actions
+  $('btn-banner-apply-update')?.addEventListener('click', () => void handleApplyUpdate());
+  $('btn-banner-snooze')?.addEventListener('click', () => {
+    state.updateSnoozedVersion = state.bootstrap?.updateStatus?.latestVersion || '';
+    state.forceShowUpdateBanner = false;
+    renderUpdateBanner();
+  });
+  $('btn-banner-dismiss')?.addEventListener('click', () => void handleDismissUpdate({ clear: false }));
+
+  // Zero-state welcome CTAs
+  $('btn-zero-explore-market')?.addEventListener('click', () => switchTab('market'));
+  $('btn-zero-create-card')?.addEventListener('click', () => {
+    state.libKind = 'character';
+    switchTab('library');
+    startNewCardEditor('character', { enterEditor: true, focusName: true });
+  });
+
+  // Preview Modal (Visual Soul Volume Meter)
+  $('btn-open-preview')?.addEventListener('click', () => void openPreviewModal());
+  $('btn-close-preview')?.addEventListener('click', closePreviewModal);
+  $('btn-done-preview')?.addEventListener('click', closePreviewModal);
+  $('preview-modal')?.addEventListener('click', (e) => {
     if (e.target === $('preview-modal')) closePreviewModal();
   });
-  $('btn-copy-preview').addEventListener('click', async () => {
+  $('btn-copy-preview')?.addEventListener('click', async () => {
     if (!state.lastPreviewPrompt) {
       showToast(uiT('toast.noPromptToCopy'));
       return;
@@ -3622,27 +6278,29 @@ function bindEvents() {
     showToast(ok ? uiT('toast.previewCopied') : uiT('common.copyFailed'), !ok);
   });
 
-  $('btn-mode-companion').addEventListener('click', () => void handleModeSwitch('companion'));
-  $('btn-mode-immersive').addEventListener('click', () => void handleModeSwitch('immersive'));
-  $('btn-toggle-pause').addEventListener('click', () => void handlePauseToggle());
-  $('btn-reanchor').addEventListener('click', () => void handleReanchor());
+  // Hero Console Actions
+  $('btn-mode-companion')?.addEventListener('click', () => void handleModeSwitch('companion'));
+  $('btn-mode-immersive')?.addEventListener('click', () => void handleModeSwitch('immersive'));
+  $('btn-toggle-pause')?.addEventListener('click', () => void handlePauseToggle());
+  $('btn-reanchor')?.addEventListener('click', () => void handleReanchor());
 
-  // Favorites Quick Bar (A5)
-  $('btn-start-add-favorite').addEventListener('click', () => {
+  // Avatar Quick-Switch Dock (Favorites)
+  $('btn-start-add-favorite')?.addEventListener('click', () => {
     const resolved = state.bootstrap?.resolved || {};
     const names = [resolved.character?.name, resolved.user?.name].filter(Boolean);
     const bar = $('favorite-add-bar');
     const input = $('input-favorite-label');
-    input.value = names.length > 0 ? names.join(' × ') : uiT('common.vanillaAgy');
-    bar.hidden = false;
-    input.focus();
-    input.select();
+    if (input) input.value = names.length > 0 ? names.join(' × ') : uiT('common.vanillaAgy');
+    if (bar) bar.hidden = false;
+    input?.focus();
+    input?.select();
   });
-  $('btn-cancel-add-favorite').addEventListener('click', () => {
-    $('favorite-add-bar').hidden = true;
+  $('btn-cancel-add-favorite')?.addEventListener('click', () => {
+    const bar = $('favorite-add-bar');
+    if (bar) bar.hidden = true;
   });
   const submitFavorite = async () => {
-    const label = $('input-favorite-label').value.trim();
+    const label = ($('input-favorite-label')?.value || '').trim();
     const resolved = state.bootstrap?.resolved || {};
     if (!label) {
       showToast(uiT('toast.favLabelRequired'), true);
@@ -3660,25 +6318,27 @@ function bindEvents() {
           mode: resolved.characterId ? resolved.mode : null,
         },
       });
-      $('favorite-add-bar').hidden = true;
+      const bar = $('favorite-add-bar');
+      if (bar) bar.hidden = true;
       applyBootstrapData(data, { preservePairDraft: true });
       showToast(uiT('toast.favAdded', { label }));
     } catch (err) {
       showToast(err.message, true);
     }
   };
-  $('btn-confirm-add-favorite').addEventListener('click', () => void submitFavorite());
-  $('input-favorite-label').addEventListener('keydown', (e) => {
+  $('btn-confirm-add-favorite')?.addEventListener('click', () => void submitFavorite());
+  $('input-favorite-label')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       void submitFavorite();
     } else if (e.key === 'Escape') {
-      $('favorite-add-bar').hidden = true;
+      const bar = $('favorite-add-bar');
+      if (bar) bar.hidden = true;
     }
   });
 
-  $('favorites-bar').addEventListener('click', async (e) => {
-    const applyBtn = e.target.closest('[data-fav-apply]');
+  $('favorites-bar')?.addEventListener('click', async (e) => {
+    const applyBtn = e.target?.closest?.('[data-fav-apply]');
     if (applyBtn) {
       try {
         const targetScope = isDraftScope() ? 'draft' : state.scope;
@@ -3697,7 +6357,7 @@ function bindEvents() {
       }
       return;
     }
-    const delBtn = e.target.closest('[data-fav-delete]');
+    const delBtn = e.target?.closest?.('[data-fav-delete]');
     if (delBtn) {
       try {
         const data = await postApi('/api/favorites/save', {
@@ -3715,26 +6375,22 @@ function bindEvents() {
   });
 
   // Scope Selector
-  $('scope-selector').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-scope]');
+  $('scope-selector')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-scope]');
     if (!btn || btn.disabled) return;
     state.scope = btn.dataset.scope;
     renderStageTab();
   });
-
-  // Clear New-Chat Draft
-  $('btn-clear-draft').addEventListener('click', () => void handleClearDraft());
-
-  // Per-Scope Playing Mode Selector
-  $('scope-mode-selector').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-scope-mode]');
+  $('btn-clear-draft')?.addEventListener('click', () => void handleClearDraft());
+  $('scope-mode-selector')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-scope-mode]');
     if (!btn || btn.disabled) return;
     void handleScopeModeClick(btn.dataset.scopeMode);
   });
 
   // Stage Persona Tile Selection
   const handleStageGridClick = async (e) => {
-    const tile = e.target.closest('.persona-tile');
+    const tile = e.target?.closest?.('.persona-tile');
     if (!tile) return;
     const kind = tile.dataset.bindKind;
     const rawVal = tile.dataset.bindValue;
@@ -3753,59 +6409,73 @@ function bindEvents() {
       showToast(err.message, true);
     }
   };
-  $('stage-character-grid').addEventListener('click', (e) => void handleStageGridClick(e));
-  $('stage-user-grid').addEventListener('click', (e) => void handleStageGridClick(e));
+  $('stage-character-grid')?.addEventListener('click', (e) => void handleStageGridClick(e));
+  $('stage-user-grid')?.addEventListener('click', (e) => void handleStageGridClick(e));
 
   // Pair Relationship Notes
-  $('pair-body-input').addEventListener('input', (e) => {
+  $('pair-body-input')?.addEventListener('input', (e) => {
     state.pairDraft = e.target.value;
     state.pairDirty = true;
-    $('pair-save-status').textContent = uiT('pair.statusUnsaved');
+    const st = $('pair-save-status');
+    if (st) st.textContent = uiT('pair.statusUnsaved');
   });
-  $('btn-save-pair').addEventListener('click', () => void handleSavePair());
+  $('btn-save-pair')?.addEventListener('click', () => void handleSavePair());
 
-  // Macro Insert Buttons (shared by Pair & Card editors)
+  // Macro Insert Buttons
   document.addEventListener('click', (e) => {
-    const chip = e.target.closest('[data-insert-text]');
+    const chip = e.target?.closest?.('[data-insert-text]');
     if (!chip) return;
     const target = chip.dataset.insertTarget === 'pair' ? $('pair-body-input') : $('field-card-body');
     insertTextAtCursor(target, chip.dataset.insertText);
   });
 
-  // Library Kind Switch & Search & New (guarded against unsaved editor changes)
+  // Cards Tab: List View <-> Focus Editor View
   document.querySelectorAll('[data-lib-kind]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const nextKind = btn.dataset.libKind;
       if (nextKind === state.libKind) return;
       guardUnsavedEditor(() => {
         state.libKind = nextKind;
-        const list = getCardsByKind(nextKind);
-        if (list.length > 0) {
-          loadCardIntoEditor(nextKind, list[0]);
-        } else {
-          startNewCardEditor(nextKind);
-        }
+        state.libView = 'list';
+        renderLibraryTab();
       });
     });
   });
 
-  $('lib-search-input').addEventListener('input', (e) => {
+  $('lib-search-input')?.addEventListener('input', (e) => {
     state.libSearch = e.target.value;
     renderLibraryList();
   });
 
-  $('btn-lib-new').addEventListener('click', () => {
-    guardUnsavedEditor(() => startNewCardEditor(state.libKind));
+  $('btn-lib-new')?.addEventListener('click', () => {
+    guardUnsavedEditor(() => startNewCardEditor(state.libKind, { enterEditor: true, focusName: true }));
   });
 
-  $('lib-card-list').addEventListener('click', (e) => {
-    const item = e.target.closest('[data-lib-select]');
+  $('lib-card-list')?.addEventListener('click', (e) => {
+    if (e.target?.closest?.('[data-lib-goto-market]')) {
+      switchTab('market');
+      return;
+    }
+    if (e.target?.closest?.('[data-lib-create-new]')) {
+      guardUnsavedEditor(() => startNewCardEditor(state.libKind, { enterEditor: true, focusName: true }));
+      return;
+    }
+    const item = e.target?.closest?.('[data-lib-select]');
     if (!item) return;
     const targetId = item.dataset.libSelect;
     if (!state.editor.isNew && state.editor.kind === state.libKind && state.editor.id === targetId) {
+      state.libView = 'editor';
+      renderLibraryTab();
       return;
     }
     guardUnsavedEditor(() => handleSelectLibraryCard(targetId));
+  });
+
+  $('btn-editor-back')?.addEventListener('click', () => {
+    guardUnsavedEditor(() => {
+      state.libView = 'list';
+      renderLibraryTab();
+    });
   });
 
   // Unsaved Draft Confirmation Actions
@@ -3824,12 +6494,12 @@ function bindEvents() {
       void nextAction();
     }
   });
-  $('btn-unsaved-cancel')?.addEventListener('click', () => {
-    clearEditorPendingAction();
-  });
+  $('btn-unsaved-cancel')?.addEventListener('click', () => clearEditorPendingAction());
 
-  // Editor Toolbar Actions
-  $('btn-editor-raw-toggle').addEventListener('click', () => {
+  // Editor Toolbar Actions (History, Share, Raw, Clone, Delete)
+  $('btn-editor-history')?.addEventListener('click', () => void openHistoryModal());
+  $('btn-editor-share')?.addEventListener('click', () => void openShareModal());
+  $('btn-editor-raw-toggle')?.addEventListener('click', () => {
     if (state.editor.isNew) return;
     if (state.editor.dirty) {
       showToast(uiT('toast.saveBeforeRawToggle'), true);
@@ -3838,78 +6508,237 @@ function bindEvents() {
     state.editor.rawMode = !state.editor.rawMode;
     renderEditorForm();
   });
-  $('btn-editor-clone').addEventListener('click', () => void handleCloneCard());
-  $('btn-editor-delete').addEventListener('click', () => {
+  $('btn-editor-clone')?.addEventListener('click', () => void handleCloneCard());
+  $('btn-editor-delete')?.addEventListener('click', () => {
     if (state.editor.isNew) return;
     state.editor.confirmDelete = !state.editor.confirmDelete;
     renderEditorForm();
   });
-  $('btn-cancel-delete').addEventListener('click', () => {
+  $('btn-cancel-delete')?.addEventListener('click', () => {
     state.editor.confirmDelete = false;
     renderEditorForm();
   });
-  $('btn-confirm-delete').addEventListener('click', () => void handleConfirmDeleteCard());
+  $('btn-confirm-delete')?.addEventListener('click', () => void handleConfirmDeleteCard());
+
+  // History Modal events
+  $('btn-close-history')?.addEventListener('click', closeHistoryModal);
+  $('btn-done-history')?.addEventListener('click', closeHistoryModal);
+  $('history-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('history-modal')) closeHistoryModal();
+  });
+  $('history-backup-list')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-backup-file]');
+    if (btn && btn.dataset?.backupFile) {
+      void selectBackupSnapshot(btn.dataset.backupFile);
+    }
+  });
+  $('btn-history-restore')?.addEventListener('click', () => void handleRestoreBackup());
+
+  // Share Modal events
+  $('btn-close-share')?.addEventListener('click', closeShareModal);
+  $('btn-done-share')?.addEventListener('click', closeShareModal);
+  $('share-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('share-modal')) closeShareModal();
+  });
+  $('share-mode-bar')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-share-tab]');
+    if (!btn || !btn.dataset?.shareTab) return;
+    state.share.activeTab = btn.dataset.shareTab;
+    renderShareModal();
+  });
+  const copyShareMd = async () => {
+    const text = state.share.bundle?.pureMarkdown || '';
+    if (!text) return;
+    const ok = await copyText(text);
+    showToast(ok ? uiT('share.copiedMd') : uiT('common.copyFailed'), !ok);
+  };
+  $('btn-share-copy-md')?.addEventListener('click', () => void copyShareMd());
+  $('btn-share-copy-md-alt')?.addEventListener('click', () => void copyShareMd());
+  $('btn-share-copy-meta')?.addEventListener('click', async () => {
+    const text = state.share.bundle?.metaJson || '';
+    if (!text) return;
+    const ok = await copyText(text);
+    showToast(ok ? uiT('share.copiedMeta') : uiT('common.copyFailed'), !ok);
+  });
 
   // Avatar Upload & Clear
-  $('input-avatar-file').addEventListener('change', (e) => {
+  $('input-avatar-file')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (file) void handleAvatarUpload(file);
   });
-  $('btn-clear-avatar').addEventListener('click', () => void handleClearAvatar());
+  $('btn-clear-avatar')?.addEventListener('click', () => void handleClearAvatar());
 
-  // Structured Editor Fields (update draft without re-rendering textarea!)
-  $('field-card-name').addEventListener('input', (e) => {
+  // Structured Editor Fields
+  $('field-card-name')?.addEventListener('input', (e) => {
     state.editor.name = e.target.value;
     state.editor.dirty = true;
     updateEditorMetrics();
   });
-  $('field-card-tagline').addEventListener('input', (e) => {
+  $('field-card-tagline')?.addEventListener('input', (e) => {
     state.editor.tagline = e.target.value;
     state.editor.dirty = true;
     updateEditorMetrics();
   });
-  $('field-card-default-mode').addEventListener('change', (e) => {
+  $('field-card-default-mode')?.addEventListener('change', (e) => {
     state.editor.defaultMode = e.target.value;
     state.editor.dirty = true;
     updateEditorMetrics();
   });
-  $('field-card-anchor').addEventListener('input', (e) => {
+  $('field-card-anchor')?.addEventListener('input', (e) => {
     state.editor.anchor = e.target.value;
     state.editor.dirty = true;
     updateEditorMetrics();
   });
-  $('field-card-tags').addEventListener('input', (e) => {
+  $('field-card-tags')?.addEventListener('input', (e) => {
     state.editor.tagsText = e.target.value;
     state.editor.dirty = true;
     updateEditorMetrics();
   });
-  $('field-card-body').addEventListener('input', (e) => {
+  $('field-card-body')?.addEventListener('input', (e) => {
     state.editor.body = e.target.value;
     state.editor.dirty = true;
     updateEditorMetrics();
   });
-  $('field-card-raw').addEventListener('input', (e) => {
+  $('field-card-raw')?.addEventListener('input', (e) => {
     state.editor.rawMarkdown = e.target.value;
     state.editor.dirty = true;
     updateEditorMetrics();
   });
 
-  // Optional Inspiration Skeleton (only visible when body is empty)
-  $('btn-insert-skeleton').addEventListener('click', () => {
+  $('btn-insert-skeleton')?.addEventListener('click', () => {
     const skeleton = getCardSkeleton(state.editor.kind);
     const ta = $('field-card-body');
-    ta.value = skeleton;
+    if (ta) ta.value = skeleton;
     state.editor.body = skeleton;
     state.editor.dirty = true;
     updateEditorMetrics();
-    ta.focus();
+    ta?.focus();
   });
 
-  $('btn-save-card').addEventListener('click', () => void handleSaveCard());
+  $('btn-save-card')?.addEventListener('click', () => void handleSaveCard());
 
-  // Global Ctrl/Cmd + S shortcut inside Library, Stage pair, and Journal editors
-  // Ctrl/Cmd + S shortcut (always prevent browser Save Page dialog inside Soul Studio)
+  // Soul Market Events
+  $('market-search-input')?.addEventListener('input', (e) => {
+    state.market.search = e.target.value;
+    renderMarketBrowse();
+  });
+  $('btn-market-refresh')?.addEventListener('click', () => void fetchMarketCatalog({ forceRefresh: true }));
+  $('btn-market-retry')?.addEventListener('click', () => void fetchMarketCatalog({ forceRefresh: true }));
+  $('btn-market-open-import')?.addEventListener('click', openImportModal);
+  $('btn-market-all-langs')?.addEventListener('click', () => {
+    state.market.allLanguages = !state.market.allLanguages;
+    renderMarketBrowse();
+  });
+  $('market-sort-select')?.addEventListener('change', (e) => {
+    state.market.sort = e.target.value || 'recommended';
+    renderMarketBrowse();
+  });
+  $('market-category-bar')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-market-cat]');
+    if (!btn || !btn.dataset?.marketCat) return;
+    state.market.category = btn.dataset.marketCat;
+    renderMarketBrowse();
+  });
+
+  // Safe avatar fallback on broken market proxy image (capture phase, no inline onerror)
+  const handleBrokenMarketImg = (e) => {
+    if (e.target && e.target.tagName === 'IMG') {
+      e.target.hidden = true;
+    }
+  };
+  $('market-card-list')?.addEventListener('error', handleBrokenMarketImg, true);
+  $('market-detail-content')?.addEventListener('error', handleBrokenMarketImg, true);
+
+  $('market-card-list')?.addEventListener('click', (e) => {
+    if (e.target?.closest?.('[data-market-retry]')) {
+      void fetchMarketCatalog({ forceRefresh: true });
+      return;
+    }
+    if (e.target?.closest?.('[data-market-enable-all-langs]')) {
+      state.market.allLanguages = true;
+      renderMarketBrowse();
+      return;
+    }
+    const row = e.target?.closest?.('[data-market-open]');
+    if (row && row.dataset?.marketOpen) {
+      void openMarketDetail(row.dataset.marketOpen, row.dataset.marketLang || getUiLang());
+    }
+  });
+
+  $('btn-market-detail-back')?.addEventListener('click', () => {
+    state.market.view = 'browse';
+    state.market.detailKey = '';
+    renderMarketBrowse();
+  });
+
+  $('market-detail-content')?.addEventListener('click', async (e) => {
+    const langBtn = e.target?.closest?.('[data-detail-lang]');
+    if (langBtn && langBtn.dataset?.detailLang) {
+      const nextLang = langBtn.dataset.detailLang;
+      if (nextLang !== state.market.detailLang) {
+        void openMarketDetail(state.market.detailKey, nextLang);
+      }
+      return;
+    }
+    if (e.target?.closest?.('#btn-market-copy-prompt')) {
+      const text = state.market.detailData?.rawMarkdown || state.market.detailData?.parsed?.body || '';
+      if (!text) return;
+      const ok = await copyText(text);
+      showToast(ok ? uiT('market.promptCopied') : uiT('common.copyFailed'), !ok);
+    }
+  });
+
+  $('market-detail-actions')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-market-adopt]');
+    if (!btn || btn.disabled) return;
+    const mode = btn.dataset.marketAdopt;
+    const key = state.market.detailKey;
+    const lang = state.market.detailLang || getUiLang();
+    if (!key) return;
+    void executeMarketAdopt({
+      key,
+      lang,
+      bindNow: mode === 'bind',
+    });
+  });
+
+  // Market Conflict Modal Events
+  $('btn-close-conflict')?.addEventListener('click', closeConflictModal);
+  $('btn-conflict-cancel')?.addEventListener('click', closeConflictModal);
+  $('market-conflict-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('market-conflict-modal')) closeConflictModal();
+  });
+  $('btn-conflict-copy')?.addEventListener('click', () => {
+    state.market.conflict?.onResolve?.('copy');
+  });
+  $('btn-conflict-overwrite')?.addEventListener('click', () => {
+    state.market.conflict?.onResolve?.('overwrite_with_backup');
+  });
+
+  // GitHub URL Preflight Import Modal Events
+  $('btn-close-import')?.addEventListener('click', closeImportModal);
+  $('btn-import-cancel')?.addEventListener('click', closeImportModal);
+  $('market-import-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('market-import-modal')) closeImportModal();
+  });
+  $('btn-market-preflight')?.addEventListener('click', () => void handlePreflightUrl());
+  $('input-market-import-url')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void handlePreflightUrl();
+    }
+  });
+  $('market-import-preview')?.addEventListener('click', (e) => {
+    const langBtn = e.target?.closest?.('[data-import-lang]');
+    if (langBtn && langBtn.dataset?.importLang) {
+      void handlePreflightUrl(langBtn.dataset.importLang);
+    }
+  });
+  $('btn-import-confirm-lib')?.addEventListener('click', () => void handleExecuteUrlImport({ bindNow: false }));
+  $('btn-import-confirm-bind')?.addEventListener('click', () => void handleExecuteUrlImport({ bindNow: true }));
+
+  // Global keyboard shortcuts (Ctrl/Cmd + S & Escape)
   document.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
@@ -3924,34 +6753,39 @@ function bindEvents() {
         }
       } else if (state.activeTab === 'journal') {
         if (state.journal.subview === 'shared') {
-          if (state.journal.sharedDirty) {
-            void handleSaveSharedMemory();
-          }
+          if (state.journal.sharedDirty) void handleSaveSharedMemory();
         } else if (state.journal.subview === 'core') {
-          if (state.journal.coreDirty) {
-            void handleSaveCoreMemory();
-          }
+          if (state.journal.coreDirty) void handleSaveCoreMemory();
         } else if (state.journal.subview === 'journal') {
-          if (state.journal.editingId) {
-            void saveInlineJournalEdit(state.journal.editingId);
-          } else if (state.journal.showAddForm) {
-            void handleAddJournalEntry();
-          }
+          if (state.journal.editingId) void saveInlineJournalEdit(state.journal.editingId);
+          else if (state.journal.showAddForm) void handleAddJournalEntry();
         }
       }
-    } else if (e.key === 'Escape' && !$('preview-modal').hidden) {
-      closePreviewModal();
+    } else if (e.key === 'Escape') {
+      if (state.langPopoverOpen) {
+        setLanguagePopoverOpen(false);
+      } else if ($('market-conflict-modal') && !$('market-conflict-modal').hidden) {
+        closeConflictModal();
+      } else if ($('market-import-modal') && !$('market-import-modal').hidden) {
+        closeImportModal();
+      } else if ($('history-modal') && !$('history-modal').hidden) {
+        closeHistoryModal();
+      } else if ($('share-modal') && !$('share-modal').hidden) {
+        closeShareModal();
+      } else if ($('preview-modal') && !$('preview-modal').hidden) {
+        closePreviewModal();
+      }
     }
   });
 
-  // Journal Tab Controls (Phase 2)
-  $('btn-copy-reflection-prompt').addEventListener('click', async () => {
+  // Journal Tab Controls
+  $('btn-copy-reflection-prompt')?.addEventListener('click', async () => {
     const ok = await copyText(getReflectionCopyPrompt());
     showToast(ok ? uiT('toast.reflectionCopied') : uiT('common.copyFailed'), !ok);
   });
-  $('btn-dismiss-reflection').addEventListener('click', () => void handleDismissReflection());
+  $('btn-dismiss-reflection')?.addEventListener('click', () => void handleDismissReflection());
 
-  $('mem-select-char').addEventListener('change', (e) => {
+  $('mem-select-char')?.addEventListener('change', (e) => {
     state.journal.manualTarget = true;
     state.journal.characterId = e.target.value;
     state.journal.editingId = '';
@@ -3960,7 +6794,7 @@ function bindEvents() {
     state.journal.coreDirty = false;
     void fetchMemoryBundle({ silent: false, preserveDrafts: false });
   });
-  $('mem-select-user').addEventListener('change', (e) => {
+  $('mem-select-user')?.addEventListener('change', (e) => {
     state.journal.manualTarget = true;
     state.journal.userId = e.target.value;
     state.journal.editingId = '';
@@ -3970,7 +6804,7 @@ function bindEvents() {
     state.journal.coreDirty = false;
     void fetchMemoryBundle({ silent: false, preserveDrafts: false });
   });
-  $('btn-mem-follow-active').addEventListener('click', () => {
+  $('btn-mem-follow-active')?.addEventListener('click', () => {
     const resolved = state.bootstrap?.resolved || {};
     state.journal.manualTarget = false;
     state.journal.characterId = resolved.characterId || '';
@@ -3983,32 +6817,33 @@ function bindEvents() {
     void fetchMemoryBundle({ silent: false, preserveDrafts: false });
   });
 
-  $('journal-subview-bar').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-mem-subview]');
+  $('journal-subview-bar')?.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-mem-subview]');
     if (!btn) return;
     syncInlineJournalDraftFromDom();
     state.journal.subview = btn.dataset.memSubview;
     renderJournalTab();
   });
 
-  $('btn-journal-new-toggle').addEventListener('click', () => {
+  $('btn-journal-new-toggle')?.addEventListener('click', () => {
     state.journal.showAddForm = !state.journal.showAddForm;
     if (state.journal.showAddForm) {
-      $('journal-add-date').value = todayIsoDate();
+      const dateEl = $('journal-add-date');
+      if (dateEl) dateEl.value = todayIsoDate();
     }
     renderJournalTab();
     if (state.journal.showAddForm) {
       $('journal-add-content')?.focus();
     }
   });
-  $('btn-journal-add-cancel').addEventListener('click', () => {
+  $('btn-journal-add-cancel')?.addEventListener('click', () => {
     state.journal.showAddForm = false;
     renderJournalTab();
   });
-  $('btn-journal-add-save').addEventListener('click', () => void handleAddJournalEntry());
+  $('btn-journal-add-save')?.addEventListener('click', () => void handleAddJournalEntry());
 
-  $('journal-tag-bar').addEventListener('click', (e) => {
-    const pill = e.target.closest('[data-journal-tag]');
+  $('journal-tag-bar')?.addEventListener('click', (e) => {
+    const pill = e.target?.closest?.('[data-journal-tag]');
     if (!pill) return;
     syncInlineJournalDraftFromDom();
     state.journal.tagFilter = pill.dataset.journalTag;
@@ -4021,12 +6856,12 @@ function bindEvents() {
       syncInlineJournalDraftFromDom(card);
     }
   };
-  $('journal-entry-list').addEventListener('input', handleJournalInlineDraftInput);
-  $('journal-entry-list').addEventListener('change', handleJournalInlineDraftInput);
+  $('journal-entry-list')?.addEventListener('input', handleJournalInlineDraftInput);
+  $('journal-entry-list')?.addEventListener('change', handleJournalInlineDraftInput);
 
-  $('journal-entry-list').addEventListener('click', async (e) => {
+  $('journal-entry-list')?.addEventListener('click', async (e) => {
     const j = state.journal;
-    const pinBtn = e.target.closest('[data-journal-pin]');
+    const pinBtn = e.target?.closest?.('[data-journal-pin]');
     if (pinBtn) {
       try {
         syncInlineJournalDraftFromDom();
@@ -4046,7 +6881,7 @@ function bindEvents() {
       return;
     }
 
-    const editBtn = e.target.closest('[data-journal-edit]');
+    const editBtn = e.target?.closest?.('[data-journal-edit]');
     if (editBtn) {
       j.editingId = editBtn.dataset.journalEdit;
       j.editDraft = null;
@@ -4056,7 +6891,7 @@ function bindEvents() {
       return;
     }
 
-    const cancelEditBtn = e.target.closest('[data-journal-edit-cancel]');
+    const cancelEditBtn = e.target?.closest?.('[data-journal-edit-cancel]');
     if (cancelEditBtn) {
       j.editingId = '';
       j.editDraft = null;
@@ -4064,7 +6899,7 @@ function bindEvents() {
       return;
     }
 
-    const saveEditBtn = e.target.closest('[data-journal-edit-save]');
+    const saveEditBtn = e.target?.closest?.('[data-journal-edit-save]');
     if (saveEditBtn) {
       const id = saveEditBtn.dataset.journalEditSave;
       const card = saveEditBtn.closest('.journal-card');
@@ -4072,7 +6907,7 @@ function bindEvents() {
       return;
     }
 
-    const delBtn = e.target.closest('[data-journal-del]');
+    const delBtn = e.target?.closest?.('[data-journal-del]');
     if (delBtn) {
       const targetId = delBtn.dataset.journalDel;
       j.confirmDeleteId = j.confirmDeleteId === targetId ? '' : targetId;
@@ -4082,14 +6917,14 @@ function bindEvents() {
       return;
     }
 
-    const cancelDelBtn = e.target.closest('[data-journal-del-cancel]');
+    const cancelDelBtn = e.target?.closest?.('[data-journal-del-cancel]');
     if (cancelDelBtn) {
       j.confirmDeleteId = '';
       renderJournalEntries({ preserveInlineEdit: false });
       return;
     }
 
-    const confirmDelBtn = e.target.closest('[data-journal-del-confirm]');
+    const confirmDelBtn = e.target?.closest?.('[data-journal-del-confirm]');
     if (confirmDelBtn) {
       try {
         syncInlineJournalDraftFromDom();
@@ -4110,86 +6945,87 @@ function bindEvents() {
     }
   });
 
-  $('mem-core-input').addEventListener('input', (e) => {
+  $('mem-core-input')?.addEventListener('input', (e) => {
     state.journal.coreDraft = e.target.value;
     state.journal.coreDirty = true;
     updateMemoryTextMetrics();
   });
-  $('btn-mem-core-save').addEventListener('click', () => void handleSaveCoreMemory());
+  $('btn-mem-core-save')?.addEventListener('click', () => void handleSaveCoreMemory());
 
-  $('mem-shared-input').addEventListener('input', (e) => {
+  $('mem-shared-input')?.addEventListener('input', (e) => {
     state.journal.sharedDraft = e.target.value;
     state.journal.sharedDirty = true;
     updateMemoryTextMetrics();
   });
-  $('btn-mem-shared-save').addEventListener('click', () => void handleSaveSharedMemory());
+  $('btn-mem-shared-save')?.addEventListener('click', () => void handleSaveSharedMemory());
 
   // Settings Tab Controls
   $('btn-lang-en')?.addEventListener('click', () => void handleSetLanguage('en'));
   $('btn-lang-zh')?.addEventListener('click', () => void handleSetLanguage('zh-CN'));
-  $('btn-badge-inline').addEventListener('click', () =>
+  $('btn-lang-ja')?.addEventListener('click', () => void handleSetLanguage('ja'));
+  $('btn-badge-inline')?.addEventListener('click', () =>
     void saveSettingsPatch({ chatBadgeStyle: 'inline_badge' }),
   );
-  $('btn-badge-native').addEventListener('click', () =>
+  $('btn-badge-native')?.addEventListener('click', () =>
     void saveSettingsPatch({ chatBadgeStyle: 'native_collapsible' }),
   );
-  $('setting-composer-pill').addEventListener('change', (e) =>
+  $('setting-composer-pill')?.addEventListener('change', (e) =>
     void saveSettingsPatch({ composerPillEnabled: Boolean(e.target.checked) }),
   );
-  $('btn-pill-reattach').addEventListener('click', () =>
+  $('btn-pill-reattach')?.addEventListener('click', () =>
     void refreshPillStatus({ action: 'reattach', silent: false }),
   );
-  $('setting-reinject-compact').addEventListener('change', (e) =>
+  $('setting-reinject-compact')?.addEventListener('change', (e) =>
     void saveSettingsPatch({ reinjectOnCompact: Boolean(e.target.checked) }),
   );
-  $('setting-periodic-anchor').addEventListener('change', (e) => {
+  $('setting-periodic-anchor')?.addEventListener('change', (e) => {
     const n = Math.max(0, Math.min(99, parseInt(e.target.value, 10) || 0));
     e.target.value = String(n);
     void saveSettingsPatch({ periodicAnchorTurns: n });
   });
-  $('setting-temporal-awareness').addEventListener('change', (e) =>
+  $('setting-temporal-awareness')?.addEventListener('change', (e) =>
     void saveSettingsPatch({ temporalAwareness: Boolean(e.target.checked) }),
   );
-  $('setting-reunion-gap').addEventListener('change', (e) => {
+  $('setting-reunion-gap')?.addEventListener('change', (e) => {
     const n = Math.max(1, Math.min(10080, parseInt(e.target.value, 10) || 240));
     e.target.value = String(n);
     void saveSettingsPatch({ reunionGapMinutes: n });
   });
-  $('setting-apply-subagents').addEventListener('change', (e) =>
+  $('setting-apply-subagents')?.addEventListener('change', (e) =>
     void saveSettingsPatch({ applyToSubagents: Boolean(e.target.checked) }),
   );
-  $('setting-memory-enabled').addEventListener('change', (e) =>
+  $('setting-memory-enabled')?.addEventListener('change', (e) =>
     void saveSettingsPatch({ memoryEnabled: Boolean(e.target.checked) }),
   );
-  $('setting-memory-max-chars').addEventListener('change', (e) => {
+  $('setting-memory-max-chars')?.addEventListener('change', (e) => {
     const n = Math.max(200, Math.min(12000, parseInt(e.target.value, 10) || 3200));
     e.target.value = String(n);
     void saveSettingsPatch({ memoryMaxChars: n });
   });
-  $('setting-memory-recent-count').addEventListener('change', (e) => {
+  $('setting-memory-recent-count')?.addEventListener('change', (e) => {
     const n = Math.max(0, Math.min(30, parseInt(e.target.value, 10) || 0));
     e.target.value = String(n);
     void saveSettingsPatch({ memoryRecentJournalCount: n });
   });
-  $('setting-memory-flashback').addEventListener('change', (e) =>
+  $('setting-memory-flashback')?.addEventListener('change', (e) =>
     void saveSettingsPatch({ memoryFlashbackEnabled: Boolean(e.target.checked) }),
   );
-  $('setting-reflection-turns').addEventListener('change', (e) => {
+  $('setting-reflection-turns')?.addEventListener('change', (e) => {
     const n = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 10));
     e.target.value = String(n);
     void saveSettingsPatch({ reflectionSuggestTurns: n });
   });
-  $('btn-copy-datadir').addEventListener('click', async () => {
+  $('btn-copy-datadir')?.addEventListener('click', async () => {
     const dir = state.bootstrap?.dataDir || '';
     if (!dir) return;
     const ok = await copyText(dir);
     showToast(ok ? uiT('toast.dataDirCopied') : uiT('common.copyFailed'), !ok);
   });
 
-  // Header & Settings Update Controls
-  $('btn-header-update')?.addEventListener('click', () => void handleHeaderUpdateClick());
+  // Settings Update Controls
   $('btn-check-update')?.addEventListener('click', () => void handleCheckForUpdates());
   $('btn-apply-update')?.addEventListener('click', () => void handleApplyUpdate());
+  $('btn-clear-dismiss-update')?.addEventListener('click', () => void handleDismissUpdate({ clear: true }));
 }
 
 // ---------------- Boot ----------------

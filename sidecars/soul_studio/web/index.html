@@ -9,97 +9,92 @@
   </head>
   <body>
     <div id="app" class="studio-app">
-      <!-- Sticky Top Status Console + Navigation -->
+      <!-- Minimal 2-Row Frozen Header -->
       <header class="studio-header" id="studio-header">
-        <div class="console-top">
-          <div class="identity-cluster" id="identity-cluster">
-            <div class="dual-avatar" id="header-avatars" aria-hidden="true"></div>
-            <div class="identity-meta">
-              <div class="identity-title-row">
-                <span class="identity-name" id="header-pair-name">Loading…</span>
-                <span class="source-pill" id="header-source-pill">Vanilla</span>
-                <span class="delivery-pill" id="header-delivery-pill" data-tone="muted">Vanilla</span>
-              </div>
-              <div class="identity-sub" id="header-subline">Syncing current conversation state</div>
-            </div>
+        <!-- Row 1: 38px Brand & Global Status Bar -->
+        <div class="header-top-row">
+          <div class="brand-cluster">
+            <span class="brand-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z" />
+              </svg>
+            </span>
+            <span class="brand-title">Soul Studio</span>
+            <span class="live-status-dot" id="header-live-dot" data-state="vanilla" title="Vanilla"></span>
           </div>
+
           <div class="header-right-pills">
-            <button
-              type="button"
-              class="lang-toggle-btn"
-              id="btn-lang-toggle"
-              data-testid="lang-toggle"
-              data-lang="en"
-              data-i18n-title="lang.toggleTitle"
-              data-i18n-aria-label="lang.toggleAria"
-              title="Switch interface language (中/EN)"
-              aria-label="Switch interface language (中/EN)"
-            >
-              <span class="lang-seg" data-lang-part="zh-CN">中</span><span class="lang-sep" aria-hidden="true">/</span><span class="lang-seg is-active" data-lang-part="en">EN</span>
-            </button>
-            <button
-              type="button"
-              class="update-pill-btn"
-              id="btn-header-update"
-              data-i18n-title="update.tooltipDefault"
-              data-i18n-aria-label="update.btnCheck"
-              title="Check Soul Studio updates"
-              aria-label="Check Updates"
-            >
-              <span class="update-pill-icon" id="header-update-icon" aria-hidden="true">↻</span>
-              <span class="update-pill-label" id="header-update-label" hidden></span>
-              <span class="update-notify-dot" id="header-update-dot" hidden aria-hidden="true"></span>
-            </button>
+            <!-- Native Language Popover Selector -->
+            <div class="lang-popover-wrap" id="lang-popover-wrap">
+              <button
+                type="button"
+                class="lang-trigger-btn"
+                id="btn-lang-toggle"
+                data-testid="lang-toggle"
+                data-lang="en"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="lang-popover"
+                data-i18n-title="lang.toggleTitle"
+                data-i18n-aria-label="lang.toggleAria"
+                title="Switch interface language"
+                aria-label="Switch interface language"
+              >
+                <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.5" />
+                  <path d="M2.5 12h19" />
+                  <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19z" />
+                </svg>
+                <span class="lang-trigger-label" id="lang-trigger-label">EN</span>
+                <svg class="ui-icon lang-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <div class="lang-popover" id="lang-popover" role="menu" hidden>
+                <button type="button" class="lang-option is-active" role="menuitemradio" aria-checked="true" data-lang-choice="en">
+                  <span class="lang-option-label">English</span>
+                  <svg class="lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                </button>
+                <button type="button" class="lang-option" role="menuitemradio" aria-checked="false" data-lang-choice="zh-CN">
+                  <span class="lang-option-label">简体中文</span>
+                  <svg class="lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                </button>
+                <button type="button" class="lang-option" role="menuitemradio" aria-checked="false" data-lang-choice="ja">
+                  <span class="lang-option-label">日本語</span>
+                  <svg class="lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- Token Volume Pill (opens Visual Soul Volume Meter) -->
             <button
               type="button"
               class="token-pill"
               id="btn-open-preview"
               data-i18n-title="header.previewTooltipDefault"
-              title="Click to preview full soul package & chat badge"
+              title="Click to preview full soul package & volume breakdown"
             >
-              <span class="token-dot" id="header-token-dot"></span>
+              <span class="token-dot" id="header-token-dot" data-level="green"></span>
               <span class="token-text" id="header-token-text">0 tok</span>
             </button>
           </div>
         </div>
 
-        <div class="console-actions">
-          <div class="seg-control seg-compact" role="group" data-i18n-aria-label="scope.modeLabel" aria-label="Roleplay Mode">
-            <button type="button" class="seg-btn" id="btn-mode-companion" data-mode="companion" data-i18n="mode.companionShort">
-              Companion
-            </button>
-            <button type="button" class="seg-btn" id="btn-mode-immersive" data-mode="immersive" data-i18n="mode.immersiveShort">
-              Immersive
-            </button>
-          </div>
-          <div class="action-group">
-            <button
-              type="button"
-              class="btn-subtle"
-              id="btn-toggle-pause"
-              data-i18n-title="header.pauseTooltip"
-              title="Temporarily pause or resume persona for this chat"
-            >
-              <span id="pause-btn-label">⏸ Pause</span>
-            </button>
-            <button
-              type="button"
-              class="btn-subtle"
-              id="btn-reanchor"
-              data-i18n-title="header.reanchorTooltip"
-              title="Schedule full soul package re-injection on the next message"
-            >
-              <span id="reanchor-btn-label" data-i18n="header.btnReanchor">🔄 Re-anchor</span>
-            </button>
-          </div>
-        </div>
-
+        <!-- Warning & Error Strips (zero height when hidden) -->
         <div class="warning-strip" id="warning-strip" hidden></div>
         <div class="error-strip" id="bootstrap-error-strip" role="alert" hidden>
           <span class="error-strip-text" id="bootstrap-error-text"></span>
           <button type="button" class="btn-subtle btn-xs" id="btn-retry-bootstrap" data-i18n="common.retry">Retry</button>
         </div>
 
+        <!-- Row 2: 5 Sleek Top-Level Tabs -->
         <nav class="tab-bar" role="tablist" data-i18n-aria-label="nav.ariaLabel" aria-label="Soul Studio Navigation">
           <button
             type="button"
@@ -107,21 +102,47 @@
             role="tab"
             aria-selected="true"
             data-tab="stage"
-            data-i18n="tab.stage"
+            id="tab-btn-stage"
           >
-            Stage
+            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12" />
+            </svg>
+            <span class="tab-label" data-i18n="tab.stage">Stage</span>
           </button>
+
           <button
             type="button"
             class="tab-btn"
             role="tab"
             aria-selected="false"
             data-tab="library"
-            data-i18n="tab.library"
+            id="tab-btn-library"
           >
-            Library
+            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="14" height="16" rx="2" />
+              <path d="M7 8h6M7 12h6M7 16h3" />
+              <path d="M17 7h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9" />
+            </svg>
+            <span class="tab-label" data-i18n="tab.library">Cards</span>
           </button>
-          <!-- Tab 3: Phase 2 Memory Journal -->
+
+          <button
+            type="button"
+            class="tab-btn tab-btn-market"
+            role="tab"
+            aria-selected="false"
+            data-tab="market"
+            id="tab-btn-market"
+          >
+            <svg class="tab-icon tab-icon-sparkle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z" />
+              <path d="M19 15l.8 2L22 17.8l-2.2.8L19 21l-.8-2.4-2.2-.8 2.2-.8L19 15z" />
+            </svg>
+            <span class="tab-label" data-i18n="tab.market">Market</span>
+            <span class="tab-market-glow" aria-hidden="true"></span>
+          </button>
+
           <button
             type="button"
             class="tab-btn"
@@ -130,32 +151,191 @@
             data-tab="journal"
             id="tab-btn-journal"
           >
-            <span data-i18n="tab.journal">Memory Journal</span>
+            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              <path d="M9 7h6M9 11h4" />
+            </svg>
+            <span class="tab-label" data-i18n="tab.journal">Journal</span>
             <span class="tab-notify-dot" id="journal-tab-dot" hidden data-i18n-aria-label="journal.pendingDotAria" aria-label="Pending memories to organize"></span>
           </button>
+
           <button
             type="button"
             class="tab-btn"
             role="tab"
             aria-selected="false"
             data-tab="settings"
-            data-i18n="tab.settings"
+            id="tab-btn-settings"
           >
-            Settings
+            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span class="tab-label" data-i18n="tab.settings">Settings</span>
           </button>
         </nav>
       </header>
 
       <!-- Main Inner Scroll Region (Viewport Locked) -->
       <main class="studio-scroll" id="studio-scroll">
-        <!-- Tab 1: Stage -->
+        <!-- Full-Width Update Notification Banner (conditionally shown right below Row 2) -->
+        <aside class="update-banner" id="update-banner" role="region" aria-live="polite" hidden>
+          <div class="update-banner-head">
+            <div class="update-banner-title-wrap">
+              <svg class="update-banner-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z" />
+              </svg>
+              <span class="update-banner-title" id="update-banner-title">Update available</span>
+              <span class="update-span-badge" id="update-banner-span" hidden></span>
+              <span class="update-breaking-badge" id="update-banner-breaking" hidden data-i18n="update.breakingBadge">Breaking</span>
+            </div>
+          </div>
+
+          <ul class="update-highlights-list" id="update-banner-highlights"></ul>
+
+          <details class="update-details-collapse" id="update-banner-details-wrap" hidden>
+            <summary class="update-details-summary" id="update-banner-details-summary">Show skipped versions</summary>
+            <div class="update-grouped-list" id="update-banner-grouped"></div>
+          </details>
+
+          <p class="update-dev-hint" id="update-banner-dev-hint" hidden></p>
+
+          <div class="update-banner-actions">
+            <button type="button" class="btn-primary btn-xs" id="btn-banner-apply-update" hidden data-i18n="update.bannerUpdateNow">
+              Update now
+            </button>
+            <a
+              class="btn-primary btn-xs update-release-link"
+              id="link-banner-release-primary"
+              href="https://github.com/SparkBubble/agy-soul/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              hidden
+              data-i18n="update.bannerViewRelease"
+            >
+              View Release
+            </a>
+            <button type="button" class="btn-subtle btn-xs" id="btn-banner-snooze" data-i18n="update.bannerLater">
+              Later
+            </button>
+            <button type="button" class="btn-ghost btn-xs" id="btn-banner-dismiss" data-i18n="update.bannerDismiss">
+              Dismiss this version
+            </button>
+            <a
+              class="btn-link update-release-inline"
+              id="link-banner-release-secondary"
+              href="https://github.com/SparkBubble/agy-soul/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="update.bannerReleaseNotes"
+            >
+              Release Notes
+            </a>
+          </div>
+        </aside>
+
+        <!-- ==================== Tab 1: Stage ==================== -->
         <section class="tab-panel is-active" id="panel-stage" role="tabpanel" data-panel="stage">
-          <!-- ⭐ Favorites Quick Bar (A5) -->
+          <!-- Zero-State Welcome Card (shown when 0 character cards AND 0 user cards) -->
+          <div class="welcome-zero-card" id="stage-zero-state" hidden>
+            <div class="welcome-zero-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z" />
+              </svg>
+            </div>
+            <h2 class="welcome-zero-title" data-i18n="zero.title">Meet Your First Soul Partner</h2>
+            <p class="welcome-zero-desc" data-i18n="zero.desc">
+              Your local library is fresh and empty. Adopt a curated persona from Soul Market in one click, or craft your own free-form Markdown card.
+            </p>
+            <div class="welcome-zero-actions">
+              <button type="button" class="btn-primary btn-sm" id="btn-zero-explore-market">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z" />
+                </svg>
+                <span data-i18n="zero.exploreMarket">Explore Soul Market</span>
+              </button>
+              <button type="button" class="btn-subtle btn-sm" id="btn-zero-create-card" data-i18n="zero.createFirst">
+                + Write My First Card
+              </button>
+            </div>
+          </div>
+
+          <!-- Hero Soul Card + Avatar Ambient Aura -->
+          <div class="hero-soul-card" id="stage-hero-card">
+            <div class="hero-aura-layer" aria-hidden="true"></div>
+            <div class="hero-identity-row">
+              <div class="dual-avatar dual-avatar-hero" id="header-avatars" aria-hidden="true"></div>
+              <div class="identity-meta">
+                <div class="identity-title-row">
+                  <span class="identity-name" id="header-pair-name">Loading…</span>
+                  <span class="source-pill" id="header-source-pill">Vanilla</span>
+                </div>
+                <div class="hero-meta-row">
+                  <span class="delivery-pill" id="header-delivery-pill" data-tone="muted">Vanilla</span>
+                  <span class="identity-sub" id="header-subline">Syncing current conversation state</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="hero-controls-row">
+              <div class="seg-control seg-compact" role="group" data-i18n-aria-label="scope.modeLabel" aria-label="Roleplay Mode">
+                <button type="button" class="seg-btn" id="btn-mode-companion" data-mode="companion" data-i18n="mode.companionShort">
+                  Companion
+                </button>
+                <button type="button" class="seg-btn" id="btn-mode-immersive" data-mode="immersive" data-i18n="mode.immersiveShort">
+                  Immersive
+                </button>
+              </div>
+              <div class="action-group">
+                <button
+                  type="button"
+                  class="btn-tonal"
+                  id="btn-toggle-pause"
+                  data-i18n-title="header.pauseTooltip"
+                  title="Temporarily pause or resume persona for this chat"
+                >
+                  <svg class="ui-icon" id="pause-btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="6" y="4" width="4" height="16" rx="1" />
+                    <rect x="14" y="4" width="4" height="16" rx="1" />
+                  </svg>
+                  <span id="pause-btn-label">Pause</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-tonal"
+                  id="btn-reanchor"
+                  data-i18n-title="header.reanchorTooltip"
+                  title="Schedule full soul package re-injection on the next message"
+                >
+                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M16 16h5v5" />
+                  </svg>
+                  <span id="reanchor-btn-label" data-i18n="header.btnReanchor">Re-anchor</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Avatar Quick-Switch Dock (Favorites) -->
           <div class="section-block">
             <div class="section-head">
-              <h2 class="section-title" data-i18n="stage.favoritesTitle">⭐ Favorites</h2>
-              <button type="button" class="btn-link" id="btn-start-add-favorite" data-i18n="stage.favoriteAddBtn">
-                ⭐ Save Current
+              <h2 class="section-title" data-i18n="stage.favoritesTitle">Quick-Switch Dock</h2>
+              <span class="section-hint" id="favorites-count-hint"></span>
+            </div>
+            <div class="fav-dock-scroll">
+              <div class="favorites-dock" id="favorites-bar"></div>
+              <button type="button" class="fav-dock-add" id="btn-start-add-favorite" data-i18n-title="stage.favoriteAddBtn" title="Save Current">
+                <span class="fav-dock-add-circle" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </span>
+                <span class="fav-dock-label" data-i18n="stage.favoriteAddShort">Save</span>
               </button>
             </div>
             <div class="inline-form" id="favorite-add-bar" hidden>
@@ -174,11 +354,10 @@
                 Cancel
               </button>
             </div>
-            <div class="favorites-bar" id="favorites-bar"></div>
           </div>
 
-          <!-- Scope Selector -->
-          <div class="section-block">
+          <!-- Scope Selector Card -->
+          <div class="tonal-card">
             <div class="section-head">
               <h2 class="section-title" data-i18n="stage.scopeTitle">Effective Scope</h2>
               <div class="scope-head-right">
@@ -201,13 +380,13 @@
               </div>
               <div class="seg-control seg-full" role="group" data-i18n-aria-label="stage.scopeModeAria" aria-label="Scope Roleplay Mode" id="scope-mode-selector">
                 <button type="button" class="seg-btn" id="btn-scope-mode-inherit" data-scope-mode="__inherit__" data-i18n="scope.modeInherit">
-                  ↩ Inherit Parent
+                  Inherit Parent
                 </button>
                 <button type="button" class="seg-btn" id="btn-scope-mode-companion" data-scope-mode="companion" data-i18n="scope.modeCompanion">
-                  🤝 Companion
+                  Companion
                 </button>
                 <button type="button" class="seg-btn" id="btn-scope-mode-immersive" data-scope-mode="immersive" data-i18n="scope.modeImmersive">
-                  🎭 Immersive
+                  Immersive
                 </button>
               </div>
             </div>
@@ -273,228 +452,375 @@
           </div>
         </section>
 
-        <!-- Tab 2: Library -->
+        <!-- ==================== Tab 2: Cards (List <-> Focus Editor) ==================== -->
         <section class="tab-panel" id="panel-library" role="tabpanel" data-panel="library" hidden>
-          <div class="lib-layout">
-            <div class="lib-sidebar">
-              <div class="library-toolbar">
-                <div class="seg-control seg-compact" role="group" data-i18n-aria-label="library.kindGroupAria" aria-label="Card Type">
-                  <button type="button" class="seg-btn is-active" data-lib-kind="character" data-i18n="card.characterKind">
-                    Character Card
-                  </button>
-                  <button type="button" class="seg-btn" data-lib-kind="user" data-i18n="card.userKind">
-                    User Card
-                  </button>
-                </div>
-                <button type="button" class="btn-primary btn-sm" id="btn-lib-new" data-i18n="library.newBtn">+ New</button>
+          <!-- View A: Card List View -->
+          <div class="lib-list-view" id="lib-list-view">
+            <div class="library-toolbar">
+              <div class="seg-control seg-compact" role="group" data-i18n-aria-label="library.kindGroupAria" aria-label="Card Type">
+                <button type="button" class="seg-btn is-active" data-lib-kind="character" data-i18n="card.characterKind">
+                  Character Card
+                </button>
+                <button type="button" class="seg-btn" data-lib-kind="user" data-i18n="card.userKind">
+                  User Card
+                </button>
               </div>
-
-              <div class="search-row">
-                <input
-                  type="search"
-                  class="input-control"
-                  id="lib-search-input"
-                  data-i18n-placeholder="library.searchPlaceholder"
-                  placeholder="Filter cards by name, tagline, or tags…"
-                  autocomplete="off"
-                />
-              </div>
-
-              <div class="lib-list" id="lib-card-list"></div>
+              <button type="button" class="btn-primary btn-sm" id="btn-lib-new" data-i18n="library.newBtn">+ New</button>
             </div>
 
+            <div class="search-row">
+              <input
+                type="search"
+                class="input-control"
+                id="lib-search-input"
+                data-i18n-placeholder="library.searchPlaceholder"
+                placeholder="Filter cards by name, tagline, or tags…"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="lib-list" id="lib-card-list"></div>
+          </div>
+
+          <!-- View B: Focused Full-Pane Card Editor View -->
+          <div class="lib-editor-view" id="lib-editor-view" hidden>
             <div class="editor-card" id="lib-editor-card">
-            <div class="editor-head">
-              <div class="editor-id-wrap">
-                <span class="editor-mode-tag" id="editor-kind-tag" data-i18n="card.characterKind">Character Card</span>
-                <code class="editor-id-pill" id="editor-id-label">New Card</code>
-                <span class="dirty-dot" id="editor-dirty-dot" hidden data-i18n-title="editor.unsavedTitle" title="Unsaved changes"></span>
-              </div>
-              <div class="editor-actions">
-                <button
-                  type="button"
-                  class="btn-ghost btn-xs"
-                  id="btn-editor-raw-toggle"
-                  data-i18n="editor.rawToggle"
-                  data-i18n-title="editor.rawToggleTitle"
-                  title="Toggle raw .md file view"
-                >
-                  Raw .md
+              <div class="editor-topbar">
+                <button type="button" class="btn-ghost btn-xs editor-back-btn" id="btn-editor-back">
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 12H5M12 19l-7-7 7-7" />
+                  </svg>
+                  <span data-i18n="editor.backToList">Cards</span>
                 </button>
-                <button type="button" class="btn-ghost btn-xs" id="btn-editor-clone" data-i18n="editor.clone">Clone</button>
-                <button type="button" class="btn-ghost btn-xs btn-danger-text" id="btn-editor-delete" data-i18n="common.delete">
-                  Delete
-                </button>
-              </div>
-            </div>
 
-            <!-- Inline Delete Confirmation (no native window.confirm) -->
-            <div class="inline-confirm" id="editor-delete-confirm" hidden>
-              <span class="inline-confirm-text" id="editor-delete-confirm-text">Confirm deleting this card?</span>
-              <div class="inline-confirm-actions">
-                <button type="button" class="btn-danger btn-xs" id="btn-confirm-delete" data-i18n="common.confirmDelete">
-                  Confirm Delete
-                </button>
-                <button type="button" class="btn-ghost btn-xs" id="btn-cancel-delete" data-i18n="common.cancel">
-                  Cancel
-                </button>
-              </div>
-            </div>
-
-            <!-- Inline Unsaved Draft Guard Confirmation (no native window.confirm) -->
-            <div class="inline-confirm is-warn" id="editor-unsaved-confirm" hidden>
-              <span class="inline-confirm-text" id="editor-unsaved-confirm-text" data-i18n="editor.unsavedConfirm">
-                You have unsaved changes. Save before switching?
-              </span>
-              <div class="inline-confirm-actions">
-                <button type="button" class="btn-primary btn-xs" id="btn-unsaved-save-continue" data-i18n="editor.saveAndContinue">
-                  Save &amp; Continue
-                </button>
-                <button type="button" class="btn-danger btn-xs" id="btn-unsaved-discard" data-i18n="editor.discardChanges">
-                  Discard
-                </button>
-                <button type="button" class="btn-ghost btn-xs" id="btn-unsaved-cancel" data-i18n="common.cancel">
-                  Cancel
-                </button>
-              </div>
-            </div>
-
-            <!-- Structured Metadata + Pure Markdown Mode -->
-            <div id="editor-structured-view">
-              <div class="meta-panel">
-                <div class="avatar-row">
-                  <div class="avatar-preview-box" id="editor-avatar-preview"></div>
-                  <div class="avatar-controls">
-                    <div class="avatar-btn-row">
-                      <label class="btn-subtle btn-xs file-btn" for="input-avatar-file" id="label-avatar-upload" data-i18n="editor.uploadAvatar">
-                        Upload Avatar
-                      </label>
-                      <input
-                        type="file"
-                        id="input-avatar-file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                        hidden
-                      />
-                      <button type="button" class="btn-ghost btn-xs" id="btn-clear-avatar" hidden data-i18n="editor.removeAvatar">
-                        Remove Avatar
-                      </button>
-                    </div>
-                    <span class="field-caption" id="avatar-upload-hint" data-i18n="editor.avatarHint">
-                      Supports PNG / JPG / WebP / script-free SVG (≤ 2MB)
-                    </span>
-                  </div>
+                <div class="editor-actions">
+                  <button
+                    type="button"
+                    class="btn-icon-label"
+                    id="btn-editor-history"
+                    data-i18n-title="editor.historyTitle"
+                    title="Backup History & Rollback"
+                  >
+                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    <span data-i18n="editor.historyBtn">History</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-icon-label"
+                    id="btn-editor-share"
+                    data-i18n-title="editor.shareTitle"
+                    title="Export Markdown or Market Submission Bundle"
+                  >
+                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
+                      <polyline points="16 6 12 2 8 6" />
+                      <line x1="12" y1="2" x2="12" y2="15" />
+                    </svg>
+                    <span data-i18n="editor.shareBtn">Share</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-ghost btn-xs"
+                    id="btn-editor-raw-toggle"
+                    data-i18n="editor.rawToggle"
+                    data-i18n-title="editor.rawToggleTitle"
+                    title="Toggle raw .md file view"
+                  >
+                    Raw .md
+                  </button>
+                  <button type="button" class="btn-ghost btn-xs" id="btn-editor-clone" data-i18n="editor.clone">Clone</button>
+                  <button type="button" class="btn-ghost btn-xs btn-danger-text" id="btn-editor-delete" data-i18n="common.delete">
+                    Delete
+                  </button>
                 </div>
+              </div>
 
-                <div class="form-grid">
+              <div class="editor-head">
+                <div class="editor-id-wrap">
+                  <span class="editor-mode-tag" id="editor-kind-tag" data-i18n="card.characterKind">Character Card</span>
+                  <code class="editor-id-pill" id="editor-id-label">New Card</code>
+                  <span class="dirty-dot" id="editor-dirty-dot" hidden data-i18n-title="editor.unsavedTitle" title="Unsaved changes"></span>
+                </div>
+              </div>
+
+              <!-- Inline Delete Confirmation (no native window.confirm) -->
+              <div class="inline-confirm" id="editor-delete-confirm" hidden>
+                <span class="inline-confirm-text" id="editor-delete-confirm-text">Confirm deleting this card?</span>
+                <div class="inline-confirm-actions">
+                  <button type="button" class="btn-danger btn-xs" id="btn-confirm-delete" data-i18n="common.confirmDelete">
+                    Confirm Delete
+                  </button>
+                  <button type="button" class="btn-ghost btn-xs" id="btn-cancel-delete" data-i18n="common.cancel">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+
+              <!-- Inline Unsaved Draft Guard Confirmation (no native window.confirm) -->
+              <div class="inline-confirm is-warn" id="editor-unsaved-confirm" hidden>
+                <span class="inline-confirm-text" id="editor-unsaved-confirm-text" data-i18n="editor.unsavedConfirm">
+                  You have unsaved changes. Save before switching?
+                </span>
+                <div class="inline-confirm-actions">
+                  <button type="button" class="btn-primary btn-xs" id="btn-unsaved-save-continue" data-i18n="editor.saveAndContinue">
+                    Save &amp; Continue
+                  </button>
+                  <button type="button" class="btn-danger btn-xs" id="btn-unsaved-discard" data-i18n="editor.discardChanges">
+                    Discard
+                  </button>
+                  <button type="button" class="btn-ghost btn-xs" id="btn-unsaved-cancel" data-i18n="common.cancel">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+
+              <!-- Structured Metadata + Pure Markdown Mode -->
+              <div id="editor-structured-view">
+                <div class="meta-panel">
+                  <div class="avatar-row">
+                    <div class="avatar-preview-box" id="editor-avatar-preview"></div>
+                    <div class="avatar-controls">
+                      <div class="avatar-btn-row">
+                        <label class="btn-subtle btn-xs file-btn" for="input-avatar-file" id="label-avatar-upload" data-i18n="editor.uploadAvatar">
+                          Upload Avatar
+                        </label>
+                        <input
+                          type="file"
+                          id="input-avatar-file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          hidden
+                        />
+                        <button type="button" class="btn-ghost btn-xs" id="btn-clear-avatar" hidden data-i18n="editor.removeAvatar">
+                          Remove Avatar
+                        </button>
+                      </div>
+                      <span class="field-caption" id="avatar-upload-hint" data-i18n="editor.avatarHint">
+                        Supports PNG / JPG / WebP / script-free SVG (≤ 2MB)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="form-grid">
+                    <label class="form-field">
+                      <span class="field-label" data-i18n="editor.nameLabel">Name</span>
+                      <input
+                        type="text"
+                        class="input-control"
+                        id="field-card-name"
+                        data-i18n-placeholder="editor.namePlaceholder"
+                        placeholder="Enter a character or user name"
+                        maxlength="60"
+                      />
+                    </label>
+                    <label class="form-field" id="field-default-mode-wrap">
+                      <span class="field-label" data-i18n="editor.defaultModeLabel">Default Mode</span>
+                      <select class="input-control" id="field-card-default-mode">
+                        <option value="companion" data-i18n="editor.modeOptionCompanion">Companion (companion)</option>
+                        <option value="immersive" data-i18n="editor.modeOptionImmersive">Immersive (immersive)</option>
+                      </select>
+                    </label>
+                  </div>
+
                   <label class="form-field">
-                    <span class="field-label" data-i18n="editor.nameLabel">Name</span>
+                    <span class="field-label" data-i18n="editor.taglineLabel">Tagline</span>
                     <input
                       type="text"
                       class="input-control"
-                      id="field-card-name"
-                      data-i18n-placeholder="editor.namePlaceholder"
-                      placeholder="e.g., Luna"
-                      maxlength="60"
+                      id="field-card-tagline"
+                      data-i18n-placeholder="editor.taglinePlaceholder"
+                      placeholder="Briefly capture character vibe or user profile"
+                      maxlength="140"
                     />
                   </label>
-                  <label class="form-field" id="field-default-mode-wrap">
-                    <span class="field-label" data-i18n="editor.defaultModeLabel">Default Mode</span>
-                    <select class="input-control" id="field-card-default-mode">
-                      <option value="companion" data-i18n="editor.modeOptionCompanion">Companion (companion)</option>
-                      <option value="immersive" data-i18n="editor.modeOptionImmersive">Immersive (immersive)</option>
-                    </select>
+
+                  <label class="form-field" id="field-anchor-wrap">
+                    <span class="field-label" data-i18n="editor.anchorLabel">Light Anchor (optional 1-liner for periodic reinforcement)</span>
+                    <input
+                      type="text"
+                      class="input-control"
+                      id="field-card-anchor"
+                      data-i18n-placeholder="editor.anchorPlaceholder"
+                      placeholder="e.g., {{char}}: concise, friendly partner who addresses {{user}} naturally"
+                      maxlength="240"
+                    />
+                  </label>
+
+                  <label class="form-field">
+                    <span class="field-label" data-i18n="editor.tagsLabel">Tags (comma-separated)</span>
+                    <input
+                      type="text"
+                      class="input-control"
+                      id="field-card-tags"
+                      data-i18n-placeholder="editor.tagsPlaceholder"
+                      placeholder="e.g., coding, companion, calm"
+                      maxlength="120"
+                    />
                   </label>
                 </div>
 
-                <label class="form-field">
-                  <span class="field-label" data-i18n="editor.taglineLabel">Tagline</span>
-                  <input
-                    type="text"
-                    class="input-control"
-                    id="field-card-tagline"
-                    data-i18n-placeholder="editor.taglinePlaceholder"
-                    placeholder="Briefly capture character vibe or user profile"
-                    maxlength="140"
-                  />
-                </label>
-
-                <label class="form-field" id="field-anchor-wrap">
-                  <span class="field-label" data-i18n="editor.anchorLabel">Light Anchor (optional 1-liner for periodic reinforcement)</span>
-                  <input
-                    type="text"
-                    class="input-control"
-                    id="field-card-anchor"
-                    data-i18n-placeholder="editor.anchorPlaceholder"
-                    placeholder="e.g., Luna: crisp, playful architect who calls {{user}} partner"
-                    maxlength="240"
-                  />
-                </label>
-
-                <label class="form-field">
-                  <span class="field-label" data-i18n="editor.tagsLabel">Tags (comma-separated)</span>
-                  <input
-                    type="text"
-                    class="input-control"
-                    id="field-card-tags"
-                    placeholder="coding, companion"
-                    maxlength="120"
-                  />
-                </label>
+                <div class="md-editor-wrap">
+                  <div class="editor-mini-bar">
+                    <div class="macro-btns">
+                      <button type="button" class="btn-chip" data-insert-target="card" data-insert-text="{{char}}">
+                        + {{char}}
+                      </button>
+                      <button type="button" class="btn-chip" data-insert-target="card" data-insert-text="{{user}}">
+                        + {{user}}
+                      </button>
+                      <button type="button" class="btn-chip btn-chip-accent" id="btn-insert-skeleton" hidden data-i18n="editor.insertSkeleton">
+                        Insert Writing Skeleton
+                      </button>
+                    </div>
+                    <span class="mini-metric" id="editor-body-metric">0 chars · ~0 tok</span>
+                  </div>
+                  <div class="textarea-ghost-container" id="editor-ghost-container">
+                    <div class="editor-ghost-guide" id="editor-ghost-guide" aria-hidden="true"></div>
+                    <textarea
+                      id="field-card-body"
+                      class="md-textarea md-textarea-ghostable"
+                      rows="13"
+                    ></textarea>
+                  </div>
+                </div>
               </div>
 
-              <div class="md-editor-wrap">
+              <!-- Raw .md Frontmatter + Markdown View -->
+              <div id="editor-raw-view" hidden>
                 <div class="editor-mini-bar">
-                  <div class="macro-btns">
-                    <button type="button" class="btn-chip" data-insert-target="card" data-insert-text="{{char}}">
-                      + {{char}}
-                    </button>
-                    <button type="button" class="btn-chip" data-insert-target="card" data-insert-text="{{user}}">
-                      + {{user}}
-                    </button>
-                    <button type="button" class="btn-chip btn-chip-accent" id="btn-insert-skeleton" hidden data-i18n="editor.insertSkeleton">
-                      ✨ Insert Writing Skeleton
-                    </button>
-                  </div>
-                  <span class="mini-metric" id="editor-body-metric">0 chars · ~0 tok</span>
+                  <span class="mini-label" data-i18n="editor.rawLabel">Full .md source (including YAML Frontmatter; immutable ID is preserved on save)</span>
+                  <span class="mini-metric" id="editor-raw-metric">0 chars</span>
                 </div>
                 <textarea
-                  id="field-card-body"
-                  class="md-textarea"
-                  data-i18n-placeholder="editor.bodyPlaceholder"
-                  placeholder="Free-form Markdown with zero template restrictions — describe personality, speaking style, backstory, or preferences in your own words…"
-                  rows="11"
+                  id="field-card-raw"
+                  class="md-textarea md-textarea-raw"
+                  rows="16"
+                  spellcheck="false"
                 ></textarea>
               </div>
-            </div>
 
-            <!-- Raw .md Frontmatter + Markdown View -->
-            <div id="editor-raw-view" hidden>
-              <div class="editor-mini-bar">
-                <span class="mini-label" data-i18n="editor.rawLabel">Full .md source (including YAML Frontmatter; immutable ID is preserved on save)</span>
-                <span class="mini-metric" id="editor-raw-metric">0 chars</span>
+              <div class="editor-footer">
+                <span class="status-text" id="editor-save-status" data-i18n="editor.shortcutHint">Supports Ctrl/Cmd + S quick save</span>
+                <button type="button" class="btn-primary" id="btn-save-card" data-i18n="editor.saveCard">Save Card</button>
               </div>
-              <textarea
-                id="field-card-raw"
-                class="md-textarea md-textarea-raw"
-                rows="16"
-                spellcheck="false"
-              ></textarea>
             </div>
-
-            <div class="editor-footer">
-              <span class="status-text" id="editor-save-status" data-i18n="editor.shortcutHint">Supports Ctrl/Cmd + S quick save</span>
-              <button type="button" class="btn-primary" id="btn-save-card" data-i18n="editor.saveCard">Save Card</button>
-            </div>
-          </div>
           </div>
         </section>
 
-        <!-- Tab 3: Memory Journal (Phase 2) -->
+        <!-- ==================== Tab 3: Soul Market ==================== -->
+        <section class="tab-panel" id="panel-market" role="tabpanel" data-panel="market" hidden>
+          <!-- Browse View -->
+          <div class="market-browse-view" id="market-browse-view">
+            <!-- Offline / Stale Cache Banner -->
+            <div class="market-cache-banner" id="market-cache-banner" hidden>
+              <span class="market-cache-text" id="market-cache-text" data-i18n="market.cacheBanner">Showing local cache</span>
+              <button type="button" class="btn-subtle btn-xs" id="btn-market-retry" data-i18n="common.retry">Retry</button>
+            </div>
+
+            <!-- Market Toolbar -->
+            <div class="market-toolbar">
+              <div class="market-search-row">
+                <input
+                  type="search"
+                  class="input-control market-search-input"
+                  id="market-search-input"
+                  data-i18n-placeholder="market.searchPlaceholder"
+                  placeholder="Search name, author, tags, or vibe…"
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  class="btn-icon-only"
+                  id="btn-market-refresh"
+                  data-i18n-title="market.refreshTitle"
+                  data-i18n-aria-label="market.refreshTitle"
+                  title="Refresh catalog"
+                  aria-label="Refresh catalog"
+                >
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M16 16h5v5" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="btn-icon-only"
+                  id="btn-market-open-import"
+                  data-i18n-title="market.importUrlTitle"
+                  data-i18n-aria-label="market.importUrlTitle"
+                  title="Import card from GitHub URL"
+                  aria-label="Import card from GitHub URL"
+                >
+                  <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="market-filter-row">
+                <button type="button" class="toggle-pill" id="btn-market-all-langs" aria-pressed="false">
+                  <svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5" />
+                    <path d="M2.5 12h19" />
+                    <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19z" />
+                  </svg>
+                  <span data-i18n="market.allLanguages">All Languages</span>
+                </button>
+
+                <select class="input-control market-sort-select" id="market-sort-select" data-i18n-aria-label="market.sortAria" aria-label="Sort catalog">
+                  <option value="recommended" data-i18n="market.sortRecommended">Recommended</option>
+                  <option value="likes" data-i18n="market.sortLikes">Most Liked</option>
+                  <option value="newest" data-i18n="market.sortNewest">Newest</option>
+                  <option value="lightweight" data-i18n="market.sortLightweight">Lightweight</option>
+                </select>
+              </div>
+
+              <!-- Category Pills -->
+              <div class="category-pills-bar" id="market-category-bar">
+                <button type="button" class="cat-pill is-active" data-market-cat="all" data-i18n="market.catAll">All</button>
+                <button type="button" class="cat-pill" data-market-cat="featured" data-i18n="market.catFeatured">Featured</button>
+                <button type="button" class="cat-pill" data-market-cat="companion" data-i18n="market.catCompanion">Companion</button>
+                <button type="button" class="cat-pill" data-market-cat="coding" data-i18n="market.catCoding">Coding</button>
+                <button type="button" class="cat-pill" data-market-cat="creative" data-i18n="market.catCreative">Creative</button>
+                <button type="button" class="cat-pill" data-market-cat="immersive" data-i18n="market.catImmersive">Immersive</button>
+                <button type="button" class="cat-pill" data-market-cat="assistant" data-i18n="market.catAssistant">Assistant</button>
+              </div>
+            </div>
+
+            <!-- Market Card List -->
+            <div class="market-card-list" id="market-card-list"></div>
+          </div>
+
+          <!-- Market Card Detail View -->
+          <div class="market-detail-view" id="market-detail-view" hidden>
+            <div class="market-detail-topbar">
+              <button type="button" class="btn-ghost btn-xs editor-back-btn" id="btn-market-detail-back">
+                <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 12H5M12 19l-7-7 7-7" />
+                </svg>
+                <span data-i18n="market.backToCatalog">Market</span>
+              </button>
+              <div class="market-detail-badges" id="market-detail-badges"></div>
+            </div>
+
+            <div class="market-detail-content" id="market-detail-content"></div>
+
+            <!-- Sticky Action Bar -->
+            <div class="market-detail-sticky-bar" id="market-detail-actions"></div>
+          </div>
+        </section>
+
+        <!-- ==================== Tab 4: Memory Journal ==================== -->
         <section class="tab-panel" id="panel-journal" role="tabpanel" data-panel="journal" hidden>
-          <!-- Friendly Reflection Banner (visible when Stop hook marks pendingReflection) -->
+          <!-- Friendly Reflection Banner -->
           <div class="reflection-banner" id="journal-reflection-banner" hidden>
             <div class="reflection-banner-text">
-              <div class="reflection-banner-title" data-i18n="journal.reflectionTitle">💭 Several turns accumulated — a good moment to log a memory</div>
+              <div class="reflection-banner-title" data-i18n="journal.reflectionTitle">Several turns accumulated — a good moment to log a memory</div>
               <div class="reflection-banner-desc" data-i18n="journal.reflectionDesc">
                 Ask the character in chat to record a first-person entry, or write and organize memories directly here.
               </div>
@@ -514,7 +840,7 @@
             <div class="mem-context-head">
               <span class="section-title" data-i18n="journal.contextTitle">Journal Perspective</span>
               <button type="button" class="btn-link" id="btn-mem-follow-active" hidden data-i18n="journal.followActive">
-                ↩ Follow Active Chat
+                Follow Active Chat
               </button>
             </div>
             <div class="mem-selector-row">
@@ -583,7 +909,7 @@
                 <div class="editor-footer">
                   <label class="inline-check">
                     <input type="checkbox" id="journal-add-pinned" />
-                    <span data-i18n="journal.pinPriorityLabel">📌 Pin (prioritized on every full injection)</span>
+                    <span data-i18n="journal.pinPriorityLabel">Pin (prioritized on every full injection)</span>
                   </label>
                   <div class="inline-confirm-actions">
                     <button type="button" class="btn-ghost btn-xs" id="btn-journal-add-cancel" data-i18n="common.cancel">
@@ -657,33 +983,20 @@
           </div>
         </section>
 
-        <!-- Tab 4: Settings -->
+        <!-- ==================== Tab 5: Settings ==================== -->
         <section class="tab-panel" id="panel-settings" role="tabpanel" data-panel="settings" hidden>
           <div class="settings-list">
-            <!-- Interface Language -->
+            <!-- Interface Language (Trilingual) -->
             <div class="setting-card" id="setting-language-card">
               <div class="setting-row-col">
                 <div class="setting-info">
                   <div class="setting-title" data-i18n="settings.languageTitle">Interface Language</div>
-                  <div class="setting-desc" data-i18n="settings.languageDesc">Switch display language for Soul Studio, composer pill, and chat badges</div>
+                  <div class="setting-desc" data-i18n="settings.languageDesc">Switch display language for Soul Studio, Soul Market filter, composer pill, and chat badges</div>
                 </div>
                 <div class="seg-control seg-full" role="group" data-i18n-aria-label="settings.languageTitle" aria-label="Interface Language">
-                  <button
-                    type="button"
-                    class="seg-btn is-active"
-                    data-lang-option="en"
-                    id="btn-lang-en"
-                  >
-                    English
-                  </button>
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-lang-option="zh-CN"
-                    id="btn-lang-zh"
-                  >
-                    中文
-                  </button>
+                  <button type="button" class="seg-btn is-active" data-lang-option="en" id="btn-lang-en">English</button>
+                  <button type="button" class="seg-btn" data-lang-option="zh-CN" id="btn-lang-zh">简体中文</button>
+                  <button type="button" class="seg-btn" data-lang-option="ja" id="btn-lang-ja">日本語</button>
                 </div>
               </div>
             </div>
@@ -695,22 +1008,10 @@
                   <div class="setting-desc" data-i18n="settings.badgeStyleDesc">Control how injected system notifications appear in the chat canvas</div>
                 </div>
                 <div class="seg-control seg-full" role="group" data-i18n-aria-label="settings.badgeStyleTitle" aria-label="Chat Badge Style">
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-badge-style="inline_badge"
-                    id="btn-badge-inline"
-                    data-i18n="settings.badgeInline"
-                  >
+                  <button type="button" class="seg-btn" data-badge-style="inline_badge" id="btn-badge-inline" data-i18n="settings.badgeInline">
                     Inline Badge
                   </button>
-                  <button
-                    type="button"
-                    class="seg-btn"
-                    data-badge-style="native_collapsible"
-                    id="btn-badge-native"
-                    data-i18n="settings.badgeNative"
-                  >
+                  <button type="button" class="seg-btn" data-badge-style="native_collapsible" id="btn-badge-native" data-i18n="settings.badgeNative">
                     Native Collapsible
                   </button>
                 </div>
@@ -718,12 +1019,12 @@
               </div>
             </div>
 
-            <!-- Composer Status Bar Pill (Option B) -->
+            <!-- Composer Status Bar Pill -->
             <div class="setting-card" id="setting-composer-pill-card">
               <label class="setting-row">
                 <div class="setting-info">
                   <div class="setting-title" data-i18n="settings.pillTitle">Composer Status Bar Pill</div>
-                  <div class="setting-desc" data-i18n="settings.pillDesc">Show active persona & quick switcher in the bottom composer status bar</div>
+                  <div class="setting-desc" data-i18n="settings.pillDesc">Show active persona &amp; quick switcher in the bottom composer status bar</div>
                 </div>
                 <input type="checkbox" class="toggle-input" id="setting-composer-pill" />
               </label>
@@ -768,7 +1069,7 @@
             <div class="setting-card">
               <label class="setting-row">
                 <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.temporalTitle">Temporal & Reunion Awareness</div>
+                  <div class="setting-title" data-i18n="settings.temporalTitle">Temporal &amp; Reunion Awareness</div>
                   <div class="setting-desc" data-i18n="settings.temporalDesc">Attach local time on full injection and a brief reunion whisper after long silence</div>
                 </div>
                 <input type="checkbox" class="toggle-input" id="setting-temporal-awareness" />
@@ -815,11 +1116,11 @@
               </div>
             </div>
 
-            <!-- Phase 2 Soul Memory Preferences -->
+            <!-- Soul Memory Preferences -->
             <div class="setting-card" id="phase2-memory-slot">
               <label class="setting-row">
                 <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.memoryEnabledTitle">Enable Soul Memory & First-Person Diary</div>
+                  <div class="setting-title" data-i18n="settings.memoryEnabledTitle">Enable Soul Memory &amp; First-Person Diary</div>
                   <div class="setting-desc" data-i18n="settings.memoryEnabledDesc">
                     Load shared user facts, core impressions, and pinned/recent diary entries within a hard budget on full injection
                   </div>
@@ -830,43 +1131,19 @@
               <div class="setting-sublist" id="setting-memory-subcontrols">
                 <div class="setting-subrow">
                   <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory injection character cap (hard budget)</span>
-                  <input
-                    type="number"
-                    class="input-control input-num"
-                    id="setting-memory-max-chars"
-                    min="200"
-                    max="12000"
-                    step="200"
-                  />
+                  <input type="number" class="input-control input-num" id="setting-memory-max-chars" min="200" max="12000" step="200" />
                 </div>
-
                 <div class="setting-subrow">
                   <span class="setting-sublabel" data-i18n="settings.memoryRecentCount">Recent diary entries loaded by default</span>
-                  <input
-                    type="number"
-                    class="input-control input-num"
-                    id="setting-memory-recent-count"
-                    min="0"
-                    max="30"
-                    step="1"
-                  />
+                  <input type="number" class="input-control input-num" id="setting-memory-recent-count" min="0" max="30" step="1" />
                 </div>
-
                 <label class="setting-subrow">
                   <span class="setting-sublabel" data-i18n="settings.memoryFlashback">Keyword flashback of older diary entries (max once each)</span>
                   <input type="checkbox" class="toggle-input" id="setting-memory-flashback" />
                 </label>
-
                 <div class="setting-subrow">
                   <span class="setting-sublabel" data-i18n="settings.reflectionTurns">Reflection reminder turn threshold</span>
-                  <input
-                    type="number"
-                    class="input-control input-num"
-                    id="setting-reflection-turns"
-                    min="1"
-                    max="100"
-                    step="1"
-                  />
+                  <input type="number" class="input-control input-num" id="setting-reflection-turns" min="1" max="100" step="1" />
                 </div>
               </div>
             </div>
@@ -876,7 +1153,7 @@
               <div class="setting-row-col">
                 <div class="setting-info">
                   <div class="setting-title-row">
-                    <span class="setting-title" id="update-card-title" data-i18n="update.title">Plugin Version & Updates</span>
+                    <span class="setting-title" id="update-card-title" data-i18n="update.title">Plugin Version &amp; Updates</span>
                     <span class="update-version-badge" id="update-version-badge">v—</span>
                   </div>
                   <div class="setting-desc" id="update-status-detail" data-i18n="update.detailDefault">Click to check GitHub for upstream updates</div>
@@ -888,6 +1165,9 @@
                   <button type="button" class="btn-primary btn-xs" id="btn-apply-update" hidden data-i18n="update.btnApply">
                     Update Now
                   </button>
+                  <button type="button" class="btn-ghost btn-xs" id="btn-clear-dismiss-update" hidden data-i18n="update.clearDismiss">
+                    Show Dismissed Alert
+                  </button>
                 </div>
               </div>
             </div>
@@ -895,12 +1175,12 @@
         </section>
       </main>
 
-      <!-- Live Soul Package Preview Modal -->
+      <!-- ==================== Modal 1: Visual Soul Volume Meter & Package Preview ==================== -->
       <div class="modal-backdrop" id="preview-modal" hidden role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
         <div class="modal-sheet">
           <div class="modal-head">
             <div>
-              <h3 class="modal-title" id="preview-modal-title" data-i18n="preview.title">Full Soul Package Preview</h3>
+              <h3 class="modal-title" id="preview-modal-title" data-i18n="preview.title">Soul Volume &amp; Package Preview</h3>
               <div class="modal-sub" id="preview-modal-metrics">0 chars · ~0 tokens</div>
             </div>
             <button type="button" class="btn-ghost btn-xs" id="btn-close-preview" data-i18n-aria-label="preview.closeAria" aria-label="Close Preview">
@@ -908,6 +1188,19 @@
             </button>
           </div>
           <div class="modal-body">
+            <!-- Visual Soul Volume Meter -->
+            <div class="volume-meter-card" id="volume-meter-card">
+              <div class="volume-meter-head">
+                <span class="preview-label" data-i18n="preview.volumeTitle">Token Breakdown</span>
+                <div class="volume-status-pills">
+                  <span class="delivery-pill" id="preview-delivery-pill" data-tone="muted">Vanilla</span>
+                  <span class="kv-pill" id="preview-kv-pill" data-i18n="preview.kvIdle">KV-Cache Idle</span>
+                </div>
+              </div>
+              <div class="volume-bar-track" id="volume-meter-bar" role="img" aria-label="Token breakdown bar"></div>
+              <div class="volume-legend" id="volume-meter-legend"></div>
+            </div>
+
             <div class="preview-badge-box">
               <div class="preview-label" data-i18n="preview.badgeLabel">Chat Badge Preview (metadata.user_markdown)</div>
               <div class="preview-badge-line" id="preview-badge-text">—</div>
@@ -922,6 +1215,168 @@
               Copy Full Prompt
             </button>
             <button type="button" class="btn-primary btn-sm" id="btn-done-preview" data-i18n="common.close">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== Modal 2: Card Backup History & Rollback ==================== -->
+      <div class="modal-backdrop" id="history-modal" hidden role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <div>
+              <h3 class="modal-title" id="history-modal-title" data-i18n="history.title">Backup History</h3>
+              <div class="modal-sub" id="history-modal-sub">—</div>
+            </div>
+            <button type="button" class="btn-ghost btn-xs" id="btn-close-history" data-i18n-aria-label="common.close" aria-label="Close">
+              ✕
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="history-list" id="history-backup-list"></div>
+            <div class="history-preview-box" id="history-preview-box" hidden>
+              <div class="editor-mini-bar">
+                <span class="preview-label" id="history-preview-label">Snapshot Preview</span>
+                <button type="button" class="btn-primary btn-xs" id="btn-history-restore" data-i18n="history.restoreBtn">
+                  Restore this version
+                </button>
+              </div>
+              <p class="field-caption" data-i18n="history.restoreHint">Your current draft will be backed up automatically before restoring.</p>
+              <pre class="preview-pre history-pre" id="history-preview-text"></pre>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn-primary btn-sm" id="btn-done-history" data-i18n="common.close">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== Modal 3: Export / Market Submission Bundle ==================== -->
+      <div class="modal-backdrop" id="share-modal" hidden role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <div>
+              <h3 class="modal-title" id="share-modal-title" data-i18n="share.title">Export &amp; Market Submission</h3>
+              <div class="modal-sub" id="share-modal-sub">—</div>
+            </div>
+            <button type="button" class="btn-ghost btn-xs" id="btn-close-share" data-i18n-aria-label="common.close" aria-label="Close">
+              ✕
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="seg-control seg-full" id="share-mode-bar" role="group">
+              <button type="button" class="seg-btn is-active" data-share-tab="markdown" data-i18n="share.tabMarkdown">
+                Pure Markdown Card
+              </button>
+              <button type="button" class="seg-btn" data-share-tab="submission" data-i18n="share.tabSubmission">
+                agy-soul-cards Submission
+              </button>
+            </div>
+
+            <div id="share-pane-markdown" class="share-pane">
+              <div class="editor-mini-bar">
+                <code class="share-path-pill" id="share-md-filename">card.en.md</code>
+                <button type="button" class="btn-primary btn-xs" id="btn-share-copy-md" data-i18n="share.copyMarkdown">
+                  Copy Markdown
+                </button>
+              </div>
+              <pre class="preview-pre share-pre" id="share-md-content"></pre>
+            </div>
+
+            <div id="share-pane-submission" class="share-pane" hidden>
+              <div class="share-guide-note" id="share-submission-dir"></div>
+              <div class="editor-mini-bar">
+                <code class="share-path-pill">meta.json</code>
+                <button type="button" class="btn-primary btn-xs" id="btn-share-copy-meta" data-i18n="share.copyMeta">
+                  Copy meta.json
+                </button>
+              </div>
+              <pre class="preview-pre share-pre" id="share-meta-content"></pre>
+              <div class="share-guide-row">
+                <button type="button" class="btn-subtle btn-xs" id="btn-share-copy-md-alt" data-i18n="share.copyCardMd">
+                  Copy card.md
+                </button>
+                <a
+                  class="btn-link"
+                  id="link-share-submit-guide"
+                  href="https://github.com/SparkBubble/agy-soul-cards#contributing"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-i18n="share.submitGuideLink"
+                >
+                  Open Submission Guide
+                </a>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn-primary btn-sm" id="btn-done-share" data-i18n="common.close">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== Modal 4: Market Conflict Resolution ==================== -->
+      <div class="modal-backdrop" id="market-conflict-modal" hidden role="dialog" aria-modal="true" aria-labelledby="market-conflict-title">
+        <div class="modal-sheet modal-sheet-sm">
+          <div class="modal-head">
+            <h3 class="modal-title" id="market-conflict-title" data-i18n="market.conflictTitle">Local Card Exists</h3>
+            <button type="button" class="btn-ghost btn-xs" id="btn-close-conflict" data-i18n-aria-label="common.close" aria-label="Close">
+              ✕
+            </button>
+          </div>
+          <div class="modal-body">
+            <p class="conflict-desc" id="market-conflict-desc"></p>
+            <div class="conflict-choices">
+              <button type="button" class="btn-primary conflict-choice-btn" id="btn-conflict-copy">
+                Save as New Copy
+              </button>
+              <button type="button" class="btn-subtle conflict-choice-btn" id="btn-conflict-overwrite" data-i18n="market.conflictOverwrite">
+                Backup Original &amp; Overwrite
+              </button>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button type="button" class="btn-ghost btn-sm" id="btn-conflict-cancel" data-i18n="common.cancel">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== Modal 5: GitHub URL Preflight Import ==================== -->
+      <div class="modal-backdrop" id="market-import-modal" hidden role="dialog" aria-modal="true" aria-labelledby="market-import-title">
+        <div class="modal-sheet">
+          <div class="modal-head">
+            <div>
+              <h3 class="modal-title" id="market-import-title" data-i18n="market.importTitle">Import from GitHub URL</h3>
+              <div class="modal-sub" data-i18n="market.importSub">Paste a GitHub card folder or .md file URL for safe preflight inspection</div>
+            </div>
+            <button type="button" class="btn-ghost btn-xs" id="btn-close-import" data-i18n-aria-label="common.close" aria-label="Close">
+              ✕
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="import-url-row">
+              <input
+                type="url"
+                class="input-control"
+                id="input-market-import-url"
+                data-i18n-placeholder="market.importUrlPlaceholder"
+                placeholder="https://github.com/owner/repo/tree/main/cards/characters/..."
+                autocomplete="off"
+              />
+              <button type="button" class="btn-primary btn-sm" id="btn-market-preflight" data-i18n="market.preflightBtn">
+                Preflight
+              </button>
+            </div>
+            <div class="import-status-box" id="market-import-error" role="alert" hidden></div>
+            <div class="import-preview-wrap" id="market-import-preview" hidden></div>
+          </div>
+          <div class="modal-foot" id="market-import-foot">
+            <button type="button" class="btn-ghost btn-sm" id="btn-import-cancel" data-i18n="common.cancel">Cancel</button>
+            <button type="button" class="btn-subtle btn-sm" id="btn-import-confirm-lib" hidden data-i18n="market.importToLib">
+              Import to Library
+            </button>
+            <button type="button" class="btn-primary btn-sm" id="btn-import-confirm-bind" hidden data-i18n="market.importAndUse">
+              Import &amp; Use Here
+            </button>
           </div>
         </div>
       </div>
