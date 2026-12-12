@@ -741,6 +741,25 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
     snapshot?.deliveryStatus && typeof snapshot.deliveryStatus === 'object'
       ? { ...snapshot.deliveryStatus }
       : null;
+  const updateStatus =
+    snapshot?.updateStatus && typeof snapshot.updateStatus === 'object'
+      ? {
+          currentVersion: String(snapshot.updateStatus.currentVersion || ''),
+          latestVersion: snapshot.updateStatus.latestVersion ?? null,
+          latestTag: snapshot.updateStatus.latestTag ?? null,
+          updateAvailable: Boolean(snapshot.updateStatus.updateAvailable),
+          canAutoUpdate: Boolean(snapshot.updateStatus.canAutoUpdate),
+          installMode: String(snapshot.updateStatus.installMode || 'copy'),
+          releaseUrl: String(snapshot.updateStatus.releaseUrl || ''),
+          dismissedVersion: String(snapshot.updateStatus.dismissedVersion || ''),
+          dismissed: Boolean(snapshot.updateStatus.dismissed),
+          shouldNotify: Boolean(snapshot.updateStatus.shouldNotify),
+          summary:
+            snapshot.updateStatus.summary && typeof snapshot.updateStatus.summary === 'object'
+              ? { ...snapshot.updateStatus.summary }
+              : null,
+        }
+      : null;
   const rawLanguage =
     typeof snapshot?.settings?.language === 'string' && snapshot.settings.language.trim()
       ? snapshot.settings.language.trim()
@@ -759,6 +778,7 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
     pendingDraft,
     hostCompat,
     deliveryStatus,
+    updateStatus,
     resolved,
     favorites: Array.isArray(snapshot?.favorites) ? snapshot.favorites : [],
     cards: {
@@ -955,10 +975,15 @@ export function createPillBridge({
     });
   }
 
+  const VALID_OPEN_TABS = new Set(['stage', 'cards', 'market', 'journal', 'settings']);
+  const VALID_INTENT_TABS = new Set(['stage', 'cards', 'library', 'market', 'journal', 'settings']);
+
   function setIntent(intent = {}) {
     const createdAt = nowFn();
+    const rawTab = typeof intent?.tab === 'string' ? intent.tab.trim() : '';
+    const tab = rawTab && VALID_INTENT_TABS.has(rawTab) ? rawTab : 'stage';
     const normalized = {
-      tab: typeof intent?.tab === 'string' && intent.tab.trim() ? intent.tab.trim() : 'stage',
+      tab,
       action: typeof intent?.action === 'string' ? intent.action.trim() : '',
       kind: intent?.kind === 'character' || intent?.kind === 'user' ? intent.kind : '',
       id: typeof intent?.id === 'string' ? intent.id.trim() : '',
@@ -1009,7 +1034,11 @@ export function createPillBridge({
         conversationId: data.conversationId ?? '',
         workspacePath: data.workspacePath || '',
       });
-      return { status: 200, json: buildCompactStateSnapshot(snapshot, getControllerRevision()) };
+      const enrichedSnapshot =
+        snapshot && snapshot.updateStatus === undefined && typeof controller.getUpdateStatus === 'function'
+          ? { ...snapshot, updateStatus: controller.getUpdateStatus() }
+          : snapshot;
+      return { status: 200, json: buildCompactStateSnapshot(enrichedSnapshot, getControllerRevision()) };
     }
 
     if (action === 'binding.set') {
@@ -1262,7 +1291,113 @@ export function createPillBridge({
       return { status: res.status || 400, json: res.json || { ok: false, error: 'settings.setLanguage failed' } };
     }
 
+    if (action === 'update.apply') {
+      if (!controller || typeof controller.dispatchPost !== 'function') {
+        return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
+      }
+      const res = await controller.dispatchPost('/api/update/apply', {
+        ...(typeof data.expectedVersion === 'string' && data.expectedVersion.trim()
+          ? { expectedVersion: data.expectedVersion.trim() }
+          : {}),
+        ...(typeof data.targetTag === 'string' && data.targetTag.trim()
+          ? { targetTag: data.targetTag.trim() }
+          : {}),
+      });
+      if (res.status === 200) {
+        notifyStateChanged({
+          action: 'update.apply',
+          updated: Boolean(res.json?.updated),
+          toVersion: res.json?.toVersion || null,
+        });
+        const convId = typeof data.conversationId === 'string' ? data.conversationId.trim() : '';
+        const wsPath = typeof data.workspacePath === 'string' ? data.workspacePath.trim() : '';
+        if (typeof controller.buildBootstrapSnapshot === 'function') {
+          const snapshot = controller.buildBootstrapSnapshot({
+            conversationId: convId,
+            workspacePath: wsPath,
+          });
+          const compact = buildCompactStateSnapshot(snapshot, getControllerRevision());
+          return {
+            status: 200,
+            json: {
+              ...compact,
+              ...res.json,
+              ok: true,
+              stateRevision: compact.stateRevision,
+              updateStatus: res.json?.updateStatus ?? res.json?.status ?? compact.updateStatus ?? null,
+            },
+          };
+        }
+        return {
+          status: 200,
+          json: {
+            ...res.json,
+            ok: true,
+            stateRevision: getControllerRevision(),
+          },
+        };
+      }
+      return { status: res.status || 400, json: res.json || { ok: false, error: 'update.apply failed' } };
+    }
+
+    if (action === 'update.dismiss') {
+      if (!controller || typeof controller.dispatchPost !== 'function') {
+        return { status: 500, json: { ok: false, error: 'Controller unavailable', code: 'INTERNAL_ERROR' } };
+      }
+      const dismissPayload = {
+        ...(data.version !== undefined ? { version: data.version } : {}),
+        ...(data.clear !== undefined ? { clear: Boolean(data.clear) } : {}),
+      };
+      const res = await controller.dispatchPost('/api/update/dismiss', dismissPayload);
+      if (res.status === 200) {
+        notifyStateChanged({
+          action: 'update.dismiss',
+          version: typeof data.version === 'string' ? data.version.trim() : '',
+        });
+        const convId = typeof data.conversationId === 'string' ? data.conversationId.trim() : '';
+        const wsPath = typeof data.workspacePath === 'string' ? data.workspacePath.trim() : '';
+        if (typeof controller.buildBootstrapSnapshot === 'function') {
+          const snapshot = controller.buildBootstrapSnapshot({
+            conversationId: convId,
+            workspacePath: wsPath,
+          });
+          const compact = buildCompactStateSnapshot(snapshot, getControllerRevision());
+          return {
+            status: 200,
+            json: {
+              ...compact,
+              ...(res.json?.settings ? { settings: res.json.settings } : {}),
+              updateStatus: compact.updateStatus ?? res.json?.updateStatus ?? null,
+            },
+          };
+        }
+        return {
+          status: 200,
+          json: {
+            ...res.json,
+            ok: true,
+            stateRevision: getControllerRevision(),
+          },
+        };
+      }
+      return { status: res.status || 400, json: res.json || { ok: false, error: 'update.dismiss failed' } };
+    }
+
     if (action === 'studio.intent') {
+      const intentAction = typeof data.action === 'string' ? data.action.trim() : '';
+      if (intentAction === 'open_tab') {
+        const rawTab = typeof data.tab === 'string' ? data.tab.trim() : '';
+        if (!rawTab || !VALID_OPEN_TABS.has(rawTab)) {
+          return {
+            status: 400,
+            json: {
+              ok: false,
+              code: 'INVALID_TAB',
+              error: `Invalid tab "${rawTab}" (expected one of: stage, cards, market, journal, settings)`,
+            },
+          };
+        }
+      }
       const intent = setIntent(data);
       return { status: 200, json: { ok: true, intent } };
     }

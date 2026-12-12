@@ -9,6 +9,8 @@ import {
   classifyTokenBudget,
   compileBadgeMarkdown,
   compileFullPrompt,
+  compileFullPromptDetailed,
+  computePromptTokenBreakdown,
   estimateTokens,
 } from '../../core/compiler.mjs';
 import { computeDeliveryStatus } from '../../core/delivery.mjs';
@@ -18,6 +20,17 @@ import {
   writeHostEnvCache,
 } from '../../core/host-compat.mjs';
 import { normalizeLanguage } from '../../core/i18n.mjs';
+import {
+  MARKET_KEY_REGEX,
+  adoptMarketCard,
+  buildMarketExportBundle,
+  fetchMarketAvatar,
+  fetchMarketCardDetail,
+  fetchMarketCatalog,
+  importMarketUrl,
+  preflightMarketUrl,
+  readMarketReceipts,
+} from '../../core/market.mjs';
 import {
   addJournalEntry,
   buildMemorySnapshot,
@@ -47,17 +60,19 @@ import {
   getCard,
   getPair,
   isPendingDraftValid,
+  listCardBackups,
   listCards,
   manageFavorite,
   readBindings,
+  readCardBackup,
   readRuntime,
   readSettings,
   resolveAvatarPath,
+  restoreCardBackup,
   saveAvatar,
   saveCard,
   savePair,
   saveSettings,
-  seedExamplesIfNeeded,
   setBindingScope,
   setPendingDraft,
   writeBindings,
@@ -206,7 +221,7 @@ function classifyDomainError(err) {
     return { status: 413, code: 'PAYLOAD_TOO_LARGE', error: msg };
   }
   if (
-    /invalid|required|unsupported|unsafe|mismatch|limit reached|must be|decoded to empty|cannot be empty|empty/i.test(
+    /invalid|required|unsupported|unsafe|mismatch|limit reached|must be|decoded to empty|cannot be empty|empty|does not belong|not a regular file|traversal|outside/i.test(
       msg,
     )
   ) {
@@ -215,18 +230,47 @@ function classifyDomainError(err) {
   return { status: 500, code: 'INTERNAL_ERROR', error: msg };
 }
 
-function decorateCard(card) {
-  if (!card) return null;
+function buildMarketSourceMeta(receipt) {
+  if (!receipt || typeof receipt !== 'object') return null;
   return {
-    ...card,
-    avatarUrl: card.avatar ? `/api/avatar?file=${encodeURIComponent(card.avatar)}` : '',
+    sourceKey: typeof receipt.sourceKey === 'string' ? receipt.sourceKey : '',
+    version: typeof receipt.version === 'string' ? receipt.version : '',
+    lang: typeof receipt.lang === 'string' ? receipt.lang : '',
+    catalogId: typeof receipt.catalogId === 'string' ? receipt.catalogId : '',
   };
 }
 
-function listDecoratedCards(storeOpts) {
+function decorateCard(card, marketReceipts = null) {
+  if (!card) return null;
+  const decorated = {
+    ...card,
+    avatarUrl: card.avatar ? `/api/avatar?file=${encodeURIComponent(card.avatar)}` : '',
+  };
+  if (card.kind === 'character') {
+    const receipt = marketReceipts && typeof marketReceipts === 'object' ? marketReceipts[card.id] || null : null;
+    decorated.marketSource = buildMarketSourceMeta(receipt);
+  }
+  return decorated;
+}
+
+function decorateMarketCard(card) {
+  if (!card || typeof card !== 'object') return card;
   return {
-    characters: listCards('character', storeOpts).map(decorateCard),
-    users: listCards('user', storeOpts).map(decorateCard),
+    ...card,
+    avatarProxyUrl: card.avatar?.path ? `/api/market/avatar?key=${encodeURIComponent(card.key)}` : '',
+  };
+}
+
+function listDecoratedCards(storeOpts, readReceiptsFn = readMarketReceipts) {
+  let receiptsMap = {};
+  try {
+    receiptsMap = readReceiptsFn(storeOpts)?.receipts || {};
+  } catch {
+    receiptsMap = {};
+  }
+  return {
+    characters: listCards('character', storeOpts).map((c) => decorateCard(c, receiptsMap)),
+    users: listCards('user', storeOpts).map((u) => decorateCard(u)),
   };
 }
 
@@ -258,6 +302,28 @@ export function createStudioController(opts = {}) {
   const platformOverride = typeof opts.platform === 'string' && opts.platform.trim() ? opts.platform.trim() : undefined;
   const appDataDirOverride = typeof opts.appDataDir === 'string' ? opts.appDataDir : '';
   const onSelfRestart = typeof opts.onSelfRestart === 'function' ? opts.onSelfRestart : null;
+  const marketFetchImpl = typeof opts.marketFetchImpl === 'function' ? opts.marketFetchImpl : undefined;
+  const marketImpl = opts.marketImpl && typeof opts.marketImpl === 'object' ? opts.marketImpl : null;
+  const marketApi = {
+    fetchMarketCatalog:
+      typeof marketImpl?.fetchMarketCatalog === 'function' ? marketImpl.fetchMarketCatalog : fetchMarketCatalog,
+    fetchMarketCardDetail:
+      typeof marketImpl?.fetchMarketCardDetail === 'function' ? marketImpl.fetchMarketCardDetail : fetchMarketCardDetail,
+    fetchMarketAvatar:
+      typeof marketImpl?.fetchMarketAvatar === 'function' ? marketImpl.fetchMarketAvatar : fetchMarketAvatar,
+    adoptMarketCard:
+      typeof marketImpl?.adoptMarketCard === 'function' ? marketImpl.adoptMarketCard : adoptMarketCard,
+    preflightMarketUrl:
+      typeof marketImpl?.preflightMarketUrl === 'function' ? marketImpl.preflightMarketUrl : preflightMarketUrl,
+    importMarketUrl:
+      typeof marketImpl?.importMarketUrl === 'function' ? marketImpl.importMarketUrl : importMarketUrl,
+    readMarketReceipts:
+      typeof marketImpl?.readMarketReceipts === 'function' ? marketImpl.readMarketReceipts : readMarketReceipts,
+    buildMarketExportBundle:
+      typeof marketImpl?.buildMarketExportBundle === 'function'
+        ? marketImpl.buildMarketExportBundle
+        : buildMarketExportBundle,
+  };
   let activePillBridge = opts.pillBridge ?? null;
   let activeUpdater =
     opts.updater !== undefined
@@ -282,11 +348,51 @@ export function createStudioController(opts = {}) {
           }
         })();
 
-  function getCurrentUpdateStatus() {
+  function getMarketReceiptsMap() {
+    try {
+      return marketApi.readMarketReceipts(storeOpts)?.receipts || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function enrichUpdateStatus(rawStatus, settings = readSettings(storeOpts)) {
+    if (!rawStatus || typeof rawStatus !== 'object') return null;
+    const lang = normalizeLanguage(settings?.language);
+    const dismissedVersion =
+      typeof settings?.dismissedUpdateVersion === 'string' ? settings.dismissedUpdateVersion.trim() : '';
+    const dismissed = Boolean(
+      rawStatus.updateAvailable && rawStatus.latestVersion && dismissedVersion === rawStatus.latestVersion,
+    );
+    const shouldNotify = Boolean(rawStatus.updateAvailable && !dismissed);
+    let summary = rawStatus.summary && typeof rawStatus.summary === 'object' ? rawStatus.summary : null;
+    if (activeUpdater && typeof activeUpdater.getUpdateSummary === 'function') {
+      try {
+        const freshSummary = activeUpdater.getUpdateSummary(lang);
+        if (freshSummary && typeof freshSummary === 'object') {
+          summary = freshSummary;
+        }
+      } catch {
+        // Fail-open: keep existing summary if updater summary lookup throws
+      }
+    }
+    return {
+      ...rawStatus,
+      dismissedVersion,
+      dismissed,
+      shouldNotify,
+      summary,
+    };
+  }
+
+  function getCurrentUpdateStatus(settings = readSettings(storeOpts)) {
     if (activeUpdater && typeof activeUpdater.getCachedStatus === 'function') {
       try {
-        const status = activeUpdater.getCachedStatus();
-        if (status && typeof status === 'object') return status;
+        const lang = normalizeLanguage(settings?.language);
+        const status = activeUpdater.getCachedStatus({ lang });
+        if (status && typeof status === 'object') {
+          return enrichUpdateStatus(status, { ...settings, language: lang });
+        }
       } catch {
         // Fail-open: never block bootstrap if updater status lookup throws
       }
@@ -294,7 +400,6 @@ export function createStudioController(opts = {}) {
     return null;
   }
 
-  let seededOnce = false;
   let stateRevision = 1;
   let lastDiskFingerprint = '';
 
@@ -336,6 +441,7 @@ export function createStudioController(opts = {}) {
         dirFilesTag(paths.charactersDir),
         dirFilesTag(paths.usersDir),
         statTag(paths.pairsDir),
+        statTag(paths.marketReceiptsFile),
       ].join('|');
     } catch {
       return '';
@@ -511,13 +617,6 @@ export function createStudioController(opts = {}) {
     }
   }
 
-  function ensureSeededOnce() {
-    if (seededOnce) return;
-    seedExamplesIfNeeded(storeOpts);
-    lastDiskFingerprint = computeExternalFingerprintRaw();
-    seededOnce = true;
-  }
-
   function recordReflectionAck(conversationId) {
     const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
     if (!convId) return readBindings(storeOpts);
@@ -652,25 +751,25 @@ export function createStudioController(opts = {}) {
       });
     }
 
+    const marketReceipts = getMarketReceiptsMap();
     const decoratedResolved = {
       ...resolved,
-      character: decorateCard(resolved.character),
+      character: decorateCard(resolved.character, marketReceipts),
       user: decorateCard(resolved.user),
     };
 
-    const cards = listDecoratedCards(storeOpts);
-    const promptText = resolved.active
-      ? compileFullPrompt(resolved, {
-          lastInteractionAt: runtime?.lastInteractionAt || null,
-          temporalAwareness: settings.temporalAwareness,
-          reunionGapMinutes: settings.reunionGapMinutes,
-          memoryBlock: memorySnapshot.memoryBlock || '',
-          lang: settings.language,
-        })
-      : '';
-    const charCount = promptText.length;
-    const estimatedTokens = estimateTokens(promptText);
-    const tokenLevel = classifyTokenBudget(estimatedTokens);
+    const cards = listDecoratedCards(storeOpts, marketApi.readMarketReceipts);
+    const compiled = compileFullPromptDetailed(resolved, {
+      lastInteractionAt: runtime?.lastInteractionAt || null,
+      temporalAwareness: settings.temporalAwareness,
+      reunionGapMinutes: settings.reunionGapMinutes,
+      memoryBlock: memorySnapshot.memoryBlock || '',
+      lang: settings.language,
+    });
+    const charCount = compiled.charCount;
+    const estimatedTokens = compiled.estimatedTokens;
+    const tokenLevel = compiled.tokenLevel;
+    const tokenBreakdown = compiled.tokenBreakdown;
     const badgeMarkdown = resolved.active
       ? compileBadgeMarkdown({
           type: 'full',
@@ -707,7 +806,7 @@ export function createStudioController(opts = {}) {
       lang: settings.language,
     });
     const deliveryFingerprint = computeConversationDeliveryFingerprint(convId, runtime);
-    const updateStatus = getCurrentUpdateStatus();
+    const updateStatus = getCurrentUpdateStatus(settings);
     const currentRevision = getStateRevision();
     let hasPendingIntent = false;
     try {
@@ -739,11 +838,13 @@ export function createStudioController(opts = {}) {
       charCount,
       estimatedTokens,
       tokenLevel,
+      tokenBreakdown,
       badgeMarkdown,
       previewMetrics: {
         charCount,
         estimatedTokens,
         tokenLevel,
+        tokenBreakdown,
       },
       memorySummary: {
         enabled: Boolean(settings.memoryEnabled),
@@ -875,18 +976,24 @@ export function createStudioController(opts = {}) {
           },
         };
 
-    const promptText = resolved.active
-      ? compileFullPrompt(resolved, {
-          lastInteractionAt: runtime?.lastInteractionAt || null,
-          temporalAwareness,
-          reunionGapMinutes: settings.reunionGapMinutes,
-          memoryBlock: memorySnapshot.memoryBlock || '',
-          lang: settings.language,
-        })
-      : '';
-    const charCount = promptText.length;
-    const estimatedTokens = estimateTokens(promptText);
-    const tokenLevel = classifyTokenBudget(estimatedTokens);
+    const compiled = compileFullPromptDetailed(resolved, {
+      lastInteractionAt: runtime?.lastInteractionAt || null,
+      temporalAwareness,
+      reunionGapMinutes: settings.reunionGapMinutes,
+      memoryBlock: memorySnapshot.memoryBlock || '',
+      lang: settings.language,
+    });
+    const promptText = compiled.prompt;
+    const charCount = compiled.charCount;
+    const estimatedTokens = compiled.estimatedTokens;
+    const tokenLevel = compiled.tokenLevel;
+    const tokenBreakdown = compiled.tokenBreakdown;
+    const deliveryStatus = computeDeliveryStatus({
+      resolved,
+      runtime,
+      transcriptPath: convId ? resolveTranscriptPath(convId, {}, env) : '',
+      lang: settings.language,
+    });
     const badgeMarkdown = resolved.active
       ? compileBadgeMarkdown({
           type: 'full',
@@ -901,6 +1008,7 @@ export function createStudioController(opts = {}) {
           reason: resolved.paused ? 'paused' : 'default',
           lang: settings.language,
         });
+    const marketReceipts = getMarketReceiptsMap();
 
     return {
       ok: true,
@@ -910,6 +1018,8 @@ export function createStudioController(opts = {}) {
       charCount,
       estimatedTokens,
       tokenLevel,
+      tokenBreakdown,
+      deliveryStatus,
       badgeMarkdown,
       memorySnapshot: {
         enabled: memorySnapshot.enabled,
@@ -921,7 +1031,7 @@ export function createStudioController(opts = {}) {
       },
       resolved: {
         ...resolved,
-        character: decorateCard(resolved.character),
+        character: decorateCard(resolved.character, marketReceipts),
         user: decorateCard(resolved.user),
       },
     };
@@ -929,20 +1039,17 @@ export function createStudioController(opts = {}) {
 
   /**
    * Declarative POST route map.
-   * Stage 4B adds `/api/memory/get` and `/api/memory/save` right here.
    *
    * @type {Map<string, (body: any) => Promise<any> | any>}
    */
   const postRoutes = new Map([
     [
       '/api/bootstrap',
-      (body = {}) => {
-        ensureSeededOnce();
-        return buildBootstrapSnapshot({
+      (body = {}) =>
+        buildBootstrapSnapshot({
           conversationId: body.conversationId,
           workspacePath: body.workspacePath,
-        });
-      },
+        }),
     ],
     [
       '/api/sync/status',
@@ -956,6 +1063,7 @@ export function createStudioController(opts = {}) {
         const runtime = convId ? readRuntime(convId, storeOpts) : null;
         const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
         const bindings = readBindings(storeOpts);
+        const settings = readSettings(storeOpts);
         const hasPendingDraft = Boolean(
           bindings.pendingDraft && isPendingDraftValid(bindings.pendingDraft, { workspacePath: effWs }),
         );
@@ -965,12 +1073,14 @@ export function createStudioController(opts = {}) {
         } catch {
           hasPendingIntent = false;
         }
+        const updateStatus = getCurrentUpdateStatus(settings);
         return {
           ok: true,
           stateRevision: getStateRevision(),
           deliveryFingerprint: computeConversationDeliveryFingerprint(convId, runtime),
           hasPendingIntent,
           hasPendingDraft,
+          updateStatus,
         };
       },
     ],
@@ -1189,7 +1299,7 @@ export function createStudioController(opts = {}) {
         }
         return {
           ok: true,
-          card: decorateCard(card),
+          card: decorateCard(card, getMarketReceiptsMap()),
           rawMarkdown: card.rawMarkdown,
         };
       },
@@ -1211,11 +1321,12 @@ export function createStudioController(opts = {}) {
         );
         bumpStateRevision();
         notifyPillBridge('/api/cards/save', { kind, id: saved.id });
+        const marketReceipts = getMarketReceiptsMap();
         return {
           ok: true,
           stateRevision,
-          card: decorateCard(saved),
-          cards: listDecoratedCards(storeOpts),
+          card: decorateCard(saved, marketReceipts),
+          cards: listDecoratedCards(storeOpts, marketApi.readMarketReceipts),
         };
       },
     ],
@@ -1233,8 +1344,121 @@ export function createStudioController(opts = {}) {
           deleted: result.deleted,
           removedAvatar: result.removedAvatar,
           prunedBindings: result.prunedBindings,
-          cards: listDecoratedCards(storeOpts),
+          cards: listDecoratedCards(storeOpts, marketApi.readMarketReceipts),
           bindings: readBindings(storeOpts),
+        };
+      },
+    ],
+    [
+      '/api/cards/backups',
+      (body = {}) => {
+        const kind = body?.kind;
+        const rawId = typeof body?.id === 'string' ? body.id.trim() : '';
+        if (kind !== 'character' && kind !== 'user') {
+          throw Object.assign(new Error(`Invalid card kind: ${String(kind)}`), { status: 400 });
+        }
+        if (!rawId || !isValidId(rawId)) {
+          throw Object.assign(new Error(`Invalid card id: ${String(body?.id ?? '')}`), { status: 400 });
+        }
+        const backups = listCardBackups(kind, rawId, storeOpts).map((entry) => ({
+          fileName: entry.fileName,
+          size: entry.size,
+          mtimeMs: entry.mtimeMs,
+          createdAt: new Date(entry.mtimeMs).toISOString(),
+        }));
+        let preview = null;
+        if (typeof body?.previewFile === 'string' && body.previewFile.trim()) {
+          const snap = readCardBackup(kind, rawId, body.previewFile.trim(), storeOpts);
+          const marketReceipts = getMarketReceiptsMap();
+          preview = {
+            kind: snap.kind,
+            id: snap.id,
+            fileName: snap.fileName,
+            size: snap.size,
+            mtimeMs: snap.mtimeMs,
+            createdAt: new Date(snap.mtimeMs).toISOString(),
+            rawMarkdown: snap.rawMarkdown,
+            card: decorateCard(snap.card, marketReceipts),
+          };
+        }
+        return {
+          ok: true,
+          kind,
+          id: rawId,
+          backups,
+          preview,
+        };
+      },
+    ],
+    [
+      '/api/cards/restore',
+      (body = {}) => {
+        const kind = body?.kind;
+        const rawId = typeof body?.id === 'string' ? body.id.trim() : '';
+        const fileName = typeof body?.fileName === 'string' ? body.fileName.trim() : '';
+        if (kind !== 'character' && kind !== 'user') {
+          throw Object.assign(new Error(`Invalid card kind: ${String(kind)}`), { status: 400 });
+        }
+        if (!rawId || !isValidId(rawId)) {
+          throw Object.assign(new Error(`Invalid card id: ${String(body?.id ?? '')}`), { status: 400 });
+        }
+        if (!fileName) {
+          throw Object.assign(new Error('Backup fileName is required'), { status: 400 });
+        }
+        const restored = restoreCardBackup(kind, rawId, fileName, storeOpts);
+        bumpStateRevision();
+        notifyPillBridge('/api/cards/restore', { kind, id: rawId, restoredFrom: restored.restoredFrom });
+        const marketReceipts = getMarketReceiptsMap();
+        const bootstrap = buildBootstrapSnapshot({
+          conversationId: body?.conversationId,
+          workspacePath: body?.workspacePath,
+        });
+        return {
+          ok: true,
+          stateRevision,
+          card: decorateCard(restored.card, marketReceipts),
+          backedUpCurrent: restored.backedUpCurrent
+            ? {
+                fileName: restored.backedUpCurrent.fileName,
+                bytes: restored.backedUpCurrent.bytes,
+                createdAt: restored.backedUpCurrent.createdAt,
+              }
+            : null,
+          restoredFrom: restored.restoredFrom,
+          bootstrap,
+        };
+      },
+    ],
+    [
+      '/api/cards/export-bundle',
+      (body = {}) => {
+        const kind = body?.kind;
+        const rawId = typeof body?.id === 'string' ? body.id.trim() : '';
+        if (kind !== 'character' && kind !== 'user') {
+          throw Object.assign(new Error(`Invalid card kind: ${String(kind)}`), { status: 400 });
+        }
+        if (!rawId || !isValidId(rawId)) {
+          throw Object.assign(new Error(`Invalid card id: ${String(body?.id ?? '')}`), { status: 400 });
+        }
+        const card = getCard(kind, rawId, storeOpts);
+        if (!card) {
+          throw Object.assign(new Error(`Card not found: ${kind}/${rawId}`), { status: 404 });
+        }
+        const settings = readSettings(storeOpts);
+        const requestedLang = typeof body?.lang === 'string' && body.lang.trim() ? body.lang.trim() : '';
+        const bundle = marketApi.buildMarketExportBundle(card, {
+          lang: requestedLang || normalizeLanguage(settings?.language),
+          ...(typeof body?.category === 'string' ? { category: body.category } : {}),
+          ...(typeof body?.version === 'string' ? { version: body.version } : {}),
+          ...(typeof body?.license === 'string' ? { license: body.license } : {}),
+          ...(typeof body?.authorName === 'string' ? { authorName: body.authorName } : {}),
+          ...(typeof body?.authorGithub === 'string' ? { authorGithub: body.authorGithub } : {}),
+          ...(typeof body?.avatarCredit === 'string' ? { avatarCredit: body.avatarCredit } : {}),
+          ...(typeof body?.avatarCreditNote === 'string' ? { avatarCreditNote: body.avatarCreditNote } : {}),
+        });
+        return {
+          ok: true,
+          bundle,
         };
       },
     ],
@@ -1268,6 +1492,7 @@ export function createStudioController(opts = {}) {
         );
         bumpStateRevision();
         notifyPillBridge('/api/avatar/upload', { kind: body?.kind, id: body?.id });
+        const marketReceipts = getMarketReceiptsMap();
         return {
           ok: true,
           stateRevision,
@@ -1275,8 +1500,8 @@ export function createStudioController(opts = {}) {
           mimeType: result.mimeType,
           size: result.size,
           url: `/api/avatar?file=${encodeURIComponent(result.fileName)}`,
-          card: decorateCard(result.card),
-          cards: listDecoratedCards(storeOpts),
+          card: decorateCard(result.card, marketReceipts),
+          cards: listDecoratedCards(storeOpts, marketApi.readMarketReceipts),
         };
       },
     ],
@@ -1313,6 +1538,7 @@ export function createStudioController(opts = {}) {
           settings,
           hostCompat: getHostCompat(settings),
           pillStatus: getCurrentPillStatus(settings),
+          updateStatus: getCurrentUpdateStatus(settings),
         };
       },
     ],
@@ -1535,9 +1761,12 @@ export function createStudioController(opts = {}) {
         if (!activeUpdater) {
           throw Object.assign(new Error('Updater unavailable'), { status: 503, code: 'UPDATER_UNAVAILABLE' });
         }
+        const settings = readSettings(storeOpts);
+        const status = getCurrentUpdateStatus(settings);
         return {
           ok: true,
-          status: activeUpdater.getCachedStatus(),
+          status,
+          updateStatus: status,
         };
       },
     ],
@@ -1547,11 +1776,24 @@ export function createStudioController(opts = {}) {
         if (!activeUpdater) {
           throw Object.assign(new Error('Updater unavailable'), { status: 503, code: 'UPDATER_UNAVAILABLE' });
         }
+        const rawSettings = readSettings(storeOpts);
+        const settings = {
+          ...rawSettings,
+          language: normalizeLanguage(rawSettings?.language),
+        };
         const force = body?.force !== false;
-        const status = await activeUpdater.checkForUpdates({ force });
+        const rawStatus = await activeUpdater.checkForUpdates({ force, lang: settings.language });
+        const status = enrichUpdateStatus(rawStatus, settings);
+        bumpStateRevision();
+        notifyPillBridge('/api/update/check', {
+          updateAvailable: Boolean(status?.updateAvailable),
+          latestVersion: status?.latestVersion || null,
+        });
         return {
           ok: true,
+          stateRevision,
           status,
+          updateStatus: status,
         };
       },
     ],
@@ -1565,7 +1807,13 @@ export function createStudioController(opts = {}) {
           expectedVersion: typeof body?.expectedVersion === 'string' ? body.expectedVersion.trim() : undefined,
           targetTag: typeof body?.targetTag === 'string' ? body.targetTag.trim() : undefined,
         });
-        const status = getCurrentUpdateStatus();
+        const settings = readSettings(storeOpts);
+        const status = getCurrentUpdateStatus(settings);
+        bumpStateRevision();
+        notifyPillBridge('/api/update/apply', {
+          updated: Boolean(result?.updated),
+          toVersion: result?.toVersion || null,
+        });
         if (result?.updated && result?.willRestart && onSelfRestart) {
           const timer = setTimeout(() => {
             try {
@@ -1579,8 +1827,332 @@ export function createStudioController(opts = {}) {
         return {
           ...result,
           ok: true,
+          stateRevision,
           status,
+          updateStatus: status,
         };
+      },
+    ],
+    [
+      '/api/update/dismiss',
+      (body = {}) => {
+        const currentStatus = getCurrentUpdateStatus();
+        let nextDismissed = '';
+        if (body?.clear === true || body?.version === '' || body?.version === null) {
+          nextDismissed = '';
+        } else if (typeof body?.version === 'string' && body.version.trim()) {
+          nextDismissed = body.version.trim();
+        } else if (currentStatus?.latestVersion) {
+          nextDismissed = String(currentStatus.latestVersion).trim();
+        } else {
+          throw Object.assign(new Error('version is required to dismiss update'), { status: 400 });
+        }
+        const saved = saveSettings({ dismissedUpdateVersion: nextDismissed }, storeOpts);
+        const settings = {
+          ...saved,
+          language: normalizeLanguage(saved?.language),
+        };
+        const updateStatus = getCurrentUpdateStatus(settings);
+        bumpStateRevision();
+        notifyPillBridge('/api/update/dismiss', {
+          dismissedUpdateVersion: settings.dismissedUpdateVersion,
+        });
+        return {
+          ok: true,
+          stateRevision,
+          settings,
+          updateStatus,
+        };
+      },
+    ],
+    [
+      '/api/market/catalog',
+      async (body = {}) => {
+        const settings = readSettings(storeOpts);
+        const result = await marketApi.fetchMarketCatalog({
+          ...storeOpts,
+          forceRefresh: Boolean(body?.forceRefresh),
+          customFeeds: Array.isArray(settings?.marketCustomFeeds) ? settings.marketCustomFeeds : [],
+          ...(marketFetchImpl ? { fetchImpl: marketFetchImpl } : {}),
+        });
+        const cards = Array.isArray(result?.cards) ? result.cards.map(decorateMarketCard) : [];
+        const catalog =
+          result?.catalog && typeof result.catalog === 'object'
+            ? { ...result.catalog, cards }
+            : null;
+        return {
+          ...result,
+          cards,
+          catalog,
+          receipts: getMarketReceiptsMap(),
+        };
+      },
+    ],
+    [
+      '/api/market/card-detail',
+      async (body = {}) => {
+        const key = typeof body?.key === 'string' ? body.key.trim() : '';
+        if (!key || !MARKET_KEY_REGEX.test(key)) {
+          throw Object.assign(new Error(`Invalid market card key: "${String(body?.key ?? '')}"`), {
+            status: 400,
+            code: 'ERR_INVALID_MARKET_KEY',
+          });
+        }
+        const settings = readSettings(storeOpts);
+        const uiLang = normalizeLanguage(settings?.language);
+        const result = await marketApi.fetchMarketCardDetail(
+          {
+            key,
+            ...(typeof body?.lang === 'string' && body.lang.trim() ? { lang: body.lang.trim() } : {}),
+            uiLang,
+            forceRefresh: Boolean(body?.forceRefresh),
+            ...(marketFetchImpl ? { fetchImpl: marketFetchImpl } : {}),
+          },
+          storeOpts,
+        );
+        if (!result?.ok) {
+          if (result?.code === 'ERR_CARD_NOT_FOUND') {
+            throw Object.assign(new Error(result.error || `Market card not found: ${key}`), {
+              status: 404,
+              code: 'ERR_CARD_NOT_FOUND',
+            });
+          }
+          if (
+            result?.code === 'ERR_INVALID_MARKET_KEY' ||
+            result?.code === 'ERR_INVALID_ASSET_PATH' ||
+            result?.code === 'ERR_VARIANT_NOT_FOUND' ||
+            result?.code === 'ERR_SHA256_MISMATCH'
+          ) {
+            throw Object.assign(new Error(result.error || 'Invalid market card request'), {
+              status: 400,
+              code: result.code,
+            });
+          }
+          return {
+            ...result,
+            ok: false,
+            avatarProxyUrl: '',
+            languages: [],
+            parsed: null,
+          };
+        }
+        const decoratedCard = decorateMarketCard(result.card);
+        return {
+          ...result,
+          card: decoratedCard,
+          languages: result.availableLanguages || decoratedCard?.languages || [],
+          parsed: {
+            meta: result.meta || {},
+            body: result.body || '',
+          },
+          avatarProxyUrl: decoratedCard?.avatarProxyUrl || '',
+        };
+      },
+    ],
+    [
+      '/api/market/adopt',
+      async (body = {}) => {
+        const key = typeof body?.key === 'string' ? body.key.trim() : '';
+        if (!key || !MARKET_KEY_REGEX.test(key)) {
+          throw Object.assign(new Error(`Invalid market card key: "${String(body?.key ?? '')}"`), {
+            status: 400,
+            code: 'ERR_INVALID_MARKET_KEY',
+          });
+        }
+        const convId =
+          body?.conversationId === undefined
+            ? defaultConversationId
+            : typeof body.conversationId === 'string'
+              ? body.conversationId.trim()
+              : '';
+        const runtime = convId ? readRuntime(convId, storeOpts) : null;
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+        const settings = readSettings(storeOpts);
+        const uiLang = normalizeLanguage(settings?.language);
+
+        const result = await marketApi.adoptMarketCard(
+          {
+            key,
+            ...(typeof body?.lang === 'string' && body.lang.trim() ? { lang: body.lang.trim() } : {}),
+            uiLang,
+            conflictStrategy: typeof body?.conflictStrategy === 'string' ? body.conflictStrategy.trim() : '',
+            copyId: typeof body?.copyId === 'string' ? body.copyId.trim() : '',
+            bindNow: Boolean(body?.bindNow),
+            conversationId: convId,
+            workspacePath: effWs,
+            forceRefresh: Boolean(body?.forceRefresh),
+            ...(marketFetchImpl ? { fetchImpl: marketFetchImpl } : {}),
+          },
+          storeOpts,
+        );
+
+        if (result?.ok) {
+          bumpStateRevision();
+          notifyPillBridge('/api/market/adopt', {
+            localId: result.localId,
+            bindNow: Boolean(body?.bindNow),
+            conversationId: convId,
+          });
+          const bootstrap = buildBootstrapSnapshot({
+            conversationId: convId,
+            workspacePath: effWs,
+          });
+          const marketReceipts = getMarketReceiptsMap();
+          return {
+            ...result,
+            card: decorateCard(result.card, marketReceipts),
+            stateRevision,
+            bootstrap,
+          };
+        }
+
+        if (result?.conflict) {
+          return {
+            ...result,
+            message:
+              result.message ||
+              `Local card "${result.localId}" already exists (${result.reason || 'conflict'})`,
+          };
+        }
+
+        if (
+          result?.code === 'ERR_INVALID_CONFLICT_STRATEGY' ||
+          result?.code === 'ERR_INVALID_COPY_ID' ||
+          result?.code === 'ERR_COPY_ID_EXISTS' ||
+          result?.code === 'ERR_INVALID_MARKET_KEY'
+        ) {
+          throw Object.assign(new Error(result.error || 'Invalid adopt request'), {
+            status: 400,
+            code: result.code,
+          });
+        }
+        if (result?.code === 'ERR_CARD_NOT_FOUND') {
+          throw Object.assign(new Error(result.error || `Market card not found: ${key}`), {
+            status: 404,
+            code: result.code,
+          });
+        }
+        return result || { ok: false, error: 'Failed to adopt market card', code: 'ERR_ADOPT_FAILED' };
+      },
+    ],
+    [
+      '/api/market/import-url',
+      async (body = {}) => {
+        const rawUrl = typeof body?.url === 'string' ? body.url.trim() : '';
+        if (!rawUrl) {
+          throw Object.assign(new Error('url is required'), { status: 400, code: 'ERR_INVALID_URL' });
+        }
+        const rawAction = body?.action === undefined || body?.action === '' ? 'preflight' : String(body.action).trim();
+        if (rawAction !== 'preflight' && rawAction !== 'import') {
+          throw Object.assign(new Error(`Invalid import action: "${rawAction}" (expected "preflight" or "import")`), {
+            status: 400,
+            code: 'BAD_REQUEST',
+          });
+        }
+
+        const settings = readSettings(storeOpts);
+        const uiLang = normalizeLanguage(settings?.language);
+        const lang = typeof body?.lang === 'string' && body.lang.trim() ? body.lang.trim() : undefined;
+
+        const throwIfUrlValidationError = (res) => {
+          if (!res || res.ok || res.conflict || res.blocked) return;
+          if (res.code === 'ERR_PAYLOAD_TOO_LARGE') {
+            throw Object.assign(new Error(res.error || 'Remote payload too large'), {
+              status: 413,
+              code: res.code,
+            });
+          }
+          if (
+            res.code === 'ERR_UNTRUSTED_HOST' ||
+            res.code === 'ERR_HTTPS_REQUIRED' ||
+            res.code === 'ERR_UNSAFE_URL' ||
+            res.code === 'ERR_INVALID_URL' ||
+            res.code === 'ERR_UNSUPPORTED_URL' ||
+            res.code === 'ERR_INVALID_CARD_MARKDOWN' ||
+            res.code === 'ERR_INVALID_CARD_ID' ||
+            res.code === 'ERR_INVALID_META_JSON' ||
+            res.code === 'ERR_INVALID_AVATAR' ||
+            res.code === 'ERR_UNSAFE_AVATAR' ||
+            res.code === 'ERR_INVALID_CONFLICT_STRATEGY' ||
+            res.code === 'ERR_INVALID_COPY_ID' ||
+            res.code === 'ERR_COPY_ID_EXISTS'
+          ) {
+            throw Object.assign(new Error(res.error || 'Invalid import URL'), {
+              status: 400,
+              code: res.code,
+            });
+          }
+        };
+
+        if (rawAction === 'import') {
+          const convId =
+            body?.conversationId === undefined
+              ? defaultConversationId
+              : typeof body.conversationId === 'string'
+                ? body.conversationId.trim()
+                : '';
+          const runtime = convId ? readRuntime(convId, storeOpts) : null;
+          const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+          const result = await marketApi.importMarketUrl(
+            {
+              url: rawUrl,
+              ...(lang ? { lang } : {}),
+              uiLang,
+              conflictStrategy: typeof body?.conflictStrategy === 'string' ? body.conflictStrategy.trim() : '',
+              copyId: typeof body?.copyId === 'string' ? body.copyId.trim() : '',
+              bindNow: Boolean(body?.bindNow),
+              allowRiskyImport: Boolean(body?.allowRiskyImport),
+              conversationId: convId,
+              workspacePath: effWs,
+              ...(marketFetchImpl ? { fetchImpl: marketFetchImpl } : {}),
+            },
+            storeOpts,
+          );
+          if (result?.ok) {
+            bumpStateRevision();
+            notifyPillBridge('/api/market/import-url', {
+              localId: result.localId,
+              bindNow: Boolean(body?.bindNow),
+              conversationId: convId,
+            });
+            const bootstrap = buildBootstrapSnapshot({
+              conversationId: convId,
+              workspacePath: effWs,
+            });
+            const marketReceipts = getMarketReceiptsMap();
+            return {
+              ...result,
+              card: decorateCard(result.card, marketReceipts),
+              stateRevision,
+              bootstrap,
+            };
+          }
+          if (result?.conflict) {
+            return {
+              ...result,
+              message:
+                result.message ||
+                `Local card "${result.localId}" already exists (${result.reason || 'conflict'})`,
+            };
+          }
+          if (result?.blocked) {
+            return result;
+          }
+          throwIfUrlValidationError(result);
+          return result;
+        }
+
+        const preflight = await marketApi.preflightMarketUrl(
+          {
+            url: rawUrl,
+            ...(lang ? { lang } : {}),
+            uiLang,
+            ...(marketFetchImpl ? { fetchImpl: marketFetchImpl } : {}),
+          },
+          storeOpts,
+        );
+        throwIfUrlValidationError(preflight);
+        return preflight;
       },
     ],
   ]);
@@ -1674,6 +2246,67 @@ export function createStudioController(opts = {}) {
     };
   }
 
+  async function handleMarketAvatar(keyParam) {
+    const rawKey = typeof keyParam === 'string' ? keyParam.trim() : '';
+    if (!rawKey || !MARKET_KEY_REGEX.test(rawKey)) {
+      return jsonResponse(400, {
+        ok: false,
+        error: 'Invalid market card key',
+        code: 'ERR_INVALID_MARKET_KEY',
+      });
+    }
+    let res;
+    try {
+      res = await marketApi.fetchMarketAvatar(
+        {
+          key: rawKey,
+          ...(marketFetchImpl ? { fetchImpl: marketFetchImpl } : {}),
+        },
+        storeOpts,
+      );
+    } catch (err) {
+      const mapped = classifyDomainError(err);
+      return jsonResponse(mapped.status, {
+        ok: false,
+        error: mapped.error,
+        code: mapped.code,
+      });
+    }
+    if (!res || !res.ok || !res.buffer) {
+      const code = res?.code || 'NOT_FOUND';
+      const status =
+        code === 'ERR_INVALID_MARKET_KEY' ||
+        code === 'ERR_INVALID_ASSET_PATH' ||
+        code === 'ERR_INVALID_AVATAR' ||
+        code === 'ERR_UNSAFE_AVATAR' ||
+        code === 'ERR_SHA256_MISMATCH'
+          ? 400
+          : code === 'ERR_PAYLOAD_TOO_LARGE'
+            ? 413
+            : code === 'ERR_CARD_NOT_FOUND' || code === 'ERR_NO_AVATAR'
+              ? 404
+              : 502;
+      return jsonResponse(status, {
+        ok: false,
+        error: res?.error || 'Market avatar unavailable',
+        code,
+      });
+    }
+    const contentType = res.mime || 'application/octet-stream';
+    const headers = {
+      'Content-Type': contentType,
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+    };
+    return {
+      status: 200,
+      contentType,
+      headers,
+      body: res.buffer,
+    };
+  }
+
   async function dispatchPost(routePath, body) {
     const handler = postRoutes.get(routePath);
     if (!handler) {
@@ -1730,6 +2363,18 @@ export function createStudioController(opts = {}) {
             ? req.query.file
             : parsedUrl.searchParams.get('file') || '';
         const res = handleAvatar(fileParam);
+        if (method === 'HEAD') {
+          return { ...res, body: '' };
+        }
+        return res;
+      }
+
+      if (pathname === '/api/market/avatar') {
+        const keyParam =
+          req.query && typeof req.query.key === 'string'
+            ? req.query.key
+            : parsedUrl.searchParams.get('key') || '';
+        const res = await handleMarketAvatar(keyParam);
         if (method === 'HEAD') {
           return { ...res, body: '' };
         }
@@ -1807,9 +2452,11 @@ export function createStudioController(opts = {}) {
     postRoutes,
     handleStatic,
     handleAvatar,
+    handleMarketAvatar,
     dispatchPost,
     handleRequest,
     buildBootstrapSnapshot,
+    getUpdateStatus: () => getCurrentUpdateStatus(),
     getStateRevision,
     getHostCompat,
     refreshHostEnvCache,
@@ -1994,6 +2641,8 @@ export async function startManagedSidecar({
   pillBridge,
   createPillBridgeImpl = createPillBridge,
   updater,
+  marketFetchImpl,
+  marketImpl,
   onSelfRestart,
   selfRestartDelayMs = 350,
   processRef = process,
@@ -2046,6 +2695,8 @@ export async function startManagedSidecar({
     webDir,
     serveDevPreload: false,
     ...(updater !== undefined ? { updater } : {}),
+    ...(marketFetchImpl !== undefined ? { marketFetchImpl } : {}),
+    ...(marketImpl !== undefined ? { marketImpl } : {}),
     onSelfRestart: triggerManagedSelfRestart,
     selfRestartDelayMs,
   });
@@ -2085,6 +2736,12 @@ export async function startManagedSidecar({
   app.api(
     '/api/avatar',
     (data = {}) => toSdkResponse(Response, controller.handleAvatar(data?.file)),
+    'GET',
+  );
+
+  app.api(
+    '/api/market/avatar',
+    async (data = {}) => toSdkResponse(Response, await controller.handleMarketAvatar(data?.key)),
     'GET',
   );
 
