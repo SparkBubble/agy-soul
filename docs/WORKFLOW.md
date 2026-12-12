@@ -17,7 +17,7 @@ node --test test/compiler.test.mjs
 
 - **Isolation rule**: Every test that touches the filesystem should isolate state via `fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-...'))`, `AGY_SOUL_DATA_DIR`, and `AGY_SOUL_DB_DIR` (or `opts.dataDir`). Never read or mutate the developer's real `~/.gemini/config/agy-soul/` or `~/.gemini/antigravity/` directories.
 - **Cross-platform assertions**: Construct expected file paths with `path.join(...)` rather than hardcoded `'/'` separators so tests pass cleanly on Windows as well as Linux/macOS.
-- **i18n parity**: When adding or editing UI strings, verify that `test/studio-api.test.mjs` and `test/compiler.test.mjs` pass (they check `UI_I18N` key parity and zero CJK leakage in default `en` mode).
+- **Trilingual i18n parity (`en` / `zh-CN` / `ja`)**: When adding or editing UI strings, update all three languages in lockstep across `core/i18n.mjs`, `sidecars/soul_studio/web/app.mjs` (`UI_I18N`), and `sidecars/soul_studio/host_pill_script.mjs`, and verify `test/i18n.test.mjs`, `test/studio-api.test.mjs`, `test/pill-bridge.test.mjs`, and `test/compiler.test.mjs` pass (they assert trilingual key parity and zero CJK/kana leakage in default `en` mode).
 
 ### Strict Plugin Validation
 Validate the pure-copy runtime bundle (which matches what users install via `scripts/install.mjs`, AGY Market, or GitHub Releases):
@@ -61,7 +61,7 @@ To hot-reload the Sidecar UI/server in Antigravity without restarting the app, t
 ## 2. Git & Commit Conventions
 
 - **Logical atomic commits**: Split unrelated changes into clear, focused commits using Conventional Commits (`feat(scope):`, `fix(scope):`, `chore(scope):`, `docs:`, `refactor(scope):`, `test(scope):`).
-- **Clean history**: Avoid leaving untracked temporary files, personal absolute paths (such as `/home/<user>/...` or `/Users/<user>/...`), or accidental edits under `promo/`.
+- **Clean history**: Avoid leaving untracked temporary files, personal absolute home paths, or accidental edits under `promo/`.
 - **Signing**: Respect the local Git configuration for commit and tag signing; use annotated tags (`git tag -a`) for releases so tags are signed when `tag.gpgsign` is enabled.
 
 ---
@@ -80,10 +80,10 @@ When reviewing a PR from a contributor:
    ```
    Clean up the worktree and temporary branch after review (`git worktree remove ... && git branch -D pr-<PR_NUM>`).
 2. **Review checklist**:
-   - Fits project philosophy (zero npm dependencies, zero build step, Single-Writer isolation, Sidecar decoupled from chat orchestration, neutral defaults).
+   - Fits project philosophy (zero npm dependencies, zero build step, Single-Writer isolation, Sidecar decoupled from chat orchestration, zero-seed onboarding & neutral defaults).
    - Preserves KV-cache / Lock L1 (no steady-state writes on `invocationNum > 0`) and Fail-Open hook behavior.
    - Cross-platform safe (Windows paths, lock-safe file ops, no hardcoded `/` path assertions).
-   - `en` / `zh-CN` i18n parity and `RUNTIME_ENTRIES` updated if new top-level runtime files were added.
+   - Trilingual `en` / `zh-CN` / `ja` i18n parity across all dictionaries/READMEs, and `RUNTIME_ENTRIES` updated if new top-level runtime files were added (keeping source-only files like `releases.json` out of `RUNTIME_ENTRIES`).
    - No leaked personal local paths in code or docs.
 3. **Constructive review communication**:
    - Draft the review and confirm with the maintainer before posting to GitHub.
@@ -100,8 +100,9 @@ Releases are consumed both directly from GitHub Releases (including Soul Studio'
 1. **Pre-release sync**:
    - Bump `version` in `plugin.json` (SemVer `X.Y.Z`).
    - Add the new version section to `CHANGELOG.md` (Keep a Changelog format).
-   - Update version badges and any changed user-facing instructions in both `README.md` and `README.zh-CN.md`.
-   - Confirm `RUNTIME_ENTRIES` in `core/updater.mjs` includes all intended runtime files/directories (and excludes `AGENTS.md`, `docs/`, `test/`, `promo/`).
+   - Prepend the new release entry with concise trilingual highlights (`en`, `zh-CN`, `ja`) to root `releases.json` (keep `releases.json` source-only and **excluded** from `RUNTIME_ENTRIES` so strict plugin validation stays clean; the updater reads it remotely via `jsDelivr` / `GitHub Raw`).
+   - Update version badges and any changed user-facing instructions across all three READMEs (`README.md`, `README.zh-CN.md`, and `README.ja.md`).
+   - Confirm `RUNTIME_ENTRIES` in `core/updater.mjs` includes all intended runtime files/directories (including `README.ja.md`, and excluding `releases.json`, `AGENTS.md`, `docs/`, `test/`, `promo/`).
 2. **Quality gate**:
    ```bash
    node --test
@@ -127,8 +128,8 @@ Releases are consumed both directly from GitHub Releases (including Soul Studio'
 
 When splitting larger work across parallel agents, partition by clear file ownership to prevent merge conflicts:
 
-- **Core engine**: `core/*.mjs` + matching `test/{yaml-md,store,resolver,temporal,compiler,memory,updater}.test.mjs`
+- **Core engine**: `core/*.mjs` + matching `test/{yaml-md,store,resolver,temporal,compiler,memory,market,updater,i18n}.test.mjs`
 - **Hooks**: `hooks/*.mjs` + `hooks.json` + `test/{inject,reflect-signal}.test.mjs`
 - **Soul Studio & Pill**: `sidecars/soul_studio/**` + `test/{studio-api,pill-bridge}.test.mjs`
-- **Packaging, Skill & Docs**: `plugin.json`, `scripts/*.mjs`, `skills/soul/SKILL.md`, `README*.md`, `CHANGELOG.md`, `docs/*.md`
-- **Verification**: Read-only audit + full `node --test` + pure-copy bundle `agy plugin validate ... --strict --json` + i18n parity check across `core/i18n.mjs`, `web/app.mjs`, and `host_pill_script.mjs`.
+- **Packaging, Skill & Docs**: `plugin.json`, `releases.json`, `scripts/*.mjs`, `skills/soul/SKILL.md`, `README*.md`, `CHANGELOG.md`, `docs/*.md`, `AGENTS.md`
+- **Verification**: Read-only audit + full `node --test` + pure-copy bundle `agy plugin validate ... --strict --json` + trilingual (`en` / `zh-CN` / `ja`) i18n parity check across `core/i18n.mjs`, `web/app.mjs`, and `host_pill_script.mjs`.

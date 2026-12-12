@@ -1,6 +1,6 @@
 ---
 name: soul
-description: "管理 agy-soul 灵魂人格插件：唤起半屏 Soul Studio 辅助面板、切换/暂停/巩固当前对话人格、协助编写纯自由 Markdown 角色卡与用户卡，以及维护角色与用户的关系备注和第一人称灵魂记忆。"
+description: "管理 agy-soul 灵魂人格插件：唤起半屏 Soul Studio 辅助面板与人格集市（Soul Market）、切换/暂停/巩固当前对话人格、协助编写或润色纯自由 Markdown 角色卡与用户卡，以及维护关系备注与第一人称灵魂记忆。"
 ---
 
 # `agy-soul` 灵魂人格助手
@@ -13,7 +13,7 @@ description: "管理 agy-soul 灵魂人格插件：唤起半屏 Soul Studio 辅�
 - 管理插件启停与详情：[agy-soul](customization://agy-soul)
 - 宿主右上角原生入口：在 Antigravity `2.37.0+` 点击会话右上角 `···`（More actions）→ **Plugins → Soul Studio**（`2.36.x` 点击右侧面板 `+` → **Soul Studio**）。
 
-优先引导用户通过 **Soul Studio 半屏 Aux Pane**（编辑卡片、查看实时注入状态、管理项目/全局默认、翻阅记忆手账与检查更新）或**对话框底部状态栏胶囊**（当前会话快速切卡/模式/暂停/巩固，以及新对话发送首条消息前预选人格）完成配置；当用户希望在对话中直接由你根据想法或图片新建、润色人格卡时，请遵循第 3 节的 CLI + Skill 造卡工作流。
+优先引导用户通过 **Soul Studio 半屏 Aux Pane**（在「人格集市 / Soul Market」浏览三语角色卡、试看 Prompt、一键领养或通过 GitHub URL 预检导入，以及编辑卡片、回滚历史备份、查看灵魂体量仪、管理项目/全局默认、翻阅记忆手账与检查更新）或**对话框底部状态栏胶囊**（当前会话快速切卡/模式/暂停/巩固、新对话首条消息前预选人格与更新提醒）完成配置；当用户希望在对话中直接由你根据想法或图片新建、润色人格卡时，请遵循第 3 节的 CLI + Skill 造卡工作流。
 
 ## 2. 作用域与工作模式
 
@@ -37,7 +37,7 @@ description: "管理 agy-soul 灵魂人格插件：唤起半屏 Soul Studio 辅�
 
 1. **修改/润色已有卡片前，先读取再备份（强约束）**：
    - 先运行 `node scripts/card-cli.mjs get --kind <character|user> --id <id> --json` 查看原卡完整正文与元数据（特别是 `defaultMode`、`anchor`、`tags`、`avatar`），严禁盲改或无意覆盖原有 `defaultMode`（例如把 `immersive` 改回 `companion`）。
-   - 修改前必须备份原卡：单独执行 `node scripts/card-cli.mjs backup --kind <kind> --id <id>`，或在执行 `save` 时显式附带 `--backup`（备份快照保存于 `backups/cards/`，必要时可用 `node scripts/card-cli.mjs restore --kind <kind> --id <id> --file <backupFileName>` 一键回滚）。
+   - 修改前必须备份原卡：单独执行 `node scripts/card-cli.mjs backup --kind <kind> --id <id>`，或在执行 `save` 时显式附带 `--backup`（备份快照保存于 `backups/cards/`，必要时可在 Soul Studio 编辑器「历史版本」抽屉或通过 `node scripts/card-cli.mjs restore --kind <kind> --id <id> --file <backupFileName>` 一键回滚）。
 2. **先看图再定调（如有参考图）**：若用户在对话中直接附带了图片或提供了本地图片路径，先观察角色形象、神态、色彩氛围与性格暗示，将视觉特征自然融入说话风格与人设细节。
 3. **自由 Markdown 创作与原子落盘**：
    - 不强加固定章节结构，正文可自由使用 `---` 分割线与 `{{char}}` / `{{user}}` 宏；不可变 `id` 仅允许小写 slug（`^[a-z0-9][a-z0-9_-]{0,63}$`），润色时传入原有 `--id` 且不修改 `id`。
@@ -99,10 +99,10 @@ updatedAt: "2026-11-29T00:00:00.000Z"
 - 用户卡（`users/<id>.md`）将 `kind` 设为 `"user"`，无需 `defaultMode` 与 `anchor`。
 - 关系备注（`pairs/<characterId>__<userId>.md`）Frontmatter 仅需 `schemaVersion: 1`、`characterId`、`userId`、`updatedAt`。
 
-保存完成后，附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 提示用户可在右侧半屏面板即时预览体量并一键装配。
+保存完成后，附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 提示用户可在右侧半屏面板即时查看灵魂体量仪、一键装配、回滚历史快照，或导出投稿包分享到「人格集市」。
 
 <!-- PHASE2_MEMORY_SECTION_START -->
-## 4. 灵魂记忆与第一人称角色日记（Phase 2）
+## 4. 灵魂记忆与第一人称角色日记
 
 记忆数据同样存储在 `~/.gemini/config/agy-soul/memories/`（遵循 `AGY_SOUL_DATA_DIR` 覆盖），分为三层纯 Markdown：
 

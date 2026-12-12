@@ -5,6 +5,33 @@ All notable changes to `agy-soul` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-12
+
+First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schema `v1`, introducing the zero-server **Soul Market**, full trilingual (`en` / `zh-CN` / `ja`) support, a visual redesign of the Soul Studio Aux Pane, and upgraded multi-version update notifications.
+
+### Added
+- **Zero-Server Soul Market (`core/market.mjs`, `/api/market/*`, Studio Market Tab)**:
+  - Connects directly to the static [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) catalog via multi-channel HTTPS failover (`GitHub Pages` with conditional `ETag`/`304` caching → `jsDelivr` → `GitHub Raw` → stale offline disk cache) with zero external servers or npm dependencies.
+  - Supports trilingual filtering (defaulting to the active plugin language) plus an **All Languages** toggle with deterministic `zh-CN → en → ja` display fallback, category filters, GitHub Discussions like counts & sorting (`recommended`, `likes`, `newest`, `lightweight`), and full Markdown prompt preview with SHA-256 verification and sandboxed local avatar proxying (`GET /api/market/avatar`).
+  - Supports one-click **Adopt to Library** and **Adopt & Use Now**, tracks provenance in `market-receipts.json` (Sidecar-only, never read by Hooks) to protect local edits with copy vs. backup-and-overwrite conflict resolution, and enables arbitrary GitHub URL preflight import (`POST /api/market/import-url`) with host allowlisting, size caps, safe SVG validation, and heuristic security scanning.
+- **Full Trilingual Localization (`en` / `zh-CN` / `ja`) & `README.ja.md`**:
+  - Added idiomatic Japanese (`ja`) support across `core/i18n.mjs`, Soul Studio `UI_I18N`, Composer Pill (`host_pill_script.mjs`), and chat badges, keeping English (`en`) as the default language with zero CJK/kana leakage.
+  - Replaced the bilingual toggle with a compact native-style header language popover (`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`) synced in real time across the Aux Pane, Composer Pill, and Soul Market filter.
+  - Added full Japanese documentation in `README.ja.md` (registered in `RUNTIME_ENTRIES`) with trilingual cross-links across `README.md`, `README.zh-CN.md`, and `README.ja.md`.
+- **Soul Studio Aux Pane Visual Redesign & Creator Tools (`sidecars/soul_studio/web/`, `sidecars/soul_studio/main.mjs`, `core/compiler.mjs`)**:
+  - Streamlined the sticky header from 3 rows to 2 compact rows with 5 top-level icon tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), tonal elevation surfaces synced to Antigravity light/dark CSS tokens, and refined SVG iconography.
+  - **Hero Soul Card with Avatar Ambient Aura**: Consolidates active conversation status and controls (`Companion`/`Immersive`, Pause, Re-anchor) into a Stage Hero card accented by a subtle Canvas-sampled radial ambient glow from the active character's avatar (Fail-Open fallback to `--accent`).
+  - **Favorites Avatar Quick-Switch Dock**: Upgraded saved favorites (up to 12) into a horizontal avatar quick-switch strip directly below the Hero card.
+  - **Cards List ↔ Focus Editor, Backup History Rollback & Market Export Bundle**: Dedicated full-width editing view with a **History** drawer (`POST /api/cards/backups`, `POST /api/cards/restore`) to preview and roll back timestamped `backups/cards/` snapshots (auto-backing up current edits first) and a **Share / Submit** modal (`POST /api/cards/export-bundle`) generating ready-to-submit `agy-soul-cards` `meta.json` + `card.<lang>.md` bundles without `<a download>`.
+  - **Visual Soul Volume Meter (`compileFullPromptDetailed`)**: Upgraded the Soul Prompt Preview modal with a color-segmented token breakdown bar (`protocol`, `character`, `user`, `pair`, `memory`), delivery verification status, and KV-Cache steady-state indicator.
+- **Upgraded Smart Update Notifications (`releases.json`, `core/updater.mjs`, Aux Pane Banner + Composer Pill)**:
+  - Added a source-only repository `releases.json` manifest (excluded from `RUNTIME_ENTRIES`, fetched via `jsDelivr` → `GitHub Raw` with Release-body fallback and cached in `updates/releases-cache.json`) and `summarizeVersionSpan()` to aggregate highlights cleanly across multi-version upgrade spans.
+  - Added a full-width trilingual update banner directly beneath the Soul Studio header, a pulsing update indicator light on the Composer Pill, and a Popover update card supporting `update.apply`, `update.dismiss`, and `studio.intent` (`open_update` / `open_tab`) RPCs with cross-surface synced **"Dismiss this version"** (`settings.dismissedUpdateVersion`, `POST /api/update/dismiss`).
+- **Empty-State Ghost Writing Guide**: Added a low-contrast, theme-adaptive Ghost Guide overlay inside the empty card body editor (tailored separately for Character and User cards in all 3 languages) that fades immediately as you type, alongside zero-state onboarding shortcuts to Soul Market or card creation.
+
+### Changed
+- **Clean Zero-Seed Startup (`core/store.mjs`, `sidecars/soul_studio/main.mjs`)**: Removed automatic first-run creation of `example-character` and `example-user` cards so brand-new installs start clean with 0 cards while preserving any existing user cards untouched and continuing to tolerate legacy `seededExamples` fields in `settings.json`.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
