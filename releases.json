@@ -7,22 +7,22 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Launched zero-server Soul Market (SparkBubble/agy-soul-cards) with trilingual filtering, likes sorting, one-click adoption, conflict protection, and GitHub URL preflight import",
-          "Redesigned Soul Studio in Quiet Luxury style with Japanese UI, Ghost Writing Guide, Avatar Ambient Aura, backup rollback, Market export bundles, and Soul Volume Meter",
-          "Upgraded smart updates with a Composer Pill light, Popover card, trilingual banner, multi-version summaries, and seamless post-update hot-restart & auto-reload",
-          "Hardened memory CLI with --conv active-pair auto-resolution, resolve command, mismatch guard, and <character_persona id=\"...\"> prompt tags"
+          "Preview a character in Soul Market and use it in this chat. Updates flag local edits, including name and avatar changes.",
+          "Write your first card with inline guidance, preview token estimates and restore up to 20 previous Markdown versions. Japanese is now available.",
+          "See release highlights in Studio and the composer pill. Studio waits for you to save or discard drafts before reloading.",
+          "Journal entries written in chat appear in Studio. Drafts stay with the original character and user when you switch."
         ],
         "zh-CN": [
-          "上线零服务器「人格集市」（SparkBubble/agy-soul-cards），支持三语筛选、点赞排序、一键领养、魔改冲突保护与 GitHub URL 预检导入",
-          "以 Quiet Luxury 视觉全面翻新 Soul Studio：新增日语界面、空态暗色写作引导、头像氛围微光、历史回滚、集市投稿导出与灵魂体量仪",
-          "升级智能更新体验：新增底部胶囊指示灯、Popover 更新卡、通栏三语横幅、跨版本聚合摘要与更新后无缝热重启及草稿安全自动刷新",
-          "加固记忆 CLI：新增 --conv 当前会话自动解析、resolve 查询命令、错配防误写守卫与 <character_persona id=\"...\"> 精确卡 ID 注入"
+          "在「人格集市」预览角色，一键用于当前对话。更新时会提醒你保留本地修改，改名、换头像也能识别。",
+          "新建卡片有写作引导，可查看 Token 估算，回看并恢复最近 20 份 Markdown 快照。界面新增日语。",
+          "面板和底部胶囊都能查看更新摘要。有草稿时，面板等你保存或放弃后再刷新。",
+          "聊天里写下的日记会同步到「记忆」。切换角色或用户时，未写完的草稿仍留在原组合。"
         ],
         "ja": [
-          "サーバーレス「人格マーケット (Soul Market)」（SparkBubble/agy-soul-cards）を公開：3言語フィルタ、いいね順ソート、ワンクリック導入、改変保護、GitHub URL 事前検証インポートに対応",
-          "Soul Studio を Quiet Luxury 調に全面刷新：日本語 UI、空状態ゴースト執筆ガイド、アバターアンビエント光彩、履歴ロールバック、投稿バンドル出力、ソウルボリュームメーターを搭載",
-          "スマート更新を強化：コンポーザーピル通知ランプ、ポップオーバー更新カード、全面3言語バナー、複数バージョン横断サマリー、更新後のシームレスなホットリスタート＆自動再読み込みに対応",
-          "記憶 CLI を強化：--conv によるアクティブペア自動解決、resolve コマンド、不一致ガード、<character_persona id=\"...\"> タグ注入を実装"
+          "Soul Market でキャラクターを確認し、このチャットで使えます。更新時には名前やアバターを含むローカルの変更をお知らせします。",
+          "日本語に対応しました。執筆ガイドと推定トークン数を確認でき、カードごとに直近 20 件の Markdown を復元できます。",
+          "パネルと入力欄のピルに更新内容を表示します。下書きがある場合は保存または破棄するまで再読み込みを待ちます。",
+          "チャットで書いた日記が「記憶」に反映されます。ペアを切り替えても下書きは元のペアに残ります。"
         ]
       }
     },

@@ -7,9 +7,17 @@
 
 English · **[简体中文](./README.zh-CN.md)** · **[日本語](./README.ja.md)**
 
-A **zero-dependency, zero-bundler, zero persistent MCP token overhead** native persona, Soul Market, and soul-memory plugin built for **Google Antigravity**.
+**Give Google Antigravity a familiar collaborator.** Choose how your assistant speaks, tell it how you like to work, and keep a journal you can open and edit as Markdown.
 
-Adopt verified community characters from the zero-server **Soul Market**, author Character cards, User profile cards, and Character × User relationship notes in pure free-form Markdown, switch effortlessly between clean professional coding and vivid, consistent companionship, and accumulate human-readable, Git-friendly three-layer Markdown memories and first-person character journals across conversations.
+Soul Studio runs on Node.js built-ins with no frontend build or persistent MCP tools. In **Companion** mode, the character speaks in conversation while code, diffs and technical documents stay focused on the task.
+
+### Try it in one chat
+
+1. After [installation](#installation-upgrading--uninstallation), open **··· → Plugins → Soul Studio** from your chat. On Antigravity 2.36, use **+ → Soul Studio** in the right pane.
+2. In **Market**, preview a card and choose **Adopt & Use in This Chat**. Or write one in **Cards**, save it and select it under **Stage → This Chat**. Send a message and check the delivery status on **Stage**.
+3. To try memory, create and select a **User Card** as well. Ask “Write in our journal that I prefer an example before the explanation.” Open **Journal** to check the entry for that character and user.
+
+A character works on its own. Shared facts belong to a user card. Core memories and journal entries belong to a specific character and user together.
 
 ---
 
@@ -18,13 +26,13 @@ Adopt verified community characters from the zero-server **Soul Market**, author
 | Area | Capabilities |
 | :--- | :--- |
 | **Ultra-Light Zero-Overhead Architecture** | Zero `npm install` dependencies, zero frontend bundling, zero persistent MCP tools, and zero edits to `rules/AGENTS.md` (Layer 0). |
-| **Zero-Server Soul Market** | Dedicated **Market** tab backed directly by [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) with multi-channel HTTPS failover (`GitHub Pages` `ETag/304` → `jsDelivr` → `GitHub Raw` → offline local cache). Supports trilingual filtering + **All Languages** toggle (`zh-CN → en → ja` fallback), GitHub Discussions likes & sorting, full Markdown prompt preview with SHA-256 verification, one-click **Adopt** / **Adopt & Use Now**, modification protection & auto-backup updates, and arbitrary GitHub URL preflight import. |
+| **Zero-Server Soul Market** | Dedicated **Market** tab backed directly by [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) with multi-channel HTTPS failover (`GitHub Pages` `ETag/304` → `jsDelivr` → `GitHub Raw` → offline local cache). Supports trilingual filtering + **All Languages** toggle (`zh-CN → en → ja` fallback), GitHub Discussions likes & sorting, full Markdown prompt preview with SHA-256 verification, one-click **Adopt** / **Adopt & Use in This Chat**, modification protection & auto-backup updates, and arbitrary GitHub URL preflight import. |
 | **Zero-Seed Start & Ghost Writing Guide** | Starts completely clean with **0 auto-seeded example cards** (never touching existing user cards), guiding new users to either browse Soul Market or write their first card with a low-contrast, theme-adaptive **Ghost Writing Guide** overlay inside the empty editor that fades the moment you start typing. |
 | **Quiet-Luxury Soul Studio Aux Pane** | Editorial 2-row frosted header with 5 top-level tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), a Stage **Hero Soul Card** with Canvas-sampled **Avatar Ambient Aura**, a **Favorites Avatar Quick-Switch Dock** (up to 12 presets), a Cards **List ↔ Focus Editor** workflow with **Backup History Rollback** and **Market Submission Export Bundle** (`meta.json` + `card.<lang>.md`), custom Quiet-Luxury popovers, grouped Settings cards, and a visual **Soul Volume Meter** showing segmented token breakdown (`protocol` / `character` / `user` / `pair` / `memory`) alongside delivery status and KV-Cache steady indicator. |
 | **Full Trilingual Support (`EN` / `中文` / `日本語`)** | Natural English (default, zero CJK/kana leakage), Simplified Chinese, and Japanese across the Aux Pane, Soul Market filter, Composer Pill, and chat badges, switched via a compact native header popover (`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`) synced in real time. |
 | **Pure Free-Form Markdown Cards & Chat-Native Card CLI** | Character cards, User cards, and Character × User relationship notes use free-form Markdown with JSON-escaped YAML frontmatter — no rigid templates, preserves `---` horizontal rules in body text, supports `{{char}}` / `{{user}}` macro expansion, local avatar uploads (`<= 2MB`, unsafe SVG rejected), and chat-initiated AI card creation/refinement with automatic backups via `scripts/card-cli.mjs` + `skills/soul/SKILL.md`. |
 | **3-Tier Tri-State Inheritance & KV-Cache Injection** | Resolves deterministically across `Conversation > Workspace > Global` (`Inherit / Explicit Vanilla / Pinned Card`, per-scope mode, OOC Pause, Re-anchor). The `PreInvocation` hook uses SHA-256 content fingerprints to inject only on first turn, card/binding edits, `/compact` recovery, or manual Re-anchor — **0 injection** on steady-state turns and **0 disk writes** across same-turn tool loops. |
-| **Artifact Purity Shield & Temporal Whispers** | Default `companion` mode keeps natural dialogue vivid and in-character while enforcing 100% clean, professional, persona-free source code, comments, technical docs, Git commits, shell commands, and tool arguments (plus `immersive` mode). Includes subtle local time-of-day context and graduated reunion whispers after idle gaps (default 4 hours) excluded from cache hashes. |
+| **Artifact Purity Shield & Temporal Whispers** | In `companion` mode the prompt asks the assistant to keep its voice in conversation and use professional language for code, comments, documentation, commits and tool calls. Local time hints and reunion messages after an idle period (four hours by default) stay out of the cache fingerprint. |
 | **Three-Layer Pure-Markdown Soul Memory** | Cross-character shared user facts plus per-(Character × User) core impressions and first-person journals; features hard character-budget trimming, single-shot deduplicated keyword flashback, non-blocking `Stop` hook reflection prompts, `<character_persona id="...">` prompt tags, and `memory-cli.mjs` with `--conv` active-pair auto-resolution, `resolve`, and mismatch guard — **no third-party LLM API key required**. |
 | **Smart Update Notifications & Dual-Entry Sync** | Converged onto the **right-hand half-screen Aux Pane (`/`)** and an optional **composer status-bar pill** strictly scoped to the current conversation (including new-chat pre-selection drafts), with transcript-verified delivery feedback, trilingual `releases.json` multi-version upgrade summaries, a full-width Aux Pane update banner, and a Composer Pill pulsing indicator light & Popover update card with synced **"Dismiss this version"**. |
 
@@ -35,7 +43,7 @@ Adopt verified community characters from the zero-server **Soul Market**, author
 ### 1. Supported Environments
 
 - **Host Application**: Google Antigravity (full compatibility with **`2.37.0`** and **`2.36.0`**; includes an automatic host version shield that falls back to native collapsible delivery on `2.37.0` and macOS `2.36.0` to bypass the host `metadata` bug while preserving inline badges on Linux `2.36.x`).
-- **Node.js**: `>= 22.5` (uses built-in `node:sqlite` and `node:test`; **Node.js `v24+`** recommended; zero external npm packages).
+- **Node.js** `>= 22.5`. We recommend **v24+**. On Node 22.5–22.12, [built-in SQLite](https://nodejs.org/api/sqlite.html#sqlite) requires an experimental flag. When SQLite is unavailable, persona injection still works. Subagent detection depends on the host flag, and compaction detection falls back to the transcript and step count.
 - **Operating Systems**: Linux / macOS / Windows.
   - **Unified User Data Directory**: Defaults to `~/.gemini/config/agy-soul/` across all platforms (overrideable via `AGY_SOUL_DATA_DIR`).
   - **Composer Pill CDP Auto-Discovery Paths** (optional experimental pill only): Checks `AGY_SOUL_CDP_PORT` (or `AGY_BROWSER_ACTIVE_PORT_FILE`) first, then probes platform `DevToolsActivePort` files:
@@ -128,14 +136,15 @@ node scripts/install.mjs --uninstall
    - **Composer Status-Bar Pill** (when CDP is available): Click the persona pill in the composer footer to quickly switch the **current conversation's** favorite preset, character card, user card, `companion`/`immersive` mode, pause (OOC), or re-anchor — or pre-select a persona before sending message #1 in a blank chat (without changing workspace/global defaults) — and act on update alerts directly from the popover. Both surfaces stay in strict two-way sync via `stateRevision` + SSE.
 3. **Discover & Adopt Characters in Soul Market**
    - Open the **Market** tab to browse the zero-server [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) catalog.
-   - By default, cards are filtered to your current UI language; toggle **All Languages** to explore every community card with automatic `zh-CN → en → ja` display fallback. Sort by **Recommended**, **Most Liked** (from GitHub Discussions), **Newest**, or **Lightweight Tokens**, inspect the full Markdown prompt, and click **Adopt to Library** or **Adopt & Use Now**.
-   - Paste any supported GitHub card or directory URL into **Import URL** for preflight security scanning and preview before importing. Re-adopting a newer market version protects any local edits you made by offering **Save as New Copy** or **Backup & Overwrite**.
+   - By default, cards are filtered to your current UI language; toggle **All Languages** to explore every community card with automatic `zh-CN → en → ja` display fallback. Sort by **Recommended**, **Most Liked** (from GitHub Discussions), **Newest**, or **Lightweight Tokens**, inspect the full Markdown prompt, and click **Adopt to Library** or **Adopt & Use in This Chat**.
+   - Use **Import URL** to preview a supported GitHub card or directory before importing. Review the text before you use a community card. For a card you edited, choose **Save as New Copy** or **Backup Original & Overwrite** when updating.
 4. **Stage Hero Card, Favorites Dock, Volume Meter & History Rollback**
    - The **Stage** tab features a **Hero Soul Card** accented by Canvas-sampled **Avatar Ambient Aura**, followed by your **Favorites Avatar Quick-Switch Dock** (up to 12 presets) and independent `Conversation` / `Workspace` / `Global` tri-state selectors.
-   - Click the header token capsule to open the visual **Soul Volume Meter**, inspecting segmented token usage (`protocol` / `character` / `user` / `pair` / `memory`), live delivery verification, and KV-Cache steady state.
-   - In **Cards**, switch between the clean card list and the full-width **Focus Editor**, where **History** lets you preview and roll back timestamped `backups/cards/` snapshots in one click and **Share / Submit** generates a ready-to-submit `agy-soul-cards` export bundle (`meta.json` + `card.<lang>.md`).
+   - Click the token count in the header for an **estimate** of how the protocol, character, user, relationship and memory contribute to the prompt. You can also check whether the prompt reached the conversation.
+   - In **Cards**, open **History** to preview or restore the last 20 Markdown snapshots per card. Studio backs up the previous text before a changed save, Market update or restore. Restoring text keeps the current avatar. Image files have no version history.
+   - **Share** exports Markdown for either card type. Character cards also include a submission template for `agy-soul-cards`. Check the detected language, author and license before submitting. Review personal details before sharing a user card.
 5. **Soul Memory & Natural In-Chat Card/Journal Workflows**
-   - Ask the assistant in chat to create or refine a card from an idea or reference image (`scripts/card-cli.mjs`, with automatic backup before edits), or say *"remember this"* / *"write this into your journal"* (`scripts/memory-cli.mjs --conv <conversationId>` with automatic active-pair resolution and mismatch guard) to save tagged first-person entries with zero external API keys.
+   - Ask the assistant in chat to create or refine a card, or to write a journal entry. The skill backs up existing cards before editing. Pass `--conv <conversationId>` to `memory-cli.mjs` to target the current pair. Run `resolve --conv <conversationId> --json` to check the IDs first. Journal refreshes after a CLI write and keeps an unsaved draft with its original pair if you switch.
    - After a configurable number of turns (default `10`), the `Stop` hook lights a subtle reflection indicator on the **Journal** tab so you can read, pin, filter by tag, edit inline, or delete entries across **Shared User Facts / Pair Core Impressions / First-Person Journal**.
 
 ---
@@ -304,17 +313,21 @@ agy-soul/
 ## Development, Testing & Validation
 
 ```bash
-# 1. Run the full built-in test suite (native Node.js node:test, zero dependencies)
-node --test
+# Use temporary data and an empty conversation database directory for this session.
+(
+  set -e
+  QA_DIR=$(mktemp -d)
+  export AGY_SOUL_DATA_DIR="$QA_DIR/data" AGY_SOUL_DB_DIR="$QA_DIR/db"
+  mkdir -p "$AGY_SOUL_DB_DIR"
 
-# 2. Launch the standalone Soul Studio dev server (no Antigravity host needed; auto dev shim)
-node sidecars/soul_studio/main.mjs --dev
+  # Run the built-in tests and validate the installed copy. Expect an empty findings list.
+  node --test
+  node scripts/install.mjs --copy --plugins-dir "$QA_DIR/plugins"
+  agy plugin validate "$QA_DIR/plugins/agy-soul" --strict --json
 
-# 3. Strictly validate the pure-copy runtime bundle (expects exit 0 and "findings": [])
-TMP=$(mktemp -d)
-node scripts/install.mjs --copy --plugins-dir "$TMP"
-agy plugin validate "$TMP/agy-soul" --strict --json
-rm -rf "$TMP"
+  # Preview Soul Studio without Antigravity. Press Ctrl+C to stop the server.
+  node sidecars/soul_studio/main.mjs --dev
+)
 ```
 
 See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md), [docs/WORKFLOW.md](./docs/WORKFLOW.md), and [docs/SPIKE_NOTES.md](./docs/SPIKE_NOTES.md) for living architecture, contributor workflow, and platform verification notes, and [CHANGELOG.md](./CHANGELOG.md) for release history.
@@ -332,7 +345,7 @@ Starting in `v1.0.0`, fresh installs begin completely clean with 0 auto-seeded c
 <details>
 <summary><strong>Q2: What happens if I edit a card adopted from Soul Market and a newer version is released?</strong></summary>
 
-`agy-soul` records the adopted card's provenance and original SHA-256 hash in `market-receipts.json`. If you have not edited the local card, updating applies smoothly with an automatic backup snapshot. If you customized the card, Soul Market protects your work and prompts you to either **Save as New Copy** (e.g. `<id>-2`) or **Backup Current & Overwrite** — and you can always roll back anytime via the editor's **History** drawer. When offline, Soul Market gracefully falls back to its local disk cache.
+New adoptions record the installed card’s body, editable header fields and avatar as a fingerprint in `market-receipts.json`. If they change, you can choose **Save as New Copy** or **Backup Original & Overwrite**. An unchanged card gets a Markdown backup before updating. Older receipts with only a body hash can detect body changes only. Keep a separate copy of any custom avatar you want to retain.
 </details>
 
 <details>
@@ -344,7 +357,7 @@ The composer status-bar pill is an optional experimental enhancement that requir
 <details>
 <summary><strong>Q4: Why don't my code files, comments, or Git commits carry character catchphrases?</strong></summary>
 
-This is the **Artifact Purity Shield** built into the default `companion` mode: natural dialogue stays lively and in character, while code, comments, technical docs, shell commands, and tool arguments remain 100% clean and professional. If you want full roleplay immersion for non-coding chats, switch to `immersive` mode from the panel or pill in one click.
+In the default `companion` mode, the **Artifact Purity Shield** instructs the model to keep character voice in conversation and write technical material in professional language. The model still generates the output, so review it as usual. For roleplay, select `immersive` in the panel or pill.
 </details>
 
 <details>

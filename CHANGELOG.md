@@ -34,6 +34,12 @@ First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schem
 - **Clean Zero-Seed Startup (`core/store.mjs`, `sidecars/soul_studio/main.mjs`)**: Removed automatic first-run creation of `example-character` and `example-user` cards so brand-new installs start clean with 0 cards while preserving any existing user cards untouched and continuing to tolerate legacy `seededExamples` fields in `settings.json`.
 
 ### Fixed
+- Hooks now finish writing large UTF-8 responses before exiting. Persona injection also works when the Node.js runtime lacks the optional SQLite module.
+- A blank chat's preselection survives unrelated tool loops, older conversations and delayed claims for a previous draft. The memory CLI no longer revives a cleared binding from the last injection.
+- Studio saves the previous Markdown before an edit, preserves custom header fields when editing or cloning and keeps drafts intact when earlier requests finish. The card CLI validates images before editing. Both Studio and the CLI back up the current text and keep the current avatar when restoring a snapshot.
+- Market updates detect changes to names, anchors, tags, mode and avatar bytes as well as the body. Deleting a character from Studio clears its adoption record. User cards can export Markdown without a public submission prompt.
+- Relationship and journal drafts stay with their original pair when the active selection changes. The visible Journal picks up CLI writes without discarding drafts or dismissing a different pair's reminder.
+- Narrow panes reserve room for localized tab names. First-time authors now see where to activate a newly saved card.
 - **Active Pair Auto-Resolution & Mismatch Guard for Memory CLI (`core/compiler.mjs`, `scripts/memory-cli.mjs`, `skills/soul/SKILL.md`)** (fixes #3, thanks `@XiaoYin320`):
   - Included XML-escaped `id="..."` attributes on compiled `<character_persona>` and `<user_persona>` prompt envelopes so the active card IDs are always unambiguous in-context.
   - Added read-only `node scripts/memory-cli.mjs resolve --conv <conversationId>` and `--conv` auto-resolution across `add-journal`, `set-core`, `set-shared`, `list`, `pin`, and `delete-journal` (with `ERR_PAIR_MISMATCH`, `ERR_CONVERSATION_INACTIVE` / `ERR_UNRESOLVED_PAIR`, and `ERR_UNKNOWN_CARD` guards, `--force` override, and explicit `characterId` / `userId` / `pairKey` / `filePath` verification outputs).

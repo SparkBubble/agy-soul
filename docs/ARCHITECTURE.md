@@ -28,8 +28,8 @@ agy-soul/
 │   ├── updater.mjs                     # Upstream check, trilingual releases.json multi-version summary, secure tarball validation, Windows lock-safe sync
 │   └── i18n.mjs                        # Core trilingual dictionary (`en` default, `zh-CN`, `ja`)
 ├── hooks/
-│   ├── inject.mjs                      # PreInvocation differential injector (<35ms, Fail-Open)
-│   └── reflect-signal.mjs              # Stop non-blocking reflection counter (<20ms, Fail-Open)
+│   ├── inject.mjs                      # PreInvocation differential injector (in-process target <35ms, Fail-Open)
+│   └── reflect-signal.mjs              # Stop reflection counter (in-process target <20ms, Fail-Open)
 ├── sidecars/soul_studio/
 │   ├── sidecar.json                    # Single UI entrypoint: SIDECAR_UI_ENTRYPOINT_AUX_PANE at `/` (restart_policy: "always")
 │   ├── main.mjs                        # SidecarApp / standalone dev HTTP server, POST /api/*, /api/market/*, sync revision, SSE bridge
@@ -66,7 +66,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 │   ├── index.meta.json                 # Conditional HTTP cache metadata (etag, lastModified, channel, fetchedAt)
 │   ├── cards/<key>/<lang>.md           # Cached remote Markdown card variants
 │   └── avatars/<slug>.<ext>            # Validated remote avatar cache served via /api/market/avatar
-├── market-receipts.json                # Adopted card provenance & originalSha256 map (Sidecar/CLI only; Hooks never read)
+├── market-receipts.json                # Adoption source, version, remote digest and installed-card fingerprint
 ├── memories/
 │   ├── shared/<userId>.md              # Layer 1: cross-character user facts
 │   └── pairs/<charId>__<userId>/
@@ -112,11 +112,11 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 - **Zero-seed startup**: `core/store.mjs` and `sidecars/soul_studio/main.mjs` no longer auto-seed example cards on first launch; fresh installs boot cleanly with 0 cards (existing user cards are never deleted, and `readSettings()` remains backwards-compatible with legacy `seededExamples` fields). Empty-state UX guides users to **Soul Market** or the card editor's theme-adaptive **Ghost Writing Guide**.
 - **Multi-channel catalog fetch**: `core/market.mjs` fetches the static `SparkBubble/agy-soul-cards` catalog with strict HTTPS allowlists, private/loopback IP blocking, bounded redirects (max 3 hops), and streaming byte caps (`index.json <= 2MiB`, Markdown `<= 64KiB`, avatar `<= 300KiB`) across `GitHub Pages` (conditional `ETag`/`304`) → `jsDelivr` → `GitHub Raw` → stale local cache fallback.
 - **Language filtering & fallback**: Defaults to cards offering the active UI language (`en` / `zh-CN` / `ja`); when **All Languages** is enabled, `resolveDisplayVariant()` falls back deterministically in order `zh-CN → en → ja → card.languages[0]`.
-- **Provenance, conflict protection & URL import**: Adopting a card verifies its SHA-256 payload, caches/copies its validated avatar, and records `{ sourceKey, version, lang, originalSha256, adoptedAt, catalogId }` in `market-receipts.json`. Re-adopting compares local body hashes against `originalSha256` to safely update unmodified cards (with auto-backup) or prompt copy vs. backup-and-overwrite when modified. `preflightMarketUrl()` / `importMarketUrl()` support arbitrary allowlisted GitHub card/directory URLs with safe SVG checks and heuristic prompt-injection scanning; `buildMarketExportBundle()` generates `meta.json` + `card.<lang>.md` submission bundles.
+- **Market updates and URL imports** verify the catalog variant when a digest is available. The Sidecar finishes network reads before checking local conflicts. Each receipt keeps the remote digest, the normalized body digest (`originalSha256`) and a digest of the installed Markdown and avatar (`originalCardSha256`). The latter excludes creation and update times. Older body-only receipts remain readable. A changed card prompts for a copy or a backup and overwrite. Deleting a character in Studio also removes its receipt.
 
 ### 3.4 `PreInvocation` & `Stop` Hooks (`hooks/inject.mjs`, `hooks/reflect-signal.mjs`)
-- **Fail-Open**: Top-level `try/catch` outputs `{}\n` and exits `0`; never log debug text to `stdout`.
-- **Subagent guard (Lock L6)**: When `settings.applyToSubagents === false` and there is no explicit conversation binding, read `<appDataDir>/conversations/<convId>.db` via read-only `node:sqlite` (`timeout: 50ms`) and skip injection if `trajectory_metadata_blob` (`id = 'main'`) contains protobuf field `5` (`parent_conversation_id`) or `8` (`subagent_spec`).
+- **Fail open.** Both hooks write one JSON response to stdout and allow the pipe to drain before exiting. Errors yield `{}` and exit code `0`. Diagnostics must stay off stdout.
+- **Subagent guard (Lock L6).** An explicit host flag takes priority. When available, `node:sqlite` supplies additional metadata from the conversation database. Fields 5 and 8 of the main trajectory metadata identify a child session. On early Node 22 installations without SQLite, the hook can still use the host flag and transcript checkpoints. SQLite loads only when a database exists.
 - **Turn & `/compact` detection (Locks L1 & L2)**:
   - `isNewUserTurn = (payload.invocationNum == null ? true : Number(payload.invocationNum) === 0)`.
   - Compaction checks SQLite `steps` (`step_type = 23`) first; when SQLite is readable, it short-circuits the `transcript.jsonl` fallback scan. `initialNumSteps < runtime.lastStepCount` remains a secondary fallback.
@@ -124,7 +124,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
   1. **P1**: Manual `reanchorToken` bump, `/compact` recovery (`reinjectOnCompact`), or `2.37.0` legacy session auto-heal (`lastDeliveryMode === 'metadata'` on a shielded host → `reason = 'recover'`).
   2. **P2**: Config fingerprint `hash` changed (`active` → `full` with `init`/`switch`; deactivated/paused → `clear` with `default`/`paused`).
   3. **P3 (steady state, `isNewUserTurn` only)**: Optional periodic `anchor`, `reunion` whisper, and/or single-shot deduplicated `flashback` (guarded by `lastUserInput !== runtime.lastUserInput` per Lock L11). Same-turn tool loops (`invocationNum > 0`) return `{}` with **zero disk writes**.
-- **Pending draft claim**: On message #1 of a new chat, if a valid `bindings.pendingDraft` exists for the workspace/TTL, `inject.mjs` reads it without writing `bindings.json`; the Sidecar materializes and clears it once synced.
+- **Pending draft claim.** A new user turn can claim a matching, unexpired draft on message one. Tool loops and known older chats cannot take a fresh draft. The hook records the token in its own runtime file. The Sidecar checks the token before promoting it into the conversation binding so a newer selection survives a delayed claim.
 - **Stop hook (`hooks/reflect-signal.mjs`)**: Runs only when `terminationReason === 'NO_TOOL_CALL' && !continuationActive`; increments `turnsSinceReflection` and raises `pendingReflection` at `reflectionSuggestTurns` without calling any LLM.
 
 ---
@@ -140,7 +140,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 - **Auth (Lock L10)**: All `/api/*` business/mutating routes use `POST` (SDK skips `X-Sidecar-Token` on `GET`). Only static assets and strict-allowlist avatar proxy routes (`GET /api/avatar?file=...` and `GET /api/market/avatar?key=...` validated against `MARKET_KEY_REGEX` with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`) use `GET`. In managed mode, refuse to start without `ANTIGRAVITY_SIDECAR_UI_TOKEN`.
 - **Core v1.0 Sidecar routes (`POST` + `X-Sidecar-Token`)**:
   - **Studio & Preview**: `/api/bootstrap`, `/api/sync/status`, `/api/preview` (returns `tokenBreakdown` + `deliveryStatus`), `/api/settings/save`, `/api/binding/set`, `/api/favorites/save`, `/api/memory/get`, `/api/memory/save`.
-  - **Card Backups & Export**: `/api/cards/backups` (list & preview snapshots), `/api/cards/restore` (backs up current file, restores snapshot, bumps `stateRevision`), `/api/cards/export-bundle` (builds `agy-soul-cards` `meta.json` + `card.<lang>.md`).
+  - **Card backups and export.** A changed Studio save creates a Markdown snapshot before writing. History reads and restores snapshots via `/api/cards/backups` and `/api/cards/restore`. Both Studio and the CLI restore Markdown with `restoreCardMarkdown`, which backs up the current text and keeps the current avatar. The limit is 20 snapshots per card. Image bytes are outside the snapshots. Both card types can export Markdown. The submission template is shown only for characters.
   - **Soul Market**: `/api/market/catalog`, `/api/market/card-detail`, `/api/market/adopt`, `/api/market/import-url` (`preflight` / `import`), plus `GET /api/market/avatar?key=<key>`.
   - **Smart Updates**: `/api/update/status`, `/api/update/check`, `/api/update/apply`, `/api/update/dismiss` (persists `dismissedUpdateVersion`, bumps `stateRevision`, notifies Pill Bridge).
 - **Event-loop & stdio stability**: Call `installAsyncHostRoutes(app)` right after `app.run()` (replaces synchronous `execFileSync('agentapi', ...)` `/_sidecar/*` handlers) and `installEpipeGuard()` at startup.
@@ -148,7 +148,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 
 ### 4.3 Two-Way Live Sync & Frontend Guards (`web/app.mjs`)
 - Backend tracks monotonic `stateRevision`, external file `mtime` fingerprints, and a per-conversation `workspaceByConv` LRU cache exposed via `POST /api/sync/status`.
-- Frontend polls `/api/sync/status` (1.5s) and pauses when `document.hidden || window.innerWidth === 0 || window.innerHeight === 0` (closed aux pane iframes stay mounted at `0×0`).
+- The visible Aux Pane polls `/api/sync/status` every 1.5 seconds. A separate `memoryFingerprint` tracks the selected user and pair’s three memory files by metadata only. A changed fingerprint refreshes the relevant view while preserving unsaved fields. Drafts stay with the original pair across conversation and Pill changes. Restart detection defers reload until drafts have been saved or explicitly discarded.
 - **Draft safety**: Background sync must not clobber dirty card edits or active inline journal edits; card navigation/cloning/deep-link intents check dirty state first.
 - **Sandbox iframe**: Do not depend on `<a download>` (host iframes omit `allow-downloads`; Market export uses clipboard copy / copyable code blocks). Lock viewport height (`html, body, #app { width: 100%; height: 100%; overflow: hidden; }`), sync theme from host `:root` CSS variables, and fail open to `--accent` if Canvas ambient aura sampling encounters SVG/transparent/unreadable avatars.
 

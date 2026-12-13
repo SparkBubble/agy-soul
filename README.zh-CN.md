@@ -7,9 +7,17 @@
 
 **[English](./README.md)** · 简体中文 · **[日本語](./README.ja.md)**
 
-为 **Google Antigravity** 打造的**零外部依赖、零前端打包、零常驻 MCP Token 开销**原生灵魂人格、人格集市与记忆插件。
+**给 Google Antigravity 选一位熟悉的搭档。** 你可以决定它怎么说话、告诉它你习惯怎样协作，还可以把一起经历的事写进随时能打开和修改的 Markdown 日记。
 
-你可以从零服务器 **人格集市（Soul Market）** 一键试看并领养社区精选角色卡，也可以用纯自由 Markdown 编写模型人格卡（Character）、用户画像卡（User）与双方关系备注，在「写代码零污染」与「鲜活稳定陪伴」之间自由切换，并跨对话积累人类可直接翻阅、编辑与 Git 备份的三层纯 Markdown 灵魂记忆和角色第一人称日记本。
+Soul Studio 只用 Node.js 内置模块，无需前端构建，也不占用常驻 MCP 工具。开启**伴生模式**，聊天时保留角色语气，代码、补丁和技术文档保持专业。
+
+### 先用一段对话试试
+
+1. [安装](#快速安装升级与卸载)后，在对话右上角打开 **··· → Plugins → Soul Studio**。Antigravity 2.36 从右侧面板的 **+ → Soul Studio** 进入。
+2. 到「集市」预览一张卡，点**领养并立即用于本对话**。也可以在「卡片」里自己写，保存后去「装配 → 当前对话」选中它。发送一条消息，再到「装配」查看是否已注入。
+3. 想试试记忆，再新建并选中一张**用户人格卡**。在聊天里说「把我喜欢先看例子、再听解释这件事写进我们的日记」，然后去「记忆」查看这对搭档的记录。
+
+只选角色卡就能开始聊天。共享记忆跟着用户卡走，核心印象和日记则按角色与用户的组合分别保存。
 
 ---
 
@@ -18,13 +26,13 @@
 | 维度 | 核心能力 |
 | :--- | :--- |
 | **极简零负担架构** | 零 `npm install` 外部依赖、零前端构建打包、不注册任何常驻 MCP 工具、不修改 `rules/AGENTS.md`（Layer 0）。 |
-| **零服务器人格集市（Soul Market）** | 独立一级 **集市（Market）** 标签，零服务器对接 [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) 静态目录（`GitHub Pages` `ETag/304` → `jsDelivr` → `GitHub Raw` → 本地离线缓存多通道容灾）；支持默认当前语言筛选 + **「全部语言」** 开关（`zh-CN → en → ja` 回退展示）、GitHub Discussions 点赞热度排序、SHA-256 校验完整 Prompt 试看、一键 **领养 / 领养并立即用于当前对话**、本地魔改保护与自动备份更新，以及任意 GitHub URL 预检导入。 |
+| **零服务器人格集市（Soul Market）** | 独立一级 **集市（Market）** 标签，零服务器对接 [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) 静态目录（`GitHub Pages` `ETag/304` → `jsDelivr` → `GitHub Raw` → 本地离线缓存多通道容灾）；支持默认当前语言筛选 + **「全部语言」** 开关（`zh-CN → en → ja` 回退展示）、GitHub Discussions 点赞热度排序、SHA-256 校验完整 Prompt 试看、一键 **领养 / 领养并立即用于本对话**、本地魔改保护与自动备份更新，以及任意 GitHub URL 预检导入。 |
 | **零种卡清爽起步与空态暗色引导** | 全新安装不再自动塞入默认示例卡（绝不删除老用户已有卡片）；空白库直达「逛人格集市」与「手写第一张卡」，卡片编辑器空白正文内置明暗自适应的 **暗色写作引导（Ghost Guide）**，一打字即隐。 |
 | **Quiet-Luxury 风格 Soul Studio 半屏面板** | 极简 2 行磨砂顶栏 + 5 个一级图标标签（`装配` / `卡片` / `集市` / `记忆` / `设置`）；配备带 Canvas 主色采样 **头像氛围微光（Avatar Ambient Aura）** 的「当前灵魂 Hero 卡」、**收藏头像快捷切换坞**（最多 12 组）、卡片库「列表 ↔ 聚焦编辑」双视图 + **历史备份快照一键回滚** + **集市投稿包导出（`meta.json` + `card.<lang>.md`）**、定制弹出选择器与分组设置卡片，以及带分段 Token 构成条（协议 / 角色 / 用户 / 关系 / 记忆）与 KV-Cache 稳态指示的可视化 **灵魂体量仪**。 |
 | **全栈三语支持（`EN` / `中文` / `日本語`）** | 默认英文（零 CJK/假名泄漏），完整支持简体中文与自然日语，覆盖 Aux Pane、集市筛选、底部状态栏胶囊与聊天徽章；顶栏升级为原生风语言弹出菜单（`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`）实时多端同步。 |
 | **纯自由 Markdown 卡片与对话原生造卡 CLI** | 角色卡、用户卡与「角色 × 用户」关系备注均采用纯自由 Markdown + JSON 转义 YAML Frontmatter；无固定章节束缚，保留正文 `---` 分割线，支持 `{{char}}` / `{{user}}` 宏替换与本地头像上传（`<= 2MB`，自动拒绝含脚本的不安全 SVG），并支持在对话中通过 `scripts/card-cli.mjs` + `skills/soul/SKILL.md` 根据想法或参考图安全新建、备份并润色卡片。 |
 | **三级三态继承与 KV-Cache 差分注入** | 按 `当前对话 > 当前项目 > 全局默认` 解析（`继承上级 / 无卡原版 / 指定卡片`、分层模式、OOC 暂停、巩固灵魂）；`PreInvocation` Hook 基于有效内容 SHA-256 指纹仅在首轮、换卡、改卡、`/compact` 恢复或巩固灵魂时注入，稳态轮次 **0 注入**，同轮工具调用循环 **0 写盘**。 |
-| **表里分层代码护盾与时间重逢低语** | 默认 `companion`（伴生模式）保持自然对话鲜活有性格，同时确保源码、注释、技术文档、Git Commit、命令行与工具参数 100% 专业干净（另提供 `immersive` 沉浸模式）；支持本地时段语境与可配置静默阈值（默认 4 小时）后的轻柔重逢低语，绝不污染缓存指纹。 |
+| **表里分层护盾与重逢提示** | 默认的 `companion`（伴生）模式通过提示词要求模型在聊天时保留角色语气，在代码、注释、文档、提交信息和工具调用中使用专业表达。本地时间提示和久别重逢提示（默认间隔 4 小时）不会改变缓存指纹。 |
 | **三层纯 Markdown 记忆手账** | 跨角色共享的用户基础事实 + 按「角色 × 用户」隔离的核心印象与第一人称角色日记本；内置硬字符预算裁剪、关键词单次去重闪回、`Stop` Hook 零卡顿反思提醒、`<character_persona id="...">` 精确卡 ID 注入，以及支持 `--conv` 自动解析、`resolve` 查询与错配防误写守卫的 `memory-cli.mjs`，**无需任何第三方 LLM API Key**。 |
 | **智能更新通知与双端实时协同** | 收敛为**右侧半屏 Aux Pane（`/`）** 与可选的**对话框底部状态栏胶囊**，内置注入落盘回执核验、基于 `releases.json` 的三语精炼更新摘要与**跨多版本智能聚合**、面板顶部通栏更新横幅、底部胶囊呼吸指示灯及 Popover 更新询问卡（支持「忽略此版本」双端同步）。 |
 
@@ -35,7 +43,7 @@
 ### 1. 支持环境
 
 - **宿主应用**：Google Antigravity（全面兼容 **`2.37.0`** 与 **`2.36.0`**；内置宿主版本自动护盾，在 `2.37.0` 与 macOS `2.36.0` 上自动降级为原生折叠块以绕开 `metadata` 缺陷，在 Linux `2.36.x` 上保留行内轻徽章能力）。
-- **Node.js**：`>= 22.5`（依赖内置 `node:sqlite` 与 `node:test`，推荐使用 **Node.js `v24+`**；项目本身零第三方 npm 包）。
+- **Node.js** `>= 22.5`，推荐 **v24+**。Node 22.5–22.12 默认未启用[内置 SQLite](https://nodejs.org/api/sqlite.html#sqlite)。SQLite 不可用时仍能注入角色，子代理识别依赖宿主标志，压缩检测会改用对话记录和步数。
 - **操作系统**：Linux / macOS / Windows。
   - **统一用户数据目录**：全平台默认位于 `~/.gemini/config/agy-soul/`（可通过环境变量 `AGY_SOUL_DATA_DIR` 覆盖为任意路径）。
   - **状态栏胶囊 CDP 自动探测路径**（仅实验性胶囊使用）：优先读取环境变量 `AGY_SOUL_CDP_PORT`（或 `AGY_BROWSER_ACTIVE_PORT_FILE`），其次自动检查各平台 `DevToolsActivePort`：
@@ -128,14 +136,15 @@ node scripts/install.mjs --uninstall
    - **对话框底部状态栏小胶囊**（若宿主已开启 CDP）：点击输入框底部的状态胶囊，在浮层中一键切换**当前对话**的常用搭配、角色卡、用户卡、伴生/沉浸模式、暂停（OOC）、巩固灵魂，在新对话发送首条消息前预选人格（不污染项目/全局默认），或直接响应顶部更新询问卡。双端通过 `stateRevision` + SSE 严格实时同步。
 3. **逛「人格集市（Soul Market）」发现并领养角色**
    - 点击一级 **集市** 标签即可直连零服务器 [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) 目录。
-   - 默认筛选与当前界面语言匹配的卡片；开启 **「全部语言」** 开关可浏览全部社区卡片（缺当前语言时按 `zh-CN → en → ja` 自动回退展示）。支持按 **综合推荐 / 最多点赞 / 最新收录 / 轻盈 Token** 排序、透明试看完整 Prompt，并一键 **领养到卡片库** 或 **领养并立即用于当前对话**。
-   - 点击 **链接导入** 可粘贴任意允许的 GitHub 卡片/目录 URL，经安全预检与预览后导入。若集市角色发布新版且你本地修改过该卡，魔改保护会自动提示 **另存为新副本** 或 **备份原卡后覆盖更新**。
+   - 默认筛选与当前界面语言匹配的卡片；开启 **「全部语言」** 开关可浏览全部社区卡片（缺当前语言时按 `zh-CN → en → ja` 自动回退展示）。支持按 **综合推荐 / 最多点赞 / 最新收录 / 轻盈 Token** 排序、透明试看完整 Prompt，并一键 **领养到卡片库** 或 **领养并立即用于本对话**。
+   - 通过**链接导入**预览支持的 GitHub 卡片或目录。使用社区卡片前，请先读一遍正文。更新本地改过的卡片时，你可以选择**另存为新副本**或**备份原卡后覆盖更新**。
 4. **Hero 灵魂卡、头像快捷坞、灵魂体量仪与历史回滚**
    - 「装配」页顶部为带 Canvas 采色 **头像氛围微光** 的 **Hero 灵魂卡**，紧邻 **收藏头像快捷切换坞**（最多 12 组）以及 `当前对话` / `当前项目` / `全局默认` 三级三态绑定控制。
-   - 点击顶栏 Token 胶囊可展开可视化 **灵魂体量仪**，查看 `系统协议 / 角色卡 / 用户卡 / 关系备注 / 灵魂记忆` 的精准分段 Token 占比、投递核验状态与 KV-Cache 稳态提示。
-   - 「卡片」页采用「列表 ↔ 聚焦编辑」双视图，编辑器内置 **历史版本** 抽屉（预览并一键回滚 `backups/cards/` 快照）与 **分享 / 投稿** 弹窗（一键生成符合规范的 `agy-soul-cards` `meta.json` + `card.<lang>.md` 投稿包）。
+   - 点击顶栏的 Token 数字，可以查看系统协议、角色卡、用户卡、关系备注和记忆各自的**预估用量**，也可以确认提示词是否已送达当前对话。
+   - 在「卡片」里打开**历史**，可以预览和恢复每张卡最近的 20 份 Markdown 快照。面板保存改动、集市更新或恢复版本前都会备份旧文本。恢复时保留当前头像，图片本身没有版本历史。
+   - **分享**可以导出两类卡片的 Markdown。角色卡还提供 `agy-soul-cards` 投稿模板，提交前请核对语言、作者和许可。分享用户卡前请检查其中的个人信息。
 5. **灵魂记忆与对话原生造卡 / 记事**
-   - 在对话中给出灵感或参考图让 Agent 通过 `scripts/card-cli.mjs` 安全造卡/备份润色，或直接说「记住这件事」「写进你的日记」调用 `scripts/memory-cli.mjs --conv <conversationId>`（自动解析当前激活组合并内置错配守卫）以第一人称写入手账，无需任何第三方 API Key。
+   - 在聊天里请助手创建、润色卡片或写日记。内置技能会在改卡前备份原文。`memory-cli.mjs` 加上 `--conv <conversationId>` 就能按当前会话确定组合，也可以先用 `resolve --conv <conversationId> --json` 核对卡片 ID。命令行写入后，打开的「记忆」页会自动刷新。写到一半切换搭档，草稿会留在原组合。
    - 连续交流达到阈值（默认 10 轮）后，`Stop` Hook 会在「记忆」标签点亮柔和提示，方便随时在 **用户基础事实 / 羁绊核心印象 / 第一人称日记本** 三个视图中阅读、置顶、按标签筛选、编辑或删除。
 
 ---
@@ -304,17 +313,21 @@ agy-soul/
 ## 开发、测试与校验
 
 ```bash
-# 1. 运行全部内置单元测试（使用 Node.js 原生 node:test，无需安装依赖）
-node --test
+# 本次测试使用临时数据目录和空的对话数据库目录。
+(
+  set -e
+  QA_DIR=$(mktemp -d)
+  export AGY_SOUL_DATA_DIR="$QA_DIR/data" AGY_SOUL_DB_DIR="$QA_DIR/db"
+  mkdir -p "$AGY_SOUL_DB_DIR"
 
-# 2. 独立启动 Soul Studio 开发服务器（无需 Antigravity 宿主，自动提供本地 dev shim）
-node sidecars/soul_studio/main.mjs --dev
+  # 运行内置测试并严格校验安装副本，预期 findings 为空。
+  node --test
+  node scripts/install.mjs --copy --plugins-dir "$QA_DIR/plugins"
+  agy plugin validate "$QA_DIR/plugins/agy-soul" --strict --json
 
-# 3. 对纯拷贝运行时安装包执行严格校验（预期退出码 0 且 findings 为空）
-TMP=$(mktemp -d)
-node scripts/install.mjs --copy --plugins-dir "$TMP"
-agy plugin validate "$TMP/agy-soul" --strict --json
-rm -rf "$TMP"
+  # 无需启动 Antigravity，即可预览 Soul Studio。按 Ctrl+C 停止服务。
+  node sidecars/soul_studio/main.mjs --dev
+)
 ```
 
 更多架构细节、贡献发版流程与平台实测契约请参阅 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)、[docs/WORKFLOW.md](./docs/WORKFLOW.md) 与 [docs/SPIKE_NOTES.md](./docs/SPIKE_NOTES.md)，版本变更记录请参阅 [CHANGELOG.md](./CHANGELOG.md)。
@@ -332,7 +345,7 @@ rm -rf "$TMP"
 <details>
 <summary><strong>Q2：我改过从「人格集市」领养的角色卡，之后集市更新会覆盖我的魔改吗？</strong></summary>
 
-不会。`agy-soul` 在 `market-receipts.json` 中记录每张领养卡的来源与原始正文 SHA-256。如果你未改过本地卡，点击更新会自动备份旧版并平滑升级；如果你本地修改过，面板会安全提示二选一：**「另存为新副本」** 或 **「备份原卡后覆盖更新」**，且随时可在编辑器「历史版本」抽屉一键回滚。离线或网络波动时，集市会自动降级展示本地磁盘缓存。
+新领养的卡片会在 `market-receipts.json` 中记录正文、可编辑的头部字段和头像的指纹。哪怕只改了名字或锚点，更新时也会提示你选择**另存为新副本**或**备份原卡后覆盖更新**。未修改的卡片会先备份 Markdown 再更新。旧版记录若只有正文哈希，就只能识别正文改动。自定义头像需要单独留存。
 </details>
 
 <details>
@@ -344,7 +357,7 @@ rm -rf "$TMP"
 <details>
 <summary><strong>Q4：为什么写代码、写注释或提交 Git Commit 时没有角色口癖？</strong></summary>
 
-这是默认 `companion`（伴生模式）内置的**表里分层护盾（Artifact Purity Shield）**：自然语言回复会保持鲜活的角色性格，但所有代码文件、注释、技术文档、命令行与工具参数都会保持 100% 专业干净。若你在纯聊天/剧情场景希望完全沉浸扮演，可在面板或状态栏一键切换到 `immersive`（沉浸模式）。
+默认的 `companion`（伴生）模式通过**表里分层护盾**提示模型，角色语气用于聊天，技术内容使用专业表达。实际输出仍由模型生成，提交前请照常检查。想沉浸式扮演时，可以在面板或胶囊里改成 `immersive`（沉浸）模式。
 </details>
 
 <details>

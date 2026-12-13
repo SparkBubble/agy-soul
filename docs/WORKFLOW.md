@@ -15,6 +15,8 @@ node --test
 node --test test/compiler.test.mjs
 ```
 
+For a minimum-version check, run the suite on Node 22.5 both with its default flags and with `node --experimental-sqlite --test`. The default run covers the fallback without SQLite and skips the SQLite-specific fixtures. Also check the recommended Node 24 or later. The Windows directory-lock test requires Windows.
+
 - **Isolation rule**: Every test that touches the filesystem should isolate state via `fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-...'))`, `AGY_SOUL_DATA_DIR`, and `AGY_SOUL_DB_DIR` (or `opts.dataDir`). Never read or mutate the developer's real `~/.gemini/config/agy-soul/` or `~/.gemini/antigravity/` directories.
 - **Cross-platform assertions**: Construct expected file paths with `path.join(...)` rather than hardcoded `'/'` separators so tests pass cleanly on Windows as well as Linux/macOS.
 - **Trilingual i18n parity (`en` / `zh-CN` / `ja`)**: When adding or editing UI strings, update all three languages in lockstep across `core/i18n.mjs`, `sidecars/soul_studio/web/app.mjs` (`UI_I18N`), and `sidecars/soul_studio/host_pill_script.mjs`, and verify `test/i18n.test.mjs`, `test/studio-api.test.mjs`, `test/pill-bridge.test.mjs`, and `test/compiler.test.mjs` pass (they assert trilingual key parity and zero CJK/kana leakage in default `en` mode).
