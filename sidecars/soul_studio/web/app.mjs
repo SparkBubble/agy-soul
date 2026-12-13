@@ -558,10 +558,19 @@ const UI_I18N = {
     'journal.subviewJournal': 'First-Person Diary',
     'journal.subviewCore': 'Core Impressions',
     'journal.subviewShared': 'Shared User Facts',
+    'journal.shortDiary': 'Diary',
+    'journal.shortCore': 'Impressions',
+    'journal.shortShared': 'Shared facts',
+    'journal.draftHint': 'This draft stays in this pane until you save it. Closing the pane will discard it.',
     'journal.emptyPairJournal': 'Select both a Character Card and a User Card to read or write this pair\'s first-person diary.',
     'journal.countLabel': '{count} entries',
+    'journal.countOne': '1 entry',
     'journal.countPinnedSuffix': ' · {pinned} pinned',
     'journal.newEntryBtn': '+ Write Entry',
+    'journal.collapseDraft': 'Collapse',
+    'journal.resumeDraft': 'Resume draft',
+    'journal.discardDraft': 'Discard this unsaved diary entry?',
+    'journal.keepDraft': 'Keep editing',
     'journal.addHint': 'Record a moment or agreement in the character\'s first-person voice',
     'journal.addPlaceholder': 'e.g., Tackled a stubborn race condition with my partner today — they kept it clean down to the edge cases…',
     'journal.dateLabel': 'Date',
@@ -594,7 +603,7 @@ const UI_I18N = {
     'journal.loadFailed': 'Failed to load memory journal',
     'journal.pickCharPlaceholder': 'Select Character',
     'journal.pickUserPlaceholder': 'Select User',
-    'journal.statsCompact': 'Facts {shared} · Core {core} · Diary {count}',
+    'journal.statsCompact': 'Facts {shared} chars · Core {core} chars · Diary {count}',
     'journal.emptyHeroTitle': 'Open a Shared Keepsake',
     'journal.emptyHeroSharedTitle': 'Shared User Facts',
     'journal.emptyPickCharHint': 'Quick-open a character:',
@@ -1095,10 +1104,19 @@ const UI_I18N = {
     'journal.subviewJournal': '第一人称日记',
     'journal.subviewCore': '核心印象',
     'journal.subviewShared': '用户基础事实',
+    'journal.shortDiary': '日记',
+    'journal.shortCore': '核心印象',
+    'journal.shortShared': '共享事实',
+    'journal.draftHint': '草稿尚未保存，关闭面板会丢失内容。',
     'journal.emptyPairJournal': '请同时选择「模型人格卡」与「用户人格卡」，即可翻阅或撰写该组合专属的角色第一人称日记本。',
     'journal.countLabel': '共 {count} 条日记',
+    'journal.countOne': '共 1 条日记',
     'journal.countPinnedSuffix': ' · {pinned} 条置顶',
     'journal.newEntryBtn': '+ 写一条日记',
+    'journal.collapseDraft': '收起',
+    'journal.resumeDraft': '继续写日记',
+    'journal.discardDraft': '丢弃这篇还没保存的日记吗？',
+    'journal.keepDraft': '继续编辑',
     'journal.addHint': '以角色第一人称记录这一刻的相处瞬间或约定',
     'journal.addPlaceholder': '例如：今天和搭档一起攻克了一个顽固的并发竞态，ta 嘴上说着随便写写，其实连边界条件都收得极干净……',
     'journal.dateLabel': '日期',
@@ -1131,7 +1149,7 @@ const UI_I18N = {
     'journal.loadFailed': '读取记忆手账失败',
     'journal.pickCharPlaceholder': '选择角色',
     'journal.pickUserPlaceholder': '选择用户',
-    'journal.statsCompact': '事实 {shared} · 印象 {core} · 日记 {count}',
+    'journal.statsCompact': '事实 {shared} 字 · 印象 {core} 字 · 日记 {count} 条',
     'journal.emptyHeroTitle': '翻开一段专属记忆手账',
     'journal.emptyHeroSharedTitle': '跨角色共享用户档案',
     'journal.emptyPickCharHint': '快速选择角色开启：',
@@ -1631,10 +1649,19 @@ const UI_I18N = {
     'journal.subviewJournal': '一人称日記',
     'journal.subviewCore': 'コア印象',
     'journal.subviewShared': 'ユーザー基本情報',
+    'journal.shortDiary': '日記',
+    'journal.shortCore': 'コア印象',
+    'journal.shortShared': '共有情報',
+    'journal.draftHint': '下書きは未保存です。このパネルを閉じると失われます。',
     'journal.emptyPairJournal': 'キャラクターカードとユーザーカードの両方を選ぶと、このペア専用の一人称日記を読み書きできます。',
     'journal.countLabel': '全 {count} 件',
+    'journal.countOne': '全 1 件',
     'journal.countPinnedSuffix': ' · ピン留め {pinned} 件',
     'journal.newEntryBtn': '+ 日記を書く',
+    'journal.collapseDraft': '折りたたむ',
+    'journal.resumeDraft': '続きを書く',
+    'journal.discardDraft': '保存していない日記を破棄しますか？',
+    'journal.keepDraft': '編集を続ける',
     'journal.addHint': 'キャラクターの一人称で印象的な出来事や約束を記録します',
     'journal.addPlaceholder': '例：今日は相棒と手強い競合バグを片付けた。さりげなく境界ケースまで綺麗に仕上げていて頼もしかった…',
     'journal.dateLabel': '日付',
@@ -1667,7 +1694,7 @@ const UI_I18N = {
     'journal.loadFailed': '思い出手帳の読み込みに失敗しました',
     'journal.pickCharPlaceholder': 'キャラクターを選択',
     'journal.pickUserPlaceholder': 'ユーザーを選択',
-    'journal.statsCompact': '基本 {shared} · 印象 {core} · 日記 {count}',
+    'journal.statsCompact': '基本 {shared} 文字 · 印象 {core} 文字 · 日記 {count} 件',
     'journal.emptyHeroTitle': 'ふたりの思い出帳を開く',
     'journal.emptyHeroSharedTitle': '全キャラ共通のユーザー情報',
     'journal.emptyPickCharHint': 'キャラクターを選んで開く：',
@@ -2033,6 +2060,7 @@ const state = {
     coreDirty: false,
     tagFilter: 'all',
     showAddForm: false,
+    composerInitialDate: '',
     adding: false,
     composerId: '',
     composerSeq: 0,
@@ -2206,12 +2234,16 @@ function hasUnsavedCardChanges() {
   return Boolean(state.editor?.dirty);
 }
 
+function hasJournalComposerDraft() {
+  const initialDate = state.journal.composerInitialDate;
+  return Boolean($('journal-add-content')?.value || $('journal-add-tags')?.value ||
+    $('journal-add-pinned')?.checked || (initialDate && $('journal-add-date')?.value !== initialDate));
+}
+
 function hasActiveJournalEdit() {
   const j = state.journal;
   if (!j) return false;
-  if (j.editingId) return true;
-  if (j.sharedDirty || j.coreDirty) return true;
-  return Boolean($('journal-add-content')?.value || $('journal-add-tags')?.value || $('journal-add-pinned')?.checked);
+  return Boolean(j.editingId || j.sharedDirty || j.coreDirty || hasJournalComposerDraft());
 }
 
 function hasUnsavedDrafts() {
@@ -2506,7 +2538,6 @@ function applyStaticI18n() {
     'btn-copy-reflection-prompt': 'journal.copyReflectionBtn',
     'btn-dismiss-reflection': 'journal.dismissReflectionBtn',
     'btn-mem-follow-active': 'journal.followActive',
-    'btn-journal-new-toggle': 'journal.newEntryBtn',
     'btn-journal-add-cancel': 'common.cancel',
     'btn-journal-add-save': 'journal.saveEntryBtn',
     'btn-mem-core-save': 'journal.saveCoreBtn',
@@ -5367,6 +5398,7 @@ function renderJournalSelectors() {
   if (charAvatar) charAvatar.innerHTML = renderAvatarCircleHtml(charCard, uiT('avatar.charGlyph'));
   if (charLabel) {
     charLabel.textContent = j.characterId ? charCard?.name || j.characterId : uiT('journal.pickCharPlaceholder');
+    if (charTrigger) charTrigger.title = charLabel.textContent;
   }
 
   const userTrigger = $('btn-mem-user-trigger');
@@ -5376,6 +5408,7 @@ function renderJournalSelectors() {
   if (userAvatar) userAvatar.innerHTML = renderAvatarCircleHtml(userCard, uiT('avatar.userGlyph'));
   if (userLabel) {
     userLabel.textContent = j.userId ? userCard?.name || j.userId : uiT('journal.pickUserPlaceholder');
+    if (userTrigger) userTrigger.title = userLabel.textContent;
   }
 
   const charPop = $('mem-char-popover');
@@ -5527,9 +5560,27 @@ function renderJournalEmptyHero(mode) {
   `;
 }
 
+function setJournalComposerOpen(open) {
+  const j = state.journal;
+  j.showAddForm = open;
+  const confirm = $('journal-discard-confirm');
+  if (confirm) confirm.hidden = true;
+  if (open && !j.composerInitialDate) {
+    j.composerInitialDate = todayIsoDate();
+    const date = $('journal-add-date');
+    if (date) date.value = j.composerInitialDate;
+  }
+  if (!open && !hasJournalComposerDraft()) j.composerInitialDate = '';
+  renderJournalTab();
+  if (open) $('journal-add-content')?.focus();
+}
+
 function clearJournalComposer() {
   const j = state.journal;
   j.showAddForm = false;
+  j.composerInitialDate = '';
+  const confirm = $('journal-discard-confirm');
+  if (confirm) confirm.hidden = true;
   j.composerId = '';
   j.composerSeq += 1;
   for (const id of ['journal-add-content', 'journal-add-tags', 'journal-add-date']) {
@@ -5637,7 +5688,7 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   const countLabel = $('mem-journal-count-label');
   if (countLabel) {
     countLabel.textContent =
-      uiT('journal.countLabel', { count: entries.length }) +
+      uiT(entries.length === 1 ? 'journal.countOne' : 'journal.countLabel', { count: entries.length }) +
       (pinnedCount > 0 ? uiT('journal.countPinnedSuffix', { pinned: pinnedCount }) : '');
   }
 
@@ -5677,7 +5728,9 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   }
 
   if (filtered.length === 0) {
-    if (entries.length === 0) {
+    if (entries.length === 0 && (j.showAddForm || hasJournalComposerDraft())) {
+      listEl.innerHTML = j.showAddForm ? '' : `<p class="section-hint">${escapeHtml(uiT('journal.draftHint'))}</p>`;
+    } else if (entries.length === 0) {
       listEl.innerHTML = `
         <div class="journal-empty-hero">
           <div class="journal-empty-emblem">${FEATHER_EMBLEM_SVG}</div>
@@ -5831,6 +5884,7 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
     statsLine.classList.toggle('is-warn', !memEnabled);
     if (!memEnabled) {
       statsLine.textContent = uiT('journal.statsDisabled');
+      statsLine.title = statsLine.textContent;
     } else if (stats) {
       statsLine.textContent = uiT('journal.statsCompact', {
         shared: stats.sharedChars,
@@ -5869,6 +5923,9 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   const newEntryBtn = $('btn-journal-new-toggle');
   if (newEntryBtn) {
     newEntryBtn.hidden = !(hasPair && j.subview === 'journal');
+    newEntryBtn.setAttribute('aria-expanded', String(j.showAddForm));
+    newEntryBtn.textContent = uiT(j.showAddForm ? 'journal.collapseDraft'
+      : hasJournalComposerDraft() ? 'journal.resumeDraft' : 'journal.newEntryBtn');
   }
 
   const emptyPairJ = $('mem-journal-empty-pair');
@@ -7747,20 +7804,23 @@ function bindEvents() {
   });
 
   $('btn-journal-new-toggle')?.addEventListener('click', () => {
-    state.journal.showAddForm = !state.journal.showAddForm;
-    if (state.journal.showAddForm) {
-      const dateEl = $('journal-add-date');
-      if (dateEl) dateEl.value = todayIsoDate();
-    }
-    renderJournalTab();
-    if (state.journal.showAddForm) {
-      $('journal-add-content')?.focus();
-    }
+    setJournalComposerOpen(!state.journal.showAddForm);
   });
-  $('btn-journal-add-cancel')?.addEventListener('click', () => {
+  const discardJournalDraft = () => {
     clearJournalComposer();
     renderJournalTab();
     maybeFlushPendingHotReload();
+    $('btn-journal-new-toggle')?.focus();
+  };
+  $('btn-journal-add-cancel')?.addEventListener('click', () => {
+    if (!hasJournalComposerDraft()) return discardJournalDraft();
+    $('journal-discard-confirm').hidden = false;
+    $('btn-journal-keep-draft')?.focus();
+  });
+  $('btn-journal-keep-draft')?.addEventListener('click', () => setJournalComposerOpen(true));
+  $('btn-journal-discard-draft')?.addEventListener('click', discardJournalDraft);
+  $('journal-add-form')?.addEventListener('input', () => {
+    $('journal-discard-confirm').hidden = true;
   });
   $('btn-journal-add-save')?.addEventListener('click', () => void handleAddJournalEntry());
 
@@ -7784,11 +7844,7 @@ function bindEvents() {
   $('journal-entry-list')?.addEventListener('click', async (e) => {
     const j = state.journal;
     if (e.target?.closest?.('[data-journal-quick-new]')) {
-      j.showAddForm = true;
-      const dateEl = $('journal-add-date');
-      if (dateEl) dateEl.value = todayIsoDate();
-      renderJournalTab();
-      $('journal-add-content')?.focus();
+      setJournalComposerOpen(true);
       return;
     }
     const pinBtn = e.target?.closest?.('[data-journal-pin]');

@@ -3023,8 +3023,8 @@ button:disabled,
 .mem-stats-line {
   font-size: 11px;
   color: var(--fg-muted);
-  font-family: var(--font-mono);
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
 }
 
 .mem-stats-line.is-warn {
@@ -3038,7 +3038,8 @@ button:disabled,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   border-bottom: 1px solid var(--hairline);
   min-height: 36px;
 }
@@ -3047,11 +3048,11 @@ button:disabled,
   display: inline-flex;
   align-items: center;
   gap: 20px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  row-gap: 0;
 }
 
-.editorial-subnav::-webkit-scrollbar {
+.journal-tab-short {
   display: none;
 }
 
@@ -3096,7 +3097,18 @@ button:disabled,
 
 .journal-new-btn {
   margin-bottom: 4px;
+  margin-inline-start: auto;
   flex: 0 0 auto;
+}
+
+#journal-add-form .editor-footer {
+  flex-wrap: wrap;
+}
+
+#journal-add-form .inline-confirm-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .mem-subview {
@@ -4090,10 +4102,37 @@ button:disabled,
     padding: 32px 16px;
   }
   .editorial-subnav {
-    gap: 14px;
+    column-gap: clamp(9px, 3vw, 14px);
+  }
+  .editorial-tab {
+    font-size: 12px;
+  }
+  .journal-tab-full {
+    display: none;
+  }
+  .journal-tab-short {
+    display: inline;
+  }
+  .journal-subnav-row {
+    column-gap: 6px;
   }
   .mem-perspective-bar {
     padding: 10px 12px;
+  }
+  .mem-perspective-pickers {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) auto minmax(0, max-content);
+    max-width: 100%;
+    gap: 5px;
+  }
+  .mem-follow-btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .mem-chip-trigger {
+    gap: 5px;
+    padding-right: 7px;
+    max-width: min(100%, 210px);
   }
   #mem-user-popover {
     left: auto;
@@ -4123,6 +4162,9 @@ button:disabled,
 }
 
 @media (max-width: 350px) {
+  .journal-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .tab-icon {
     display: none;
   }

@@ -938,6 +938,7 @@
                   aria-haspopup="menu"
                   aria-expanded="false"
                   aria-controls="mem-char-popover"
+                  aria-describedby="mem-char-label"
                   data-i18n-aria-label="journal.selectCharAria"
                   aria-label="Select Character Card"
                 >
@@ -960,6 +961,7 @@
                   aria-haspopup="menu"
                   aria-expanded="false"
                   aria-controls="mem-user-popover"
+                  aria-describedby="mem-user-label"
                   data-i18n-aria-label="journal.selectUserAria"
                   aria-label="Select User Card"
                 >
@@ -1003,17 +1005,23 @@
           <!-- Editorial Underlined Sub-Nav + Right Contextual Action -->
           <div class="journal-subnav-row">
             <div class="editorial-subnav" role="tablist" data-i18n-aria-label="journal.subviewAria" aria-label="Memory Journal Views" id="journal-subview-bar">
-              <button type="button" class="editorial-tab is-active" role="tab" aria-selected="true" data-mem-subview="journal" data-i18n="journal.subviewJournal">
-                First-Person Diary
+              <button type="button" class="editorial-tab is-active" role="tab" aria-selected="true" data-mem-subview="journal"
+                aria-controls="mem-view-journal" data-i18n-aria-label="journal.subviewJournal" data-i18n-title="journal.subviewJournal">
+                <span class="journal-tab-full" data-i18n="journal.subviewJournal">First-Person Diary</span>
+                <span class="journal-tab-short" data-i18n="journal.shortDiary">Diary</span>
               </button>
-              <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="core" data-i18n="journal.subviewCore">
-                Core Impressions
+              <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="core"
+                aria-controls="mem-view-core" data-i18n-aria-label="journal.subviewCore" data-i18n-title="journal.subviewCore">
+                <span class="journal-tab-full" data-i18n="journal.subviewCore">Core Impressions</span>
+                <span class="journal-tab-short" data-i18n="journal.shortCore">Impressions</span>
               </button>
-              <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="shared" data-i18n="journal.subviewShared">
-                Shared User Facts
+              <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="shared"
+                aria-controls="mem-view-shared" data-i18n-aria-label="journal.subviewShared" data-i18n-title="journal.subviewShared">
+                <span class="journal-tab-full" data-i18n="journal.subviewShared">Shared User Facts</span>
+                <span class="journal-tab-short" data-i18n="journal.shortShared">Shared facts</span>
               </button>
             </div>
-            <button type="button" class="btn-primary btn-xs journal-new-btn" id="btn-journal-new-toggle" hidden data-i18n="journal.newEntryBtn">
+            <button type="button" class="btn-primary btn-xs journal-new-btn" id="btn-journal-new-toggle" aria-controls="journal-add-form" aria-expanded="false" hidden>
               + Write Entry
             </button>
           </div>
@@ -1063,6 +1071,13 @@
                     <button type="button" class="btn-primary btn-xs" id="btn-journal-add-save" data-i18n="journal.saveEntryBtn">
                       Save Entry
                     </button>
+                  </div>
+                </div>
+                <div class="inline-confirm is-warn" id="journal-discard-confirm" role="alert" hidden>
+                  <span class="inline-confirm-text" data-i18n="journal.discardDraft">Discard this unsaved diary entry?</span>
+                  <div class="inline-confirm-actions">
+                    <button type="button" class="btn-ghost btn-xs" id="btn-journal-keep-draft" data-i18n="journal.keepDraft">Keep editing</button>
+                    <button type="button" class="btn-danger btn-xs" id="btn-journal-discard-draft" data-i18n="editor.discardChanges">Discard</button>
                   </div>
                 </div>
               </div>

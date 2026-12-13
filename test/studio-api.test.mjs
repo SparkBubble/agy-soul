@@ -5894,6 +5894,58 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.match(clone().rawMarkdown, /credit: "Original writer"/);
   });
 
+  it('preserves the selected diary date on collapse, quick entry, switching targets and cancelled discard', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'diary-date-tok';
+    const studio = createStudioServer({ dataDir, token });
+    await studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': token },
+      body: { scope: 'global', patch: { characterId: 'example-character', userId: 'example-user' } },
+    });
+    const h = createV1FrontendHarness(studio, { token });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    const toggle = 'btn-journal-new-toggle';
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/memory/get'));
+    h.clickDelegated('journal-entry-list', '[data-journal-quick-new]');
+    const date = el('journal-add-date');
+    const initial = date.value;
+    assert.match(initial, /^\d{4}-\d{2}-\d{2}$/);
+    date.value = '2021-05-02';
+    click(toggle);
+    click(toggle);
+    assert.equal(date.value, '2021-05-02');
+    assert.equal(el(toggle).getAttribute('aria-expanded'), 'true');
+    click(toggle);
+    assert.equal(el(toggle).textContent, 'Resume draft');
+    h.clickDelegated('mem-user-popover', '[data-mem-pick-user]', { memPickUser: '' });
+    assert.equal(el('journal-switch-confirm').hidden, false);
+    click('btn-journal-switch-cancel');
+    click(toggle);
+    assert.equal(date.value, '2021-05-02');
+    el('journal-add-content').value = 'A memory from an earlier project';
+    click('btn-journal-add-cancel');
+    assert.equal(el('journal-discard-confirm').hidden, false);
+    click('btn-journal-keep-draft');
+    assert.equal(el('journal-add-content').value, 'A memory from an earlier project');
+    click('btn-journal-add-save');
+    await waitFor(() => h.apiCalls.some(c => c.body.target === 'journal_add'));
+    assert.equal(h.apiCalls.find(c => c.body.target === 'journal_add').body.date, '2021-05-02');
+    assert.equal(el(toggle).textContent, '+ Write Entry');
+    assert.equal(el('mem-journal-count-label').textContent, '1 entry');
+    click(toggle);
+    assert.equal(date.value, initial);
+    el('journal-add-tags').value = 'draft';
+    click('btn-journal-add-cancel');
+    click('btn-journal-discard-draft');
+    assert.equal(el('journal-add-tags').value, '');
+    assert.equal(el('journal-add-form').hidden, true);
+  });
+
   it('submits one journal entry and keeps edits made to the form while the save was pending', async (t) => {
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);
