@@ -422,6 +422,14 @@ describe('core/store', () => {
     assert.equal(delRes.deleted, true);
     assert.equal(readBindings(opts).favorites.length, MAX_FAVORITES - 1);
 
+    // Omitting favorite.label falls back to neutral English 'Favorite Preset'
+    const fallbackFav = manageFavorite(
+      { action: 'add', favorite: { id: 'fav_default_label', characterId: 'luna' } },
+      opts,
+    );
+    assert.equal(fallbackFav.favorite.label, 'Favorite Preset');
+    manageFavorite({ action: 'delete', id: 'fav_default_label' }, opts);
+
     // Settings merge & validation
     const s = saveSettings({ periodicAnchorTurns: 5, chatBadgeStyle: 'native_collapsible', reunionGapMinutes: 120 }, opts);
     assert.equal(s.periodicAnchorTurns, 5);

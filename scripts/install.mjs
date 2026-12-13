@@ -541,7 +541,7 @@ export function runStatus(targetPath, { logger = console.log, env = process.env,
         `  数据目录状态: 已存在（角色卡 ${status.counts.characters} 张，用户卡 ${status.counts.users} 张，关系备注 ${status.counts.pairs} 份）`,
       );
     } else {
-      logger(`  数据目录状态: 尚未初始化（首次打开 Soul Studio 或触发 Hook 时自动创建并播种示例卡）`);
+      logger(`  数据目录状态: 尚未初始化（首次打开 Soul Studio 或触发 Hook 时自动创建干净的零预置空库，可在 Soul Market 领养或新建卡片）`);
     }
     const validateTarget = info.state === 'symlink' || info.state === 'copy' ? info.targetPath : status.sourceDir;
     logger(`  校验建议: agy plugin validate "${validateTarget}" --strict --json`);

@@ -981,6 +981,47 @@ export function writeMarketReceipts(doc, opts = {}) {
   return normalized;
 }
 
+function findReceiptedLocalCard(baseId, sourceKey, receipts, storeOpts = {}) {
+  const existingPrimary = baseId ? getCard('character', baseId, storeOpts) : null;
+  const primaryReceipt = baseId ? receipts[baseId] || null : null;
+
+  // 1. Direct match at canonical localId === baseId
+  if (existingPrimary && primaryReceipt && primaryReceipt.sourceKey === sourceKey) {
+    return {
+      localId: baseId,
+      card: existingPrimary,
+      receipt: primaryReceipt,
+      isPrimary: true,
+      existingPrimary,
+      primaryReceipt,
+    };
+  }
+
+  // 2. Previously adopted under a copy ID (e.g., gemineko-2)
+  for (const [lid, rec] of Object.entries(receipts)) {
+    if (rec?.sourceKey !== sourceKey) continue;
+    const copiedCard = getCard('character', lid, storeOpts);
+    if (!copiedCard) continue;
+    return {
+      localId: lid,
+      card: copiedCard,
+      receipt: rec,
+      isPrimary: false,
+      existingPrimary,
+      primaryReceipt,
+    };
+  }
+
+  return {
+    localId: null,
+    card: null,
+    receipt: null,
+    isPrimary: false,
+    existingPrimary,
+    primaryReceipt,
+  };
+}
+
 /**
  * Compute local adoption, update availability, modification, and conflict status for a market card.
  *
@@ -1019,56 +1060,31 @@ export function getCardAdoptionStatus(cardOrKey, opts = {}) {
 
   const receiptsDoc = opts._receiptsDoc ?? readMarketReceipts(opts);
   const receipts = receiptsDoc?.receipts || {};
+  const found = findReceiptedLocalCard(slug, sourceKey, receipts, opts);
 
-  const primaryLocal = slug ? getCard('character', slug, opts) : null;
-  const primaryReceipt = slug ? receipts[slug] || null : null;
-
-  // 1. Direct match at canonical localId === card.id
-  if (primaryLocal && primaryReceipt && primaryReceipt.sourceKey === sourceKey) {
-    const installedVersion = primaryReceipt.version || '';
+  // 1 & 2. Receipted match at canonical localId or copy ID (e.g., gemineko-2)
+  if (found.card && found.localId && found.receipt) {
+    const installedVersion = found.receipt.version || '';
     const locallyModified = Boolean(
-      primaryReceipt.originalSha256 &&
-        computeCardBodyHash(primaryLocal.body) !== primaryReceipt.originalSha256,
+      found.receipt.originalSha256 &&
+        computeCardBodyHash(found.card.body) !== found.receipt.originalSha256,
     );
     const hasUpdate = Boolean(remoteVersion && installedVersion && isNewerVersion(remoteVersion, installedVersion));
     return {
       adopted: true,
-      localId: slug,
-      existingLocalId: slug,
+      localId: found.localId,
+      existingLocalId: found.isPrimary ? slug : found.existingPrimary ? slug : found.localId,
       installedVersion,
-      installedLang: primaryReceipt.lang || '',
+      installedLang: found.receipt.lang || '',
       hasUpdate,
       locallyModified,
-      existingLocalConflict: false,
-      receipt: primaryReceipt,
-    };
-  }
-
-  // 2. Check if adopted previously under a copy ID (e.g., gemineko-2)
-  for (const [lid, rec] of Object.entries(receipts)) {
-    if (rec?.sourceKey !== sourceKey) continue;
-    const copiedCard = getCard('character', lid, opts);
-    if (!copiedCard) continue;
-    const installedVersion = rec.version || '';
-    const locallyModified = Boolean(
-      rec.originalSha256 && computeCardBodyHash(copiedCard.body) !== rec.originalSha256,
-    );
-    const hasUpdate = Boolean(remoteVersion && installedVersion && isNewerVersion(remoteVersion, installedVersion));
-    return {
-      adopted: true,
-      localId: lid,
-      existingLocalId: primaryLocal ? slug : lid,
-      installedVersion,
-      installedLang: rec.lang || '',
-      hasUpdate,
-      locallyModified,
-      existingLocalConflict: Boolean(primaryLocal),
-      receipt: rec,
+      existingLocalConflict: found.isPrimary ? false : Boolean(found.existingPrimary),
+      receipt: found.receipt,
     };
   }
 
   // 3. Local card exists with same ID, but no receipt for this sourceKey
-  if (primaryLocal) {
+  if (found.existingPrimary) {
     return {
       adopted: false,
       localId: null,
@@ -1565,7 +1581,7 @@ export function filterAndSortMarketCards(
     // Category filter
     if (cat && cat !== 'all') {
       if (cat === 'featured') {
-        if (!card.featured) continue;
+        if (!(card.featured || card.tier === 'official')) continue;
       } else if (String(card.category || '').toLowerCase() !== cat) {
         continue;
       }
@@ -2155,11 +2171,53 @@ function resolveAdoptionTarget({
   copyId = '',
   storeOpts = {},
 }) {
-  const existingLocal = getCard('character', baseId, storeOpts);
-  const receiptsDoc = readMarketReceipts(storeOpts);
-  const existingReceipt = receiptsDoc.receipts[baseId] || null;
+  if (
+    conflictStrategy &&
+    conflictStrategy !== 'copy' &&
+    conflictStrategy !== 'overwrite_with_backup'
+  ) {
+    return {
+      ok: false,
+      conflict: false,
+      code: 'ERR_INVALID_CONFLICT_STRATEGY',
+      error: `Invalid conflictStrategy: "${String(conflictStrategy)}" (expected "copy" or "overwrite_with_backup")`,
+    };
+  }
 
-  if (!existingLocal) {
+  const receiptsDoc = readMarketReceipts(storeOpts);
+  const receipts = receiptsDoc.receipts || {};
+  const found = findReceiptedLocalCard(baseId, sourceKey, receipts, storeOpts);
+  const { existingPrimary, primaryReceipt } = found;
+
+  // Completely fresh: neither baseId nor any receipted copy for this source exists locally
+  if (!existingPrimary && !found.card) {
+    if (conflictStrategy === 'copy' && typeof copyId === 'string' && copyId.trim()) {
+      const explicit = copyId.trim();
+      if (!isValidId(explicit)) {
+        return {
+          ok: false,
+          conflict: false,
+          code: 'ERR_INVALID_COPY_ID',
+          error: `Invalid copy card ID: "${explicit}"`,
+        };
+      }
+      if (getCard('character', explicit, storeOpts)) {
+        return {
+          ok: false,
+          conflict: false,
+          code: 'ERR_COPY_ID_EXISTS',
+          error: `Copy card ID already exists: "${explicit}"`,
+        };
+      }
+      return {
+        ok: true,
+        conflict: false,
+        action: 'copy',
+        targetId: explicit,
+        needsBackup: false,
+        receiptsDoc,
+      };
+    }
     return {
       ok: true,
       conflict: false,
@@ -2170,46 +2228,10 @@ function resolveAdoptionTarget({
     };
   }
 
-  const sameSource = Boolean(existingReceipt && existingReceipt.sourceKey === sourceKey);
-  const locallyModified = sameSource
-    ? Boolean(
-        existingReceipt.originalSha256 &&
-          computeCardBodyHash(existingLocal.body) !== existingReceipt.originalSha256,
-      )
-    : false;
-
-  // Unmodified card from the exact same source -> seamless auto-backup + update!
-  if (sameSource && !locallyModified) {
-    return {
-      ok: true,
-      conflict: false,
-      action: 'update',
-      targetId: baseId,
-      needsBackup: true,
-      receiptsDoc,
-    };
-  }
-
-  // Conflict detected: locally modified, different source, or unreceipted local card
-  const reason = sameSource && locallyModified
-    ? 'locally_modified'
-    : existingReceipt && existingReceipt.sourceKey !== sourceKey
-      ? 'different_source'
-      : 'existing_local_card';
   const suggestedCopyId = findAvailableCopyId(baseId, storeOpts);
 
-  if (!conflictStrategy) {
-    return {
-      ok: false,
-      conflict: true,
-      reason,
-      localId: baseId,
-      suggestedCopyId,
-      installedVersion: existingReceipt?.version || '',
-      remoteVersion,
-    };
-  }
-
+  // Explicit `conflictStrategy: 'copy'` ALWAYS creates a new copy, even when an unmodified
+  // receipted local card already exists.
   if (conflictStrategy === 'copy') {
     let targetId = suggestedCopyId;
     if (typeof copyId === 'string' && copyId.trim()) {
@@ -2242,6 +2264,54 @@ function resolveAdoptionTarget({
     };
   }
 
+  // Source was previously adopted (at canonical baseId OR at a copy ID like `gemineko-2`):
+  // target the receipted localId so updating a copy-adopted card never clobbers an unrelated `baseId`.
+  if (found.card && found.localId && found.receipt) {
+    const targetId = found.localId;
+    const locallyModified = Boolean(
+      found.receipt.originalSha256 &&
+        computeCardBodyHash(found.card.body) !== found.receipt.originalSha256,
+    );
+
+    if (!locallyModified && !conflictStrategy) {
+      return {
+        ok: true,
+        conflict: false,
+        action: 'update',
+        targetId,
+        needsBackup: true,
+        receiptsDoc,
+      };
+    }
+
+    if (conflictStrategy === 'overwrite_with_backup') {
+      return {
+        ok: true,
+        conflict: false,
+        action: 'overwrite',
+        targetId,
+        needsBackup: true,
+        receiptsDoc,
+      };
+    }
+
+    return {
+      ok: false,
+      conflict: true,
+      reason: 'locally_modified',
+      localId: targetId,
+      suggestedCopyId,
+      installedVersion: found.receipt.version || '',
+      remoteVersion,
+    };
+  }
+
+  // Conflict on baseId: different source or unreceipted local card
+  const reason =
+    primaryReceipt && primaryReceipt.sourceKey !== sourceKey
+      ? 'different_source'
+      : 'existing_local_card';
+
   if (conflictStrategy === 'overwrite_with_backup') {
     return {
       ok: true,
@@ -2255,9 +2325,12 @@ function resolveAdoptionTarget({
 
   return {
     ok: false,
-    conflict: false,
-    code: 'ERR_INVALID_CONFLICT_STRATEGY',
-    error: `Invalid conflictStrategy: "${String(conflictStrategy)}" (expected "copy" or "overwrite_with_backup")`,
+    conflict: true,
+    reason,
+    localId: baseId,
+    suggestedCopyId,
+    installedVersion: primaryReceipt?.version || '',
+    remoteVersion,
   };
 }
 

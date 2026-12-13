@@ -2499,6 +2499,12 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.ok(script.includes("callRpc('update.apply'"), 'Pill script must wire update.apply RPC');
     assert.ok(script.includes("callRpc('update.dismiss'"), 'Pill script must wire update.dismiss RPC');
     assert.ok(script.includes("action: 'open_update'"), 'Pill script must wire studio.intent open_update RPC');
+    assert.match(
+      script,
+      /\.pop-warn\s*\{[^}]*color:\s*var\(--error,\s*#ef4444\)/,
+      '.pop-warn must use theme-adaptive high-contrast var(--error, #ef4444) instead of light-unreadable #fca5a5',
+    );
+    assert.equal(script.includes('#fca5a5'), false, 'Pill script must not hardcode low-contrast #fca5a5');
   });
 
   it('normalizes ja / ja-JP / jp and renders natural Japanese UI strings across Pill button, tooltip, and Popover update card', async () => {

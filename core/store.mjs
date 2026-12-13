@@ -1593,7 +1593,7 @@ export function manageFavorite(
         ? favorite.id.trim()
         : `fav_${crypto.randomBytes(4).toString('hex')}`;
     const label =
-      typeof favorite.label === 'string' && favorite.label.trim() ? favorite.label.trim() : '常用搭配';
+      typeof favorite.label === 'string' && favorite.label.trim() ? favorite.label.trim() : 'Favorite Preset';
 
     const entry = {
       id: favId,

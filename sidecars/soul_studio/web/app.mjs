@@ -1965,8 +1965,9 @@ function estimateTokensClient(text) {
 }
 
 function classifyBudgetClient(tokens) {
-  if (tokens < 700) return 'green';
-  if (tokens < 1600) return 'yellow';
+  const n = Number(tokens) || 0;
+  if (n < 1500) return 'green';
+  if (n <= 3500) return 'yellow';
   return 'orange';
 }
 
@@ -2522,6 +2523,9 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   if (typeof data?.deliveryFingerprint === 'string') {
     state.lastDeliveryFingerprint = data.deliveryFingerprint;
   }
+  if (data?.updateStatus?.dismissed === true || !data?.updateStatus?.updateAvailable) {
+    state.forceShowUpdateBanner = false;
+  }
   state.lastUpdateFingerprint = updateFingerprint(data?.updateStatus);
 
   if (data.conversationId) {
@@ -2791,11 +2795,19 @@ async function checkConversationSync() {
       workspacePath: state.workspacePath,
     });
     const nextUpdFp = updateFingerprint(sync?.updateStatus);
-    if (sync?.updateStatus && nextUpdFp !== state.lastUpdateFingerprint) {
-      state.bootstrap.updateStatus = sync.updateStatus;
-      state.lastUpdateFingerprint = nextUpdFp;
-      renderUpdateBanner();
-      renderUpdateControls();
+    if (sync?.updateStatus) {
+      const shouldResetForceShow =
+        state.forceShowUpdateBanner &&
+        (sync.updateStatus.dismissed === true || !sync.updateStatus.updateAvailable);
+      if (nextUpdFp !== state.lastUpdateFingerprint || shouldResetForceShow) {
+        state.bootstrap.updateStatus = sync.updateStatus;
+        if (sync.updateStatus.dismissed === true || !sync.updateStatus.updateAvailable) {
+          state.forceShowUpdateBanner = false;
+        }
+        state.lastUpdateFingerprint = nextUpdFp;
+        renderUpdateBanner();
+        renderUpdateControls();
+      }
     }
     if (
       (Number.isInteger(sync?.stateRevision) && sync.stateRevision !== state.lastStateRevision) ||
@@ -4071,7 +4083,7 @@ function getFilteredSortedMarketCards() {
     const display = resolveMarketDisplayVariant(card, uiLang, m.allLanguages);
     if (!display) continue;
     if (cat === 'featured') {
-      if (!card.featured && card.tier !== 'official') continue;
+      if (!(card.featured || card.tier === 'official')) continue;
     } else if (cat !== 'all') {
       if (String(card.category || '').toLowerCase() !== cat) continue;
     }
@@ -4107,7 +4119,14 @@ function getFilteredSortedMarketCards() {
       return ts(b.card.updatedAt) - ts(a.card.updatedAt);
     }
     if (m.sort === 'newest') {
-      return ts(b.card.createdAt || b.card.updatedAt) - ts(a.card.createdAt || a.card.updatedAt);
+      const timeA = ts(a.card.updatedAt) || ts(a.card.createdAt);
+      const timeB = ts(b.card.updatedAt) || ts(b.card.createdAt);
+      if (timeB !== timeA) return timeB - timeA;
+      const createdDiff = ts(b.card.createdAt) - ts(a.card.createdAt);
+      if (createdDiff !== 0) return createdDiff;
+      const likesDiff = (Number(b.card.stats?.likes) || 0) - (Number(a.card.stats?.likes) || 0);
+      if (likesDiff !== 0) return likesDiff;
+      return String(a.card.id || '').localeCompare(String(b.card.id || ''));
     }
     if (m.sort === 'lightweight') {
       const ta = Number(a.display.variant?.estimatedTokens || 999999);
@@ -5436,6 +5455,9 @@ async function handleCheckForUpdates({ silent = false } = {}) {
     const res = await postApi('/api/update/check', { force: true });
     if (state.bootstrap && res.status) {
       state.bootstrap.updateStatus = res.status;
+      if (res.status.dismissed === true || !res.status.updateAvailable) {
+        state.forceShowUpdateBanner = false;
+      }
       state.lastUpdateFingerprint = updateFingerprint(res.status);
     }
     state.updateSnoozedVersion = '';
@@ -5996,6 +6018,13 @@ async function saveSettingsPatch(patch) {
       if (res.hostCompat) {
         state.bootstrap.hostCompat = res.hostCompat;
       }
+      if (res.updateStatus) {
+        state.bootstrap.updateStatus = res.updateStatus;
+        if (res.updateStatus.dismissed === true || !res.updateStatus.updateAvailable) {
+          state.forceShowUpdateBanner = false;
+        }
+        state.lastUpdateFingerprint = updateFingerprint(res.updateStatus);
+      }
     }
     if (isLangChange) {
       state.lastRenderedLang = getUiLang();
@@ -6014,6 +6043,7 @@ async function saveSettingsPatch(patch) {
       renderJournalTab();
       renderSettingsTab();
     } else {
+      renderUpdateBanner();
       renderSettingsTab();
     }
     await fetchBootstrap({ silent: true, preservePairDraft: true });

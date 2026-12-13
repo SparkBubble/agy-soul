@@ -882,7 +882,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  margin: 0 12px 6px; padding: 6px 8px; border-radius: 7px;',
     '  background: rgba(239, 68, 68, 0.12);',
     '  border: 1px solid rgba(239, 68, 68, 0.35);',
-    '  color: #fca5a5; font-size: 10.5px; line-height: 1.4;',
+    '  color: var(--error, #ef4444); font-size: 10.5px; line-height: 1.4;',
     '}',
     '.reflect-tag { color: #f59e0b; font-weight: 500; }',
     '.lang-toggle-btn {',

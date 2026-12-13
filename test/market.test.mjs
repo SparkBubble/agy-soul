@@ -654,9 +654,40 @@ test('filterAndSortMarketCards: search, category, language mode, and all 4 sort 
   const byLight = filterAndSortMarketCards(cards, { uiLang: 'en', allLanguages: true, sort: 'lightweight' });
   assert.deepEqual(byLight.map((c) => c.id), ['tiny-helper', 'popular-coder', 'official-feat']);
 
-  // Category filter
-  const featOnly = filterAndSortMarketCards(cards, { uiLang: 'en', allLanguages: true, category: 'featured' });
-  assert.deepEqual(featOnly.map((c) => c.id), ['official-feat']);
+  // Category filter: 'featured' matches featured === true OR tier === 'official'
+  const cardsWithOfficialNonFeatured = [
+    ...cards,
+    {
+      key: 'characters/official-standard',
+      id: 'official-standard',
+      tier: 'official',
+      featured: false,
+      category: 'coding',
+      languages: ['en'],
+      variants: { en: { name: 'Official Standard', tagline: 'Built-in style', summary: 'Official card', estimatedTokens: 900 } },
+      stats: { likes: 20 },
+      createdAt: '2026-12-13T00:00:00.000Z',
+      updatedAt: '2026-12-09T00:00:00.000Z',
+    },
+  ];
+  const featOnly = filterAndSortMarketCards(cardsWithOfficialNonFeatured, {
+    uiLang: 'en',
+    allLanguages: true,
+    category: 'featured',
+  });
+  assert.deepEqual(featOnly.map((c) => c.id), ['official-feat', 'official-standard']);
+  // Sort 'newest' prefers updatedAt over createdAt
+  const newestWithMixedDates = filterAndSortMarketCards(cardsWithOfficialNonFeatured, {
+    uiLang: 'en',
+    allLanguages: true,
+    sort: 'newest',
+  });
+  assert.deepEqual(newestWithMixedDates.map((c) => c.id), [
+    'tiny-helper',
+    'popular-coder',
+    'official-feat',
+    'official-standard',
+  ]);
   const codingOnly = filterAndSortMarketCards(cards, { uiLang: 'en', allLanguages: true, category: 'coding' });
   assert.deepEqual(codingOnly.map((c) => c.id), ['popular-coder']);
 
@@ -1053,6 +1084,153 @@ test('getCardAdoptionStatus & adoptMarketCard: detects pre-existing unreceipted 
   );
   assert.equal(Object.keys(written.receipts).length, 1);
   assert.equal(written.receipts['valid-id'].sourceKey, 'characters/valid-id');
+});
+
+test('adoptMarketCard: copy-adopted card updates cleanly in-place without clobbering unrelated baseId card', async (t) => {
+  const dataDir = makeTempDir();
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+
+  // 1. User already has an unrelated hand-authored local card named `gemineko` (no receipt)
+  saveCard(
+    'character',
+    {
+      id: 'gemineko',
+      meta: { name: 'My Custom Hand-Authored Gemineko' },
+      body: 'Completely unrelated custom persona that MUST NOT be overwritten.',
+    },
+    { dataDir },
+  );
+
+  const v1Catalog = buildSampleCatalog({ version: '1.0.0', zhMd: GEMINEKO_ZH_MD });
+  const v11Md = `${GEMINEKO_ZH_MD}\n\n## v1.1.0 Update\nAdded polite debugging phrases.`;
+  const v11Catalog = buildSampleCatalog({ version: '1.1.0', zhMd: v11Md });
+  const v12Md = `${GEMINEKO_ZH_MD}\n\n## v1.2.0 Update\nAdded refactoring checklists.`;
+  const v12Catalog = buildSampleCatalog({ version: '1.2.0', zhMd: v12Md });
+
+  let currentMd = GEMINEKO_ZH_MD;
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/card.zh-CN.md')) return mockResponse(currentMd);
+    if (url.endsWith('/avatar.webp')) return mockResponse(VALID_WEBP_BUF);
+    return mockResponse('Not found', { status: 404 });
+  };
+
+  // 2. Adopt Market `characters/gemineko` v1.0.0 via conflictStrategy: 'copy' -> saved as `gemineko-2`
+  const copyAdopt = await adoptMarketCard(
+    { key: 'characters/gemineko', lang: 'zh-CN', conflictStrategy: 'copy', catalog: v1Catalog },
+    { dataDir, fetchImpl },
+  );
+  assert.equal(copyAdopt.ok, true);
+  assert.equal(copyAdopt.action, 'copy');
+  assert.equal(copyAdopt.localId, 'gemineko-2');
+  assert.equal(readMarketReceipts({ dataDir }).receipts['gemineko-2'].version, '1.0.0');
+  assert.equal(readMarketReceipts({ dataDir }).receipts.gemineko, undefined);
+
+  // 3. Market bumps to v1.1.0 -> getCardAdoptionStatus reports copy-adopted `gemineko-2` has clean update
+  const statusV11 = getCardAdoptionStatus(v11Catalog.cards[0], { dataDir });
+  assert.equal(statusV11.adopted, true);
+  assert.equal(statusV11.localId, 'gemineko-2');
+  assert.equal(statusV11.hasUpdate, true);
+  assert.equal(statusV11.locallyModified, false);
+  assert.equal(statusV11.existingLocalConflict, true);
+
+  // 4. Clean update (no conflictStrategy) MUST target `gemineko-2` with backup and leave `gemineko` untouched!
+  currentMd = v11Md;
+  const updateRes = await adoptMarketCard(
+    { key: 'characters/gemineko', lang: 'zh-CN', catalog: v11Catalog },
+    { dataDir, fetchImpl },
+  );
+  assert.equal(updateRes.ok, true);
+  assert.equal(updateRes.conflict, false);
+  assert.equal(updateRes.action, 'update');
+  assert.equal(updateRes.localId, 'gemineko-2');
+  assert.ok(updateRes.backup);
+  assert.equal(listCardBackups('character', 'gemineko-2', { dataDir }).length, 1);
+  assert.equal(listCardBackups('character', 'gemineko', { dataDir }).length, 0);
+  assert.ok(getCard('character', 'gemineko-2', { dataDir }).body.includes('v1.1.0 Update'));
+  assert.equal(readMarketReceipts({ dataDir }).receipts['gemineko-2'].version, '1.1.0');
+  assert.equal(readMarketReceipts({ dataDir }).receipts.gemineko, undefined);
+  assert.equal(getCard('character', 'gemineko', { dataDir }).name, 'My Custom Hand-Authored Gemineko');
+  assert.equal(
+    getCard('character', 'gemineko', { dataDir }).body,
+    'Completely unrelated custom persona that MUST NOT be overwritten.',
+  );
+
+  // 5. Locally modify `gemineko-2` -> v1.2.0 conflict MUST report & overwrite `gemineko-2`, NEVER `gemineko`!
+  saveCard(
+    'character',
+    { id: 'gemineko-2', body: `${getCard('character', 'gemineko-2', { dataDir }).body}\n\nUser tweak on copy.` },
+    { dataDir },
+  );
+  currentMd = v12Md;
+  const modConflict = await adoptMarketCard(
+    { key: 'characters/gemineko', lang: 'zh-CN', catalog: v12Catalog },
+    { dataDir, fetchImpl },
+  );
+  assert.equal(modConflict.ok, false);
+  assert.equal(modConflict.conflict, true);
+  assert.equal(modConflict.reason, 'locally_modified');
+  assert.equal(modConflict.localId, 'gemineko-2');
+  assert.equal(modConflict.suggestedCopyId, 'gemineko-3');
+
+  const overwriteCopy = await adoptMarketCard(
+    { key: 'characters/gemineko', lang: 'zh-CN', conflictStrategy: 'overwrite_with_backup', catalog: v12Catalog },
+    { dataDir, fetchImpl },
+  );
+  assert.equal(overwriteCopy.ok, true);
+  assert.equal(overwriteCopy.action, 'overwrite');
+  assert.equal(overwriteCopy.localId, 'gemineko-2');
+  assert.equal(listCardBackups('character', 'gemineko-2', { dataDir }).length, 2);
+  assert.equal(listCardBackups('character', 'gemineko', { dataDir }).length, 0);
+  assert.ok(getCard('character', 'gemineko-2', { dataDir }).body.includes('v1.2.0 Update'));
+  assert.equal(
+    getCard('character', 'gemineko', { dataDir }).body,
+    'Completely unrelated custom persona that MUST NOT be overwritten.',
+  );
+});
+
+test('adoptMarketCard: explicit conflictStrategy "copy" always creates a new copy even on unmodified adopted card', async (t) => {
+  const dataDir = makeTempDir();
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+
+  const catalog = buildSampleCatalog({ version: '1.0.0' });
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/card.zh-CN.md')) return mockResponse(GEMINEKO_ZH_MD);
+    if (url.endsWith('/card.en.md')) return mockResponse(GEMINEKO_EN_MD);
+    if (url.endsWith('/avatar.webp')) return mockResponse(VALID_WEBP_BUF);
+    return mockResponse('Not found', { status: 404 });
+  };
+
+  // 1. Fresh adopt zh-CN -> saved as `gemineko` (unmodified)
+  const first = await adoptMarketCard(
+    { key: 'characters/gemineko', lang: 'zh-CN', catalog },
+    { dataDir, fetchImpl },
+  );
+  assert.equal(first.ok, true);
+  assert.equal(first.action, 'adopt');
+  assert.equal(first.localId, 'gemineko');
+  const originalBody = getCard('character', 'gemineko', { dataDir }).body;
+
+  // 2. Explicit `conflictStrategy: 'copy'` on unmodified `gemineko` -> MUST create `gemineko-2` without touching `gemineko`
+  const second = await adoptMarketCard(
+    { key: 'characters/gemineko', lang: 'en', conflictStrategy: 'copy', catalog },
+    { dataDir, fetchImpl },
+  );
+  assert.equal(second.ok, true);
+  assert.equal(second.action, 'copy');
+  assert.equal(second.localId, 'gemineko-2');
+  assert.equal(second.avatarFile, 'character-gemineko-2.webp');
+  assert.equal(getCard('character', 'gemineko', { dataDir }).body, originalBody);
+  assert.equal(listCardBackups('character', 'gemineko', { dataDir }).length, 0);
+  assert.equal(readMarketReceipts({ dataDir }).receipts.gemineko.lang, 'zh-CN');
+  assert.equal(readMarketReceipts({ dataDir }).receipts['gemineko-2'].lang, 'en');
+
+  // 3. Invalid conflictStrategy is rejected cleanly
+  const invalid = await adoptMarketCard(
+    { key: 'characters/gemineko', lang: 'en', conflictStrategy: 'bogus', catalog },
+    { dataDir, fetchImpl },
+  );
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.code, 'ERR_INVALID_CONFLICT_STRATEGY');
 });
 
 // ===========================================================================

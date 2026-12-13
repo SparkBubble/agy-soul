@@ -5020,10 +5020,14 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     };
   }
 
-  function createV1FrontendHarness(studio, { token = 'vm-v1-tok', conversationId = 'conv-v1-vm' } = {}) {
+  function createV1FrontendHarness(
+    studio,
+    { token = 'vm-v1-tok', conversationId = 'conv-v1-vm', onBeforeFetch = null } = {},
+  ) {
     const focusedIds = [];
     const apiCalls = [];
     const timers = [];
+    const windowListeners = new Map();
 
     function makeMockElement(id = '', dataset = {}, initialHidden = false, extra = {}) {
       const classes = new Set();
@@ -5125,6 +5129,9 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
 
     const sidecarFetch = async (route, init) => {
       const body = init?.body ? JSON.parse(init.body) : {};
+      if (typeof onBeforeFetch === 'function') {
+        await onBeforeFetch(route, body);
+      }
       const res = await studio.inject({
         method: init?.method || 'POST',
         url: route,
@@ -5170,7 +5177,10 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       innerWidth: 520,
       innerHeight: 860,
       location: { search: query, reload() {} },
-      addEventListener() {},
+      addEventListener(type, fn) {
+        if (!windowListeners.has(type)) windowListeners.set(type, []);
+        windowListeners.get(type).push(fn);
+      },
       matchMedia: () => ({ matches: false, addEventListener() {} }),
       sidecar: {
         conversationId,
@@ -5226,6 +5236,12 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       });
     }
 
+    function triggerWindowEvent(type) {
+      for (const fn of windowListeners.get(type) || []) {
+        fn({ type });
+      }
+    }
+
     return {
       elements,
       focusedIds,
@@ -5234,6 +5250,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       shareTabBtns,
       clickTab,
       clickDelegated,
+      triggerWindowEvent,
       cleanup() {
         for (const t of timers) {
           if (t.kind === 'interval') clearInterval(t.handle);
@@ -5591,6 +5608,229 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
 
       h.elements.get('btn-close-share').dispatchEvent({ type: 'click' });
       assert.equal(h.elements.get('share-modal').hidden, true);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('hides Aux Pane update banner immediately when dismissed from Composer Pill even after open_update intent (sync & bootstrap)', async () => {
+    const dataDir = makeTempDir();
+    let pendingIntent = { action: 'open_update' };
+    const pillBridge = {
+      getStatus: () => ({ enabled: true, state: 'attached' }),
+      peekIntent: () => pendingIntent,
+      consumeIntent: () => {
+        const next = pendingIntent;
+        pendingIntent = null;
+        return next;
+      },
+      notifyStateChange() {},
+    };
+    const updater = {
+      getCachedStatus: ({ lang = 'en' } = {}) => ({
+        currentVersion: '0.3.0',
+        latestVersion: '1.0.0',
+        updateAvailable: true,
+        canAutoUpdate: true,
+        installMode: 'copy',
+        releaseUrl: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.0',
+        summary: {
+          lang,
+          versionsSkipped: 1,
+          hasBreaking: false,
+          headlineHighlights: [
+            { version: '1.0.0', text: 'Soul Market & v1.0.0 launch', breaking: false },
+          ],
+          versions: [],
+        },
+      }),
+      checkForUpdates: async ({ lang = 'en' } = {}) => updater.getCachedStatus({ lang }),
+    };
+
+    const studio = createStudioServer({
+      dataDir,
+      token: 'upd-dismiss-tok',
+      pillBridge,
+      updater,
+    });
+    const h = createV1FrontendHarness(studio, { token: 'upd-dismiss-tok', conversationId: 'conv-upd-dismiss' });
+
+    try {
+      // 1. Boot consumes `open_update` intent -> sets forceShowUpdateBanner = true and shows #update-banner
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/intent/consume'));
+      await waitFor(() => h.elements.get('update-banner').hidden === false);
+      assert.match(h.elements.get('update-banner-highlights').innerHTML, /Soul Market/);
+
+      // 2. Simulate dismissing version 1.0.0 from the Composer Pill (external POST /api/update/dismiss)
+      const dismissRes = await studio.inject({
+        method: 'POST',
+        url: '/api/update/dismiss',
+        headers: { 'X-Sidecar-Token': 'upd-dismiss-tok' },
+        body: { version: '1.0.0' },
+      });
+      assert.equal(dismissRes.status, 200);
+      assert.equal(dismissRes.json.updateStatus.dismissed, true);
+
+      // 3. Trigger /api/sync/status via window focus -> resets forceShowUpdateBanner and hides banner immediately
+      const syncCountBefore = h.apiCalls.filter((c) => c.route === '/api/sync/status').length;
+      h.triggerWindowEvent('focus');
+      await waitFor(() => h.apiCalls.filter((c) => c.route === '/api/sync/status').length > syncCountBefore);
+      await waitFor(() => h.elements.get('update-banner').hidden === true);
+
+      // 4. Even if `open_update` intent re-sets forceShowUpdateBanner while already dismissed,
+      //    a subsequent /api/bootstrap also resets forceShowUpdateBanner and keeps banner hidden!
+      pendingIntent = { action: 'open_update' };
+      const consumeBefore = h.apiCalls.filter((c) => c.route === '/api/intent/consume').length;
+      h.triggerWindowEvent('focus');
+      await waitFor(() => h.apiCalls.filter((c) => c.route === '/api/intent/consume').length > consumeBefore);
+      assert.equal(h.elements.get('update-banner').hidden, false);
+
+      // Trigger bootstrap refresh (e.g. via external stateRevision bump from /api/settings/save)
+      await studio.inject({
+        method: 'POST',
+        url: '/api/settings/save',
+        headers: { 'X-Sidecar-Token': 'upd-dismiss-tok' },
+        body: { patch: { periodicAnchorTurns: 9 } },
+      });
+      const bootCountBefore = h.apiCalls.filter((c) => c.route === '/api/bootstrap').length;
+      h.triggerWindowEvent('focus');
+      await waitFor(() => h.apiCalls.filter((c) => c.route === '/api/bootstrap').length > bootCountBefore);
+      await waitFor(() => h.elements.get('update-banner').hidden === true);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('immediately localizes #update-banner highlights on language switch from /api/settings/save before follow-up bootstrap', async () => {
+    const dataDir = makeTempDir();
+    const HIGHLIGHTS_BY_LANG = {
+      en: 'English release highlight',
+      'zh-CN': '中文版本更新亮点',
+      ja: '日本語リリースハイライト',
+    };
+    const updater = {
+      getCachedStatus: ({ lang = 'en' } = {}) => ({
+        currentVersion: '0.3.0',
+        latestVersion: '1.0.0',
+        updateAvailable: true,
+        canAutoUpdate: true,
+        installMode: 'copy',
+        releaseUrl: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.0',
+        summary: {
+          lang,
+          versionsSkipped: 1,
+          hasBreaking: false,
+          headlineHighlights: [
+            { version: '1.0.0', text: HIGHLIGHTS_BY_LANG[lang] || HIGHLIGHTS_BY_LANG.en, breaking: false },
+          ],
+          versions: [],
+        },
+      }),
+      checkForUpdates: async ({ lang = 'en' } = {}) => updater.getCachedStatus({ lang }),
+    };
+
+    let holdBootstrapAfterSave = false;
+    let releaseDeferredBootstrap = null;
+    const studio = createStudioServer({
+      dataDir,
+      token: 'upd-lang-tok',
+      updater,
+    });
+    const h = createV1FrontendHarness(studio, {
+      token: 'upd-lang-tok',
+      conversationId: 'conv-upd-lang',
+      onBeforeFetch: async (route) => {
+        if (route === '/api/bootstrap' && holdBootstrapAfterSave) {
+          await new Promise((resolve) => {
+            releaseDeferredBootstrap = resolve;
+          });
+        }
+      },
+    });
+
+    try {
+      // 1. Initial boot in 'en' -> banner displays English highlight
+      await waitFor(() => h.elements.get('update-banner').hidden === false);
+      assert.match(h.elements.get('update-banner-highlights').innerHTML, /English release highlight/);
+
+      // 2. Hold the follow-up /api/bootstrap call and switch language to 'ja' via header popover
+      holdBootstrapAfterSave = true;
+      h.clickDelegated('lang-popover', '[data-lang-choice]', { langChoice: 'ja' });
+
+      // Wait ONLY for /api/settings/save (follow-up /api/bootstrap is still intentionally paused!)
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/settings/save' && c.body?.patch?.language === 'ja'));
+      await waitFor(() => /日本語リリースハイライト/.test(h.elements.get('update-banner-highlights').innerHTML));
+      assert.doesNotMatch(
+        h.elements.get('update-banner-highlights').innerHTML,
+        /English release highlight/,
+        'Update banner must switch to Japanese immediately on /api/settings/save with zero English flash',
+      );
+
+      // Release deferred bootstrap and verify switch to zh-CN works cleanly too
+      holdBootstrapAfterSave = false;
+      releaseDeferredBootstrap?.();
+      await waitFor(() => h.apiCalls.filter((c) => c.route === '/api/bootstrap').length >= 2);
+
+      holdBootstrapAfterSave = true;
+      h.clickDelegated('lang-popover', '[data-lang-choice]', { langChoice: 'zh-CN' });
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/settings/save' && c.body?.patch?.language === 'zh-CN'));
+      await waitFor(() => /中文版本更新亮点/.test(h.elements.get('update-banner-highlights').innerHTML));
+      holdBootstrapAfterSave = false;
+      releaseDeferredBootstrap?.();
+    } finally {
+      holdBootstrapAfterSave = false;
+      releaseDeferredBootstrap?.();
+      h.cleanup();
+    }
+  });
+
+  it('aligns frontend token budget thresholds (<1500 green, <=3500 yellow, >3500 orange) and Market newest sort (updatedAt || createdAt)', async () => {
+    const dataDir = makeTempDir();
+    // Create a card whose body estimates to ~1000 tokens (green under <1500, would have been yellow under old <700)
+    // and another card whose body estimates to ~2200 tokens (yellow under <=3500, would have been orange under old <1600)
+    saveCard(
+      'character',
+      { id: 'mid-green', meta: { name: 'Mid Green' }, body: 'a'.repeat(3800) },
+      { dataDir },
+    );
+    saveCard(
+      'character',
+      { id: 'mid-yellow', meta: { name: 'Mid Yellow' }, body: 'b'.repeat(8000) },
+      { dataDir },
+    );
+
+    const studio = createStudioServer({
+      dataDir,
+      token: 'parity-tok',
+      marketFetchImpl: buildV1MarketFetchImpl(),
+    });
+    const h = createV1FrontendHarness(studio, { token: 'parity-tok', conversationId: 'conv-parity' });
+
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+
+      // 1. Check Cards list token-dot levels match core/compiler.mjs thresholds
+      h.clickTab('library');
+      const listHtml = h.elements.get('lib-card-list').innerHTML;
+      assert.match(listHtml, /data-lib-select="mid-green"[\s\S]*?token-dot" data-level="green"/);
+      assert.match(listHtml, /data-lib-select="mid-yellow"[\s\S]*?token-dot" data-level="yellow"/);
+
+      // 2. Check Market `newest` sort prefers updatedAt over createdAt:
+      //    studio-partner (createdAt 12-01, updatedAt 12-12) MUST appear before jp-mentor (createdAt 12-05, updatedAt 12-11)
+      h.clickTab('market');
+      await waitFor(() => /Studio Partner/.test(h.elements.get('market-card-list').innerHTML));
+      h.elements.get('btn-market-all-langs').dispatchEvent({ type: 'click' });
+      const sortEl = h.elements.get('market-sort-select');
+      sortEl.value = 'newest';
+      sortEl.dispatchEvent({ type: 'change', target: sortEl });
+      const marketHtml = h.elements.get('market-card-list').innerHTML;
+      const partnerPos = marketHtml.indexOf('Studio Partner');
+      const jpPos = marketHtml.indexOf('シニアメンター');
+      assert.ok(partnerPos >= 0 && jpPos >= 0, 'Both cards must be visible when All Languages is enabled');
+      assert.ok(
+        partnerPos < jpPos,
+        'Market newest sort must prefer updatedAt (12-12) over createdAt (12-05) matching core/market.mjs',
+      );
     } finally {
       h.cleanup();
     }

@@ -282,9 +282,9 @@ Verified from `agy-capsule` (`server.mjs`, `host_bridge.mjs`, `sidebar_ui.mjs`),
 - **Process Env (Sidecar / Host)**:
   - `ANTIGRAVITY_LS_VERSION="hub-2.37.0"`
   - `ANTIGRAVITY_LS_ADDRESS="localhost:41519"`
-  - `ANTIGRAVITY_APP_DATA_DIR="/home/SparkBubble/.gemini/antigravity"`
+  - `ANTIGRAVITY_APP_DATA_DIR="~/.gemini/antigravity"`
   - `ANTIGRAVITY_AGENTAPI_EXE="/opt/Antigravity/resources/bin/language_server"`
-  - `AGY_BROWSER_ACTIVE_PORT_FILE="/home/SparkBubble/.config/Antigravity/DevToolsActivePort"`
+  - `AGY_BROWSER_ACTIVE_PORT_FILE="~/.config/Antigravity/DevToolsActivePort"`
 - **Daemon JSON (`<appDataDir>/daemon/hub_*.json`)**:
   - Active hub file matching `ANTIGRAVITY_LS_ADDRESS` port (`hub_41519.json`): `{ pid, httpsPort, httpPort, lsVersion: "2.37.0", csrfToken }`.
   - **Gotcha**: Stale `hub_*.json` files from older Antigravity versions (e.g. `2.31.0`, `2.35.0`) may persist in `daemon/`. `core/host-compat.mjs` must match `hub_<lsPort>.json` first, and when scanning fallback files must verify a live PID (`process.kill(pid, 0)`) and newest `mtime` — never alphabetical order.
