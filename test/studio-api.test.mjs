@@ -5644,6 +5644,196 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     }
   });
 
+  it('discards text for real, guards history and exports the saved card in its own language', async (t) => {
+    const dataDir = makeTempDir();
+    const { character } = createFixtureCards(dataDir);
+    const token = 'discard-tok';
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token });
+    t.after(() => h.cleanup());
+    const el = (id) => h.elements.get(id);
+    const click = (id) => el(id).dispatchEvent({ type: 'click' });
+    const select = () => h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: character.id });
+    await waitFor(() => el('field-card-body').value === character.body);
+    h.clickTab('library');
+    select();
+    const field = el('field-card-body');
+    field.value = 'An abandoned draft';
+    field.dispatchEvent({ type: 'input', target: field });
+    click('btn-editor-back');
+    click('btn-unsaved-discard');
+    select();
+    assert.equal(field.value, character.body);
+    field.value = '新写的未保存文本';
+    field.dispatchEvent({ type: 'input', target: field });
+    click('btn-editor-history');
+    assert.equal(el('editor-unsaved-confirm').hidden, false);
+    assert.ok(!h.apiCalls.some((c) => c.route === '/api/cards/backups'));
+    click('btn-unsaved-cancel');
+    click('btn-editor-share');
+    assert.equal(el('editor-unsaved-confirm').hidden, false);
+    click('btn-unsaved-save-continue');
+    await waitFor(() => el('share-md-content').textContent.includes('新写的未保存文本'));
+    assert.equal(el('share-md-filename').textContent, 'card.zh-CN.md');
+    assert.equal(el('share-mode-bar').hidden, false);
+    click('btn-close-share');
+    click('btn-editor-back');
+    h.libKindBtns[1].dispatchEvent({ type: 'click' });
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-user' });
+    await waitFor(() => el('editor-id-label').textContent === 'example-user');
+    click('btn-editor-share');
+    await waitFor(() => el('share-md-content').textContent.includes('示例用户'));
+    assert.equal(el('share-mode-bar').hidden, true);
+    assert.equal(el('share-pane-markdown').hidden, false);
+    assert.equal(el('share-pane-submission').hidden, true);
+    assert.doesNotMatch(el('share-modal-title').textContent, /market/i);
+  });
+
+  it('keeps typing during Save & Continue and reuses the assigned id on the next save', async (t) => {
+    const dataDir = makeTempDir();
+    const token = 'save-race-tok';
+    let releaseSave;
+    let requests = 0;
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+      token,
+      onBeforeFetch: async (route) => {
+        if (route === '/api/cards/save' && ++requests === 1) {
+          await new Promise((resolve) => { releaseSave = resolve; });
+        }
+      },
+    });
+    t.after(() => h.cleanup());
+    const el = (id) => h.elements.get(id);
+    const click = (id) => el(id).dispatchEvent({ type: 'click' });
+    const type = (id, text) => {
+      el(id).value = text;
+      el(id).dispatchEvent({ type: 'input', target: el(id) });
+    };
+    await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+    h.clickTab('library');
+    click('btn-lib-new');
+    type('field-card-name', 'New card');
+    type('field-card-body', 'First draft');
+    click('btn-editor-back');
+    click('btn-unsaved-save-continue');
+    await waitFor(() => Boolean(releaseSave));
+    click('btn-save-card');
+    type('field-card-body', 'Still writing');
+    releaseSave();
+    await waitFor(() => h.apiCalls.filter((c) => c.route === '/api/bootstrap').length > 1);
+    assert.equal(requests, 1);
+    assert.equal(el('lib-editor-view').hidden, false);
+    assert.equal(el('field-card-body').value, 'Still writing');
+    assert.equal(el('editor-dirty-dot').hidden, false);
+    click('btn-unsaved-save-continue');
+    await waitFor(() => el('lib-editor-view').hidden);
+    const saves = h.apiCalls.filter((c) => c.route === '/api/cards/save');
+    assert.equal(saves.length, 2);
+    assert.equal(saves[1].body.id, saves[0].json.card.id);
+    assert.equal(saves[1].json.cards.characters.length, 1);
+    assert.equal(saves[1].json.card.body, 'Still writing');
+  });
+
+  it('ignores a delayed card read after starting a new draft and picks up external edits while clean', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'read-tok';
+    let release;
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+      token,
+      onBeforeFetch: async (route, body) => {
+        if (route === '/api/cards/get' && body.kind === 'user') {
+          await new Promise((resolve) => { release = resolve; });
+        }
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    const el = id => h.elements.get(id);
+    await waitFor(() => el('editor-id-label').textContent === 'example-character');
+    h.clickTab('library');
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-character' });
+    saveCard('character', { id: 'example-character', body: 'A new version from the CLI' }, { dataDir });
+    h.triggerWindowEvent('focus');
+    await waitFor(() => el('field-card-body').value === 'A new version from the CLI');
+    el('btn-editor-back').dispatchEvent({ type: 'click' });
+    h.libKindBtns[1].dispatchEvent({ type: 'click' });
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-user' });
+    await waitFor(() => Boolean(release));
+    el('btn-lib-new').dispatchEvent({ type: 'click' });
+    const field = el('field-card-name');
+    field.value = 'A different draft';
+    field.dispatchEvent({ type: 'input', target: field });
+    release();
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/cards/get'));
+    assert.equal(field.value, 'A different draft');
+    assert.equal(el('editor-dirty-dot').hidden, false);
+  });
+
+  for (const action of ['delete', 'restore']) {
+    it(`keeps a new draft intact while a different card's ${action} request completes`, async (t) => {
+      const dataDir = makeTempDir();
+      const { character } = createFixtureCards(dataDir);
+      backupCard('character', character.id, { dataDir });
+      saveCard('character', { id: character.id, body: 'Second version' }, { dataDir });
+      const token = 'pending-card-action';
+      const endpoint = '/api/cards/' + action;
+      let release;
+      const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+        token,
+        onBeforeFetch: async (route) => {
+          if (route === endpoint) await new Promise((resolve) => { release = resolve; });
+        },
+      });
+      t.after(() => { release?.(); h.cleanup(); });
+      const el = (id) => h.elements.get(id);
+      const click = (id) => el(id).dispatchEvent({ type: 'click' });
+      await waitFor(() => el('editor-id-label').textContent === character.id);
+      h.clickTab('library');
+      h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: character.id });
+      if (action === 'delete') {
+        click('btn-editor-delete');
+        click('btn-confirm-delete');
+      } else {
+        click('btn-editor-history');
+        await waitFor(() => el('history-preview-text').textContent.includes(character.body));
+        click('btn-history-restore');
+        click('btn-close-history');
+      }
+      await waitFor(() => Boolean(release));
+      click('btn-editor-back');
+      click('btn-lib-new');
+      const field = el('field-card-name');
+      field.value = 'Next card in progress';
+      field.dispatchEvent({ type: 'input', target: field });
+      release();
+      await waitFor(() => h.apiCalls.some(c => c.route === endpoint && c.json?.ok));
+      if (action === 'delete') {
+        await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' && c.json?.cards?.characters?.length === 0));
+      }
+      assert.equal(field.value, 'Next card in progress');
+      assert.equal(el('editor-dirty-dot').hidden, false);
+    });
+  }
+
+  it('clones custom frontmatter along with unsaved changes in the form editor', async (t) => {
+    const dataDir = makeTempDir();
+    saveCard('character', { id: 'original', meta: { name: 'Draft', credit: 'Original writer' }, body: 'Text' }, { dataDir });
+    const token = 'form-clone';
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.elements.get('editor-id-label').textContent === 'original');
+    h.clickTab('library');
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'original' });
+    const body = h.elements.get('field-card-body');
+    body.value = 'An edited copy';
+    body.dispatchEvent({ type: 'input', target: body });
+    h.elements.get('btn-editor-clone').dispatchEvent({ type: 'click' });
+    const clone = () => h.apiCalls.find(c => c.route === '/api/cards/save' && c.body.createNew)?.json?.card;
+    await waitFor(() => Boolean(clone()));
+    assert.notEqual(clone().id, 'original');
+    assert.equal(clone().body, 'An edited copy');
+    assert.match(clone().rawMarkdown, /credit: "Original writer"/);
+  });
+
   it('opens Card Focus Editor Backup History modal (/api/cards/backups + restore) and Export/Share bundle modal', async () => {
     const dataDir = makeTempDir();
     saveCard(

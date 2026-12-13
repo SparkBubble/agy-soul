@@ -1463,10 +1463,9 @@ export function createStudioController(opts = {}) {
         if (!card) {
           throw Object.assign(new Error(`Card not found: ${kind}/${rawId}`), { status: 404 });
         }
-        const settings = readSettings(storeOpts);
         const requestedLang = typeof body?.lang === 'string' && body.lang.trim() ? body.lang.trim() : '';
         const bundle = marketApi.buildMarketExportBundle(card, {
-          lang: requestedLang || normalizeLanguage(settings?.language),
+          lang: requestedLang,
           ...(typeof body?.category === 'string' ? { category: body.category } : {}),
           ...(typeof body?.version === 'string' ? { version: body.version } : {}),
           ...(typeof body?.license === 'string' ? { license: body.license } : {}),

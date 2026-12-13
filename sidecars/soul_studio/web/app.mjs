@@ -442,16 +442,18 @@ const UI_I18N = {
     // Backup History Modal
     'history.title': 'Backup History',
     'history.loading': 'Loading backup snapshots…',
-    'history.empty': 'No backup snapshots yet. Snapshots are automatically created before Market updates, restores, or AI edits.',
+    'history.empty': 'No previous versions yet. Studio keeps the last 20 Markdown snapshots when you edit, update or restore this card.',
     'history.restoreBtn': 'Restore this version',
     'history.restoring': 'Restoring…',
-    'history.restoreHint': 'Your current version will be backed up automatically before restoring.',
+    'history.restoreHint': 'Restoring backs up the current text first and keeps your current avatar.',
     'history.restoredToast': 'Restored card from backup snapshot',
     'history.loadFailed': 'Failed to load backup history',
     'history.previewLoading': 'Loading snapshot…',
 
     // Export / Share Modal
     'share.title': 'Export & Market Submission',
+    'share.userTitle': 'Export User Card',
+    'share.userNote': 'User cards can contain personal details. Review the Markdown before sharing.',
     'share.tabMarkdown': 'Pure Markdown Card',
     'share.tabSubmission': 'agy-soul-cards Submission',
     'share.copyMarkdown': 'Copy Markdown',
@@ -672,7 +674,8 @@ const UI_I18N = {
     'toast.reanchored': 'Scheduled full soul re-injection for the next message',
     'toast.pairSaved': 'Relationship notes saved',
     'toast.cardNameRequired': 'Please enter a card name',
-    'toast.cardSaved': 'Card saved atomically',
+    'toast.cardSaved': 'Card saved',
+    'toast.cardCreated': 'Card saved. Select it on Stage to use it.',
     'toast.cardCloned': 'Cloned as "{name}"',
     'toast.cardDeleted': 'Card deleted and bindings cleaned up',
     'toast.avatarTooLarge': 'Avatar file exceeds the 2MB limit',
@@ -970,16 +973,18 @@ const UI_I18N = {
     // Backup History Modal
     'history.title': '历史备份快照',
     'history.loading': '正在读取备份快照…',
-    'history.empty': '暂无历史备份快照。在集市更新、恢复回滚或 AI 编辑前，系统会自动为你保留快照。',
+    'history.empty': '还没有旧版本。编辑、更新或恢复这张卡时，面板会保留最近 20 份 Markdown 快照。',
     'history.restoreBtn': '恢复此版本',
     'history.restoring': '正在恢复…',
-    'history.restoreHint': '恢复前会自动为你先备份当前的最新版本，随时可再切回。',
+    'history.restoreHint': '恢复前会自动备份当前文本，头像保持不变。',
     'history.restoredToast': '已从历史快照恢复卡片',
     'history.loadFailed': '读取历史备份失败',
     'history.previewLoading': '正在读取快照正文…',
 
     // Export / Share Modal
     'share.title': '导出分享与集市投稿',
+    'share.userTitle': '导出用户卡',
+    'share.userNote': '用户卡可能包含个人信息，分享前请检查 Markdown 里的内容。',
     'share.tabMarkdown': '纯 Markdown 卡片',
     'share.tabSubmission': 'agy-soul-cards 投稿包',
     'share.copyMarkdown': '复制 Markdown',
@@ -1200,7 +1205,8 @@ const UI_I18N = {
     'toast.reanchored': '已标记巩固，下条消息将重注完整灵魂包',
     'toast.pairSaved': '关系备注已保存',
     'toast.cardNameRequired': '请填写卡片名称',
-    'toast.cardSaved': '卡片已原子保存',
+    'toast.cardSaved': '卡片已保存',
+    'toast.cardCreated': '卡片已保存，去「装配」选中它就能使用。',
     'toast.cardCloned': '已克隆为「{name}」',
     'toast.cardDeleted': '卡片已删除并清理关联绑定',
     'toast.avatarTooLarge': '头像文件超过 2MB 上限',
@@ -1497,16 +1503,18 @@ const UI_I18N = {
     // Backup History Modal
     'history.title': 'バックアップ履歴',
     'history.loading': 'スナップショットを読み込み中…',
-    'history.empty': 'バックアップ履歴はまだありません。マーケット更新・復元・AI 編集の前に自動で保存されます。',
+    'history.empty': '履歴はまだありません。カードの編集・更新・復元時に直近 20 件の Markdown を保存します。',
     'history.restoreBtn': 'このバージョンに戻す',
     'history.restoring': '復元中…',
-    'history.restoreHint': '復元する前に現在の内容も自動でバックアップされます。',
+    'history.restoreHint': '復元前に現在のテキストを自動でバックアップします。アバターは変わりません。',
     'history.restoredToast': 'バックアップからカードを復元しました',
     'history.loadFailed': 'バックアップ履歴の読み込みに失敗しました',
     'history.previewLoading': 'スナップショットを読み込み中…',
 
     // Export / Share Modal
     'share.title': '共有・マーケット投稿パッケージ',
+    'share.userTitle': 'ユーザーカードを書き出す',
+    'share.userNote': 'ユーザーカードには個人情報が含まれることがあります。共有する前に Markdown の内容をご確認ください。',
     'share.tabMarkdown': '純粋な Markdown カード',
     'share.tabSubmission': 'agy-soul-cards 投稿用',
     'share.copyMarkdown': 'Markdown をコピー',
@@ -1728,6 +1736,7 @@ const UI_I18N = {
     'toast.pairSaved': '関係メモを保存しました',
     'toast.cardNameRequired': 'カード名を入力してください',
     'toast.cardSaved': 'カードを安全に保存しました',
+    'toast.cardCreated': 'カードを保存しました。「ステージ」で選ぶと使えます。',
     'toast.cardCloned': '「{name}」として複製しました',
     'toast.cardDeleted': 'カードを削除し関連バインドを整理しました',
     'toast.avatarTooLarge': 'アバター画像が 2MB 上限を超えています',
@@ -1925,6 +1934,7 @@ const state = {
   libKind: 'character',
   libView: 'list', // 'list' | 'editor'
   libSearch: '',
+  libReadSeq: 0,
   editor: {
     kind: 'character',
     id: '',
@@ -2904,8 +2914,14 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
     } else {
       startNewCardEditor(state.libKind, { enterEditor: false, focusName: false });
     }
-  } else if (langChanged) {
-    renderEditorForm();
+  } else {
+    const ed = state.editor;
+    const current = !ed.dirty && !ed.saving && !ed.isNew && getCardsByKind(ed.kind).find((c) => c.id === ed.id);
+    if (current && current.rawMarkdown !== ed.rawMarkdown) {
+      loadCardIntoEditor(ed.kind, current, { enterEditor: false, rawMode: ed.rawMode });
+    } else if (langChanged) {
+      renderEditorForm();
+    }
   }
 
   if (data.hasPendingIntent) {
@@ -2914,7 +2930,10 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
 }
 
 async function fetchBootstrap({ silent = false, preservePairDraft = true } = {}) {
-  if (state.syncing) return;
+  if (state.syncing) {
+    state.pendingResync = true;
+    return;
+  }
   state.syncing = true;
   if (!state.bootstrap && !silent) {
     const nameEl = $('header-pair-name');
@@ -3949,12 +3968,12 @@ function guardUnsavedEditor(actionFn) {
   $('editor-unsaved-confirm')?.scrollIntoView?.({ block: 'nearest' });
 }
 
-function loadCardIntoEditor(kind, card, { enterEditor = true } = {}) {
+function loadCardIntoEditor(kind, card, { enterEditor = true, rawMode = false } = {}) {
   state.editor = {
     kind,
     id: card.id,
     isNew: false,
-    rawMode: false,
+    rawMode,
     name: card.name || '',
     tagline: card.tagline || '',
     defaultMode: card.defaultMode === 'immersive' ? 'immersive' : 'companion',
@@ -4022,8 +4041,18 @@ function renderEditorGhostGuide() {
     `<div class="ghost-guide-footer">${escapeHtml(guide.footer)}</div>`;
 }
 
+function markCardDirty() {
+  const ed = state.editor;
+  ed.dirty = true;
+  ed.editSeq = (ed.editSeq || 0) + 1;
+}
+
 function updateEditorMetrics() {
   const ed = state.editor;
+  for (const id of ['btn-save-card', 'btn-unsaved-save-continue', 'btn-unsaved-discard']) {
+    const btn = $(id);
+    if (btn) btn.disabled = Boolean(ed.saving);
+  }
   const body = ed.body || '';
   const tokens = estimateTokensClient(body);
   const bodyMetric = $('editor-body-metric');
@@ -4109,7 +4138,7 @@ function renderEditorForm() {
 
   const setVal = (id, v) => {
     const el = $(id);
-    if (el) el.value = v;
+    if (el && el.value !== v) el.value = v;
   };
   setVal('field-card-name', ed.name);
   setVal('field-card-tagline', ed.tagline);
@@ -4174,7 +4203,7 @@ function renderHistoryModal() {
     previewText.textContent = h.previewMarkdown || uiT('history.previewLoading');
   }
   if (restoreBtn) {
-    restoreBtn.disabled = h.restoring || !h.selectedFile;
+    restoreBtn.disabled = h.restoring || !h.selectedFile || !h.previewMarkdown;
     restoreBtn.textContent = h.restoring ? uiT('history.restoring') : uiT('history.restoreBtn');
   }
 }
@@ -4184,7 +4213,7 @@ async function openHistoryModal() {
   if (ed.isNew || !ed.id) return;
   const modal = $('history-modal');
   if (!modal) return;
-  state.history = {
+  const history = state.history = {
     open: true,
     loading: true,
     restoring: false,
@@ -4199,6 +4228,7 @@ async function openHistoryModal() {
 
   try {
     const res = await postApi('/api/cards/backups', { kind: ed.kind, id: ed.id });
+    if (state.history !== history || !history.open) return;
     state.history.backups = Array.isArray(res.backups) ? res.backups : [];
     state.history.loading = false;
     renderHistoryModal();
@@ -4206,6 +4236,7 @@ async function openHistoryModal() {
       void selectBackupSnapshot(state.history.backups[0].fileName);
     }
   } catch (err) {
+    if (state.history !== history || !history.open) return;
     state.history.loading = false;
     renderHistoryModal();
     showToast(err?.message || uiT('history.loadFailed'), true);
@@ -4214,7 +4245,8 @@ async function openHistoryModal() {
 
 async function selectBackupSnapshot(fileName) {
   const ed = state.editor;
-  if (!fileName || ed.isNew || !ed.id) return;
+  const history = state.history;
+  if (!fileName || ed.isNew || !ed.id || history.restoring) return;
   state.history.selectedFile = fileName;
   state.history.previewMarkdown = '';
   renderHistoryModal();
@@ -4224,7 +4256,7 @@ async function selectBackupSnapshot(fileName) {
       id: ed.id,
       previewFile: fileName,
     });
-    if (state.history.selectedFile !== fileName) return;
+    if (state.history !== history || !history.open || history.selectedFile !== fileName) return;
     const prev = res.preview;
     state.history.previewMarkdown =
       typeof prev === 'string'
@@ -4232,15 +4264,17 @@ async function selectBackupSnapshot(fileName) {
         : prev?.rawMarkdown || prev?.content || prev?.body || '';
     renderHistoryModal();
   } catch (err) {
+    if (state.history !== history || !history.open || history.selectedFile !== fileName) return;
     showToast(err?.message || uiT('history.loadFailed'), true);
   }
 }
 
 async function handleRestoreBackup() {
   const ed = state.editor;
-  const fileName = state.history.selectedFile;
-  if (ed.isNew || !ed.id || !fileName || state.history.restoring) return;
-  state.history.restoring = true;
+  const history = state.history;
+  const fileName = history.selectedFile;
+  if (ed.isNew || !ed.id || !fileName || !history.previewMarkdown || history.restoring) return;
+  history.restoring = true;
   renderHistoryModal();
   try {
     const res = await postApi('/api/cards/restore', {
@@ -4250,21 +4284,21 @@ async function handleRestoreBackup() {
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
     });
-    if (res.bootstrap) {
+    if (res.bootstrap && res.bootstrap.conversationId === state.conversationId) {
       applyBootstrapData(res.bootstrap, { preservePairDraft: true });
     } else {
       await fetchBootstrap({ silent: true });
     }
-    if (res.card) {
-      loadCardIntoEditor(ed.kind, res.card, { enterEditor: true });
+    if (res.card && state.editor === ed && !ed.dirty) {
+      loadCardIntoEditor(ed.kind, res.card, { enterEditor: false, rawMode: ed.rawMode });
     }
-    closeHistoryModal();
+    if (state.history === history) closeHistoryModal();
     showToast(uiT('history.restoredToast'));
   } catch (err) {
     showToast(err?.message || uiT('error.requestFailed', { status: 500 }), true);
   } finally {
-    state.history.restoring = false;
-    renderHistoryModal();
+    history.restoring = false;
+    if (state.history === history) renderHistoryModal();
   }
 }
 
@@ -4277,7 +4311,13 @@ function closeShareModal() {
 
 function renderShareModal() {
   const sh = state.share;
+  const userCard = sh.kind === 'user';
+  const title = $('share-modal-title');
+  if (title) title.textContent = uiT(userCard ? 'share.userTitle' : 'share.title');
+  const note = $('share-user-note');
+  if (note) note.hidden = !userCard;
   const bar = $('share-mode-bar');
+  if (bar) bar.hidden = userCard;
   if (bar && typeof bar.querySelectorAll === 'function') {
     bar.querySelectorAll('[data-share-tab]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.shareTab === sh.activeTab);
@@ -4321,7 +4361,8 @@ async function openShareModal() {
   if (ed.isNew || !ed.id) return;
   const modal = $('share-modal');
   if (!modal) return;
-  state.share = {
+  const share = state.share = {
+    kind: ed.kind,
     open: true,
     loading: true,
     activeTab: 'markdown',
@@ -4331,6 +4372,9 @@ async function openShareModal() {
   if (subEl) subEl.textContent = `${ed.name || ed.id} (${ed.id})`;
   const mdEl = $('share-md-content');
   if (mdEl) mdEl.textContent = uiT('common.loading');
+  for (const id of ['share-md-filename', 'share-meta-content', 'share-submission-dir']) {
+    if ($(id)) $(id).textContent = '';
+  }
   modal.hidden = false;
   renderShareModal();
 
@@ -4338,12 +4382,13 @@ async function openShareModal() {
     const res = await postApi('/api/cards/export-bundle', {
       kind: ed.kind,
       id: ed.id,
-      lang: getUiLang(),
     });
+    if (state.share !== share || !share.open) return;
     state.share.bundle = res.bundle || null;
     state.share.loading = false;
     renderShareModal();
   } catch (err) {
+    if (state.share !== share || !share.open) return;
     state.share.loading = false;
     showToast(err?.message || uiT('share.loadFailed'), true);
     closeShareModal();
@@ -6370,11 +6415,16 @@ async function handleSavePair() {
 }
 
 async function handleSelectLibraryCard(id) {
+  const kind = state.libKind;
+  const editor = state.editor;
+  const seq = ++state.libReadSeq;
+  const stillSelected = () => state.libReadSeq === seq && state.libKind === kind &&
+    state.libView === 'list' && state.editor === editor && !editor.dirty;
   try {
-    const res = await postApi('/api/cards/get', { kind: state.libKind, id });
-    loadCardIntoEditor(state.libKind, res.card, { enterEditor: true });
+    const res = await postApi('/api/cards/get', { kind, id });
+    if (stillSelected()) loadCardIntoEditor(kind, res.card, { enterEditor: true });
   } catch (err) {
-    showToast(err.message, true);
+    if (stillSelected()) showToast(err.message, true);
   }
 }
 
@@ -6397,6 +6447,7 @@ function extractRawFrontmatterName(rawMarkdown) {
 
 async function handleSaveCard() {
   const ed = state.editor;
+  if (ed.saving || ed.deleting) return false;
   try {
     let payload;
     if (ed.rawMode && !ed.isNew) {
@@ -6433,21 +6484,43 @@ async function handleSaveCard() {
       };
     }
 
+    ed.saving = true;
+    updateEditorMetrics();
+    const editSeq = ed.editSeq;
     const res = await postApi('/api/cards/save', payload);
-    loadCardIntoEditor(ed.kind, res.card, { enterEditor: state.libView === 'editor' });
+    if (state.editor !== ed || ed.editSeq !== editSeq) {
+      // Keep newer input, including the draft of a card that has just received its first id.
+      if (state.editor === ed) {
+        ed.id = res.card.id;
+        ed.isNew = false;
+        ed.updatedAt = res.card.updatedAt;
+        if (!ed.rawMode) ed.rawMarkdown = res.card.rawMarkdown;
+        renderEditorForm();
+      }
+      await fetchBootstrap({ silent: true });
+      return false;
+    }
+    loadCardIntoEditor(ed.kind, res.card, { enterEditor: state.libView === 'editor', rawMode: ed.rawMode });
+    const savedEditor = state.editor;
     await fetchBootstrap({ silent: true });
-    showToast(uiT('toast.cardSaved'));
+    if (state.editor !== savedEditor || savedEditor.dirty) return false;
+    showToast(uiT(ed.isNew ? 'toast.cardCreated' : 'toast.cardSaved'));
     maybeFlushPendingHotReload();
     return true;
   } catch (err) {
     showToast(err.message, true);
     return false;
+  } finally {
+    ed.saving = false;
+    if (state.editor === ed) updateEditorMetrics();
   }
 }
 
 async function handleCloneCard() {
   const ed = state.editor;
-  if (ed.isNew) return;
+  if (ed.isNew || ed.cloning) return;
+  ed.cloning = true;
+  const editSeq = ed.editSeq;
   try {
     let payload;
     if (ed.rawMode && typeof ed.rawMarkdown === 'string' && ed.rawMarkdown.trim()) {
@@ -6477,38 +6550,46 @@ async function handleCloneCard() {
       payload = {
         kind: ed.kind,
         createNew: true,
+        // Preserve custom header fields, then overlay unsaved form edits.
+        rawMarkdown: ed.rawMarkdown,
         meta,
         body: ed.body,
       };
     }
     const res = await postApi('/api/cards/save', payload);
-    loadCardIntoEditor(ed.kind, res.card, { enterEditor: true });
+    if (state.editor === ed && ed.editSeq === editSeq) {
+      loadCardIntoEditor(ed.kind, res.card, { enterEditor: true });
+    }
     await fetchBootstrap({ silent: true });
     showToast(uiT('toast.cardCloned', { name: res.card.name }));
   } catch (err) {
     showToast(err.message, true);
+  } finally {
+    ed.cloning = false;
   }
 }
 
 async function handleConfirmDeleteCard() {
   const ed = state.editor;
-  if (ed.isNew || !ed.id) return;
+  if (ed.isNew || !ed.id || ed.saving || ed.deleting) return;
+  const editSeq = ed.editSeq;
+  ed.deleting = true;
   try {
     await postApi('/api/cards/delete', { kind: ed.kind, id: ed.id });
-    state.editor.confirmDelete = false;
-    state.editor.dirty = false;
-    state.libView = 'list';
+    ed.confirmDelete = false;
     await fetchBootstrap({ silent: true });
-    const remaining = getCardsByKind(state.libKind);
-    if (remaining.length > 0) {
-      loadCardIntoEditor(state.libKind, remaining[0], { enterEditor: false });
-    } else {
-      startNewCardEditor(state.libKind, { enterEditor: false, focusName: false });
+    if (state.editor === ed && ed.editSeq === editSeq && state.libKind === ed.kind) {
+      state.libView = 'list';
+      const remaining = getCardsByKind(ed.kind).find((c) => c.id !== ed.id);
+      if (remaining) loadCardIntoEditor(ed.kind, remaining, { enterEditor: false });
+      else startNewCardEditor(ed.kind, { enterEditor: false, focusName: false });
     }
     showToast(uiT('toast.cardDeleted'));
     maybeFlushPendingHotReload();
   } catch (err) {
     showToast(err.message, true);
+  } finally {
+    ed.deleting = false;
   }
 }
 
@@ -6529,11 +6610,13 @@ async function handleAvatarUpload(file) {
         mimeType: file.type || '',
         base64: dataUrl,
       });
-      state.editor.avatar = res.fileName;
-      state.editor.avatarUrl = res.url;
-      state.editor.updatedAt = res.card?.updatedAt || new Date().toISOString();
-      state.editor.rawMarkdown = res.card?.rawMarkdown || state.editor.rawMarkdown;
-      renderEditorForm();
+      if (state.editor === ed && !ed.rawMode) {
+        ed.avatar = res.fileName;
+        ed.avatarUrl = res.url;
+        ed.updatedAt = res.card?.updatedAt || new Date().toISOString();
+        ed.rawMarkdown = res.card?.rawMarkdown || ed.rawMarkdown;
+        renderEditorForm();
+      }
       await fetchBootstrap({ silent: true });
       showToast(uiT('toast.avatarUpdated'));
     } catch (err) {
@@ -6548,7 +6631,7 @@ async function handleClearAvatar() {
   if (ed.isNew || !ed.id || !ed.avatar) return;
   ed.avatar = '';
   ed.avatarUrl = '';
-  ed.dirty = true;
+  markCardDirty();
   renderEditorForm();
   await handleSaveCard();
 }
@@ -7127,9 +7210,12 @@ function bindEvents() {
     }
   });
   $('btn-unsaved-discard')?.addEventListener('click', () => {
-    const nextAction = state.editor.pendingAction;
-    state.editor.dirty = false;
-    clearEditorPendingAction();
+    const ed = state.editor;
+    if (ed.saving) return;
+    const nextAction = ed.pendingAction;
+    const current = !ed.isNew && getCardsByKind(ed.kind).find((c) => c.id === ed.id);
+    if (current) loadCardIntoEditor(ed.kind, current, { enterEditor: false, rawMode: ed.rawMode });
+    else startNewCardEditor(ed.kind, { enterEditor: false, focusName: false });
     maybeFlushPendingHotReload();
     if (!state.hotReloadInFlight && typeof nextAction === 'function') {
       void nextAction();
@@ -7138,8 +7224,8 @@ function bindEvents() {
   $('btn-unsaved-cancel')?.addEventListener('click', () => clearEditorPendingAction());
 
   // Editor Toolbar Actions (History, Share, Raw, Clone, Delete)
-  $('btn-editor-history')?.addEventListener('click', () => void openHistoryModal());
-  $('btn-editor-share')?.addEventListener('click', () => void openShareModal());
+  $('btn-editor-history')?.addEventListener('click', () => guardUnsavedEditor(openHistoryModal));
+  $('btn-editor-share')?.addEventListener('click', () => guardUnsavedEditor(openShareModal));
   $('btn-editor-raw-toggle')?.addEventListener('click', () => {
     if (state.editor.isNew) return;
     if (state.editor.dirty) {
@@ -7183,7 +7269,7 @@ function bindEvents() {
   });
   $('share-mode-bar')?.addEventListener('click', (e) => {
     const btn = e.target?.closest?.('[data-share-tab]');
-    if (!btn || !btn.dataset?.shareTab) return;
+    if (!btn || !btn.dataset?.shareTab || state.share.kind === 'user') return;
     state.share.activeTab = btn.dataset.shareTab;
     renderShareModal();
   });
@@ -7213,17 +7299,17 @@ function bindEvents() {
   // Structured Editor Fields
   $('field-card-name')?.addEventListener('input', (e) => {
     state.editor.name = e.target.value;
-    state.editor.dirty = true;
+    markCardDirty();
     updateEditorMetrics();
   });
   $('field-card-tagline')?.addEventListener('input', (e) => {
     state.editor.tagline = e.target.value;
-    state.editor.dirty = true;
+    markCardDirty();
     updateEditorMetrics();
   });
   $('field-card-default-mode')?.addEventListener('change', (e) => {
     state.editor.defaultMode = e.target.value;
-    state.editor.dirty = true;
+    markCardDirty();
     const modeSeg = $('editor-default-mode-seg');
     if (modeSeg && typeof modeSeg.querySelectorAll === 'function') {
       modeSeg.querySelectorAll('[data-editor-mode]').forEach((btn) => {
@@ -7240,7 +7326,7 @@ function bindEvents() {
     state.editor.defaultMode = nextMode;
     const sel = $('field-card-default-mode');
     if (sel) sel.value = nextMode;
-    state.editor.dirty = true;
+    markCardDirty();
     const modeSeg = $('editor-default-mode-seg');
     if (modeSeg && typeof modeSeg.querySelectorAll === 'function') {
       modeSeg.querySelectorAll('[data-editor-mode]').forEach((b) => {
@@ -7251,22 +7337,22 @@ function bindEvents() {
   });
   $('field-card-anchor')?.addEventListener('input', (e) => {
     state.editor.anchor = e.target.value;
-    state.editor.dirty = true;
+    markCardDirty();
     updateEditorMetrics();
   });
   $('field-card-tags')?.addEventListener('input', (e) => {
     state.editor.tagsText = e.target.value;
-    state.editor.dirty = true;
+    markCardDirty();
     updateEditorMetrics();
   });
   $('field-card-body')?.addEventListener('input', (e) => {
     state.editor.body = e.target.value;
-    state.editor.dirty = true;
+    markCardDirty();
     updateEditorMetrics();
   });
   $('field-card-raw')?.addEventListener('input', (e) => {
     state.editor.rawMarkdown = e.target.value;
-    state.editor.dirty = true;
+    markCardDirty();
     updateEditorMetrics();
   });
 
@@ -7275,7 +7361,7 @@ function bindEvents() {
     const ta = $('field-card-body');
     if (ta) ta.value = skeleton;
     state.editor.body = skeleton;
-    state.editor.dirty = true;
+    markCardDirty();
     updateEditorMetrics();
     ta?.focus();
   });
