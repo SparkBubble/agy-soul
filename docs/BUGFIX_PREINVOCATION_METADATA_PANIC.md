@@ -1,28 +1,42 @@
-# When a persona is selected but never reaches the conversation
+# Antigravity drops a persona prompt when badge metadata is present
 
-On the affected hosts, the hook completed and saved its state, yet Antigravity dropped the injected step. A saved binding or a successful hook exit alone cannot confirm delivery. The current implementation checks the transcript separately.
+**Affected hosts** — Antigravity 2.36.0 on macOS and 2.37.0 on all platforms. The hook can finish successfully even when the host discards its output.
 
-**For users.** In Soul Studio, select **Settings → Native Collapsible**, return to **Stage**, choose **Re-anchor** and send a message. Inspect the delivery status in the preview. See [troubleshooting](../README.md#help) before reporting a persistent problem. Keep private prompts and conversation IDs out of reports.
+## Check delivery
 
-## 1. Original report
+1. In Soul Studio, choose **Settings → Native Collapsible**.
+2. On **Stage**, click **Re-anchor** and send a message.
+3. Check the delivery status in the prompt preview. If it remains unverified, see [troubleshooting](../README.md#help). Remove private prompts and conversation IDs from reports.
 
-- Reported 2026-11-30, amended 2026-12-02 after the v0.2.2 sync.
-- Plugin baseline `bcc363d` (v0.1.0), synced with `02a996e` (v0.2.2).
-- Google Antigravity on macOS arm64, language server `hub-2.36.0`, `agy` CLI 1.5.9 and Node.js 22.20.0.
-- See also the [2.37.0 observations](./SPIKE_NOTES.md) and [current delivery logic](../core/delivery.mjs).
+## Current behavior
 
-## 2. Observed Symptom
+[Host detection](../core/host-compat.mjs) chooses the message format.
 
-1. Selecting character and user cards in Soul Studio persisted cleanly to `~/.gemini/config/agy-soul/bindings.json` (both under `global` and `conversations[<id>]`).
-2. Both `PreInvocation` (`hooks/inject.mjs`) and `Stop` (`hooks/reflect-signal.mjs`) executed on every turn and updated `~/.gemini/config/agy-soul/runtime/<convId>.json` (`active: true`, `hash`, `userTurnCount`, `turnsSinceReflection`).
-3. Despite the hook running, **zero** `<agy_soul>` `SYSTEM_MESSAGE` steps appeared in the conversation trajectory (`transcript.jsonl`) or model context across all turns.
-4. Because `emitFull()` persisted `runtime.hash = resolved.hash` before returning `injectSteps`, turns 2+ evaluated `resolved.hash === runtime.hash` and returned `{}` (steady state), silently latching the failed state until a manual Re-anchor (`reanchorToken` bump).
+| Host | Treatment of `metadata.user_markdown` |
+| --- | --- |
+| macOS 2.36.0 | Omit metadata even if the user selected inline badges. |
+| 2.37.0, all platforms | Omit metadata. Refresh affected sessions with a plain prompt. |
+| Other 2.36.x builds | Allow inline badges. Native collapsible is the default. |
+| Unknown version | Keep the configured preference. |
 
----
+[PreInvocation](../hooks/inject.mjs) records the step, delivery mode, verification flag and retry count in `runtime/<convId>.json`. On a later user turn, [delivery verification](../core/delivery.mjs) checks the transcript.
 
-## 3. What the host log showed
+- `found` confirms delivery and stops checks for that prompt.
+- `unknown` keeps the check pending. The transcript may be missing or incomplete.
+- `missing` allows one retry without metadata, with `reason="retry"`.
 
-Excerpt from the original macOS `language_server.log`, lines 734–806.
+The SQLite warning setting in [hooks.json](../hooks.json) only affects logging.
+
+## Original report
+
+Reported on 2026-11-30 against v0.1.0 (`bcc363d`). Updated on 2026-12-02 after syncing v0.2.2 (`02a996e`). The original system ran macOS arm64, `hub-2.36.0`, `agy` 1.5.9 and Node.js 22.20.0. See also the [2.37.0 observations](./SPIKE_NOTES.md).
+
+Card selections persisted in `bindings.json`. Both hooks updated the runtime each turn, yet `transcript.jsonl` contained no `<agy_soul>` system message. The old `emitFull()` stored `resolved.hash` before returning `injectSteps`. Later turns saw the same hash and returned `{}` until a manual re-anchor.
+
+The host log showed a panic in `ScrubInternalFields` while reading a protobuf map. The trace suggests the host treated a string in `systemMessage.metadata` as a message. Antigravity dropped the hook result. Omitting metadata let the same prompt reach the transcript.
+
+<details>
+<summary>Original macOS language_server.log, lines 734–806 (excerpt)</summary>
 
 ```text
 E1130 10:48:18.513753 17942 hookcaller.go:56] hook "jsonhook__agy-soul_PreInvocation_0_0" panicked: type mismatch: cannot convert string to message
@@ -36,27 +50,8 @@ E1130 10:48:18.513753 17942 hookcaller.go:56] hook "jsonhook__agy-soul_PreInvoca
 E1130 10:48:18.513784 17942 provider.go:34] pre-invocation hook "jsonhook__agy-soul_PreInvocation_0_0" failed: hook jsonhook__agy-soul_PreInvocation_0_0 panicked: type mismatch: cannot convert string to message
 ```
 
-### Interpretation
+</details>
 
-The stack trace places the failure in `ScrubInternalFields` while the host walks a protobuf map. The hook’s `systemMessage.metadata` field carries string values. The trace is consistent with treating one of these values as a message. The host recovered the panic by dropping the hook result. Omitting the metadata allowed the same persona text to reach the transcript.
+## Regression checks
 
-## 4. Current compatibility behavior
-
-| Host | Metadata decision |
-| --- | --- |
-| 2.36.0 on macOS | Omit metadata, even for an existing inline preference. |
-| 2.37.0 on all platforms | Omit metadata. A session previously using metadata can refresh with a plain prompt. |
-| Other 2.36.x builds | Allow the inline preference. Native collapsible remains the default. |
-| Unknown or unverified version | Leave the configured preference in place. Delivery verification still applies. |
-
-[Host compatibility](../core/host-compat.mjs) classifies the host. [PreInvocation](../hooks/inject.mjs) records the step, delivery mode, verification flag and retry count in the conversation’s runtime. The hook can recover on a later user turn.
-
-- `found` records a successful delivery and stops further checks for that full prompt.
-- `unknown` leaves verification pending, for example when the transcript is unavailable or the relevant step is outside the window.
-- `missing` allows one automatic retry with `reason="retry"` and no metadata. If it still fails, inspect the badge setting and use the manual action above.
-
-[hooks.json](../hooks.json) also suppresses Node’s experimental SQLite warning for the injector. That log setting is independent of the metadata fix.
-
-## 5. Regression checks
-
-Use the [isolated test environment](./WORKFLOW.md#verify-a-change) and run `node --test test/store.test.mjs test/inject.test.mjs test/delivery.test.mjs`. Check both platform branches, legacy session recovery, a missing transcript, a confirmed drop and the one-retry limit. An unchanged same-turn tool call should still return `{}` without writing files.
+In the [isolated test environment](./WORKFLOW.md#verify-a-change), run `node --test test/store.test.mjs test/inject.test.mjs test/delivery.test.mjs`. Cover both affected hosts, legacy sessions, missing transcripts, confirmed drops and the one-retry limit. An unchanged same-turn tool call must return `{}` without writing files.

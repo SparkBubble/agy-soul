@@ -1,10 +1,12 @@
-# Developing and releasing Soul Studio
+# Development and releases
 
-Use Node.js 22.5 or later, the `agy` CLI and Git. The examples below use Bash. The plugin has no npm dependencies and no build step. Run commands from the repository root. See [Architecture](./ARCHITECTURE.md) for runtime behavior and [AGENTS.md](../AGENTS.md) for project conventions.
+Run commands from the repository root in Bash. Use Git, Node.js 22.5 or later and the `agy` CLI. No dependency installation or build is needed.
+
+[Project conventions](../AGENTS.md) · [Architecture](./ARCHITECTURE.md) · [Release checklist](#prepare-a-release-candidate)
 
 ## Verify a change
 
-The following block runs the full suite and validates a clean copy with an isolated data directory, host database directory and transcript directory. Expect exit code zero and `"findings": []`.
+Run the full suite with temporary data. Validate the installed copy. Expect exit code 0 and `"findings": []`.
 
 ```bash
 (
@@ -19,21 +21,23 @@ The following block runs the full suite and validates a clean copy with an isola
 )
 ```
 
-During iteration, substitute a focused command for `node --test` inside the block. Run the complete block again before committing code.
+For a focused run, replace `node --test` in the block with `node --test test/<file>.test.mjs`. Run the full block before committing code.
 
-| Change | Focused tests | Check manually |
+| Area | Test files in `test/` | Manual check |
 | --- | --- | --- |
-| Cards, pairs, memory | `node --test test/store.test.mjs test/pair-isolation.test.mjs test/memory.test.mjs` | Recover a card, keep the current avatar and check both owners of an ambiguous old key. |
-| CLI, skill, examples | `node --test test/card-cli.test.mjs test/memory-cli.test.mjs test/documentation.test.mjs` | Read the actual ID after saving. Resolve the conversation before journaling. |
-| Hooks, compaction, delivery | `node --test test/inject.test.mjs test/reflect-signal.test.mjs test/delivery.test.mjs test/compiler.test.mjs` | Distinguish pending, emitted and verified states. Unchanged tool loops must produce `{}` with no writes. |
-| Pane, pill, languages | `node --test test/studio-api.test.mjs test/pill-bridge.test.mjs test/i18n.test.mjs` | Check a narrow pane, focus, draft conflicts and three languages. |
-| Market and updates | `node --test test/market.test.mjs test/updater.test.mjs` | Preview, change the source, retry adoption and preserve local edits. Exercise upgrades with synthetic data. |
+| Cards and memory | `store.test.mjs`, `pair-isolation.test.mjs`, `memory.test.mjs` | Restore text without changing the avatar. Check both pairs with an ambiguous old name. |
+| CLI and examples | `card-cli.test.mjs`, `memory-cli.test.mjs`, `documentation.test.mjs` | Check the saved card ID. Resolve the chat before writing a journal entry. |
+| Hooks | `inject.test.mjs`, `reflect-signal.test.mjs`, `delivery.test.mjs`, `compiler.test.mjs` | Check delivery and compaction. Unchanged tool calls in the same turn return `{}` without writes. |
+| UI | `studio-api.test.mjs`, `pill-bridge.test.mjs`, `i18n.test.mjs` | Check narrow panes, keyboard focus, draft conflicts and all three languages. |
+| Market and updates | `market.test.mjs`, `updater.test.mjs` | Change the source after preview. Check adoption, local edits and upgrades with test data. |
 
-**Test isolation.** Give each filesystem fixture its own `fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-'))` directory. Pass `dataDir` or an isolated environment into all helpers and child processes. Set `AGY_SOUL_DATA_DIR`, `AGY_SOUL_DB_DIR` and `AGY_SOUL_BRAIN_DIR`. Use `path.join` for native file assertions. Use synthetic cards and conversations in screenshots, logs and reports.
+Give each filesystem test its own `fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-'))` directory. Pass the isolated paths to helpers and child processes. Use `path.join` in assertions. Keep personal data out of fixtures, logs and screenshots.
 
-**Validation target.** The source root contains contributor instructions. `agy plugin validate . --strict --json` can warn about `AGENTS.md` there. Keep it at the root and validate the installed runtime. Moving it into `rules/` would load developer instructions into users’ Layer 0 context.
+The source root can trigger a warning about `AGENTS.md`. Keep it there. Moving it into `rules/` would load contributor instructions into user conversations. If the **installed copy** fails validation, check these files.
 
-**Common validation errors.** Check the manifest version, logo, supported fields and limit of three suggested prompts. Register hooks in the root `hooks.json` with relative `./hooks/...` commands. The skill frontmatter name must equal the folder name `soul`.
+- Check the version, logo and allowed fields in `plugin.json`. Use at most three suggested prompts.
+- Keep `hooks.json` at the root with relative `./hooks/...` commands.
+- Set `name: soul` in `skills/soul/SKILL.md`.
 
 ## Run the pane locally
 
@@ -48,28 +52,28 @@ During iteration, substitute a focused command for `node --test` inside the bloc
 )
 ```
 
-Open the printed loopback URL. Stop with Ctrl+C. This uses the development preload and a standalone HTTP server. Check the host menus, hooks and optional composer pill inside Antigravity separately.
+Open the printed loopback URL. Stop with Ctrl+C. This preview uses a development preload. Test menus, hooks and the optional pill in Antigravity.
 
-For an intentional local install, first inspect `node scripts/install.mjs --status` and the install name. A standard copy can be updated with `node scripts/install.mjs --copy`. Save drafts before closing the pane. A recent installed sidecar watches runtime files and reconnects after changes settle. A Git checkout skips that watcher. If the previous UI persists, toggle the plugin in **Plugins Manager**. For a prefixed install, follow the [marketplace guidance](../README.md#upgrade).
+For a local installation, check `node scripts/install.mjs --status` first. Use `--copy` for a standard install or follow the [marketplace instructions](../README.md#upgrade) for a prefixed name. Save drafts before closing. Installed copies watch runtime changes. Git checkouts skip this watcher. If an older pane stays open, toggle the plugin in **Plugins Manager**.
 
 ## Review and commit
 
-- Group changes by behavior using Conventional Commits such as `fix(journal): preserve dates while filtering`. Stage explicit paths, inspect `git diff --cached` and run `git diff --cached --check`. Respect local commit and tag signing settings. Leave unrelated drafts and promotional materials alone.
-- For an external PR, fetch the proposed revision, review it in an isolated Git worktree and compare against the target branch. Inspect the diff before running contributor commands. Use the isolated verification block. Remove the review worktree once finished and preserve any changes still needed.
-- Check the [storage ownership table](./ARCHITECTURE.md#storage-ownership), empty-library behavior, native hook fallbacks, trilingual labels, cross-platform paths and the runtime allowlist. Keep chat orchestration out of the pane.
-- Explain user impact, reproduction steps, expected behavior and evidence. Separate required fixes from optional suggestions. Draft feedback for maintainer review before posting. English with a collapsible Chinese translation works well for Chinese-speaking contributors. Prefer a squash merge for noisy history.
-- When independent implementation work is requested, give one owner each to core and storage, hooks, Studio and the pill, or packaging and docs. Include matching tests in each area. Recheck the shared resolver, store, CLI and API contracts together.
+- Stage related files by path. Inspect `git diff --cached` and run `git diff --cached --check`. Use Conventional Commits and keep the configured commit and tag signing settings. Leave unrelated drafts and promotional files alone.
+- Review external PRs in an isolated Git worktree. Compare the proposed revision with its target before running any contributor command. Run the [verification steps](#verify-a-change). Preserve any needed changes before removing the review worktree.
+- Check [storage ownership](./ARCHITECTURE.md#storage-ownership), the empty library, host compatibility, language parity, paths and package contents. Keep chat sending out of Studio.
+- Describe the impact, reproduction steps, expected result and evidence. Separate required fixes from suggestions. Get maintainer confirmation before posting. For Chinese-speaking contributors, consider a Chinese translation in `<details>` below the English review. Prefer a squash merge for a noisy history.
+- When parallel work is requested, assign modules with their tests. Review shared resolver, storage, CLI and API behavior together.
 
 ## Prepare a release candidate
 
-1. Set `plugin.json` to the target version. Match the date and version in [CHANGELOG.md](../CHANGELOG.md) and [releases.json](../releases.json). Include concise English, Simplified Chinese and Japanese highlights. Keep historical entries intact.
-2. Check release badges, filenames, installation advice, button names and examples across [English](../README.md), [简体中文](../README.zh-CN.md) and [日本語](../README.ja.md). Update the [skill](../skills/soul/SKILL.md) when a CLI changes. Keep the [public release copy](./releases/v1.0.0.md) separate from private checklists and issue replies.
-3. Confirm `RUNTIME_ENTRIES` in [core/updater.mjs](../core/updater.mjs). It includes all three manuals and `LICENSE`. Keep `releases.json`, `AGENTS.md`, tests, docs, development files and `promo/` outside the runtime. Avoid adding marketplace catalog metadata to `plugin.json`.
-4. Commit and review the intended files. Record `git rev-parse HEAD` and `git status --short`. The next block uses exactly that commit. Uncommitted edits and untracked files stay outside the package.
+1. Match the version in `plugin.json`, [CHANGELOG.md](../CHANGELOG.md) and [releases.json](../releases.json). Match dates in both release records. Preserve historical versions and add highlights in English, Simplified Chinese and Japanese.
+2. Check badges, filenames, install steps, button labels and examples in [English](../README.md), [简体中文](../README.zh-CN.md) and [日本語](../README.ja.md). Update the [skill](../skills/soul/SKILL.md) for CLI changes. Keep private notes and issue drafts out of the [release body](./releases/v1.0.0.md).
+3. Check `RUNTIME_ENTRIES` in [core/updater.mjs](../core/updater.mjs). Ship the three manuals and `LICENSE`. Exclude `releases.json`, `AGENTS.md`, tests, development files, `docs/` and `promo/`. Keep catalog metadata out of `plugin.json`.
+4. Commit the release files. Check `git status --short` and record `git rev-parse HEAD`.
 
 ### Build and verify locally
 
-This block creates a temporary source tree, tests it, builds the runtime archive directly from the same Git revision and compares every extracted file to a clean installation. It prints the output directory and the two asset names. It does not tag or push anything.
+The block below tests the committed source, packages that same revision and compares the archive with two clean installs. It leaves local edits and untracked files out of the archive. It creates no tags or remote changes.
 
 ```bash
 (
@@ -125,27 +129,37 @@ NODE
 )
 ```
 
-Review `contents.txt` for one `agy-soul-vX.Y.Z/` root, relative paths only and the expected top-level entries. Run the checksum command from [the installation guide](../README.md#install) in the printed directory. Upload only the two files named at the end. Rebuild if the revision changes.
+Check `contents.txt` for a single `agy-soul-vX.Y.Z/` root and relative paths. In the printed directory, [verify the checksum](../README.md#install). Rebuild if the commit changes.
 
 ### Check the candidate in the host
 
+Use a disposable profile and synthetic cards.
+
 | Test | Expected result |
 | --- | --- |
-| Fresh profile and first message | The library is empty. Choose a card in a blank chat, visit an older chat, return and send the first message. Only the intended new conversation receives the choice. |
-| Stage and delivery | The preview follows the current chat. Its status progresses from pending to verified if the transcript is available. Pause and re-anchor affect the next message. |
-| Card history and sharing | Edit from another window, keep both versions, then restore an older text. The current avatar survives. Both card kinds export Markdown. Only a character offers a submission template. |
-| Pair ownership | Write an entry from chat and check it in Journal. Switch characters with the same user. Shared facts remain available, impressions and diary entries stay with each pair. |
-| Concurrent changes | Edit an entry, its date or a relationship note. Change the saved text elsewhere. Check that reload waits, the original draft survives, and replacement requires reviewing the new text. |
-| Market and languages | Test `en`, `zh-CN` and `ja`, a narrow pane, long names, both themes and keyboard navigation. Check a changed remote preview, local avatar changes and previously cached content while offline. |
-| Update and removal | Check the banner and pill when available. Dismiss the version on one surface. Install with drafts open in a disposable profile. After saving, verify reconnect. Uninstall and reinstall that copy and compare the fixture data. |
+| First message | A new library is empty. Select a card in a blank chat, visit an old chat and return. Only the intended new chat receives the selection. |
+| Delivery | The preview follows the active chat. The status changes from pending to verified when the transcript confirms delivery. Pause and re-anchor apply on the next message. |
+| Card history | Edit in two windows, keep both versions and restore earlier text. The current avatar stays. Both card types export Markdown. Only characters offer a submission template. |
+| Memory | Write from chat and check Journal. Switch characters with the same user. Facts follow the user. Impressions and diaries stay with the pair. |
+| Drafts | Edit an entry, its date or a relationship note. Change the file elsewhere. The draft survives. Reload waits. Replacing text requires reviewing the latest version. |
+| Market and UI | Check `en`, `zh-CN` and `ja`, narrow panes, long names, both themes and keyboard navigation. Test a changed preview, a local avatar edit and offline access to cached cards. |
+| Update and removal | Dismiss an update in one surface and check the other. Update with a draft open. Save and check reconnection. Uninstall, reinstall and compare test data. |
 
-Repeat the suite on Node 22.5 with default flags and with `node --experimental-sqlite --test` to cover both SQLite paths. Include a run on Node 24 or later. Record passed, failed and skipped tests separately with the operating system and tool versions. The Windows directory-lock case runs on Windows. A standalone pane and simulated release service cover useful paths, while real host behavior and live downloads need separate checks.
+Run the suite on Node 22.5 with default flags, again with `node --experimental-sqlite --test` and on Node 24 or later. Record the OS, tool versions, passes, failures and skips. The Windows lock test needs Windows. Check live downloads after publication.
 
-For 0.x migrations, use a disposable copy and synthetic data. The v0.1.0 path uses the new installer. The v0.2.0 updater can lose a marketplace prefix and omit Chinese and Japanese guides and the license. v0.2.1, v0.2.2 and v0.3.0 can omit the Japanese guide. Verify names, skill links, badges and preserved files. AGY CLI 1.5.30 can flag a double-hyphen marketplace name even before upgrading. Check the canonical package as `agy-soul` and compare the prefixed copy before and after separately.
+### Test upgrades from 0.x
+
+| Installed version | Check |
+| --- | --- |
+| 0.1.0 | Install using the new archive. |
+| 0.2.0 | The old updater can lose a marketplace prefix and omit the Chinese and Japanese manuals and license. |
+| 0.2.1, 0.2.2, 0.3.0 | The old updater can omit the Japanese manual. |
+
+Compare install names, skill links, badges and test data before and after each upgrade. Validate `agy-soul` separately. AGY CLI 1.5.30 can flag a double hyphen in a marketplace name even before the upgrade.
 
 ### Publish after maintainer review
 
-1. Confirm the tested commit, version, date, release text and checksums. If the date changes, update both release records and their tests, then rebuild. Keep temporary reports and private drafts local.
-2. Create an annotated tag at the tested commit, for example `git tag -a vX.Y.Z <tested-commit> -m "Release vX.Y.Z"`. Respect configured signing. Confirm the tag and the intended branch both point to the reviewed revision before pushing only the intended branch and tag.
-3. Use the reviewed notes for GitHub Releases. Attach `agy-soul-vX.Y.Z.tar.gz` and `agy-soul-vX.Y.Z.tar.gz.sha256`. Download the public assets, verify the digest and perform an isolated copy install and strict validation.
-4. Verify the public version and summary source. Keep AGY Market category metadata in the catalog submission. Check issue state before posting approved replies. A closing reference in an earlier commit may have changed the issue already.
+1. Confirm the tested commit, version, date, notes and checksum. If the date changes, update both records and their tests, then rebuild.
+2. Create an annotated tag with `git tag -a vX.Y.Z <tested-commit> -m "Release vX.Y.Z"`. Keep signing enabled when configured. Verify the branch and tag point to the tested commit. Push only that branch and tag.
+3. Publish the reviewed GitHub Release with `agy-soul-vX.Y.Z.tar.gz` and `agy-soul-vX.Y.Z.tar.gz.sha256`. Download both files again. Verify the checksum, install in isolation and run strict validation.
+4. Check the published version and update summary. Confirm issue status before sending approved replies. Earlier commits may have closed issues.
