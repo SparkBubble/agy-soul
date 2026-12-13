@@ -11,7 +11,7 @@ import vm from 'node:vm';
 import { readHostEnvCache } from '../core/host-compat.mjs';
 import { addJournalEntry } from '../core/memory.mjs';
 import { getPaths } from '../core/paths.mjs';
-import { backupCard, getCard, readBindings, saveCard, writeRuntime } from '../core/store.mjs';
+import { backupCard, deleteCard, getCard, listCardBackups, readBindings, readCardBackup, saveCard, writeRuntime } from '../core/store.mjs';
 import { createUpdater } from '../core/updater.mjs';
 import { createPillBridge } from '../sidecars/soul_studio/cdp_pill_bridge.mjs';
 import { installAsyncHostRoutes, installEpipeGuard } from '../sidecars/soul_studio/host_bridge.mjs';
@@ -5978,6 +5978,103 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.equal(saves[1].body.id, saves[0].json.card.id);
     assert.equal(saves[1].json.cards.characters.length, 1);
     assert.equal(saves[1].json.card.body, 'Still writing');
+  });
+
+  it('checks revisions before deleting, restoring or uploading an avatar to an externally changed card', async () => {
+    const dataDir = makeTempDir();
+    const { character } = createFixtureCards(dataDir);
+    const token = 'revision-write-tok';
+    const studio = createStudioServer({ dataDir, token });
+    const post = (url, extra = {}) => studio.inject({
+      method: 'POST', url, headers: { 'X-Sidecar-Token': token },
+      body: { kind: 'character', id: character.id, ...extra },
+    });
+    const { revision } = (await post('/api/cards/get')).json.card;
+    assert.match(revision, /^[a-f0-9]{64}$/);
+    const { fileName } = backupCard('character', character.id, { dataDir });
+    const newer = saveCard('character', { id: character.id, body: 'Saved elsewhere' }, { dataDir });
+    for (const [route, extra] of [
+      ['/api/cards/restore', { fileName }],
+      ['/api/avatar/upload', { mimeType: 'image/png', base64: TINY_PNG_BASE64 }],
+      ['/api/cards/delete', {}],
+    ]) {
+      const { json } = await post(route, { ...extra, expectedRevision: revision });
+      assert.equal(json.code, 'ERR_CARD_CHANGED');
+      assert.equal(json.current.rawMarkdown, newer.rawMarkdown);
+      assert.equal(getCard('character', character.id, { dataDir }).rawMarkdown, newer.rawMarkdown);
+    }
+    assert.equal(listCardBackups('character', character.id, { dataDir }).length, 1);
+  });
+
+  it('checks the original card text even if a file edit leaves updatedAt unchanged, then backs up only a confirmed revision', async (t) => {
+    const dataDir = makeTempDir();
+    const { character } = createFixtureCards(dataDir);
+    const token = 'editor-conflict-tok';
+    const studio = createStudioServer({ dataDir, token });
+    const h = createV1FrontendHarness(studio, { token });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    const writes = () => h.apiCalls.filter(c => c.route === '/api/cards/save');
+    await waitFor(() => el('editor-id-label').textContent === character.id);
+    h.clickTab('library');
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: character.id });
+    const field = el('field-card-body');
+    field.value = 'The draft in Studio';
+    field.dispatchEvent({ type: 'input', target: field });
+    const original = getCard('character', character.id, { dataDir });
+    const outsider = original.rawMarkdown.replace(original.body, 'Edit by another writer');
+    fs.writeFileSync(original.filePath, outsider);
+    click('btn-save-card');
+    await waitFor(() => writes().length === 1);
+    assert.equal(writes()[0].json.code, 'ERR_CARD_CHANGED');
+    assert.equal(el('editor-file-conflict').hidden, false);
+    assert.equal(field.value, 'The draft in Studio');
+    assert.equal(el('editor-conflict-preview').textContent, outsider);
+    assert.equal(fs.readFileSync(original.filePath, 'utf8'), outsider);
+
+    // A second change after the user read the warning must not be silently overwritten.
+    const latest = outsider.replace('Edit by another writer', 'Newer update to review');
+    fs.writeFileSync(original.filePath, latest);
+    click('btn-editor-conflict-overwrite');
+    await waitFor(() => writes().length === 2);
+    assert.equal(writes()[1].json.code, 'ERR_CARD_CHANGED');
+    assert.equal(el('editor-conflict-preview').textContent, latest);
+    assert.equal(listCardBackups('character', character.id, { dataDir }).length, 0);
+    click('btn-editor-conflict-overwrite');
+    await waitFor(() => writes().length === 3 && el('editor-file-conflict').hidden);
+    assert.equal(getCard('character', character.id, { dataDir }).body, 'The draft in Studio');
+    const [backup] = listCardBackups('character', character.id, { dataDir });
+    assert.equal(readCardBackup('character', character.id, backup.fileName, { dataDir }).rawMarkdown, latest);
+  });
+
+  it('recovers a raw draft as a copy if the original card was removed outside Studio', async (t) => {
+    const dataDir = makeTempDir();
+    const { character } = createFixtureCards(dataDir);
+    const token = 'removed-draft-tok';
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    await waitFor(() => el('editor-id-label').textContent === character.id);
+    h.clickTab('library');
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: character.id });
+    click('btn-editor-raw-toggle');
+    const raw = el('field-card-raw');
+    raw.value += '\nLocal raw text';
+    raw.dispatchEvent({ type: 'input', target: raw });
+    deleteCard('character', character.id, { dataDir });
+    click('btn-save-card');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/cards/save'));
+    assert.equal(getCard('character', character.id, { dataDir }), null);
+    assert.equal(el('btn-editor-conflict-overwrite').hidden, true);
+    assert.equal(el('editor-file-conflict').hidden, false);
+    click('btn-editor-conflict-copy');
+    await waitFor(() => h.apiCalls.some(c => c.body.createNew));
+    const copy = h.apiCalls.find(c => c.body.createNew).json.card;
+    assert.notEqual(copy.id, character.id);
+    assert.equal(getCard('character', character.id, { dataDir }), null);
+    assert.match(copy.body, /Local raw text/);
   });
 
   it('ignores a delayed card read after starting a new draft and picks up external edits while clean', async (t) => {

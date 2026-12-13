@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -244,10 +244,15 @@ function buildMarketSourceMeta(receipt) {
   };
 }
 
+function cardRevision(card) {
+  return createHash('sha256').update(card.rawMarkdown).digest('hex');
+}
+
 function decorateCard(card, marketReceipts = null) {
   if (!card) return null;
   const decorated = {
     ...card,
+    revision: cardRevision(card),
     avatarUrl: card.avatar ? `/api/avatar?file=${encodeURIComponent(card.avatar)}` : '',
   };
   if (card.kind === 'character') {
@@ -356,6 +361,20 @@ export function createStudioController(opts = {}) {
             return null;
           }
         })();
+
+  // Studio edits can overlap CLI edits or direct Markdown changes. Use the
+  // exact source the editor opened, not a frontmatter date or file mtime.
+  function checkCardRevision(body) {
+    if (typeof body?.expectedRevision !== 'string') return null;
+    const current = getCard(body.kind, body.id, storeOpts);
+    if (current && cardRevision(current) === body.expectedRevision) return null;
+    return {
+      ok: false,
+      code: 'ERR_CARD_CHANGED',
+      error: 'The card changed on disk. Review the current version before saving.',
+      current: decorateCard(current, getMarketReceiptsMap()),
+    };
+  }
 
   function getMarketReceiptsMap() {
     try {
@@ -1322,6 +1341,8 @@ export function createStudioController(opts = {}) {
     [
       '/api/cards/save',
       (body = {}) => {
+        const conflict = !body?.createNew && checkCardRevision(body);
+        if (conflict) return conflict;
         const kind = body?.kind;
         const saved = saveCard(
           kind,
@@ -1331,6 +1352,7 @@ export function createStudioController(opts = {}) {
             meta: body?.meta,
             body: body?.body,
             createNew: Boolean(body?.createNew),
+            copyOf: body?.copyOf,
             backupBeforeEdit: true,
           },
           storeOpts,
@@ -1349,6 +1371,8 @@ export function createStudioController(opts = {}) {
     [
       '/api/cards/delete',
       (body = {}) => {
+        const conflict = checkCardRevision(body);
+        if (conflict) return conflict;
         const kind = body?.kind;
         const id = body?.id;
         const result = deleteCard(kind, id, storeOpts);
@@ -1428,6 +1452,8 @@ export function createStudioController(opts = {}) {
         if (!fileName) {
           throw Object.assign(new Error('Backup fileName is required'), { status: 400 });
         }
+        const conflict = checkCardRevision(body);
+        if (conflict) return conflict;
         const restored = restoreCardBackup(kind, rawId, fileName, storeOpts);
         bumpStateRevision();
         notifyPillBridge('/api/cards/restore', { kind, id: rawId, restoredFrom: restored.restoredFrom });
@@ -1503,6 +1529,8 @@ export function createStudioController(opts = {}) {
     [
       '/api/avatar/upload',
       (body = {}) => {
+        const conflict = checkCardRevision(body);
+        if (conflict) return conflict;
         const result = saveAvatar(
           {
             kind: body?.kind,

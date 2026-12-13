@@ -715,9 +715,22 @@
                 ></textarea>
               </div>
 
+              <div class="inline-confirm is-warn" id="editor-file-conflict" role="alert" hidden>
+                <span class="inline-confirm-text" id="editor-conflict-message"></span>
+                <details id="editor-conflict-details">
+                  <summary data-i18n="editor.viewOnDisk">View the version on disk</summary>
+                  <pre class="preview-pre history-pre" id="editor-conflict-preview" tabindex="0"></pre>
+                </details>
+                <div class="inline-confirm-actions">
+                  <button type="button" class="btn-primary btn-xs" id="btn-editor-conflict-copy" data-i18n="editor.saveCopy">Save as copy</button>
+                  <button type="button" class="btn-subtle btn-xs" id="btn-editor-conflict-overwrite" data-i18n="editor.replaceText">Back up &amp; replace text</button>
+                  <button type="button" class="btn-ghost btn-xs" id="btn-editor-conflict-cancel" data-i18n="common.cancel">Cancel</button>
+                </div>
+              </div>
+
               <div class="editor-footer">
-                <span class="status-text" id="editor-save-status" data-i18n="editor.shortcutHint">Supports Ctrl/Cmd + S quick save</span>
-                <button type="button" class="btn-primary" id="btn-save-card" data-i18n="editor.saveCard">Save Card</button>
+                <span class="status-text" id="editor-save-status" aria-live="polite"></span>
+                <button type="button" class="btn-primary" id="btn-save-card" data-i18n="editor.saveCard" data-i18n-title="editor.shortcutHint">Save Card</button>
               </div>
             </div>
           </div>

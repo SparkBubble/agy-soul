@@ -2216,6 +2216,33 @@ button:disabled,
 .inline-confirm-actions {
   display: inline-flex;
   gap: 5px;
+  flex-wrap: wrap;
+}
+
+#editor-file-conflict:not([hidden]) + .editor-footer {
+  display: none;
+}
+
+#editor-file-conflict .inline-confirm-actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+}
+
+#editor-file-conflict button {
+  white-space: normal;
+  min-height: 28px;
+}
+
+#editor-conflict-details {
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+
+#editor-conflict-details summary {
+  cursor: pointer;
+  color: var(--fg);
 }
 
 .meta-panel {

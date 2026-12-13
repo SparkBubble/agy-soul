@@ -296,10 +296,10 @@ export function listCards(kind, opts = {}) {
   return cards;
 }
 
-function allocateUniqueId(dir, baseId) {
+function allocateUniqueId(dir, baseId, reservedId = '') {
   let candidate = baseId;
   let counter = 2;
-  while (fs.existsSync(path.join(dir, `${candidate}.md`))) {
+  while (candidate === reservedId || fs.existsSync(path.join(dir, `${candidate}.md`))) {
     const suffix = `-${counter}`;
     const trimmedBase = baseId.slice(0, Math.max(1, 64 - suffix.length)).replace(/[-_]+$/, '') || 'c';
     candidate = `${trimmedBase}${suffix}`;
@@ -314,7 +314,7 @@ function allocateUniqueId(dir, baseId) {
  * Enforces immutable `id` when editing an existing card.
  *
  * @param {'character' | 'user'} kind
- * @param {{ id?: string, rawMarkdown?: string, meta?: Record<string, unknown>, body?: string, createNew?: boolean, backupBeforeEdit?: boolean }} input
+ * @param {{ id?: string, rawMarkdown?: string, meta?: Record<string, unknown>, body?: string, createNew?: boolean, copyOf?: string, backupBeforeEdit?: boolean }} input
  * @param {object} [opts]
  */
 export function saveCard(kind, input, opts = {}) {
@@ -348,7 +348,8 @@ export function saveCard(kind, input, opts = {}) {
     const base = isValidId(candidateSeed)
       ? candidateSeed
       : slugifyId(incomingMeta.name || candidateSeed || '', kind === 'character' ? 'char' : 'user');
-    id = allocateUniqueId(dir, base);
+    // A clone must not silently reclaim a deleted card's identity or memories.
+    id = allocateUniqueId(dir, base, input.copyOf);
   } else {
     // Authoritative ID: input.id always wins over frontmatter id (enforces immutable id on edit).
     id =

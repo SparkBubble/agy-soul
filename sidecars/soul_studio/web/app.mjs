@@ -414,6 +414,12 @@ const UI_I18N = {
     'editor.deleteConfirm': 'Permanently delete "{name}" and clean up its bindings?',
     'editor.unsavedConfirm': 'You have unsaved changes on this card. Save before leaving?',
     'editor.saveAndContinue': 'Save & Continue',
+    'editor.fileChanged': 'This card changed on disk. Your draft is still here. Compare the saved text before replacing it.',
+    'editor.fileRemoved': 'The original card is gone. Save this draft as a copy to give it a new ID.',
+    'editor.viewOnDisk': 'View the version on disk',
+    'editor.saveCopy': 'Save as copy',
+    'editor.replaceText': 'Back up & replace text',
+    'editor.reviewChanges': 'The card changed on disk. Check the latest version.',
     'editor.discardChanges': 'Discard',
     'editor.uploadAvatar': 'Upload Avatar',
     'editor.removeAvatar': 'Remove Avatar',
@@ -963,6 +969,12 @@ const UI_I18N = {
     'editor.deleteConfirm': '确认永久删除「{name}」并清理相关绑定？',
     'editor.unsavedConfirm': '当前卡片有未保存的改动，是否先保存再离开？',
     'editor.saveAndContinue': '保存并继续',
+    'editor.fileChanged': '这张卡在其他地方改过了。草稿已保留，覆盖前可以先对照磁盘上的内容。',
+    'editor.fileRemoved': '原卡已被移除。可以把这份草稿另存为副本，使用新的 ID。',
+    'editor.viewOnDisk': '查看磁盘上的版本',
+    'editor.saveCopy': '另存副本',
+    'editor.replaceText': '备份并覆盖文本',
+    'editor.reviewChanges': '卡片已在其他地方改动，请核对最新版本。',
     'editor.discardChanges': '放弃改动',
     'editor.uploadAvatar': '上传头像',
     'editor.removeAvatar': '移除头像',
@@ -1511,6 +1523,12 @@ const UI_I18N = {
     'editor.deleteConfirm': '「{name}」を完全に削除し、関連バインドを整理しますか？',
     'editor.unsavedConfirm': '未保存の変更があります。移動する前に保存しますか？',
     'editor.saveAndContinue': '保存して続行',
+    'editor.fileChanged': '別の場所でカードが変更されました。下書きは残っています。上書きする前に保存済みの内容を確認できます。',
+    'editor.fileRemoved': '元のカードは削除されました。下書きをコピーとして保存すると新しい ID が割り当てられます。',
+    'editor.viewOnDisk': 'ディスク上の内容を確認',
+    'editor.saveCopy': 'コピーを保存',
+    'editor.replaceText': 'バックアップして本文を上書き',
+    'editor.reviewChanges': 'カードが変更されました。最新の内容を確認してください。',
     'editor.discardChanges': '破棄',
     'editor.uploadAvatar': 'アバター設定',
     'editor.removeAvatar': 'アバター削除',
@@ -4103,6 +4121,7 @@ function loadCardIntoEditor(kind, card, { enterEditor = true, rawMode = false } 
   state.editor = {
     kind,
     id: card.id,
+    revision: card.revision,
     isNew: false,
     rawMode,
     name: card.name || '',
@@ -4178,9 +4197,10 @@ function markCardDirty() {
 
 function updateEditorMetrics() {
   const ed = state.editor;
-  for (const id of ['btn-save-card', 'btn-unsaved-save-continue', 'btn-unsaved-discard']) {
+  for (const id of ['btn-save-card', 'btn-unsaved-save-continue', 'btn-unsaved-discard',
+    'btn-editor-conflict-copy', 'btn-editor-conflict-overwrite', 'btn-editor-conflict-cancel']) {
     const btn = $(id);
-    if (btn) btn.disabled = Boolean(ed.saving);
+    if (btn) btn.disabled = Boolean(ed.saving || ed.cloning);
   }
   const body = ed.body || '';
   const tokens = estimateTokensClient(body);
@@ -4207,8 +4227,44 @@ function updateEditorMetrics() {
   }
 }
 
+function renderCardConflict() {
+  const panel = $('editor-file-conflict');
+  if (!panel) return;
+  const conflict = state.editor.conflict;
+  const current = conflict?.current;
+  panel.hidden = !conflict;
+  const preview = $('editor-conflict-preview');
+  if (preview) preview.textContent = current?.rawMarkdown || '';
+  if (!conflict) return;
+  $('editor-conflict-message').textContent = uiT(current ? 'editor.fileChanged' : 'editor.fileRemoved');
+  $('editor-conflict-details').hidden = !current;
+  $('btn-editor-conflict-overwrite').hidden = !current;
+}
+
+function handleCardWriteError(ed, err) {
+  if (err?.data?.code !== 'ERR_CARD_CHANGED') {
+    showToast(err.message, true);
+    return;
+  }
+  if (state.editor === ed) {
+    ed.confirmDelete = false;
+    ed.pendingAction = null;
+    if (ed.dirty || !err.data.current) {
+      ed.dirty = true;
+      ed.conflict = err.data;
+      renderEditorForm();
+      $('editor-file-conflict')?.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      loadCardIntoEditor(ed.kind, err.data.current, { enterEditor: false, rawMode: ed.rawMode });
+      showToast(uiT('editor.reviewChanges'), true);
+    }
+  }
+  void fetchBootstrap({ silent: true });
+}
+
 function renderEditorForm() {
   const ed = state.editor;
+  renderCardConflict();
   const isChar = ed.kind === 'character';
 
   const kindTag = $('editor-kind-tag');
@@ -4413,6 +4469,7 @@ async function handleRestoreBackup() {
     const res = await postApi('/api/cards/restore', {
       kind: ed.kind,
       id: ed.id,
+      expectedRevision: ed.revision,
       fileName,
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
@@ -4428,7 +4485,8 @@ async function handleRestoreBackup() {
     if (state.history === history) closeHistoryModal();
     showToast(uiT('history.restoredToast'));
   } catch (err) {
-    showToast(err?.message || uiT('error.requestFailed', { status: 500 }), true);
+    if (err?.data?.code === 'ERR_CARD_CHANGED' && state.history === history) closeHistoryModal();
+    handleCardWriteError(ed, err);
   } finally {
     history.restoring = false;
     if (state.history === history) renderHistoryModal();
@@ -6710,9 +6768,13 @@ function extractRawFrontmatterName(rawMarkdown) {
   return String(val || '').trim();
 }
 
-async function handleSaveCard() {
+async function handleSaveCard({ replace = null } = {}) {
   const ed = state.editor;
-  if (ed.saving || ed.deleting) return false;
+  if (ed.saving || ed.deleting || ed.cloning) return false;
+  if (ed.conflict && !replace) {
+    $('editor-file-conflict')?.scrollIntoView?.({ block: 'nearest' });
+    return false;
+  }
   try {
     let payload;
     if (ed.rawMode && !ed.isNew) {
@@ -6749,6 +6811,9 @@ async function handleSaveCard() {
       };
     }
 
+    if (!ed.isNew) payload.expectedRevision = replace?.revision || ed.revision;
+    // Resolving a text conflict must not remove a newer avatar on disk.
+    if (replace) payload.meta = { ...payload.meta, avatar: replace.avatar || '' };
     ed.saving = true;
     updateEditorMetrics();
     const editSeq = ed.editSeq;
@@ -6758,7 +6823,11 @@ async function handleSaveCard() {
       if (state.editor === ed) {
         ed.id = res.card.id;
         ed.isNew = false;
+        ed.revision = res.card.revision;
+        ed.conflict = null;
         ed.updatedAt = res.card.updatedAt;
+        ed.avatar = res.card.avatar || '';
+        ed.avatarUrl = res.card.avatarUrl || '';
         if (!ed.rawMode) ed.rawMarkdown = res.card.rawMarkdown;
         renderEditorForm();
       }
@@ -6773,7 +6842,7 @@ async function handleSaveCard() {
     maybeFlushPendingHotReload();
     return true;
   } catch (err) {
-    showToast(err.message, true);
+    handleCardWriteError(ed, err);
     return false;
   } finally {
     ed.saving = false;
@@ -6783,8 +6852,9 @@ async function handleSaveCard() {
 
 async function handleCloneCard() {
   const ed = state.editor;
-  if (ed.isNew || ed.cloning) return;
+  if (ed.isNew || ed.cloning || ed.saving || ed.deleting) return;
   ed.cloning = true;
+  updateEditorMetrics();
   const editSeq = ed.editSeq;
   try {
     let payload;
@@ -6821,7 +6891,7 @@ async function handleCloneCard() {
         body: ed.body,
       };
     }
-    const res = await postApi('/api/cards/save', payload);
+    const res = await postApi('/api/cards/save', { ...payload, copyOf: ed.id });
     if (state.editor === ed && ed.editSeq === editSeq) {
       loadCardIntoEditor(ed.kind, res.card, { enterEditor: true });
     }
@@ -6831,6 +6901,7 @@ async function handleCloneCard() {
     showToast(err.message, true);
   } finally {
     ed.cloning = false;
+    if (state.editor === ed) updateEditorMetrics();
   }
 }
 
@@ -6840,7 +6911,7 @@ async function handleConfirmDeleteCard() {
   const editSeq = ed.editSeq;
   ed.deleting = true;
   try {
-    await postApi('/api/cards/delete', { kind: ed.kind, id: ed.id });
+    await postApi('/api/cards/delete', { kind: ed.kind, id: ed.id, expectedRevision: ed.revision });
     ed.confirmDelete = false;
     await fetchBootstrap({ silent: true });
     if (state.editor === ed && ed.editSeq === editSeq && state.libKind === ed.kind) {
@@ -6852,7 +6923,7 @@ async function handleConfirmDeleteCard() {
     showToast(uiT('toast.cardDeleted'));
     maybeFlushPendingHotReload();
   } catch (err) {
-    showToast(err.message, true);
+    handleCardWriteError(ed, err);
   } finally {
     ed.deleting = false;
   }
@@ -6872,12 +6943,14 @@ async function handleAvatarUpload(file) {
       const res = await postApi('/api/avatar/upload', {
         kind: ed.kind,
         id: ed.id,
+        expectedRevision: ed.revision,
         mimeType: file.type || '',
         base64: dataUrl,
       });
       if (state.editor === ed && !ed.rawMode) {
         ed.avatar = res.fileName;
         ed.avatarUrl = res.url;
+        ed.revision = res.card?.revision;
         ed.updatedAt = res.card?.updatedAt || new Date().toISOString();
         ed.rawMarkdown = res.card?.rawMarkdown || ed.rawMarkdown;
         renderEditorForm();
@@ -6885,7 +6958,7 @@ async function handleAvatarUpload(file) {
       await fetchBootstrap({ silent: true });
       showToast(uiT('toast.avatarUpdated'));
     } catch (err) {
-      showToast(err.message, true);
+      handleCardWriteError(ed, err);
     }
   };
   reader.readAsDataURL(file);
@@ -7499,7 +7572,7 @@ function bindEvents() {
   });
   $('btn-unsaved-discard')?.addEventListener('click', () => {
     const ed = state.editor;
-    if (ed.saving) return;
+    if (ed.saving || ed.cloning) return;
     const nextAction = ed.pendingAction;
     const current = !ed.isNew && getCardsByKind(ed.kind).find((c) => c.id === ed.id);
     if (current) loadCardIntoEditor(ed.kind, current, { enterEditor: false, rawMode: ed.rawMode });
@@ -7524,6 +7597,16 @@ function bindEvents() {
     renderEditorForm();
   });
   $('btn-editor-clone')?.addEventListener('click', () => void handleCloneCard());
+  $('btn-editor-conflict-copy')?.addEventListener('click', () => void handleCloneCard());
+  $('btn-editor-conflict-overwrite')?.addEventListener('click', () => {
+    const replace = state.editor.conflict?.current;
+    if (replace) void handleSaveCard({ replace });
+  });
+  $('btn-editor-conflict-cancel')?.addEventListener('click', () => {
+    state.editor.conflict = null;
+    renderCardConflict();
+    $(state.editor.rawMode ? 'field-card-raw' : 'field-card-body')?.focus();
+  });
   $('btn-editor-delete')?.addEventListener('click', () => {
     if (state.editor.isNew) return;
     state.editor.confirmDelete = !state.editor.confirmDelete;
