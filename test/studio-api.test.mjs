@@ -1442,6 +1442,22 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       /\.market-detail-sticky-bar\s*\{[^}]*position:\s*static;/s,
       'styles.css must ground .market-detail-sticky-bar in normal flow (position: static)',
     );
+    // Regression: .setting-info must not leak horizontal pixel flex-basis into column-stacked .setting-row-col
+    assert.doesNotMatch(
+      css,
+      /(?:^|\n)\.setting-info\s*\{[^}]*flex:\s*[^;]*\d+px/s,
+      'styles.css must not set a pixel flex-basis directly on unscoped .setting-info',
+    );
+    assert.match(
+      css,
+      /\.setting-row\s*>\s*\.setting-info\s*\{[^}]*flex:\s*1\s+1\s+220px;/s,
+      'styles.css must scope horizontal flex: 1 1 220px strictly to .setting-row > .setting-info',
+    );
+    assert.match(
+      css,
+      /\.setting-row-col\s*>\s*\.setting-info\s*\{[^}]*flex:\s*0\s+0\s+auto;/s,
+      'styles.css must keep .setting-row-col > .setting-info at flex: 0 0 auto',
+    );
   });
 
   it('serves classic script (no type="module") and matches real sidecar_sdk HTTP contract end-to-end', async () => {

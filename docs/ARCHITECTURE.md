@@ -31,9 +31,10 @@ agy-soul/
 │   ├── inject.mjs                      # PreInvocation differential injector (<35ms, Fail-Open)
 │   └── reflect-signal.mjs              # Stop non-blocking reflection counter (<20ms, Fail-Open)
 ├── sidecars/soul_studio/
-│   ├── sidecar.json                    # Single UI entrypoint: SIDECAR_UI_ENTRYPOINT_AUX_PANE at `/`
+│   ├── sidecar.json                    # Single UI entrypoint: SIDECAR_UI_ENTRYPOINT_AUX_PANE at `/` (restart_policy: "always")
 │   ├── main.mjs                        # SidecarApp / standalone dev HTTP server, POST /api/*, /api/market/*, sync revision, SSE bridge
 │   ├── host_bridge.mjs                 # Async replacement for SDK's blocking /_sidecar/* routes + EPIPE guard
+│   ├── reload.mjs                      # Runtime build fingerprint (`serverBuildId`) & post-update/install self-reload watcher
 │   ├── cdp_pill_bridge.mjs             # Optional Zero-Enable Ephemeral CDP + loopback HTTP/SSE bridge & pill RPCs
 │   ├── host_pill_script.mjs            # Injected Shadow DOM Composer Pill script (current-chat / draft + update indicator & popover card)
 │   └── web/                            # Zero-bundler Aux Pane UI (index.html, styles.css, app.mjs with trilingual UI_I18N)
@@ -143,6 +144,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
   - **Soul Market**: `/api/market/catalog`, `/api/market/card-detail`, `/api/market/adopt`, `/api/market/import-url` (`preflight` / `import`), plus `GET /api/market/avatar?key=<key>`.
   - **Smart Updates**: `/api/update/status`, `/api/update/check`, `/api/update/apply`, `/api/update/dismiss` (persists `dismissedUpdateVersion`, bumps `stateRevision`, notifies Pill Bridge).
 - **Event-loop & stdio stability**: Call `installAsyncHostRoutes(app)` right after `app.run()` (replaces synchronous `execFileSync('agentapi', ...)` `/_sidecar/*` handlers) and `installEpipeGuard()` at startup.
+- **Self-reload watcher & draft-safe auto-reload (`reload.mjs`, `sidecar.json`)**: Outside `.git` checkouts, `startSelfReloadWatcher()` polls installed runtime files with a settle window (pausing while `.update-in-progress` is held by `applyUpdate()` / `installCopy()`) and triggers a clean exit under `restart_policy: "always"` so Antigravity hot-restarts the sidecar. `/api/bootstrap` and `/api/sync/status` emit a per-boot `serverBuildId` so the Aux Pane reconnect-polls and auto-reloads seamlessly, deferring with a persistent toast whenever unsaved card, pair, or journal drafts exist.
 
 ### 4.3 Two-Way Live Sync & Frontend Guards (`web/app.mjs`)
 - Backend tracks monotonic `stateRevision`, external file `mtime` fingerprints, and a per-conversation `workspaceByConv` LRU cache exposed via `POST /api/sync/status`.
@@ -175,5 +177,5 @@ Default language is `'en'` (zero CJK/kana leakage), with a native header languag
 - **Pure-copy only**: `scripts/install.mjs` installs via pure copy (`--copy`, default) and migrates legacy symlinks/junctions safely without touching their targets or user data.
 - **Trilingual multi-version summaries (`releases.json`)**: When an upstream update is detected, `core/updater.mjs` fetches the source-only root `releases.json` via `jsDelivr` → `GitHub Raw` (4s timeout, 256KiB cap, Fail-Open fallback to GitHub Release body highlights, cached in `updates/releases-cache.json`). `summarizeVersionSpan()` aggregates all versions in `(currentVersion, latestVersion]` into up to 4 headline highlights plus collapsible per-version details, respecting `settings.dismissedUpdateVersion` across both Aux Pane and Composer Pill.
 - **Git checkout protection**: Auto-updater refuses to overwrite a `.git` checkout (`ERR_DEV_GIT_REPO`) or legacy symlink (`ERR_SYMLINK_INSTALL`).
-- **Windows lock safety**: `syncDirectoryLockSafe()` updates files in-place without renaming or deleting active directory handles (like `sidecars/soul_studio/` while the sidecar is running). Locked files are retired to `*.old.<ts>` and swept on next startup; a crash-recovery journal enables forward completion or rollback; `tar` runs with relative paths and `cwd: workDir` to avoid Windows drive-letter misparsing.
+- **Windows lock safety**: `syncDirectoryLockSafe()` updates files in-place without renaming or deleting active directory handles (like `sidecars/soul_studio/` while the sidecar is running), holding `.update-in-progress` across batch replacement to coordinate clean post-update sidecar hot-restart. Locked files are retired to `*.old.<ts>` and swept on next startup; a crash-recovery journal enables forward completion or rollback; `tar` runs with relative paths and `cwd: workDir` to avoid Windows drive-letter misparsing.
 - **Scoped install preservation**: `applyUpdate()` preserves the installed `plugin.json.name` and rewrites `SKILL.md` links when updating a scoped install.

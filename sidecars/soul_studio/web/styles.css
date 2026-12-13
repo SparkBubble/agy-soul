@@ -3406,7 +3406,14 @@ button:disabled,
 
 .setting-info {
   min-width: 0;
+}
+
+.setting-row > .setting-info {
   flex: 1 1 220px;
+}
+
+.setting-row-col > .setting-info {
+  flex: 0 0 auto;
 }
 
 .setting-title {

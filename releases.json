@@ -9,19 +9,19 @@
         "en": [
           "Launched zero-server Soul Market (SparkBubble/agy-soul-cards) with trilingual filtering, likes sorting, one-click adoption, conflict protection, and GitHub URL preflight import",
           "Redesigned Soul Studio in Quiet Luxury style with Japanese UI, Ghost Writing Guide, Avatar Ambient Aura, backup rollback, Market export bundles, and Soul Volume Meter",
-          "Upgraded smart update alerts with a Composer Pill indicator light, Popover prompt card, full-width trilingual banner, and multi-version summaries",
+          "Upgraded smart updates with a Composer Pill light, Popover card, trilingual banner, multi-version summaries, and seamless post-update hot-restart & auto-reload",
           "Hardened memory CLI with --conv active-pair auto-resolution, resolve command, mismatch guard, and <character_persona id=\"...\"> prompt tags"
         ],
         "zh-CN": [
           "上线零服务器「人格集市」（SparkBubble/agy-soul-cards），支持三语筛选、点赞排序、一键领养、魔改冲突保护与 GitHub URL 预检导入",
           "以 Quiet Luxury 视觉全面翻新 Soul Studio：新增日语界面、空态暗色写作引导、头像氛围微光、历史回滚、集市投稿导出与灵魂体量仪",
-          "升级智能更新提醒：新增底部胶囊指示灯、Popover 更新询问卡、面板顶部通栏三语横幅与跨多版本聚合摘要",
+          "升级智能更新体验：新增底部胶囊指示灯、Popover 更新卡、通栏三语横幅、跨版本聚合摘要与更新后无缝热重启及草稿安全自动刷新",
           "加固记忆 CLI：新增 --conv 当前会话自动解析、resolve 查询命令、错配防误写守卫与 <character_persona id=\"...\"> 精确卡 ID 注入"
         ],
         "ja": [
           "サーバーレス「人格マーケット (Soul Market)」（SparkBubble/agy-soul-cards）を公開：3言語フィルタ、いいね順ソート、ワンクリック導入、改変保護、GitHub URL 事前検証インポートに対応",
           "Soul Studio を Quiet Luxury 調に全面刷新：日本語 UI、空状態ゴースト執筆ガイド、アバターアンビエント光彩、履歴ロールバック、投稿バンドル出力、ソウルボリュームメーターを搭載",
-          "スマート更新通知を強化：コンポーザーピルの通知ランプ、ポップオーバー更新カード、全面3言語バナー、複数バージョン横断サマリーを追加",
+          "スマート更新を強化：コンポーザーピル通知ランプ、ポップオーバー更新カード、全面3言語バナー、複数バージョン横断サマリー、更新後のシームレスなホットリスタート＆自動再読み込みに対応",
           "記憶 CLI を強化：--conv によるアクティブペア自動解決、resolve コマンド、不一致ガード、<character_persona id=\"...\"> タグ注入を実装"
         ]
       }
