@@ -2681,6 +2681,21 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     });
     assert.equal(syncRes.json.hasPendingDraft, true);
 
+    // Returning to a used conversation or handling a late RPC for a previous
+    // draft must not consume the current selection.
+    writeRuntime('old-chat', { active: true, userTurnCount: 4, workspacePath: ws }, { dataDir });
+    for (const params of [
+      { conversationId: 'old-chat' },
+      { conversationId: 'stale-event', expectedToken: 'expired-draft' },
+    ]) {
+      const ignored = await studio.inject({
+        method: 'POST', url: '/api/draft/claim', headers, body: { ...params, workspacePath: ws },
+      });
+      assert.equal(ignored.json.claimed, false);
+      assert.equal(ignored.json.pendingDraft.token, setRes.json.pendingDraft.token);
+      assert.equal(ignored.json.bindings.conversations[params.conversationId], undefined);
+    }
+
     // 2. Claim draft into a new conversation
     const claimRes = await studio.inject({
       method: 'POST',

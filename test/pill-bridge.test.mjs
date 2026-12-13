@@ -1504,7 +1504,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.equal(fakeWin.__AGY_SOUL_PILL_CLEANUP__, undefined);
   });
 
-  it('operates in new-chat draft mode when conversationId is empty and auto-claims on "" -> newConvId', async () => {
+  it('operates in new-chat draft mode when conversationId is empty and auto-claims on "" -> newConvId', async (t) => {
     let pendingDraft = null;
     const dom = createSyntheticHubDom({
       pathname: '/',
@@ -1657,6 +1657,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     body.appendChild(convView);
 
     // Expose route popstate listener so we can simulate '' -> newConvId transition
+    t.after(() => fakeWin.__AGY_SOUL_PILL_CLEANUP__?.());
     const winListeners = new Map();
     fakeWin.addEventListener = (ev, fn) => {
       if (!winListeners.has(ev)) winListeners.set(ev, new Set());
@@ -1711,7 +1712,21 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     const claimCall = rpcCalls.find((c) => c.body.action === 'draft.claim');
     assert.ok(claimCall, 'Expected automatic draft.claim RPC on "" -> newConvId transition');
     assert.equal(claimCall.body.payload.conversationId, newConvId);
+    assert.equal(claimCall.body.payload.expectedToken, 'draft_fav456');
     assert.ok(pillBtn.textContent.includes('露娜'));
+
+    // A blank pane can also transition back to an existing chat without sending.
+    pendingDraft = { token: 'another-draft', workspacePath: '/tmp/ws-new', characterId: 'luna' };
+    convView.setAttribute('data-cascade-id', '');
+    fakeWin.location.pathname = '/';
+    for (const fn of winListeners.get('popstate') || []) fn();
+    await new Promise((r) => setTimeout(r, 180));
+    convView.setAttribute('data-cascade-id', newConvId);
+    fakeWin.location.pathname = `/c/${newConvId}`;
+    for (const fn of winListeners.get('popstate') || []) fn();
+    await new Promise((r) => setTimeout(r, 180));
+    assert.equal(rpcCalls.filter((c) => c.body.action === 'draft.claim').length, 1);
+    assert.equal(pendingDraft?.token, 'another-draft');
 
     fakeWin.__AGY_SOUL_PILL_CLEANUP__();
   });

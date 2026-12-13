@@ -1086,19 +1086,20 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       });
   }
 
-  function claimDraftForEntry(entry, newConvId, workspacePath) {
+  function claimDraftForEntry(entry, newConvId, draft) {
     if (destroyed || !entry || !newConvId) return Promise.resolve(null);
-    var token = (lastPendingDraft && lastPendingDraft.token) || '';
+    var token = (draft && draft.token) || '';
+    if (!token) return fetchEntryState(entry, true);
     var claimKey = newConvId + '::' + token;
     if (claimingDraftKey === claimKey) return Promise.resolve(null);
     claimingDraftKey = claimKey;
     var seq = (entry.reqSeq || 0) + 1;
     entry.reqSeq = seq;
     entry.loading = true;
-    var ws = workspacePath || (lastPendingDraft && lastPendingDraft.workspacePath) || '';
     return callRpc('draft.claim', {
       conversationId: newConvId,
-      workspacePath: ws,
+      workspacePath: draft.workspacePath || '',
+      expectedToken: token,
     })
       .then(function (data) {
         if (claimingDraftKey === claimKey) claimingDraftKey = '';
@@ -2617,8 +2618,9 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     } else if (hadEmptyConvPane && lastPendingDraft && !knownConvIds.has(convId)) {
       hadEmptyConvPane = false;
       knownConvIds.add(convId);
-      claimDraftForEntry(entry, convId, lastPendingDraft.workspacePath || '');
+      claimDraftForEntry(entry, convId, lastPendingDraft);
     } else {
+      hadEmptyConvPane = false;
       knownConvIds.add(convId);
       fetchEntryState(entry, false);
     }
@@ -2658,15 +2660,12 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
           if (!nextConvId) {
             hadEmptyConvPane = true;
             fetchEntryState(entry, true);
-          } else if (!prevConvId && (lastPendingDraft || extractValidPendingDraft(prevSnap))) {
+          } else if (!prevConvId && !knownConvIds.has(nextConvId) && (lastPendingDraft || extractValidPendingDraft(prevSnap))) {
             hadEmptyConvPane = false;
             knownConvIds.add(nextConvId);
-            var wsForClaim =
-              (lastPendingDraft && lastPendingDraft.workspacePath) ||
-              (prevSnap && prevSnap.workspacePath) ||
-              '';
-            claimDraftForEntry(entry, nextConvId, wsForClaim);
+            claimDraftForEntry(entry, nextConvId, lastPendingDraft || extractValidPendingDraft(prevSnap));
           } else {
+            hadEmptyConvPane = false;
             knownConvIds.add(nextConvId);
             fetchEntryState(entry, true);
           }

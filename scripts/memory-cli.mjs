@@ -228,16 +228,15 @@ export function resolveConversationMemoryState({
   let mode = resolved.mode || 'companion';
   let source = resolved.source || 'none';
 
-  // Fallback to hook-recorded runtime IDs when bindings did not resolve an active persona
-  // (e.g. a pendingDraft claimed by hook before materialization, or missing workspace flag
-  // when runtime only recorded card IDs), without overriding an explicit conversation vanilla clear.
-  const explicitConvCleared =
-    hasExplicitConvBinding && resolved.source === 'conversation' && !resolved.active;
-
+  // Only legacy ID-only records lack a resolved fingerprint. A normal runtime
+  // snapshot describes the previous injection and can outlive a cleared binding.
   if (
     !active &&
     !paused &&
-    !explicitConvCleared &&
+    !hasExplicitConvBinding &&
+    resolved.source === 'none' &&
+    !runtime?.hash &&
+    !workspacePath &&
     runtime?.active &&
     (runtime.characterId || runtime.userId)
   ) {

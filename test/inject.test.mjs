@@ -1268,6 +1268,20 @@ describe('hooks/inject', () => {
     assert.deepEqual(steady237, {});
   });
 
+  it('does not claim the next blank chat draft for an older vanilla conversation or a tool loop', () => {
+    const { draft } = setPendingDraft({ patch: { characterId: 'sora' }, workspacePath: '/ws/proj' }, storeOpts);
+    for (const [conversationId, invocationNum, initialNumSteps] of [
+      ['existing', 0, 12], ['loop', 1, 1], ['second-turn', 0, 2],
+    ]) {
+      assert.deepEqual(invoke({ conversationId, cwd: '/ws/proj', invocationNum, initialNumSteps }), {});
+      assert.equal(fs.existsSync(runtimeFilePath(conversationId)), false);
+    }
+    assert.equal(readBindings(storeOpts).pendingDraft.token, draft.token);
+    const first = invoke({ conversationId: 'new', cwd: '/ws/proj', invocationNum: 0, initialNumSteps: 1 });
+    assert.match(first.injectSteps[0].systemMessage.systemMessage, /<character_persona id="sora"/);
+    assert.equal(readRuntime('new', storeOpts).claimedDraftToken, draft.token);
+  });
+
   it('applies pendingDraft race-safely for new chats (read-only on bindings.json, prevents reuse & honors workspace/TTL/vanilla)', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const t0 = '2026-12-01T10:00:00.000Z';

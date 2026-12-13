@@ -1487,12 +1487,12 @@ export function clearPendingDraft(opts = {}) {
  * Atomically promote a matching valid `pendingDraft` into `bindings.conversations[conversationId]`
  * with `claimedDraftToken`, and clear `bindings.pendingDraft`.
  *
- * @param {{ conversationId: string, workspacePath?: string, allowOverwrite?: boolean, now?: Date | string | number }} [params]
+ * @param {{ conversationId: string, workspacePath?: string, expectedToken?: string, allowOverwrite?: boolean, now?: Date | string | number }} [params]
  * @param {object} [opts]
  * @returns {{ claimed: boolean, draft: object | null, bindings: object }}
  */
 export function claimPendingDraft(
-  { conversationId, workspacePath = '', allowOverwrite = false, now } = {},
+  { conversationId, workspacePath = '', expectedToken = '', allowOverwrite = false, now } = {},
   opts = {},
 ) {
   const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
@@ -1504,7 +1504,7 @@ export function claimPendingDraft(
   const draft = bindings.pendingDraft;
   const nowMs = coerceTimestampMs(now);
 
-  if (!draft) {
+  if (!draft || (expectedToken && expectedToken !== draft.token)) {
     return { claimed: false, draft: null, bindings };
   }
 
@@ -1535,8 +1535,12 @@ export function claimPendingDraft(
         Object.prototype.hasOwnProperty.call(existingConv, 'userId') ||
         Object.prototype.hasOwnProperty.call(existingConv, 'mode')),
   );
-  if (hasExplicitPersona && !allowOverwrite) {
-    return { claimed: false, draft: null, bindings };
+  if (!allowOverwrite) {
+    const runtime = readRuntime(convId, opts);
+    const alreadyUsed = runtime.userTurnCount > 0 || runtime.active || runtime.lastStepCount > 1;
+    if (hasExplicitPersona || (alreadyUsed && runtime.claimedDraftToken !== draft.token)) {
+      return { claimed: false, draft: null, bindings };
+    }
   }
 
   const nowIso = new Date(nowMs).toISOString();

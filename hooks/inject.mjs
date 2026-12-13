@@ -564,6 +564,11 @@ export function runPreInvocation(payload, options = {}) {
         if (runtime.claimedDraftToken && runtime.claimedDraftToken === pendingDraft.token) {
           draftOverride = pendingDraft;
         } else if (
+          // Vanilla chats have no runtime file. An empty hash alone cannot
+          // distinguish an older conversation from the first user message.
+          isNewUserTurn &&
+          (!Number.isFinite(initialNumSteps) || initialNumSteps <= 1) &&
+          runtime.userTurnCount === 0 &&
           runtime.hash === '' &&
           !runtime.claimedDraftToken &&
           isPendingDraftValid(pendingDraft, { workspacePath, now: nowDate })

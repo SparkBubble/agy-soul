@@ -701,7 +701,7 @@ export function createStudioController(opts = {}) {
     ) {
       try {
         const claimedRes = claimPendingDraft(
-          { conversationId: convId, workspacePath: effWorkspacePath },
+          { conversationId: convId, workspacePath: effWorkspacePath, expectedToken: runtime.claimedDraftToken },
           storeOpts,
         );
         if (claimedRes?.bindings) {
@@ -1180,6 +1180,7 @@ export function createStudioController(opts = {}) {
           {
             conversationId: convId,
             workspacePath: effWs,
+            expectedToken: body?.expectedToken,
             allowOverwrite: Boolean(body?.allowOverwrite),
           },
           storeOpts,

@@ -287,6 +287,25 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
     assert.equal(rtFallbackRes.pairKey, 'char-61442dd4__user-active');
   });
 
+  it('never revives the last injected pair after clearing a global or workspace binding', async () => {
+    const pair = { characterId: 'char-legacy', userId: 'user-legacy' };
+    const workspacePath = path.join(tmpRoot, 'ws');
+    for (const scope of ['global', 'workspace']) {
+      const id = `previous-${scope}`;
+      const context = scope === 'workspace' ? { workspacePath } : {};
+      setBindingScope({ scope, ...context, patch: pair }, storeOpts);
+      writeRuntime(id, { ...pair, ...context, active: true, hash: 'previous-injection' }, storeOpts);
+      setBindingScope({ scope, ...context, patch: { characterId: null, userId: null } }, storeOpts);
+      const current = JSON.parse((await execInProc(['resolve', '--conv', id, '--json'])).stdout);
+      assert.equal(current.active, false);
+      await assert.rejects(
+        () => execInProc(['add-journal', '--conv', id, '--content', 'Must not be stored']),
+        { code: 'ERR_CONVERSATION_INACTIVE' },
+      );
+    }
+    assert.deepEqual(listJournalEntries(pair.characterId, pair.userId, storeOpts), []);
+  });
+
   it('auto-resolves active pair across add-journal, set-core, set-shared, list, pin, and delete-journal using --conv alone and matches Soul Studio getMemoryBundle', async () => {
     const convId = 'conv-auto-full';
     setBindingScope(
