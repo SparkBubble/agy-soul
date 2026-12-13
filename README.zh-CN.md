@@ -321,7 +321,7 @@ rm -rf "$TMP"
 
 ---
 
-## 常见问题（FAQ）
+## 常见问题与故障排查（FAQ）
 
 <details>
 <summary><strong>Q1：为什么全新安装 v1.0.0 后卡片库默认是空的，没有示例卡？</strong></summary>
@@ -363,6 +363,33 @@ Antigravity 会在启用插件时常驻运行 Sidecar 进程。若通过半屏 S
 <summary><strong>Q7：卸载或升级插件会丢失我的角色卡、头像、备份和日记吗？</strong></summary>
 
 绝不会。所有用户数据统一存储在插件安装目录之外的 `~/.gemini/config/agy-soul/`（或 `AGY_SOUL_DATA_DIR` 指定的目录），无论是升级覆盖还是 `node scripts/install.mjs --uninstall`，都不会触碰你的个人数据。
+</details>
+
+<details>
+<summary><strong>Q8（Windows 故障排查）：中文/非 ASCII 用户名下 Sidecar 启动失败，报错 <code>'ELECTRON_RUN_AS_NODE' is not recognized</code></strong></summary>
+
+这是 Google Antigravity 宿主本身在 Windows 非 ASCII 用户名下的上游缺陷（详见 [Issue #2](https://github.com/SparkBubble/agy-soul/issues/2)，感谢 `@RasakiSSS` 提供排查与解法）。Antigravity 生成的 `%APPDATA%\Antigravity\bin\agy-node.cmd` 使用 Unix 换行符（LF）并硬编码了 UTF-8 中文绝对路径，触发 Windows `cmd.exe` 解析多字节 `.cmd` 脚本时的偏移错位，导致 `set ` 被截断并报路径语法错误。
+
+**临时解法（PowerShell 一键修复）**：将路径替换为纯 ASCII 环境变量 `%LOCALAPPDATA%`、改用 **ASCII + CRLF** 重写，并加上只读属性以防宿主下次启动覆写还原：
+
+```powershell
+$cmdPath = "$env:APPDATA\Antigravity\bin\agy-node.cmd"
+$exePath = if (Test-Path "$env:LOCALAPPDATA\Programs\antigravity\Antigravity.exe") {
+    '%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe'
+} else {
+    '%ProgramFiles%\Antigravity\Antigravity.exe'
+}
+
+if (Test-Path $cmdPath) { attrib -R $cmdPath }
+$content = "@echo off`r`nset ELECTRON_RUN_AS_NODE=1`r`n`"$exePath`" %*`r`n"
+[System.IO.File]::WriteAllText($cmdPath, $content, [System.Text.Encoding]::ASCII)
+attrib +R $cmdPath
+
+# 验证：正常应输出 Node.js 版本号
+& $cmdPath -v
+```
+
+确认 `& $cmdPath -v` 正常输出版本号后，重启 Antigravity（或重新启用 `agy-soul`）即可。若后续 Antigravity 更新并变更了安装路径，请先取消该文件的只读属性（`attrib -R "$env:APPDATA\Antigravity\bin\agy-node.cmd"`）后再重新执行。
 </details>
 
 ---

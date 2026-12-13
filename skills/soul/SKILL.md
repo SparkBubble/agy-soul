@@ -120,32 +120,43 @@ updatedAt: "2026-11-29T00:00:00.000Z"
 
 ### 4.2 零依赖 CLI 用法（插件目录 `scripts/memory-cli.mjs`）
 
+**强约束 — 优先传 `--conv <conversationId>` 自动解析，严禁猜测旧卡片 ID**：
+
+1. **优先让 CLI 按当前会话自动解析**：调用 `add-journal`、`set-core`、`set-shared`、`list`、`pin`、`delete-journal` 时，**直接传入 `--conv <conversationId>` 并省略 `--char` / `--user`**，`memory-cli.mjs` 会只读查询当前会话实时生效的绑定（与 Soul Studio「记忆手账」和注入 Hook 严格一致）。
+2. **需要提前确认 ID 时先调用 `resolve`**：运行 `node scripts/memory-cli.mjs resolve --conv <conversationId> --json` 即可查看精确的 `characterId`、`userId` 与 `pairKey`（当前注入的 `<character_persona id="...">` 与 `<user_persona id="...">` 标签也携带精确卡 ID）。
+3. **内置防误写守卫与写入后核验**：若同时手传 `--char`/`--user` 且与当前会话激活组合不一致，CLI 会直接报错 `ERR_PAIR_MISMATCH` 拒绝写入（除非显式 `--force`）；若会话处于暂停/原版无卡状态，CLI 会报错 `ERR_CONVERSATION_INACTIVE` / `ERR_UNRESOLVED_PAIR`，此时应明确向用户确认而非猜测。**每次写入后务必核对命令返回的 `characterId`、`userId` 与 `pairKey`（建议附带 `--json`）**，确保日记准确落盘到当前激活组合。
+
 ```bash
-# 追加一条第一人称角色日记（单行）
+# 0. 可选：先只读解析当前会话实时生效的角色卡 / 用户卡 ID 与 pairKey
+node scripts/memory-cli.mjs resolve --conv "<conversationId>" [--workspace "<path>"] --json
+
+# 1. 追加一条第一人称角色日记（推荐：仅传 --conv 自动解析当前绑定，省略 --char/--user）
 node scripts/memory-cli.mjs add-journal \
-  --char <characterId> --user <userId> \
+  --conv "<conversationId>" \
   --content "今天和搭档一起梳理完了核心模块的边界设计，交流非常顺畅。下次开工前记得同步核对测试清单。" \
-  --tags "约定,复盘" --conv <conversationId> [--pinned]
+  --tags "约定,复盘" [--pinned] --json
 
 # 多行日记可通过标准输入安全写入（避免引号转义问题）
 node scripts/memory-cli.mjs add-journal \
-  --char <characterId> --user <userId> --tags "里程碑" --stdin <<'EOF'
+  --conv "<conversationId>" --tags "里程碑" --stdin --json <<'EOF'
 第一人称多行日记内容……
 EOF
 
-# 更新或追加核心印象（角色 × 用户隔离）
-node scripts/memory-cli.mjs set-core --char <characterId> --user <userId> --append "约定了每周复盘一次架构设计。"
+# 2. 更新或追加核心印象（角色 × 用户隔离）
+node scripts/memory-cli.mjs set-core --conv "<conversationId>" --append "约定了每周复盘一次架构设计。" --json
 
-# 更新或追加跨角色共享的用户基础事实
-node scripts/memory-cli.mjs set-shared --user <userId> --append "偏爱零依赖、极简清晰的工程实现。"
+# 3. 更新或追加跨角色共享的用户基础事实
+node scripts/memory-cli.mjs set-shared --conv "<conversationId>" --append "偏爱零依赖、极简清晰的工程实现。" --json
 
-# 查看当前记忆概览或按标签筛选日记
-node scripts/memory-cli.mjs list --char <characterId> --user <userId> [--tag <tag>] [--json]
+# 4. 查看当前会话对应记忆概览或按标签筛选日记
+node scripts/memory-cli.mjs list --conv "<conversationId>" [--tag <tag>] [--json]
 
-# 置顶 / 取消置顶 / 删除指定日记条目
-node scripts/memory-cli.mjs pin --char <characterId> --user <userId> --id <entryId> [--unpin]
-node scripts/memory-cli.mjs delete-journal --char <characterId> --user <userId> --id <entryId>
+# 5. 置顶 / 取消置顶 / 删除指定日记条目
+node scripts/memory-cli.mjs pin --conv "<conversationId>" --id <entryId> [--unpin] --json
+node scripts/memory-cli.mjs delete-journal --conv "<conversationId>" --id <entryId> --json
 ```
 
-记录完成后，自然以角色口吻简短回应，并可附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 方便用户在「记忆手账」标签中随时翻阅、置顶或编辑。
+> 如确需跨组合写入其他历史卡片，可显式传入 `--char <characterId> --user <userId>`（若同时带有 `--conv` 且与当前激活组合不同，需显式追加 `--force`）。
+
+记录并核验返回的 `characterId` / `userId` 无误后，自然以角色口吻简短回应，并可附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 方便用户在「记忆手账」标签中随时翻阅、置顶或编辑。
 <!-- PHASE2_MEMORY_SECTION_END -->

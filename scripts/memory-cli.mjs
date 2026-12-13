@@ -8,11 +8,13 @@ import {
   getMemoryBundle,
   getPairCoreMemory,
   getSharedMemory,
-  listJournalEntries,
   savePairCoreMemory,
   saveSharedMemory,
   togglePinJournalEntry,
 } from '../core/memory.mjs';
+import { getPaths, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
+import { resolveEffectiveConfig } from '../core/resolver.mjs';
+import { getCard, listCards, readBindings, readRuntime, readSettings } from '../core/store.mjs';
 
 const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
 
@@ -20,24 +22,40 @@ const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
   node scripts/memory-cli.mjs <command> [options]
 
 子命令:
+  resolve         解析当前会话实时生效的角色卡/用户卡绑定与记忆存储键（只读）
+                  --conv <conversationId> [--workspace <path>] [--json]
+
   add-journal     为「角色 × 用户」追加一条第一人称角色日记
-                  --char <id> --user <id> (--content <text> | --stdin)
-                  [--tags "a,b"] [--pinned] [--date YYYY-MM-DD] [--conv <id>]
+                  (--conv <conversationId> [--workspace <path>] | --char <id> --user <id>)
+                  (--content <text> | --stdin)
+                  [--tags "a,b"] [--pinned] [--date YYYY-MM-DD] [--force]
 
   set-shared      覆盖或追加跨角色共享的用户基础事实 (memories/shared/<userId>.md)
-                  --user <id> (--content <text> | --append <text> | --stdin)
+                  (--conv <conversationId> [--workspace <path>] | --user <id>)
+                  (--content <text> | --append <text> | --stdin) [--force]
 
   set-core        覆盖或追加「角色 × 用户」核心印象 (memories/pairs/<char>__<user>/core.md)
-                  --char <id> --user <id> (--content <text> | --append <text> | --stdin)
+                  (--conv <conversationId> [--workspace <path>] | --char <id> --user <id>)
+                  (--content <text> | --append <text> | --stdin) [--force]
 
   list            查看记忆概览与角色日记列表
-                  --char <id> --user <id> [--tag <tag>] [--json]
+                  (--conv <conversationId> [--workspace <path>] | [--char <id>] --user <id>)
+                  [--tag <tag>] [--force] [--json]
 
   pin             置顶或取消置顶指定日记条目
-                  --char <id> --user <id> --id <entryId> [--unpin]
+                  (--conv <conversationId> [--workspace <path>] | --char <id> --user <id>)
+                  --id <entryId> [--unpin] [--force]
 
   delete-journal  删除指定日记条目
-                  --char <id> --user <id> --id <entryId>
+                  (--conv <conversationId> [--workspace <path>] | --char <id> --user <id>)
+                  --id <entryId> [--force]
+
+安全解析与校验:
+  --conv <id>       推荐：自动从当前会话的有效绑定解析 characterId 与 userId；
+                    若同时传入 --char / --user 且与当前会话激活绑定不一致，将返回
+                    ERR_PAIR_MISMATCH 拒绝写入（防止误写入旧组合目录）。
+  --workspace <p>   可选：配合 --conv 指定项目路径（默认自动读取 runtime.workspacePath）
+  --force           显式跳过绑定一致性校验与本地卡片存在性校验（仅在有意跨组合操作时使用）
 
 通用选项:
   --data-dir <dir>  覆盖数据目录（默认读取 AGY_SOUL_DATA_DIR 或 ~/.gemini/config/agy-soul）
@@ -45,7 +63,13 @@ const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
   --help, -h        显示本帮助信息
 `;
 
-const BOOLEAN_FLAGS = new Set(['pinned', 'unpin', 'stdin', 'json', 'help']);
+const BOOLEAN_FLAGS = new Set(['pinned', 'unpin', 'stdin', 'json', 'help', 'force']);
+
+function createCliError(code, message) {
+  const err = new Error(code ? `${code}: ${message}` : message);
+  if (code) err.code = code;
+  return err;
+}
 
 export function parseCliArgs(argv) {
   const positionals = [];
@@ -118,12 +142,311 @@ function requireFlag(flags, name, label) {
   return val.trim();
 }
 
+function getWorkspaceFlag(flags) {
+  if (typeof flags.workspace === 'string' && flags.workspace.trim()) {
+    return flags.workspace.trim();
+  }
+  if (typeof flags.ws === 'string' && flags.ws.trim()) {
+    return flags.ws.trim();
+  }
+  return '';
+}
+
 function mergeAppendedText(existing, addition) {
   const prev = typeof existing === 'string' ? existing.trimEnd() : '';
   const next = typeof addition === 'string' ? addition.trim() : '';
   if (!next) return existing ?? '';
   if (!prev) return `${next}\n`;
   return `${prev}\n\n${next}\n`;
+}
+
+/**
+ * Resolve the effective persona binding and exact memory storage keys for a conversation.
+ * Strictly read-only (Single-Writer safe: never writes runtime/, bindings.json, or settings.json).
+ *
+ * Note: `core/memory.mjs`, `hooks/inject.mjs`, and Soul Studio's Memory Journal tab all key
+ * pair memories (`memories/pairs/<characterId>__<userId>/`) on raw valid `(characterId, userId)`
+ * without a character-only sentinel, so `memoryUserId` is `null` when no user card is active.
+ *
+ * @param {{ conversationId?: string, workspacePath?: string, opts?: object }} [params]
+ */
+export function resolveConversationMemoryState({
+  conversationId = '',
+  workspacePath: workspaceFlag = '',
+  opts = {},
+} = {}) {
+  const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
+  const bindings = readBindings(opts);
+  const settings = readSettings(opts);
+  const runtime = convId ? readRuntime(convId, opts) : null;
+
+  const rawWs =
+    typeof workspaceFlag === 'string' && workspaceFlag.trim()
+      ? workspaceFlag.trim()
+      : runtime?.workspacePath || '';
+  const workspacePath = rawWs ? normalizeWorkspacePath(rawWs) : '';
+
+  const explicitConvScope = convId ? bindings?.conversations?.[convId] ?? null : null;
+  const hasExplicitConvBinding = Boolean(explicitConvScope && typeof explicitConvScope === 'object');
+
+  // Mirror hooks/inject.mjs: if this conversation claimed pendingDraft in runtime before
+  // Sidecar materialized it into bindings.conversations, honor that draft override.
+  let draftOverride = null;
+  const pendingDraft = bindings?.pendingDraft;
+  if (
+    !hasExplicitConvBinding &&
+    pendingDraft &&
+    typeof pendingDraft === 'object' &&
+    typeof pendingDraft.token === 'string' &&
+    pendingDraft.token &&
+    runtime?.claimedDraftToken &&
+    runtime.claimedDraftToken === pendingDraft.token
+  ) {
+    const alreadyClaimedInBindings = Object.values(bindings?.conversations || {}).some(
+      (entry) => entry && typeof entry === 'object' && entry.claimedDraftToken === pendingDraft.token,
+    );
+    if (!alreadyClaimedInBindings) {
+      draftOverride = pendingDraft;
+    }
+  }
+
+  const resolved = resolveEffectiveConfig({
+    conversationId: convId,
+    workspacePath,
+    bindings,
+    settings,
+    draftOverride,
+    opts,
+  });
+
+  let active = Boolean(resolved.active);
+  const paused = Boolean(resolved.paused);
+  let characterId = resolved.characterId ?? null;
+  let characterName = resolved.character?.name ?? null;
+  let userId = resolved.userId ?? null;
+  let userName = resolved.user?.name ?? null;
+  let mode = resolved.mode || 'companion';
+  let source = resolved.source || 'none';
+
+  // Fallback to hook-recorded runtime IDs when bindings did not resolve an active persona
+  // (e.g. a pendingDraft claimed by hook before materialization, or missing workspace flag
+  // when runtime only recorded card IDs), without overriding an explicit conversation vanilla clear.
+  const explicitConvCleared =
+    hasExplicitConvBinding && resolved.source === 'conversation' && !resolved.active;
+
+  if (
+    !active &&
+    !paused &&
+    !explicitConvCleared &&
+    runtime?.active &&
+    (runtime.characterId || runtime.userId)
+  ) {
+    const charCard =
+      typeof runtime.characterId === 'string' && runtime.characterId
+        ? getCard('character', runtime.characterId, opts)
+        : null;
+    const userCard =
+      typeof runtime.userId === 'string' && runtime.userId
+        ? getCard('user', runtime.userId, opts)
+        : null;
+    if (charCard || userCard) {
+      active = true;
+      characterId = charCard?.id ?? null;
+      characterName = charCard?.name ?? null;
+      userId = userCard?.id ?? null;
+      userName = userCard?.name ?? null;
+      mode = runtime.mode === 'immersive' && charCard ? 'immersive' : 'companion';
+      source = 'runtime';
+    }
+  }
+
+  const memoryUserId = isValidId(userId) ? userId : null;
+  const pairKey =
+    isValidId(characterId) && isValidId(memoryUserId) ? `${characterId}__${memoryUserId}` : null;
+
+  return {
+    conversationId: convId,
+    workspacePath,
+    active,
+    paused,
+    characterId,
+    characterName,
+    userId,
+    memoryUserId,
+    userName,
+    mode,
+    source,
+    pairKey,
+  };
+}
+
+function formatPairSummary(charId, userId) {
+  return `characterId=${charId ?? 'null'}, userId=${userId ?? 'null'}`;
+}
+
+function validateKnownCards({
+  charId = null,
+  userId = null,
+  checkChar = false,
+  checkUser = false,
+  force = false,
+  opts = {},
+}) {
+  if (force) return;
+  const characters = listCards('character', opts);
+  const users = listCards('user', opts);
+  const hasCardLibrary = characters.length > 0 || users.length > 0;
+  if (!hasCardLibrary) return;
+
+  if (checkChar && charId && !getCard('character', charId, opts)) {
+    const available = characters.map((c) => c.id).join(', ') || '(none)';
+    throw createCliError(
+      'ERR_UNKNOWN_CARD',
+      `Character card "${charId}" does not exist. Available character IDs: [${available}]. Omit --char and use --conv <conversationId> to auto-resolve, or pass --force to override.`,
+    );
+  }
+  if (checkUser && userId && !getCard('user', userId, opts)) {
+    const available = users.map((u) => u.id).join(', ') || '(none)';
+    throw createCliError(
+      'ERR_UNKNOWN_CARD',
+      `User card "${userId}" does not exist. Available user IDs: [${available}]. Omit --user and use --conv <conversationId> to auto-resolve, or pass --force to override.`,
+    );
+  }
+}
+
+function resolveMemoryTarget(flags, opts, { kind = 'pair' } = {}) {
+  const convId = typeof flags.conv === 'string' && flags.conv.trim() ? flags.conv.trim() : '';
+  const workspaceFlag = getWorkspaceFlag(flags);
+  const explicitChar = typeof flags.char === 'string' && flags.char.trim() ? flags.char.trim() : '';
+  const explicitUser = typeof flags.user === 'string' && flags.user.trim() ? flags.user.trim() : '';
+  const force = Boolean(flags.force);
+
+  const convState = convId
+    ? resolveConversationMemoryState({ conversationId: convId, workspacePath: workspaceFlag, opts })
+    : null;
+
+  // 1. Mismatch Protection Guard: when --conv is active and explicit --char / --user disagrees
+  if (convState && convState.active && !force) {
+    const charMismatch =
+      kind !== 'shared' && Boolean(explicitChar) && explicitChar !== convState.characterId;
+    const userMismatch = Boolean(explicitUser) && explicitUser !== convState.memoryUserId;
+    if (charMismatch || userMismatch) {
+      const passedDesc =
+        kind === 'shared'
+          ? `userId=${explicitUser}`
+          : formatPairSummary(explicitChar || '(omitted)', explicitUser || '(omitted)');
+      const activeDesc =
+        kind === 'shared'
+          ? `userId=${convState.memoryUserId ?? 'null'}`
+          : formatPairSummary(convState.characterId, convState.memoryUserId);
+      const omitHint =
+        kind === 'shared'
+          ? `Omit --user and let --conv "${convId}" auto-resolve, or pass --force to override intentionally.`
+          : `Omit --char/--user and let --conv "${convId}" auto-resolve, or pass --force to override intentionally.`;
+      throw createCliError(
+        'ERR_PAIR_MISMATCH',
+        `Passed target (${passedDesc}) disagrees with active binding for conversation "${convId}" (${activeDesc}, source=${convState.source}). ${omitHint}`,
+      );
+    }
+  }
+
+  // 2. Shared-memory target resolution (set-shared)
+  if (kind === 'shared') {
+    let userId = explicitUser;
+    let source = convState?.active ? convState.source : 'explicit';
+    if (!userId) {
+      if (!convState) {
+        throw new Error('缺少必填参数 --user（用户卡 ID），或传入 --conv <conversationId> 自动解析');
+      }
+      if (convState.paused || !convState.active) {
+        throw createCliError(
+          'ERR_CONVERSATION_INACTIVE',
+          `Conversation "${convId}" is ${convState.paused ? 'paused (OOC)' : 'inactive (vanilla)'}; cannot auto-resolve active userId. Activate a user card or pass --user <id> explicitly.`,
+        );
+      }
+      if (!convState.memoryUserId) {
+        throw createCliError(
+          'ERR_UNRESOLVED_USER',
+          `Conversation "${convId}" has no active user card (characterId=${convState.characterId ?? 'null'}, userId=null); bind a user card or pass --user <id> explicitly.`,
+        );
+      }
+      userId = convState.memoryUserId;
+      source = convState.source;
+    }
+    validateKnownCards({ userId, checkUser: Boolean(explicitUser), force, opts });
+    return {
+      convId,
+      characterId: null,
+      userId,
+      pairKey: null,
+      source,
+      convState,
+    };
+  }
+
+  // 3. Pair & list target resolution
+  let charId = explicitChar || null;
+  let userId = explicitUser || null;
+  let source = convState?.active ? convState.source : 'explicit';
+
+  if (convState) {
+    if (kind === 'list' && !explicitChar && explicitUser) {
+      // Explicit --user with --conv on list: enrich with active characterId if present.
+      if (convState.active && convState.characterId) {
+        charId = convState.characterId;
+        source = convState.source;
+      }
+    } else if (!charId || !userId) {
+      if (convState.paused || !convState.active) {
+        throw createCliError(
+          'ERR_CONVERSATION_INACTIVE',
+          `Conversation "${convId}" is ${convState.paused ? 'paused (OOC)' : 'inactive (vanilla)'}; cannot auto-resolve active pair. Activate a persona or specify --char and --user explicitly.`,
+        );
+      }
+      if (!charId) charId = convState.characterId;
+      if (!userId) userId = convState.memoryUserId;
+      source = convState.source;
+
+      if (!charId) {
+        throw createCliError(
+          'ERR_UNRESOLVED_PAIR',
+          `Conversation "${convId}" has no active character card (characterId=null, userId=${convState.userId ?? 'null'}); pair memory requires both an active character card and a user card.`,
+        );
+      }
+      if (!userId) {
+        throw createCliError(
+          'ERR_UNRESOLVED_PAIR',
+          `Conversation "${convId}" has active character "${charId}" but no active user card (character-only mode: userId=null). Pair memory (memories/pairs/<char>__<user>/) requires both a character card and a user card in agy-soul.`,
+        );
+      }
+    }
+  } else {
+    if (kind === 'pair' && !charId) {
+      throw new Error('缺少必填参数 --char（角色卡 ID），或传入 --conv <conversationId> 自动解析');
+    }
+    if (!userId) {
+      throw new Error('缺少必填参数 --user（用户卡 ID），或传入 --conv <conversationId> 自动解析');
+    }
+  }
+
+  validateKnownCards({
+    charId,
+    userId,
+    checkChar: Boolean(explicitChar),
+    checkUser: Boolean(explicitUser),
+    force,
+    opts,
+  });
+
+  const pairKey = charId && userId ? `${charId}__${userId}` : null;
+  return {
+    convId,
+    characterId: charId,
+    userId,
+    pairKey,
+    source,
+    convState,
+  };
 }
 
 export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
@@ -135,6 +458,37 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
 
   const opts = flags['data-dir'] ? { dataDir: flags['data-dir'] } : {};
   const asJson = Boolean(flags.json);
+
+  if (command === 'resolve') {
+    const convId = requireFlag(flags, 'conv', '会话 ID');
+    const workspaceFlag = getWorkspaceFlag(flags);
+    const state = resolveConversationMemoryState({
+      conversationId: convId,
+      workspacePath: workspaceFlag,
+      opts,
+    });
+    if (asJson) {
+      return {
+        exitCode: 0,
+        stdout: `${JSON.stringify({ ok: true, command, ...state }, null, 2)}\n`,
+      };
+    }
+    const statusText = state.paused
+      ? 'paused (OOC)'
+      : state.active
+        ? `active (${state.mode}, source: ${state.source})`
+        : `inactive (vanilla, source: ${state.source})`;
+    const lines = [
+      `conversationId: ${state.conversationId}`,
+      `status: ${statusText}`,
+      `workspacePath: ${state.workspacePath || '(none)'}`,
+      `characterId: ${state.characterId ?? '(none)'}${state.characterName ? ` (${state.characterName})` : ''}`,
+      `userId: ${state.userId ?? '(none)'}${state.userName ? ` (${state.userName})` : ''}`,
+      `memoryUserId: ${state.memoryUserId ?? '(none)'}`,
+      `pairKey: ${state.pairKey ?? '(none)'}`,
+    ];
+    return { exitCode: 0, stdout: `${lines.join('\n')}\n` };
+  }
 
   const resolveInputText = async ({ allowAppend = false, allowEmpty = false } = {}) => {
     const useStdin = Boolean(flags.stdin);
@@ -177,83 +531,127 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
   };
 
   if (command === 'add-journal') {
-    const charId = requireFlag(flags, 'char', '角色卡 ID');
-    const userId = requireFlag(flags, 'user', '用户卡 ID');
+    const target = resolveMemoryTarget(flags, opts, { kind: 'pair' });
     const { text } = await resolveInputText({ allowAppend: false, allowEmpty: false });
     const res = addJournalEntry(
-      charId,
-      userId,
+      target.characterId,
+      target.userId,
       {
         content: text,
         date: typeof flags.date === 'string' ? flags.date : undefined,
         pinned: Boolean(flags.pinned),
         tags: typeof flags.tags === 'string' ? flags.tags : [],
-        conv: typeof flags.conv === 'string' ? flags.conv : '',
+        conv: target.convId,
       },
       opts,
     );
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, command, entry: res.entry, count: res.entries.length, updatedAt: res.updatedAt, filePath: res.filePath }, null, 2)}\n`,
+        stdout: `${JSON.stringify(
+          {
+            ok: true,
+            command,
+            characterId: target.characterId,
+            userId: target.userId,
+            pairKey: target.pairKey,
+            source: target.source,
+            entry: res.entry,
+            count: res.entries.length,
+            updatedAt: res.updatedAt,
+            filePath: res.filePath,
+          },
+          null,
+          2,
+        )}\n`,
       };
     }
     const tagSummary = res.entry.tags.length > 0 ? ` [${res.entry.tags.join(', ')}]` : '';
     const pinSummary = res.entry.pinned ? ' 📌已置顶' : '';
     return {
       exitCode: 0,
-      stdout: `已写入角色日记 ${res.entry.id}（${res.entry.date}${pinSummary}）${tagSummary}，当前共 ${res.entries.length} 条。\n`,
+      stdout: `已写入角色日记 ${res.entry.id}（${res.entry.date}${pinSummary}）${tagSummary}，目标：${target.characterId} × ${target.userId}（pairKey: ${target.pairKey}，文件：${res.filePath}），当前共 ${res.entries.length} 条。\n`,
     };
   }
 
   if (command === 'set-shared') {
-    const userId = requireFlag(flags, 'user', '用户卡 ID');
+    const target = resolveMemoryTarget(flags, opts, { kind: 'shared' });
     const { mode, text } = await resolveInputText({ allowAppend: true, allowEmpty: true });
     let finalContent = text;
     if (mode === 'append') {
-      const prev = getSharedMemory(userId, opts);
+      const prev = getSharedMemory(target.userId, opts);
       finalContent = mergeAppendedText(prev.content, text);
     }
-    const res = saveSharedMemory(userId, finalContent, opts);
+    const res = saveSharedMemory(target.userId, finalContent, opts);
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, command, mode, userId: res.userId, charCount: res.content.length, updatedAt: res.updatedAt, filePath: res.filePath }, null, 2)}\n`,
+        stdout: `${JSON.stringify(
+          {
+            ok: true,
+            command,
+            mode,
+            characterId: null,
+            userId: res.userId,
+            pairKey: null,
+            source: target.source,
+            charCount: res.content.length,
+            updatedAt: res.updatedAt,
+            filePath: res.filePath,
+          },
+          null,
+          2,
+        )}\n`,
       };
     }
     const verb = mode === 'append' ? '已追加' : '已更新';
     return {
       exitCode: 0,
-      stdout: `${verb}用户共享基础事实（${userId}，共 ${res.content.length} 字）。\n`,
+      stdout: `${verb}用户共享基础事实（userId: ${res.userId}，文件：${res.filePath}，共 ${res.content.length} 字）。\n`,
     };
   }
 
   if (command === 'set-core') {
-    const charId = requireFlag(flags, 'char', '角色卡 ID');
-    const userId = requireFlag(flags, 'user', '用户卡 ID');
+    const target = resolveMemoryTarget(flags, opts, { kind: 'pair' });
     const { mode, text } = await resolveInputText({ allowAppend: true, allowEmpty: true });
     let finalContent = text;
     if (mode === 'append') {
-      const prev = getPairCoreMemory(charId, userId, opts);
+      const prev = getPairCoreMemory(target.characterId, target.userId, opts);
       finalContent = mergeAppendedText(prev.content, text);
     }
-    const res = savePairCoreMemory(charId, userId, finalContent, opts);
+    const res = savePairCoreMemory(target.characterId, target.userId, finalContent, opts);
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, command, mode, characterId: res.characterId, userId: res.userId, charCount: res.content.length, updatedAt: res.updatedAt, filePath: res.filePath }, null, 2)}\n`,
+        stdout: `${JSON.stringify(
+          {
+            ok: true,
+            command,
+            mode,
+            characterId: res.characterId,
+            userId: res.userId,
+            pairKey: target.pairKey,
+            source: target.source,
+            charCount: res.content.length,
+            updatedAt: res.updatedAt,
+            filePath: res.filePath,
+          },
+          null,
+          2,
+        )}\n`,
       };
     }
     const verb = mode === 'append' ? '已追加' : '已更新';
     return {
       exitCode: 0,
-      stdout: `${verb}核心印象（${charId} × ${userId}，共 ${res.content.length} 字）。\n`,
+      stdout: `${verb}核心印象（${res.characterId} × ${res.userId}，pairKey: ${target.pairKey}，文件：${res.filePath}，共 ${res.content.length} 字）。\n`,
     };
   }
 
   if (command === 'list') {
-    const charId = typeof flags.char === 'string' && flags.char.trim() ? flags.char.trim() : null;
-    const userId = requireFlag(flags, 'user', '用户卡 ID');
+    const target = resolveMemoryTarget(flags, opts, { kind: 'list' });
+    const charId = target.characterId;
+    const userId = target.userId;
     const tagFilter = typeof flags.tag === 'string' ? flags.tag.trim().toLowerCase() : '';
 
     const bundle = getMemoryBundle({ characterId: charId, userId }, opts);
@@ -263,15 +661,37 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
         )
       : bundle.journal;
 
+    const paths = getPaths(opts);
+    const targetFilePath =
+      isValidId(charId) && isValidId(userId)
+        ? path.join(paths.pairMemoriesDir, `${charId}__${userId}`, 'journal.md')
+        : isValidId(userId)
+          ? path.join(paths.sharedMemoriesDir, `${userId}.md`)
+          : '';
+
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, command, ...bundle, journal: filteredJournal, tagFilter: tagFilter || null }, null, 2)}\n`,
+        stdout: `${JSON.stringify(
+          {
+            ok: true,
+            command,
+            ...bundle,
+            pairKey: target.pairKey,
+            source: target.source,
+            filePath: targetFilePath,
+            journal: filteredJournal,
+            tagFilter: tagFilter || null,
+          },
+          null,
+          2,
+        )}\n`,
       };
     }
 
     const lines = [
-      `记忆手账：${charId ? `${charId} × ${userId}` : userId}`,
+      `记忆手账：${charId ? `${charId} × ${userId}` : userId}${target.pairKey ? `（pairKey: ${target.pairKey}）` : ''}`,
+      `- 目标文件：${targetFilePath || '(none)'}`,
       `- 共享用户事实：${bundle.stats.sharedChars} 字`,
       `- 羁绊核心印象：${bundle.stats.coreChars} 字`,
       `- 角色日记：${filteredJournal.length}${tagFilter ? ` / ${bundle.stats.journalCount}（筛选标签：#${flags.tag.trim()}）` : ''} 条（置顶 ${bundle.stats.pinnedCount} 条）`,
@@ -287,40 +707,68 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
   }
 
   if (command === 'pin') {
-    const charId = requireFlag(flags, 'char', '角色卡 ID');
-    const userId = requireFlag(flags, 'user', '用户卡 ID');
+    const target = resolveMemoryTarget(flags, opts, { kind: 'pair' });
     const id = requireFlag(flags, 'id', '日记条目 ID');
     const pinnedVal = flags.unpin ? false : true;
-    const res = togglePinJournalEntry(charId, userId, id, pinnedVal, opts);
+    const res = togglePinJournalEntry(target.characterId, target.userId, id, pinnedVal, opts);
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, command, entry: res.entry, updatedAt: res.updatedAt }, null, 2)}\n`,
+        stdout: `${JSON.stringify(
+          {
+            ok: true,
+            command,
+            characterId: target.characterId,
+            userId: target.userId,
+            pairKey: target.pairKey,
+            source: target.source,
+            entry: res.entry,
+            updatedAt: res.updatedAt,
+            filePath: res.filePath,
+          },
+          null,
+          2,
+        )}\n`,
       };
     }
     return {
       exitCode: 0,
-      stdout: `${res.entry.pinned ? '已置顶' : '已取消置顶'}日记 ${res.entry.id}。\n`,
+      stdout: `${res.entry.pinned ? '已置顶' : '已取消置顶'}日记 ${res.entry.id}（${target.characterId} × ${target.userId}，pairKey: ${target.pairKey}，文件：${res.filePath}）。\n`,
     };
   }
 
   if (command === 'delete-journal') {
-    const charId = requireFlag(flags, 'char', '角色卡 ID');
-    const userId = requireFlag(flags, 'user', '用户卡 ID');
+    const target = resolveMemoryTarget(flags, opts, { kind: 'pair' });
     const id = requireFlag(flags, 'id', '日记条目 ID');
-    const res = deleteJournalEntry(charId, userId, id, opts);
+    const res = deleteJournalEntry(target.characterId, target.userId, id, opts);
     if (!res.deleted) {
       throw new Error(`找不到日记条目：${id}`);
     }
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, command, deleted: true, id: res.id, remaining: res.entries.length, updatedAt: res.updatedAt }, null, 2)}\n`,
+        stdout: `${JSON.stringify(
+          {
+            ok: true,
+            command,
+            characterId: target.characterId,
+            userId: target.userId,
+            pairKey: target.pairKey,
+            source: target.source,
+            deleted: true,
+            id: res.id,
+            remaining: res.entries.length,
+            updatedAt: res.updatedAt,
+            filePath: res.filePath,
+          },
+          null,
+          2,
+        )}\n`,
       };
     }
     return {
       exitCode: 0,
-      stdout: `已删除日记 ${res.id}，剩余 ${res.entries.length} 条。\n`,
+      stdout: `已删除日记 ${res.id}（${target.characterId} × ${target.userId}，pairKey: ${target.pairKey}，文件：${res.filePath}），剩余 ${res.entries.length} 条。\n`,
     };
   }
 
@@ -350,8 +798,12 @@ async function main() {
     process.exit(res.exitCode ?? 0);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    const code =
+      err && typeof err === 'object' && typeof err.code === 'string' ? err.code : undefined;
     if (wantsJson) {
-      process.stdout.write(`${JSON.stringify({ ok: false, error: message })}\n`);
+      process.stdout.write(
+        `${JSON.stringify({ ok: false, ...(code ? { code } : {}), error: message })}\n`,
+      );
     } else {
       process.stderr.write(`错误：${message}\n`);
     }

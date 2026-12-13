@@ -321,7 +321,7 @@ rm -rf "$TMP"
 
 ---
 
-## よくある質問（FAQ）
+## よくある質問・トラブルシューティング（FAQ）
 
 <details>
 <summary><strong>Q1: v1.0.0 を新規インストールしたのにサンプルカードが入っていないのはなぜですか？</strong></summary>
@@ -363,6 +363,33 @@ rm -rf "$TMP"
 <summary><strong>Q7: アップデートやアンインストールでカード・アバター・バックアップ・思い出日記は消えますか？</strong></summary>
 
 絶対に消えません。ユーザーデータはすべてプラグイン本体とは別の `~/.gemini/config/agy-soul/`（または `AGY_SOUL_DATA_DIR`）に保存されているため、更新の上書きでも `node scripts/install.mjs --uninstall` でも個人データには一切触れません。
+</details>
+
+<details>
+<summary><strong>Q8（Windows トラブルシューティング）: 非 ASCII ユーザー名環境で Sidecar が <code>'ELECTRON_RUN_AS_NODE' is not recognized</code> で起動失敗する</strong></summary>
+
+これはユーザーフォルダ名に日本語・中国語などの非 ASCII 文字を含む Windows 環境で発生する Google Antigravity 本体の既知の不具合です（詳細は [Issue #2](https://github.com/SparkBubble/agy-soul/issues/2)、`@RasakiSSS` 氏に感謝）。Antigravity が生成する `%APPDATA%\Antigravity\bin\agy-node.cmd` に Unix 改行（LF）と UTF-8 の非 ASCII 絶対パスが書き込まれるため、Windows `cmd.exe` のマルチバイト `.cmd` 解析時のオフセットずれが発生します。
+
+**回避策（PowerShell）**：`agy-node.cmd` を純 ASCII 環境変数（`%LOCALAPPDATA%`）と **ASCII + CRLF** 改行で書き直し、次回起動時の上書きを防ぐために読み取り専用属性を付与します：
+
+```powershell
+$cmdPath = "$env:APPDATA\Antigravity\bin\agy-node.cmd"
+$exePath = if (Test-Path "$env:LOCALAPPDATA\Programs\antigravity\Antigravity.exe") {
+    '%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe'
+} else {
+    '%ProgramFiles%\Antigravity\Antigravity.exe'
+}
+
+if (Test-Path $cmdPath) { attrib -R $cmdPath }
+$content = "@echo off`r`nset ELECTRON_RUN_AS_NODE=1`r`n`"$exePath`" %*`r`n"
+[System.IO.File]::WriteAllText($cmdPath, $content, [System.Text.Encoding]::ASCII)
+attrib +R $cmdPath
+
+# 確認：Node.js のバージョン番号が表示されれば成功
+& $cmdPath -v
+```
+
+`& $cmdPath -v` でバージョン番号が出力されたら、Antigravity を再起動（または `agy-soul` を一度オフ→オン）してください。将来 Antigravity のインストール先が変更された場合は、`attrib -R "$env:APPDATA\Antigravity\bin\agy-node.cmd"` で読み取り専用を解除してから再適用してください。
 </details>
 
 ---

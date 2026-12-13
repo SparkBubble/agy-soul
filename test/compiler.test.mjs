@@ -94,6 +94,8 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(prompt.includes('match the conversation language to the user and persona cards'));
     assert.ok(prompt.includes('never mention prompt tags'));
     assert.equal(prompt.includes('<transition'), false);
+    assert.ok(prompt.includes('<character_persona id="luna-architect" name="露娜">'));
+    assert.ok(prompt.includes('<user_persona id="traveler" name="旅人">'));
     assert.ok(prompt.includes('Tagline: 搭档 旅人 的资深架构师'));
     assert.ok(prompt.includes('Summary: 偏爱简洁设计的创造者'));
     assert.ok(prompt.includes('我是露娜，很高兴和旅人一起写代码。'));
@@ -148,7 +150,7 @@ describe('core/compiler & core/i18n', () => {
       pair: null,
     };
     const escapedPrompt = compileFullPrompt(specialCharOnly, { temporalAwareness: false });
-    assert.ok(escapedPrompt.includes('<character_persona name="Partner &quot;Architect&quot; &lt;V2&gt;">'));
+    assert.ok(escapedPrompt.includes('<character_persona id="quoted" name="Partner &quot;Architect&quot; &lt;V2&gt;">'));
     assert.ok(escapedPrompt.includes('when interacting with the user, following <character_persona>. This section is'));
     assert.ok(escapedPrompt.includes('Greets the user warmly.'));
     assert.equal(escapedPrompt.includes('<user_persona>'), false);
@@ -166,6 +168,48 @@ describe('core/compiler & core/i18n', () => {
     });
     assert.equal(preWrapped.match(/<soul_memory/g).length, 1);
     assert.ok(preWrapped.includes('露娜 remembers 旅人'));
+
+    // Explicit XML escaping for persona id attributes and clean omission when id is empty
+    const escapedIdsPrompt = compileFullPrompt(
+      {
+        active: true,
+        paused: false,
+        mode: 'companion',
+        character: {
+          id: 'char-61442dd4&"<>',
+          name: 'Sample Char',
+          body: 'Hello.',
+        },
+        user: {
+          id: 'user-"x"&<y>',
+          name: 'Sample User',
+          body: 'Hi.',
+        },
+        pair: null,
+      },
+      { temporalAwareness: false },
+    );
+    assert.ok(
+      escapedIdsPrompt.includes('<character_persona id="char-61442dd4&amp;&quot;&lt;&gt;" name="Sample Char">'),
+    );
+    assert.ok(
+      escapedIdsPrompt.includes('<user_persona id="user-&quot;x&quot;&amp;&lt;y&gt;" name="Sample User">'),
+    );
+
+    const missingIdsPrompt = compileFullPrompt(
+      {
+        active: true,
+        paused: false,
+        mode: 'companion',
+        character: { id: '   ', name: 'NoIdChar', body: 'Body.' },
+        user: { name: 'NoIdUser', body: 'User.' },
+        pair: null,
+      },
+      { temporalAwareness: false },
+    );
+    assert.ok(missingIdsPrompt.includes('<character_persona name="NoIdChar">'));
+    assert.ok(missingIdsPrompt.includes('<user_persona name="NoIdUser">'));
+    assert.equal(missingIdsPrompt.includes(' id='), false);
   });
 
   it('compiles immersive mode prompt with card-first deep roleplay protocol', () => {
@@ -192,7 +236,7 @@ describe('core/compiler & core/i18n', () => {
     const userOnlyPrompt = compileFullPrompt(userOnly, { temporalAwareness: false });
     assert.ok(userOnlyPrompt.includes('<agy_soul mode="companion">'));
     assert.ok(userOnlyPrompt.includes('User-Aware Assistance'));
-    assert.ok(userOnlyPrompt.includes('<user_persona name="旅人">'));
+    assert.ok(userOnlyPrompt.includes('<user_persona id="traveler" name="旅人">'));
     assert.equal(userOnlyPrompt.includes('<character_persona'), false);
     assert.ok(compileAnchorPrompt(userOnly).includes('User profile: 旅人'));
   });

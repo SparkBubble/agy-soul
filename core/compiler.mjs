@@ -215,7 +215,11 @@ function buildFullPromptSections(
 
   let characterBlock = '';
   if (resolved.character) {
-    const charLines = [`<character_persona name="${escapeXmlAttr(resolved.character.name)}">`];
+    const charIdAttr =
+      typeof resolved.character.id === 'string' && resolved.character.id.trim()
+        ? ` id="${escapeXmlAttr(resolved.character.id)}"`
+        : '';
+    const charLines = [`<character_persona${charIdAttr} name="${escapeXmlAttr(resolved.character.name)}">`];
     if (resolved.character.tagline && resolved.character.tagline.trim()) {
       charLines.push(`Tagline: ${applyMacros(resolved.character.tagline.trim(), macros)}`);
     }
@@ -229,7 +233,11 @@ function buildFullPromptSections(
 
   let userBlock = '';
   if (resolved.user) {
-    const userLines = [`<user_persona name="${escapeXmlAttr(resolved.user.name)}">`];
+    const userIdAttr =
+      typeof resolved.user.id === 'string' && resolved.user.id.trim()
+        ? ` id="${escapeXmlAttr(resolved.user.id)}"`
+        : '';
+    const userLines = [`<user_persona${userIdAttr} name="${escapeXmlAttr(resolved.user.name)}">`];
     if (resolved.user.tagline && resolved.user.tagline.trim()) {
       userLines.push(`Summary: ${applyMacros(resolved.user.tagline.trim(), macros)}`);
     }

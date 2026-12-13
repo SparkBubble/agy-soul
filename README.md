@@ -321,7 +321,7 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md), [docs/WORKFLOW.md](./docs/WO
 
 ---
 
-## FAQ
+## FAQ & Troubleshooting
 
 <details>
 <summary><strong>Q1: Why are there no example cards when I first install v1.0.0?</strong></summary>
@@ -363,6 +363,33 @@ For engineering safety, `settings.applyToSubagents` defaults to `false` so backg
 <summary><strong>Q7: Will upgrading or uninstalling the plugin delete my cards, avatars, backups, or journals?</strong></summary>
 
 Never. All user data lives outside the plugin directory under `~/.gemini/config/agy-soul/` (or `AGY_SOUL_DATA_DIR`). Neither upgrading nor running `node scripts/install.mjs --uninstall` touches your personal data.
+</details>
+
+<details>
+<summary><strong>Q8 (Windows Troubleshooting): Sidecar fails to start with <code>'ELECTRON_RUN_AS_NODE' is not recognized</code> under a non-ASCII Windows username</strong></summary>
+
+This is an upstream Google Antigravity bug on Windows accounts whose user folder contains non-ASCII characters (such as Chinese or Japanese characters; see [Issue #2](https://github.com/SparkBubble/agy-soul/issues/2), thanks `@RasakiSSS`). Antigravity generates `%APPDATA%\Antigravity\bin\agy-node.cmd` with Unix LF line endings and a UTF-8 hardcoded non-ASCII path, which triggers a Windows `cmd.exe` multi-byte offset bug when parsing `.cmd` scripts.
+
+**Workaround (PowerShell)**: rewrite `agy-node.cmd` using pure ASCII (`%LOCALAPPDATA%`) with Windows CRLF line endings, and mark it read-only so Antigravity does not overwrite it on the next launch:
+
+```powershell
+$cmdPath = "$env:APPDATA\Antigravity\bin\agy-node.cmd"
+$exePath = if (Test-Path "$env:LOCALAPPDATA\Programs\antigravity\Antigravity.exe") {
+    '%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe'
+} else {
+    '%ProgramFiles%\Antigravity\Antigravity.exe'
+}
+
+if (Test-Path $cmdPath) { attrib -R $cmdPath }
+$content = "@echo off`r`nset ELECTRON_RUN_AS_NODE=1`r`n`"$exePath`" %*`r`n"
+[System.IO.File]::WriteAllText($cmdPath, $content, [System.Text.Encoding]::ASCII)
+attrib +R $cmdPath
+
+# Verify: should print the Node.js version cleanly
+& $cmdPath -v
+```
+
+After `& $cmdPath -v` prints a Node.js version, restart Antigravity (or toggle `agy-soul` off and back on). If a future Antigravity update changes its installation path, remove the read-only attribute (`attrib -R "$env:APPDATA\Antigravity\bin\agy-node.cmd"`) before re-applying.
 </details>
 
 ---

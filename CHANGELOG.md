@@ -32,6 +32,13 @@ First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schem
 ### Changed
 - **Clean Zero-Seed Startup (`core/store.mjs`, `sidecars/soul_studio/main.mjs`)**: Removed automatic first-run creation of `example-character` and `example-user` cards so brand-new installs start clean with 0 cards while preserving any existing user cards untouched and continuing to tolerate legacy `seededExamples` fields in `settings.json`.
 
+### Fixed
+- **Active Pair Auto-Resolution & Mismatch Guard for Memory CLI (`core/compiler.mjs`, `scripts/memory-cli.mjs`, `skills/soul/SKILL.md`)** (fixes #3, thanks `@XiaoYin320`):
+  - Included XML-escaped `id="..."` attributes on compiled `<character_persona>` and `<user_persona>` prompt envelopes so the active card IDs are always unambiguous in-context.
+  - Added read-only `node scripts/memory-cli.mjs resolve --conv <conversationId>` and `--conv` auto-resolution across `add-journal`, `set-core`, `set-shared`, `list`, `pin`, and `delete-journal` (with `ERR_PAIR_MISMATCH`, `ERR_CONVERSATION_INACTIVE` / `ERR_UNRESOLVED_PAIR`, and `ERR_UNKNOWN_CARD` guards, `--force` override, and explicit `characterId` / `userId` / `pairKey` / `filePath` verification outputs).
+  - Updated `skills/soul/SKILL.md` to recommend `--conv <conversationId>` without manual `--char`/`--user` guessing and to verify the resolved target pair after writing.
+- **Windows Non-ASCII Username Sidecar Troubleshooting (`README.md`, `README.zh-CN.md`, `README.ja.md`)** (thanks `@RasakiSSS`, #2): Documented the safe ASCII/CRLF `%LOCALAPPDATA%` PowerShell workaround and read-only attribute note for Antigravity's upstream `agy-node.cmd` startup error (`'ELECTRON_RUN_AS_NODE' is not recognized`) on Windows accounts with non-ASCII usernames.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
