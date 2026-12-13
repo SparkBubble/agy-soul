@@ -1,11 +1,19 @@
-# `agy-soul` 完整架构设计与确定性实施规划（Phase 1 + Phase 2 · Swarm Ready）
+# agy-soul v0.1.0 初版设计与实施计划（存档）
 
 > [!NOTE]
-> **Historical Blueprint (`v0.1.0`)**: This document records the initial `v0.1.0` design and Swarm build plan. Several defaults and components have evolved since then (e.g., default language `en`, default `chatBadgeStyle: "native_collapsible"`, pure-copy-only installation, removal of `/studio`, `pendingDraft`, `core/host-compat.mjs`, `core/updater.mjs`, and the optional Composer Pill). For the **current** architecture and workflows, see [`AGENTS.md`](../AGENTS.md), [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md), [`docs/WORKFLOW.md`](./WORKFLOW.md), and [`docs/SPIKE_NOTES.md`](./SPIKE_NOTES.md).
+> 这份文档保留 2026 年 11 月的设计提案，便于回溯当时的取舍。示例使用通用名称。文中的任务分工、候选接口、安装命令与验收步骤只适用于当时的计划。当前实现请查阅[架构](./ARCHITECTURE.md)、[开发流程](./WORKFLOW.md)和[宿主实测记录](./SPIKE_NOTES.md)。
 
-> **项目愿景**：为 Google Antigravity (`hub-2.36.0`) 打造的原生灵魂插件——以**零外部依赖、零前端打包、零 DOM/CDP 侵入、零常驻 MCP Token 开销**的极简架构，让 AGY 中的 Gemini 拥有鲜活稳定的扮演人格（Model Persona）、用户画像（User Persona）与持续生长的长期灵魂记忆（Soul Memory & First-Person Journal）。
->
-> 本文档作为 `/swarm` 多智能体并行开发的**唯一确定性契约基线（Source of Truth）**。
+## 从初版读到 1.0
+
+| 初版讨论的内容 | 1.0 的实现 |
+| --- | --- |
+| 首次使用和示例卡 | 新装从空卡片库开始，提供写作提示与人格集市。已有卡片保留。 |
+| 面板和语言 | 右侧面板 `/` 提供装配、卡片、集市、记忆、设置五页，另有可选的输入框胶囊。界面默认英文，另有简体中文、日语。 |
+| 安装与更新 | 运行文件以普通副本安装。带前缀的市场安装从原渠道升级。详见[用户指南](../README.zh-CN.md#upgrade)。 |
+| 对话注入 | 默认原生折叠块。空白对话可预选，首次发送后归到实际会话。宿主兼容和送达核验由独立模块处理。 |
+| 配对和记忆 | `getPairStorageKeys` 为有歧义的旧组合生成独立键。归属不清的历史文件留待[人工核对](../README.zh-CN.md#legacy-pairs)。 |
+
+下文记录最初的目标和分阶段方案。当时希望用 Antigravity 的原生钩子与面板，在无需额外 npm 依赖和前端打包的前提下，把角色设定、用户画像和可读的第一人称日记放到同一个插件里。
 
 ---
 
@@ -127,10 +135,10 @@ agy-soul/
 ```text
 ~/.gemini/config/agy-soul/
 ├── characters/                         # 模型人格卡：<id>.md（纯自由 Markdown）
-│   ├── luna-architect.md               # 首次播种示例 1（companion 伴生工作型）
-│   └── sora-teahouse.md                # 首次播种示例 2（immersive 沉浸陪伴型）
+│   ├── example-character.md            # 首次播种示例 1（companion 伴生工作型）
+│   └── example-story.md                # 首次播种示例 2（immersive 沉浸陪伴型）
 ├── users/                              # 用户人格卡：<id>.md（纯自由 Markdown）
-│   └── traveler.md                     # 首次播种示例 3（用户画像模板）
+│   └── example-user.md                 # 首次播种示例 3（用户画像模板）
 ├── pairs/                              # 「角色 × 用户」关系备注：<char-id>__<user-id>.md
 ├── avatars/                            # 头像文件：<kind>-<id>.<ext>（png/jpg/webp/svg，<= 2MB）
 ├── memories/                           # [Phase 2] 灵魂记忆仓库（纯 Markdown，人类可直接翻阅编辑）
@@ -157,13 +165,13 @@ agy-soul/
   ```markdown
   ---
   schemaVersion: 1
-  id: "luna-architect"
+  id: "example-character"
   kind: "character"
-  name: "露娜"
-  tagline: "嘴硬心软、思路凌厉的系统架构师搭档"
+  name: "结对搭档"
+  tagline: "用例子讲解设计取舍的协作者"
   avatar: ""
   defaultMode: "companion"
-  anchor: "露娜：干脆带点俏皮吐槽的资深架构师，称呼 {{user}} 为搭档，嘴硬心软且极度靠谱。"
+  anchor: "{{char}} 与 {{user}} 先看一个小例子，再讨论设计取舍。"
   tags:
     - "coding"
     - "companion"
@@ -177,9 +185,9 @@ agy-soul/
   ```markdown
   ---
   schemaVersion: 1
-  id: "traveler"
+  id: "example-user"
   kind: "user"
-  name: "旅人"
+  name: "开发者"
   tagline: "偏爱简洁优雅设计的创造者"
   avatar: ""
   tags:
@@ -194,8 +202,8 @@ agy-soul/
   ```markdown
   ---
   schemaVersion: 1
-  characterId: "luna-architect"
-  userId: "traveler"
+  characterId: "example-character"
+  userId: "example-user"
   updatedAt: "2026-11-29T00:00:00.000Z"
   ---
 
@@ -216,16 +224,16 @@ agy-soul/
   "workspaces": {
     "/abs/normalized/path": {
       // 字段省略 (undefined) = 继承上级；显式 null = 强制无卡原版；string = 指定卡片
-      "characterId": "luna-architect",
-      "userId": "traveler",
+      "characterId": "example-character",
+      "userId": "example-user",
       "mode": "companion",
       "updatedAt": "2026-11-29T00:00:00.000Z"
     }
   },
   "conversations": {
     "<conversationId>": {
-      "characterId": "luna-architect",
-      "userId": "traveler",
+      "characterId": "example-character",
+      "userId": "example-user",
       "mode": null,
       "paused": false,          // 一键临时暂停（OOC）
       "reanchorToken": 0,       // 每次点击「巩固灵魂」自增，触发 Hook 下一轮重注
@@ -236,8 +244,8 @@ agy-soul/
     {
       "id": "fav_1",
       "label": "写代码搭档",
-      "characterId": "luna-architect",
-      "userId": "traveler",
+      "characterId": "example-character",
+      "userId": "example-user",
       "mode": "companion"
     }
   ]
@@ -252,8 +260,8 @@ agy-soul/
   "workspacePath": "/abs/normalized/path",
   "hash": "sha256-hex-or-empty",
   "active": true,
-  "characterId": "luna-architect",
-  "userId": "traveler",
+  "characterId": "example-character",
+  "userId": "example-user",
   "mode": "companion",
   "lastStepCount": 12,
   "lastInvocationNum": 1,
@@ -300,7 +308,7 @@ agy-soul/
 ### 4.1 三级作用域与三态继承（`core/resolver.mjs`）
 
 解析顺序：`conversations[conversationId]` > `workspaces[workspacePath]` > `global`。
-- `paused === true`：短路返回 `{ active: false, paused: true, ... }`，保留原有继承解析信息以便 UI 展示「已暂停（露娜 × 旅人）」。
+- `paused === true`：短路返回 `{ active: false, paused: true, ... }`，保留原有继承解析信息以便 UI 展示「已暂停（结对搭档 × 开发者）」。
 - 三态规则：`undefined` = 继承上级；`null` = 显式覆盖为无卡原版；`"<id>"` = 激活指定卡片（若文件已删则降级为 `null` 并返回 `warnings`）。
 - 模式回落：三级均未显式指定 `mode` 时，取模型卡 `defaultMode`（默认 `"companion"`）；仅开用户卡无模型卡时固定为 `"companion"`。
 - **有效内容指纹 `hash`**：对 `{ active, mode, charId, charName, charBody, userId, userName, userBody, pairBody, memorySnapshotHash }` 做 SHA-256。**故意不包含时间戳与轻锚点轮次**，确保稳态 KV Cache 不被破坏。

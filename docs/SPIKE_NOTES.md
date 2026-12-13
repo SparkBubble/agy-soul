@@ -1,4 +1,15 @@
-# `agy-soul` Stage 0 Platform Spike Notes (`hub-2.36.0`)
+# Antigravity host observations for Soul Studio
+
+These measurements describe specific 2.36.0 and 2.37.0 builds. The original examples are retained for comparison. Use [Architecture](./ARCHITECTURE.md) for current behavior and [Workflow](./WORKFLOW.md) for commands.
+
+| Historical observation | Current implementation |
+| --- | --- |
+| L4 accepted an inline badge in the first 2.36.0 probe. | Native collapsible is the default. The [metadata incident](./BUGFIX_PREINVOCATION_METADATA_PANIC.md) covers macOS 2.36.0 and the 2.37.0 regression. |
+| L2 and L6 used SQLite for checkpoints and child conversations. | [PreInvocation](../hooks/inject.mjs) can also use the host flag, transcript and step count when SQLite is unavailable. |
+| Section 5.2 demonstrated symlink discovery. | The [installer](../scripts/install.mjs) produces a copy and can migrate a legacy link. |
+| The sample manifest used `on-failure` and links assumed a standard name. | The [current manifest](../sidecars/soul_studio/sidecar.json) uses `always` to support clean exits during updates. Links use the installed name, including marketplace prefixes. |
+
+## Original environment
 
 > **Date**: 2026-11-29 · **Host Runtime**: Google Antigravity `hub-2.36.0` · **CLI**: `agy 1.5.17` · **Node.js**: `v26.13.1`
 >
@@ -6,16 +17,16 @@
 
 ---
 
-## Contract Amendments & Locks for Stage 1–4 Workers
+## Observations L1–L11
 
-Read this section first. Every item below resolves an open assumption from [PLAN.md](./PLAN.md) and **overrides** any conflicting placeholder example in `PLAN.md`:
+These observations clarified the [original design](./PLAN.md). Where the later 2.37.0 addendum differs, the addendum records the newer evidence.
 
 | Lock # | Owner(s) | Locked Contract | Tag |
 | :--- | :--- | :--- | :--- |
 | **L1** | `hook-worker` | **`invocationNum` is 0-indexed and resets to `0` on every new turn**, incrementing `0 → 1 → 2…` across same-turn tool calls. Lock `isNewUserTurn = (payload.invocationNum == null ? true : Number(payload.invocationNum) === 0)`. When `H === runtime.hash` and no P1/P2 trigger and `invocationNum > 0`, return `{}` with **zero disk write** to `runtime/<convId>.json`. | `[VERIFIED LIVE]` |
 | **L2** | `hook-worker`, `core-worker` | **`/compact` does NOT reset `initialNumSteps` to 0** — it appends a `CHECKPOINT` step (`step_type = 23` in SQLite `steps`, `{"source":"SYSTEM","type":"CHECKPOINT","status":"DONE","step_index":N}` in `transcript_full.jsonl`). Lock **dual compaction detection**: (1) read latest checkpoint marker `"checkpoint:<idx>"` via fast read-only `node:sqlite` query (`SELECT idx FROM steps WHERE step_type = 23 ORDER BY idx DESC LIMIT 1`, `<1ms`) with fallback to scanning `payload.transcriptPath` for `"type":"CHECKPOINT"` (covers unit tests & non-SQLite envs), comparing against `runtime.lastCompactMarker`; (2) keep `initialNumSteps < runtime.lastStepCount` as secondary fallback. | `[VERIFIED LIVE]` |
 | **L3** | `hook-worker` | **`hooks.json` MUST sit at the plugin root (`hooks.json`) and MUST use relative command paths** (`"command": "node ./hooks/inject.mjs"`, `"command": "node ./hooks/reflect-signal.mjs"`). Do **NOT** put `hooks.json` under `hooks/` and do **NOT** use `${PLUGIN_ROOT}` or `$PLUGIN_ROOT` in `command` — both emit warnings that fail `agy plugin validate --strict`. | `[VERIFIED LIVE]` |
-| **L4** | `hook-worker` | **`PreInvocation` output MUST use nested `systemMessage` object**: `{"injectSteps":[{"systemMessage":{"systemMessage":"...","metadata":{"user_markdown":"..."}}}]}`. `metadata.user_markdown` is accepted cleanly on `hub-2.36.0` (no protojson panic) and the model receives `systemMessage.systemMessage` accurately. Keep default `settings.chatBadgeStyle = "inline_badge"` (and omit `metadata` when `"native_collapsible"`). | `[VERIFIED LIVE]` + `[NEEDS USER VISUAL CHECK]` |
+| **L4** | `hook-worker` | The nested output shape is `injectSteps[].systemMessage.systemMessage`. An optional `metadata.user_markdown` worked in the original 2.36.0 probe. Apply the version and platform exceptions in section 6.2 before emitting metadata. | `[VERIFIED LIVE]` + `[NEEDS USER VISUAL CHECK]` |
 | **L5** | `hook-worker`, `memory-worker` | **Minimal Hook `process.env`**: Hooks ONLY receive `ANTIGRAVITY_CONVERSATION_ID`, `PLUGIN_ROOT`, `PLUGIN_DATA` (NOT `ANTIGRAVITY_APP_DATA_DIR`, `ANTIGRAVITY_LS_ADDRESS`, or `ANTIGRAVITY_CSRF_TOKEN`). Derive `appDataDir` via `dirname(dirname(payload.artifactDirectoryPath))` → fallback `dirname(dirname(process.env.PLUGIN_DATA))` → fallback `~/.gemini/antigravity`. | `[VERIFIED LIVE]` |
 | **L6** | `hook-worker` | **Subagent / Swarm Worker Guard (`applyToSubagents: false`)**: On `hub-2.36.0`, native swarm workers do not fire plugin hooks at all, AND for any child/subagent conversation where hooks do run, read `<appDataDir>/conversations/<convId>.db` read-only via `node:sqlite` (`<1ms`) and inspect `trajectory_metadata_blob` (`id='main'`) protobuf fields **`5` (`parent_conversation_id`)** and **`8` (`subagent_spec`)**. If `(hasField5 \|\| hasField8) && !settings.applyToSubagents && !bindings.conversations?.[convId]`, short-circuit to `{}` with zero `runtime/` write. Support deterministic test injection (`payload.isSubagent` or `AGY_SOUL_DB_DIR` override) for `test/inject.test.mjs`. | `[VERIFIED LIVE]` |
 | **L7** | `pkg-worker` | **`plugin.json` MUST include `"version"` (e.g. `"0.1.0"`) and `"logo": "assets/logo.svg"`** to pass `agy plugin validate --strict --json` with `findings: []` (missing `version` is a strict-failing warning; missing `logo` is a note; unknown top-level fields and >3 `suggestedPrompts` are strict-failing warnings). | `[VERIFIED LIVE]` |
@@ -165,8 +176,8 @@ Captured live on `hub-2.36.0` across a 2-turn conversation (Turn 1: no tools + b
   ```
   `[VERIFIED VIA DOCS/CLI/REF]`
 - **Live Delivery Verification**: Injecting the exact object above on `hub-2.36.0` produced **zero errors / zero serialization panics**, and the model (`gemini-3.5-flash-lite`) immediately echoed `[AGY_SOUL_SPIKE_INJECT_OK]` from `systemMessage.systemMessage` in its reply. `[VERIFIED LIVE]`
-- **Default `chatBadgeStyle`**: Lock default as `"inline_badge"` (includes `metadata: { user_markdown }`), with `"native_collapsible"` (omits `metadata`) toggleable in Soul Studio Settings.
-- **Stage 3 Follow-Up**: Confirm visual appearance of the rendered inline badge inside the Antigravity 2.0 Electron chat canvas (light & dark themes) once installed in Stage 3. `[NEEDS USER VISUAL CHECK]`
+- The original proposal used `inline_badge`. The current default is `native_collapsible`, which omits `metadata`. See section 6.2 for later tests.
+- The original probe confirmed protocol delivery. Light and dark theme appearance still needs a visual check on the target build.
 
 ---
 
@@ -199,7 +210,7 @@ Captured live on `hub-2.36.0` across a 2-turn conversation (Turn 1: no tools + b
 Allowed top-level fields (`plugin/SKILL.md` L228–L266): `name`, `displayName`, `version`, `description`, `logo`, `suggestedPrompts`, `author`, `homepage`, `repository`, `disabled`.
 
 Verified strict validator behaviors (`agy plugin validate <dir> --strict --json`):
-- **Missing `version`** → `warning` (fails `--strict`). **Must include `"version": "0.1.0"`** (or semver).
+- **Missing `version`** → `warning` (fails `--strict`). Use the intended release version in `plugin.json`. The original probe used `"version": "0.1.0"`.
 - **Missing `logo`** → `note` (keeps `findings` non-empty). **Must include `"logo": "assets/logo.svg"`** (relative path; `.svg`/`.png`/`.jpg`/`.webp`; 128×128 square, transparent bg, ~10% margin).
 - **Unknown top-level field** → `warning` (fails `--strict`).
 - **`suggestedPrompts.length > 3`** → `warning` (fails `--strict`). Keep **exactly 3** non-empty prompts.
@@ -216,7 +227,7 @@ Verified strict validator behaviors (`agy plugin validate <dir> --strict --json`
 - Note: Newly added plugins/hooks take effect on the **next new turn / new conversation** (not mid-turn between tool calls). `[VERIFIED LIVE]`
 
 ### 5.3 `sidecars/soul_studio/sidecar.json` & `skills/soul/SKILL.md` `[VERIFIED VIA DOCS/CLI/REF]`
-Matches `agy-wallpaper-prism`, `agy-capsule`, built-in `swarm`, and `ui-plugin-navigation/SKILL.md`:
+The following reference manifest records the original probe. The current manifest uses `restart_policy: "always"`.
 ```json
 {
   "command": "node",
@@ -254,7 +265,7 @@ Verified from `agy-capsule` (`server.mjs`, `host_bridge.mjs`, `sidebar_ui.mjs`),
    - `NODE_PATH`: injected by AGY sidecar spawner so `import('sidecar_sdk')` resolves.
 2. **SDK Auth & Dynamic Import**:
    - `SidecarApp` skips `X-Sidecar-Token` auth for `GET` requests, and skips auth for ALL methods if `ANTIGRAVITY_SIDECAR_UI_TOKEN` is absent.
-   - Therefore: (a) **every business route MUST use `POST`** (only static assets `/`, `/styles.css`, `/app.mjs` and read-only whitelisted `/api/avatar?file=...` use `GET`); (b) in managed mode (`ANTIGRAVITY_SIDECAR_WEB_PORT` without `--dev`), refuse to start if `ANTIGRAVITY_SIDECAR_UI_TOKEN` is empty; (c) dynamically `await import('sidecar_sdk')` inside `startStudio()` so `--dev` mode and `node --test` work seamlessly outside AGY using a built-in `node:http` fallback server + `/preload.js` dev shim + in-process `inject()` helper.
+   - Therefore: (a) **every business route MUST use `POST`** (only static assets `/`, `/styles.css`, `/app.mjs` and read-only whitelisted `/api/avatar?file=...` used `GET` in this probe. The current pane also reads `/api/market/avatar?key=...`); (b) in managed mode (`ANTIGRAVITY_SIDECAR_WEB_PORT` without `--dev`), refuse to start if `ANTIGRAVITY_SIDECAR_UI_TOKEN` is empty; (c) dynamically `await import('sidecar_sdk')` inside `startManagedSidecar()` so `--dev` mode and `node --test` work seamlessly outside AGY using a built-in `node:http` fallback server + `/preload.js` dev shim + in-process `inject()` helper.
 3. **Why `host_bridge.mjs` + EPIPE Guard Are Required**:
    - `sidecar_sdk`'s `app.run()` registers built-in `/_sidecar/send-message`, `/_sidecar/new-conversation`, and `/_sidecar/get-conversation-metadata` handlers using synchronous `execFileSync('agentapi', ...)`. The host preload calls `get-conversation-metadata` on every conversation switch, which can freeze the Node event loop for up to ~20s. Calling `installAsyncHostRoutes(app)` **immediately after `app.run()`** replaces those handlers with async `execFile`.
    - The host may close stdio pipes; `installEpipeGuard()` suppresses `err?.code === 'EPIPE'` on `process.stdout`, `process.stderr`, `uncaughtException`, and `unhandledRejection` so the sidecar stays alive cleanly.

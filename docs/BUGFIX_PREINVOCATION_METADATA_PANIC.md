@@ -1,13 +1,15 @@
-# Bugfix & Improvement Note: `PreInvocation` `metadata.user_markdown` Host Panic
+# When a persona is selected but never reaches the conversation
 
-## 1. Environment & Metadata
+On the affected hosts, the hook completed and saved its state, yet Antigravity dropped the injected step. A saved binding or a successful hook exit alone cannot confirm delivery. The current implementation checks the transcript separately.
 
-- **Date**: 2026-11-30 (amended 2026-12-02 after upstream `v0.2.2` sync)
-- **Baseline Commit**: `bcc363d` (`agy-soul` `v0.1.0`) → synced with `02a996e` (`v0.2.2`)
-- **Host Environment**: Google Antigravity macOS (`darwin/arm64`), `language_server` `2.36.0` (`hub-2.36.0`), `agy` CLI `1.5.9`, Node.js `v22.20.0` (nvm)
-- **Affected Feature**: `PreInvocation` persona injection (`hooks/inject.mjs`)
+**For users.** In Soul Studio, select **Settings → Native Collapsible**, return to **Stage**, choose **Re-anchor** and send a message. Inspect the delivery status in the preview. See [troubleshooting](../README.md#help) before reporting a persistent problem. Keep private prompts and conversation IDs out of reports.
 
----
+## 1. Original report
+
+- Reported 2026-11-30, amended 2026-12-02 after the v0.2.2 sync.
+- Plugin baseline `bcc363d` (v0.1.0), synced with `02a996e` (v0.2.2).
+- Google Antigravity on macOS arm64, language server `hub-2.36.0`, `agy` CLI 1.5.9 and Node.js 22.20.0.
+- See also the [2.37.0 observations](./SPIKE_NOTES.md) and [current delivery logic](../core/delivery.mjs).
 
 ## 2. Observed Symptom
 
@@ -18,9 +20,9 @@
 
 ---
 
-## 3. Root Cause (Verified from `language_server.log`)
+## 3. What the host log showed
 
-Excerpt from `~/Library/Logs/Antigravity/language_server.log` (lines 734–806):
+Excerpt from the original macOS `language_server.log`, lines 734–806.
 
 ```text
 E1130 10:48:18.513753 17942 hookcaller.go:56] hook "jsonhook__agy-soul_PreInvocation_0_0" panicked: type mismatch: cannot convert string to message
@@ -34,22 +36,27 @@ E1130 10:48:18.513753 17942 hookcaller.go:56] hook "jsonhook__agy-soul_PreInvoca
 E1130 10:48:18.513784 17942 provider.go:34] pre-invocation hook "jsonhook__agy-soul_PreInvocation_0_0" failed: hook jsonhook__agy-soul_PreInvocation_0_0 panicked: type mismatch: cannot convert string to message
 ```
 
-### Mechanism
+### Interpretation
 
-1. After unmarshaling `PreInvocation`'s JSON output, Antigravity's `language_server` runs `utils.ScrubInternalFields` (`proto_utils.go:17`).
-2. In `scrubMessage` (`proto_utils.go:33-34`), when iterating a protobuf `map` field via `(*mapReflect).Range`, it calls `protoreflect.Value.Message()` on the map value without checking whether the value kind is `MessageKind`.
-3. `injectSteps[].systemMessage.metadata` is `map<string, string>`. Whenever `metadata` is non-empty (e.g. `{"user_markdown": "..."}`), `Value.Message()` panics with `type mismatch: cannot convert string to message`.
-4. `hookcaller.go` recovers the panic and drops the entire `PreInvocation` hook output.
+The stack trace places the failure in `ScrubInternalFields` while the host walks a protobuf map. The hook’s `systemMessage.metadata` field carries string values. The trace is consistent with treating one of these values as a message. The host recovered the panic by dropping the hook result. Omitting the metadata allowed the same persona text to reach the transcript.
 
----
+## 4. Current compatibility behavior
 
-## 4. Fixes Implemented
+| Host | Metadata decision |
+| --- | --- |
+| 2.36.0 on macOS | Omit metadata, even for an existing inline preference. |
+| 2.37.0 on all platforms | Omit metadata. A session previously using metadata can refresh with a plain prompt. |
+| Other 2.36.x builds | Allow the inline preference. Native collapsible remains the default. |
+| Unknown or unverified version | Leave the configured preference in place. Delivery verification still applies. |
 
-1. **Default & Compatibility Shield (`core/host-compat.mjs`, `core/store.mjs`)**:
-   - Upstream `v0.2.0` switched default `chatBadgeStyle` to `'native_collapsible'` and shielded `2.37.0`.
-   - This PR extends `isMetadataUserMarkdownSafe(version, { platform })` to also shield `2.36.0` on macOS (`darwin`), where `hub-2.36.0` exhibits the exact `ScrubInternalFields` panic, while preserving `inline_badge` on non-darwin `2.36.x`.
-2. **Transcript-Verified Silent-Drop Recovery (`core/delivery.mjs`, `hooks/inject.mjs`)**:
-   - Tracks `lastFullInjectStep`, `lastFullInjectVerified`, and `dropRetryCount` in `runtime/<convId>.json`.
-   - On subsequent turns before verification succeeds, inspects `transcriptPath` via `verifyFullInjectionInTranscript`; if confirmed `'missing'`, triggers a single bounded auto-retry (`reason = 'retry'`) with `forceSafeBadge: true` (`metadata` omitted).
-3. **Zero-Noise SQLite Hook Invocation (`hooks.json`)**:
-   - Invokes `node --no-warnings=ExperimentalWarning ./hooks/inject.mjs` so Node 22 `node:sqlite` does not spam `ExperimentalWarning` to `stderr` on every turn/tool call.
+[Host compatibility](../core/host-compat.mjs) classifies the host. [PreInvocation](../hooks/inject.mjs) records the step, delivery mode, verification flag and retry count in the conversation’s runtime. The hook can recover on a later user turn.
+
+- `found` records a successful delivery and stops further checks for that full prompt.
+- `unknown` leaves verification pending, for example when the transcript is unavailable or the relevant step is outside the window.
+- `missing` allows one automatic retry with `reason="retry"` and no metadata. If it still fails, inspect the badge setting and use the manual action above.
+
+[hooks.json](../hooks.json) also suppresses Node’s experimental SQLite warning for the injector. That log setting is independent of the metadata fix.
+
+## 5. Regression checks
+
+Use the [isolated test environment](./WORKFLOW.md#verify-a-change) and run `node --test test/store.test.mjs test/inject.test.mjs test/delivery.test.mjs`. Check both platform branches, legacy session recovery, a missing transcript, a confirmed drop and the one-retry limit. An unchanged same-turn tool call should still return `{}` without writing files.
