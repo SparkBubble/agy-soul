@@ -5386,6 +5386,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
 
       // Zero-state welcome card is visible when library has 0 character & 0 user cards
       assert.equal(h.elements.get('stage-zero-state').hidden, false);
+      assert.equal(h.elements.get('stage-hero-card').hidden, true);
 
       // Clicking Market CTA switches to Market tab and fetches catalog
       h.elements.get('btn-zero-explore-market').dispatchEvent({ type: 'click' });
@@ -5416,6 +5417,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       h.elements.get('btn-save-card').dispatchEvent({ type: 'click' });
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/cards/save'));
       await waitFor(() => h.elements.get('stage-zero-state').hidden === true);
+      assert.equal(h.elements.get('stage-hero-card').hidden, false);
     } finally {
       h.cleanup();
     }

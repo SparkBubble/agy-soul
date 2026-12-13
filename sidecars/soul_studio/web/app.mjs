@@ -278,7 +278,7 @@ const UI_I18N = {
 
     // Zero-state welcome
     'zero.title': 'Meet Your First Soul Partner',
-    'zero.desc': 'Your local library is fresh and empty. Adopt a curated persona from Soul Market in one click, or craft your own free-form Markdown card.',
+    'zero.desc': 'Pick a character from Soul Market or write your own. Select a card on Stage to use it on your next message.',
     'zero.exploreMarket': 'Explore Soul Market',
     'zero.createFirst': '+ Write My First Card',
     'zero.libCharDesc': 'No character cards yet. Browse Soul Market to adopt one in a click, or write your own.',
@@ -290,7 +290,7 @@ const UI_I18N = {
     'header.modeCompanionFull': 'Companion Mode',
     'header.modeImmersiveFull': 'Immersive Mode',
     'header.sublinePaused': 'Paused (OOC); next message returns to vanilla',
-    'header.sublineVanilla': 'Zero-injection vanilla mode',
+    'header.sublineVanilla': 'Select a card below to get started.',
     'header.sublineConv': 'Chat {id}',
     'header.previewTooltipDefault': 'Click to preview full soul package & volume breakdown',
     'header.previewTooltip': 'Full soul package ~{tokens} tokens ({chars} chars · {budget}) — click to inspect',
@@ -506,7 +506,7 @@ const UI_I18N = {
     'market.adopting': 'Adopting…',
     'market.updating': 'Updating…',
     'market.adoptedToast': 'Adopted "{name}" into your card library',
-    'market.adoptedBoundToast': 'Adopted "{name}" and activated for this chat',
+    'market.adoptedBoundToast': 'Adopted "{name}" for this chat',
     'market.updatedToast': 'Updated "{name}" to v{version} (previous version backed up)',
     'market.promptCopied': 'Copied card Markdown',
     'market.conflictTitle': 'Local Card Already Exists',
@@ -528,7 +528,7 @@ const UI_I18N = {
     'market.securityWarnTitle': 'Security Advisory',
     'market.importConflictHint': 'Note: a local card with ID "{id}" already exists; you will be asked to copy or overwrite on import.',
     'market.importedToast': 'Imported "{name}" into your library',
-    'market.importedBoundToast': 'Imported "{name}" and activated for this chat',
+    'market.importedBoundToast': 'Imported "{name}" for this chat',
     'market.communityTitle': 'Share your persona with the community',
     'market.communityDesc': 'Publish pure Markdown cards to SparkBubble/agy-soul-cards via PR — zero servers, open & versioned.',
     'market.communityCta': 'Submit a Card',
@@ -811,7 +811,7 @@ const UI_I18N = {
 
     // Zero-state welcome
     'zero.title': '迎接你的第一位灵魂搭档',
-    'zero.desc': '本地卡片库还是清爽空白的。去人格集市一键领养精选角色，或亲手写下你的第一张自由 Markdown 卡片。',
+    'zero.desc': '从集市领养一位角色，或自己写一张卡。在「装配」里选中它，下一条消息就会生效。',
     'zero.exploreMarket': '逛逛人格集市',
     'zero.createFirst': '+ 手写第一张卡',
     'zero.libCharDesc': '还没有模型人格卡。去人格集市一键领养心仪搭档，或亲手创作一张。',
@@ -823,7 +823,7 @@ const UI_I18N = {
     'header.modeCompanionFull': '伴生工作模式',
     'header.modeImmersiveFull': '沉浸扮演模式',
     'header.sublinePaused': '暂停中（OOC），下条消息将回归原版',
-    'header.sublineVanilla': '零注入原生模式',
+    'header.sublineVanilla': '在下方选一张卡开始使用。',
     'header.sublineConv': '会话 {id}',
     'header.previewTooltipDefault': '点击查看灵魂体量构成与完整提示词预览',
     'header.previewTooltip': '完整灵魂包约 {tokens} tokens（{chars} 字 · {budget}）— 点击查看构成',
@@ -1039,7 +1039,7 @@ const UI_I18N = {
     'market.adopting': '领养中…',
     'market.updating': '更新中…',
     'market.adoptedToast': '已将「{name}」领养到本地卡片库',
-    'market.adoptedBoundToast': '已领养「{name}」并立即装配到本对话',
+    'market.adoptedBoundToast': '已为本对话选中「{name}」',
     'market.updatedToast': '已将「{name}」更新至 v{version}（旧版已自动备份）',
     'market.promptCopied': '已复制卡片 Markdown 正文',
     'market.conflictTitle': '本地已存在同名卡片',
@@ -1061,7 +1061,7 @@ const UI_I18N = {
     'market.securityWarnTitle': '安全提醒',
     'market.importConflictHint': '提示：本地已存在「{id}」，确认导入时可选择另存副本或备份覆盖。',
     'market.importedToast': '已将「{name}」导入到卡片库',
-    'market.importedBoundToast': '已导入「{name}」并立即装配到本对话',
+    'market.importedBoundToast': '已导入「{name}」并为本对话选中',
     'market.communityTitle': '想把你的角色分享给大家？',
     'market.communityDesc': '通过 PR 向 SparkBubble/agy-soul-cards 提交纯 Markdown 人格卡，开源透明、零服务器托管。',
     'market.communityCta': '查看投稿指南',
@@ -1343,7 +1343,7 @@ const UI_I18N = {
 
     // Zero-state welcome
     'zero.title': '最初のソウルパートナーを迎えよう',
-    'zero.desc': 'カードライブラリはまだ空です。マーケットからワンクリックでお迎えするか、自由な Markdown で最初のカードを書いてみましょう。',
+    'zero.desc': 'マーケットでキャラクターを探すか、自分でカードを書いてみましょう。「ステージ」で選ぶと、次のメッセージから有効になります。',
     'zero.exploreMarket': 'マーケットを見る',
     'zero.createFirst': '+ 最初のカードを書く',
     'zero.libCharDesc': 'キャラクターカードはまだありません。マーケットから導入するか、自分で作成してみましょう。',
@@ -1355,7 +1355,7 @@ const UI_I18N = {
     'header.modeCompanionFull': '相棒モード',
     'header.modeImmersiveFull': '没入モード',
     'header.sublinePaused': '一時停止中（OOC）・次の送信からバニラに戻ります',
-    'header.sublineVanilla': 'ゼロ注入バニラモード',
+    'header.sublineVanilla': '下のカードを選んで始めましょう。',
     'header.sublineConv': 'チャット {id}',
     'header.previewTooltipDefault': 'クリックしてソウル体量と完全プロンプトを確認',
     'header.previewTooltip': '完全ソウルパック 約 {tokens} tokens（{chars} 文字 · {budget}）— クリックで詳細',
@@ -1571,7 +1571,7 @@ const UI_I18N = {
     'market.adopting': '導入中…',
     'market.updating': '更新中…',
     'market.adoptedToast': '「{name}」をライブラリに迎えました',
-    'market.adoptedBoundToast': '「{name}」を迎えてこのチャットに適用しました',
+    'market.adoptedBoundToast': 'このチャットに「{name}」を選びました',
     'market.updatedToast': '「{name}」を v{version} に更新しました（旧版は自動バックアップ済み）',
     'market.promptCopied': 'カードの Markdown をコピーしました',
     'market.conflictTitle': '同名のローカルカードがあります',
@@ -1593,7 +1593,7 @@ const UI_I18N = {
     'market.securityWarnTitle': 'セキュリティ注意',
     'market.importConflictHint': '注意：ローカルに「{id}」が存在するため、導入時にコピーまたは上書きを選択できます。',
     'market.importedToast': '「{name}」をライブラリにインポートしました',
-    'market.importedBoundToast': '「{name}」をインポートしてこのチャットに適用しました',
+    'market.importedBoundToast': '「{name}」をインポートしてこのチャットに選びました',
     'market.communityTitle': 'あなたのキャラクターをコミュニティへ',
     'market.communityDesc': 'PR で SparkBubble/agy-soul-cards に純粋な Markdown カードを投稿できます。',
     'market.communityCta': '投稿ガイドを見る',
@@ -1895,8 +1895,8 @@ function sanitizeExternalUrl(url, fallback = '') {
 function formatLangChip(langCode) {
   const norm = String(langCode || '').trim();
   const lower = norm.toLowerCase();
-  if (lower === 'zh-cn' || lower === 'zh' || lower.startsWith('zh-')) return '中';
-  if (lower === 'ja' || lower.startsWith('ja-')) return '日';
+  if (lower === 'zh-cn' || lower === 'zh' || lower.startsWith('zh-')) return getUiLang() === 'en' ? 'ZH' : '中';
+  if (lower === 'ja' || lower.startsWith('ja-')) return getUiLang() === 'en' ? 'JA' : '日';
   if (lower === 'en' || lower.startsWith('en-')) return 'EN';
   return norm.toUpperCase().slice(0, 5) || '?';
 }
@@ -3244,6 +3244,7 @@ function renderHeaderAndHero() {
 
   const sourcePill = $('header-source-pill');
   if (sourcePill) {
+    sourcePill.hidden = !paused && !isDraftActive && resolved.source === 'none';
     if (paused) {
       sourcePill.textContent = uiT('header.pausedPill');
       sourcePill.classList.add('is-paused');
@@ -3750,6 +3751,14 @@ function renderStageTab() {
   const isZeroCards = getCardsByKind('character').length === 0 && getCardsByKind('user').length === 0;
   if (zeroEl) {
     zeroEl.hidden = !isZeroCards;
+  }
+  // On first launch the welcome card already explains how to get started.
+  // Keep delivery feedback and the Resume action available in existing chats.
+  const hero = $('stage-hero-card');
+  if (hero) {
+    const { resolved, deliveryStatus } = state.bootstrap;
+    hero.hidden = isZeroCards && !resolved?.paused && !resolved?.active && !resolved?.isDraft &&
+      deliveryStatus?.state === 'inactive';
   }
 
   renderFavoritesBar();
@@ -4970,10 +4979,10 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
     }
 
     const cardName = res.card?.name || res.localId || key;
-    if (res.action === 'update') {
+    if (bindNow) {
+      showToast(uiT('market.adoptedBoundToast', { name: cardName }) + getMarketBindingSuffix());
+    } else if (res.action === 'update') {
       showToast(uiT('market.updatedToast', { name: cardName, version: res.version || '' }));
-    } else if (bindNow) {
-      showToast(uiT('market.adoptedBoundToast', { name: cardName }));
     } else {
       showToast(uiT('market.adoptedToast', { name: cardName }));
     }
@@ -5190,7 +5199,7 @@ async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', 
     }
     const name = res.card?.name || res.localId || im.preflight.name;
     closeImportModal();
-    showToast(bindNow ? uiT('market.importedBoundToast', { name }) : uiT('market.importedToast', { name }));
+    showToast(bindNow ? uiT('market.importedBoundToast', { name }) + getMarketBindingSuffix() : uiT('market.importedToast', { name }));
   } catch (err) {
     im.error = err?.message || uiT('error.requestFailed', { status: 500 });
     renderImportModal();
@@ -6242,6 +6251,11 @@ async function handleClearDraft() {
   } catch (err) {
     showToast(err.message, true);
   }
+}
+
+function getMarketBindingSuffix() {
+  if (state.bootstrap?.resolved?.paused) return ` · ${uiT('header.pausedPill')}`;
+  return getDeliveryTimingSuffix();
 }
 
 function getDeliveryTimingSuffix({ reinject = false } = {}) {
