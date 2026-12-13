@@ -596,6 +596,9 @@ const UI_I18N = {
     'journal.emptyEntries': 'This first-person diary is empty. Ask the character to "write this in your diary" or click "+ Write Entry" above.',
     'journal.emptyFiltered': 'No diary entries match the current filter.',
     'journal.editTitle': 'Edit Entry · {id}',
+    'journal.entryConflict': 'This entry changed or was deleted elsewhere. You can save your draft as a new entry.',
+    'journal.saveNewEntry': 'Save as new entry',
+    'journal.entryChanged': 'This entry changed or was deleted. Review the updated list.',
     'journal.finishEdit': 'Save or cancel this edit before changing another entry.',
     'journal.pinShort': 'Pin',
     'journal.unpin': 'Unpin',
@@ -1155,6 +1158,9 @@ const UI_I18N = {
     'journal.emptyEntries': '这本第一人称日记还是空白的。可以在对话里说「写进你的日记」，或点右上角「+ 写一条日记」。',
     'journal.emptyFiltered': '当前筛选条件下没有匹配的日记条目。',
     'journal.editTitle': '编辑日记 · {id}',
+    'journal.entryConflict': '这篇日记已在其他地方修改或删除。你的草稿还在，可以另存为新日记。',
+    'journal.saveNewEntry': '另存为新日记',
+    'journal.entryChanged': '这篇日记已被修改或删除，请在刷新后的列表里确认。',
     'journal.finishEdit': '请先保存或取消正在编辑的日记，再改动其他条目。',
     'journal.pinShort': '置顶',
     'journal.unpin': '取消置顶',
@@ -1713,6 +1719,9 @@ const UI_I18N = {
     'journal.emptyEntries': '一人称日記はまだ空です。チャットで「日記に書いて」と頼むか、右上の「+ 日記を書く」から追加できます。',
     'journal.emptyFiltered': '現在の絞り込み条件に一致する日記はありません。',
     'journal.editTitle': '日記を編集 · {id}',
+    'journal.entryConflict': 'この日記は別の場所で変更または削除されました。下書きは新しい日記として保存できます。',
+    'journal.saveNewEntry': '新しい日記として保存',
+    'journal.entryChanged': 'この日記は変更または削除されました。最新の一覧をご確認ください。',
     'journal.finishEdit': '別の日記を変更する前に、編集中の日記を保存するか、編集をキャンセルしてください。',
     'journal.pinShort': 'ピン留め',
     'journal.unpin': '解除',
@@ -2093,11 +2102,12 @@ const state = {
     showAddForm: false,
     composerInitialDate: '',
     adding: false,
-    composerId: '',
+    composerEntry: null,
+    composerConflict: false,
     composerSeq: 0,
     renderedEntries: [],
     editDraft: null,
-    confirmDeleteId: '',
+    confirmDelete: null,
     loading: false,
     fetchSeq: 0,
   },
@@ -5722,7 +5732,8 @@ function clearJournalComposer() {
   j.composerInitialDate = '';
   const confirm = $('journal-discard-confirm');
   if (confirm) confirm.hidden = true;
-  j.composerId = '';
+  j.composerEntry = null;
+  j.composerConflict = false;
   j.composerSeq += 1;
   for (const id of ['journal-add-content', 'journal-add-tags', 'journal-add-date']) {
     const el = $(id);
@@ -5751,7 +5762,7 @@ function setJournalTarget(target, manual) {
   j.coreDirty = false;
   j.renderedEntries = [];
   j.editDraft = null;
-  j.confirmDeleteId = '';
+  j.confirmDelete = null;
   j.tagFilter = 'all';
   clearJournalComposer();
 }
@@ -5906,7 +5917,7 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
     .map((entry) => {
       const safeId = escapeHtml(entry.id);
       const isEditing = j.editDraft?.id === entry.id;
-      const isConfirmDel = j.confirmDeleteId === entry.id;
+      const isConfirmDel = j.confirmDelete?.id === entry.id && j.confirmDelete.revision === entry.revision;
       const tagsHtml = Array.isArray(entry.tags) && entry.tags.length > 0
         ? `<div class="journal-tags-row">${entry.tags
             .map((tg) => `<span class="mini-pill">#${escapeHtml(tg)}</span>`)
@@ -5938,9 +5949,14 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
               </label>
               <div class="inline-confirm-actions">
                 <button type="button" class="btn-ghost btn-xs" data-journal-edit-cancel="${safeId}">${escapeHtml(uiT('common.cancel'))}</button>
-                <button type="button" class="btn-primary btn-xs" data-journal-edit-save="${safeId}">${escapeHtml(uiT('common.save'))}</button>
+                ${j.editDraft.conflict ? '' : `<button type="button" class="btn-primary btn-xs" data-journal-edit-save="${safeId}">${escapeHtml(uiT('common.save'))}</button>`}
               </div>
             </div>
+            ${j.editDraft.conflict ? `
+              <div class="inline-confirm is-warn" role="alert">
+                <span class="inline-confirm-text">${escapeHtml(uiT('journal.entryConflict'))}</span>
+                <button type="button" class="btn-tonal btn-xs" data-journal-edit-copy="${safeId}">${escapeHtml(uiT('journal.saveNewEntry'))}</button>
+              </div>` : ''}
           </article>
         `;
       }
@@ -6088,6 +6104,10 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   }
   if (activeJ) activeJ.hidden = !hasPair;
   if (addForm) addForm.hidden = !j.showAddForm || !hasPair;
+  const composerConflict = $('journal-composer-conflict');
+  if (composerConflict) composerConflict.hidden = !j.composerConflict;
+  const composerSave = $('btn-journal-add-save');
+  if (composerSave) composerSave.hidden = j.composerConflict;
   if (hasPair) {
     renderJournalEntries({ preserveInlineEdit });
   }
@@ -7171,8 +7191,12 @@ async function handleSaveCoreMemory() {
   }
 }
 
-async function handleAddJournalEntry() {
+async function handleAddJournalEntry(asCopy = false) {
   const j = state.journal;
+  if (j.composerConflict !== asCopy) {
+    $('journal-composer-conflict')?.scrollIntoView?.({ block: 'nearest' });
+    return;
+  }
   if (!j.characterId || !j.userId || j.adding) return;
   const content = $('journal-add-content').value.trim();
   if (!content) {
@@ -7184,13 +7208,16 @@ async function handleAddJournalEntry() {
   const tagsText = $('journal-add-tags').value;
   const tags = parseTagsCsv(tagsText);
   const pinned = Boolean($('journal-add-pinned').checked);
-  const { composerId, composerSeq } = j;
+  const { composerEntry, composerSeq } = j;
+  const updating = composerEntry && !asCopy;
   j.adding = true;
   $('btn-journal-add-save').disabled = true;
+  $('btn-journal-add-copy').disabled = true;
   try {
     const res = await postApi('/api/memory/save', {
-      target: composerId ? 'journal_update' : 'journal_add',
-      ...(composerId ? { id: composerId } : {}),
+      target: updating ? 'journal_update' : 'journal_add',
+      ...(updating ? { id: composerEntry.id, expectedRevision: composerEntry.revision } : {}),
+      ...(asCopy ? { conv: composerEntry.conv } : {}),
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
       characterId: j.characterId,
@@ -7207,24 +7234,37 @@ async function handleAddJournalEntry() {
         clearJournalComposer();
       } else {
         // The next Save finishes the same entry if the author kept typing.
-        j.composerId = res.entry?.id || composerId;
+        j.composerEntry = res.entry;
+        j.composerConflict = false;
       }
     }
     applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
-    showToast(uiT(composerId ? 'toast.journalUpdated' : 'toast.journalAdded'));
+    showToast(uiT(updating ? 'toast.journalUpdated' : 'toast.journalAdded'));
     maybeFlushPendingHotReload();
   } catch (err) {
-    showToast(err.message, true);
+    if (err.data?.code === 'ERR_JOURNAL_CHANGED' && j.composerSeq === composerSeq) {
+      j.composerConflict = true;
+      renderJournalTab();
+      $('journal-composer-conflict')?.scrollIntoView?.({ block: 'nearest' });
+      void fetchMemoryBundle({ silent: true });
+    } else {
+      showToast(err.message, true);
+    }
   } finally {
     j.adding = false;
     $('btn-journal-add-save').disabled = false;
+    $('btn-journal-add-copy').disabled = false;
   }
 }
 
-async function saveInlineJournalEdit(id, cardEl = null) {
+async function saveInlineJournalEdit(id, cardEl = null, asCopy = false) {
   const j = state.journal;
   const draft = j.editDraft;
   if (!draft || draft.saving || draft.id !== id || !j.characterId || !j.userId) return false;
+  if (Boolean(draft.conflict) !== asCopy) {
+    $('journal-entry-list')?.querySelector?.('[data-journal-edit-copy]')?.focus?.();
+    return false;
+  }
   const card =
     cardEl ||
     $('journal-entry-list')?.querySelector?.('[data-edit-content]')?.closest?.('.journal-card') ||
@@ -7243,13 +7283,13 @@ async function saveInlineJournalEdit(id, cardEl = null) {
   draft.saving = true;
   try {
     const res = await postApi('/api/memory/save', {
-      target: 'journal_update',
+      target: asCopy ? 'journal_add' : 'journal_update',
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
       characterId: j.characterId,
       userId: j.userId,
-      id,
-      patch: { content, date, tags, pinned },
+      ...(asCopy ? { conv: draft.source.conv } : { id, expectedRevision: draft.source.revision }),
+      content, date, tags, pinned,
     });
     if (!sameMemoryTarget(j, res.bundle)) return false;
     syncInlineJournalDraftFromDom();
@@ -7258,17 +7298,34 @@ async function saveInlineJournalEdit(id, cardEl = null) {
       j.editDraft = null;
     } else if (res.entry) {
       draft.source = res.entry;
+      draft.id = res.entry.id;
+      draft.conflict = false;
     }
-    applyMemoryResponse(res, { preserveDrafts: true });
-    showToast(uiT('toast.journalUpdated'));
+    applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: !asCopy });
+    showToast(uiT(asCopy ? 'toast.journalAdded' : 'toast.journalUpdated'));
     maybeFlushPendingHotReload();
     return true;
   } catch (err) {
-    showToast(err.message, true);
+    if (err.data?.code === 'ERR_JOURNAL_CHANGED' && j.editDraft === draft) {
+      syncInlineJournalDraftFromDom();
+      draft.conflict = true;
+      renderJournalEntries({ preserveInlineEdit: false });
+      $('journal-entry-list')?.querySelector?.('[data-journal-edit-copy]')?.focus?.();
+      void fetchMemoryBundle({ silent: true });
+    } else {
+      showToast(err.message, true);
+    }
     return false;
   } finally {
     draft.saving = false;
   }
+}
+
+function handleJournalActionError(err) {
+  if (err.data?.code !== 'ERR_JOURNAL_CHANGED') return showToast(err.message, true);
+  state.journal.confirmDelete = null;
+  showToast(uiT('journal.entryChanged'), true);
+  void fetchMemoryBundle({ silent: true });
 }
 
 async function handleDismissReflection() {
@@ -8028,6 +8085,7 @@ function bindEvents() {
     $('journal-discard-confirm').hidden = true;
   });
   $('btn-journal-add-save')?.addEventListener('click', () => void handleAddJournalEntry());
+  $('btn-journal-add-copy')?.addEventListener('click', () => void handleAddJournalEntry(true));
 
   $('journal-tag-bar')?.addEventListener('click', (e) => {
     const pill = e.target?.closest?.('[data-journal-tag]');
@@ -8054,6 +8112,8 @@ function bindEvents() {
     }
     const pinBtn = e.target?.closest?.('[data-journal-pin]');
     if (pinBtn) {
+      const entry = j.renderedEntries.find(e => e.id === pinBtn.dataset.journalPin);
+      if (!entry) return;
       try {
         syncInlineJournalDraftFromDom();
         const res = await postApi('/api/memory/save', {
@@ -8062,12 +8122,15 @@ function bindEvents() {
           workspacePath: state.workspacePath,
           characterId: j.characterId,
           userId: j.userId,
-          id: pinBtn.dataset.journalPin,
+          id: entry.id,
+          pinned: !entry.pinned,
+          expectedRevision: entry.revision,
         });
+        if (!sameMemoryTarget(j, res.bundle)) return;
         applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
         showToast(res.entry?.pinned ? uiT('toast.journalPinned') : uiT('toast.journalUnpinned'));
       } catch (err) {
-        showToast(err.message, true);
+        handleJournalActionError(err);
       }
       return;
     }
@@ -8078,7 +8141,7 @@ function bindEvents() {
       if (!source || !canLeaveJournalEdit()) return;
       j.editDraft = { source, id: source.id, content: source.content, date: source.date,
         tagsText: source.tags.join(', '), pinned: source.pinned };
-      j.confirmDeleteId = '';
+      j.confirmDelete = null;
       renderJournalEntries({ preserveInlineEdit: false });
       $('journal-entry-list')?.querySelector?.('[data-edit-content]')?.focus?.();
       return;
@@ -8094,10 +8157,11 @@ function bindEvents() {
     }
 
     const saveEditBtn = e.target?.closest?.('[data-journal-edit-save]');
-    if (saveEditBtn) {
-      const id = saveEditBtn.dataset.journalEditSave;
-      const card = saveEditBtn.closest('.journal-card');
-      await saveInlineJournalEdit(id, card);
+    const copyEditBtn = e.target?.closest?.('[data-journal-edit-copy]');
+    if (saveEditBtn || copyEditBtn) {
+      const id = copyEditBtn?.dataset.journalEditCopy || saveEditBtn.dataset.journalEditSave;
+      const card = (saveEditBtn || copyEditBtn).closest('.journal-card');
+      await saveInlineJournalEdit(id, card, Boolean(copyEditBtn));
       return;
     }
 
@@ -8105,7 +8169,7 @@ function bindEvents() {
     if (delBtn) {
       if (!canLeaveJournalEdit()) return;
       const targetId = delBtn.dataset.journalDel;
-      j.confirmDeleteId = j.confirmDeleteId === targetId ? '' : targetId;
+      j.confirmDelete = j.confirmDelete?.id === targetId ? null : j.renderedEntries.find(e => e.id === targetId);
       j.editDraft = null;
       renderJournalEntries({ preserveInlineEdit: false });
       return;
@@ -8113,13 +8177,15 @@ function bindEvents() {
 
     const cancelDelBtn = e.target?.closest?.('[data-journal-del-cancel]');
     if (cancelDelBtn) {
-      j.confirmDeleteId = '';
+      j.confirmDelete = null;
       renderJournalEntries({ preserveInlineEdit: false });
       return;
     }
 
     const confirmDelBtn = e.target?.closest?.('[data-journal-del-confirm]');
     if (confirmDelBtn) {
+      const entry = j.confirmDelete;
+      if (!entry || entry.id !== confirmDelBtn.dataset.journalDelConfirm) return;
       try {
         syncInlineJournalDraftFromDom();
         const res = await postApi('/api/memory/save', {
@@ -8128,14 +8194,15 @@ function bindEvents() {
           workspacePath: state.workspacePath,
           characterId: j.characterId,
           userId: j.userId,
-          id: confirmDelBtn.dataset.journalDelConfirm,
+          id: entry.id,
+          expectedRevision: entry.revision,
         });
         if (!sameMemoryTarget(j, res.bundle)) return;
-        j.confirmDeleteId = '';
+        if (j.confirmDelete === entry) j.confirmDelete = null;
         applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
         showToast(uiT('toast.journalDeleted'));
       } catch (err) {
-        showToast(err.message, true);
+        handleJournalActionError(err);
       }
     }
   });

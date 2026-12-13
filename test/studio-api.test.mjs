@@ -9,7 +9,12 @@ import { afterEach, describe, it } from 'node:test';
 import vm from 'node:vm';
 
 import { readHostEnvCache } from '../core/host-compat.mjs';
-import { addJournalEntry } from '../core/memory.mjs';
+import {
+  addJournalEntry,
+  deleteJournalEntry,
+  listJournalEntries,
+  updateJournalEntry,
+} from '../core/memory.mjs';
 import { getPaths } from '../core/paths.mjs';
 import { backupCard, deleteCard, getCard, listCardBackups, readBindings, readCardBackup, saveCard, writeRuntime } from '../core/store.mjs';
 import { createUpdater } from '../core/updater.mjs';
@@ -6417,6 +6422,98 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.equal(saves()[1].json.entry.id, first.id);
     assert.equal(saves()[1].json.entry.content, 'A second change');
     assert.doesNotMatch(list.innerHTML, /data-edit-content=/);
+  });
+
+  for (const external of ['change', 'remove']) {
+    it(`offers to keep an inline draft separately after an external ${external}, even across refreshes`, async (t) => {
+      const { dataDir, h, pair, first, list, click, type } = await openJournalEditor(t);
+      const args = [pair.characterId, pair.userId];
+      const opts = { dataDir };
+      type('Local draft');
+      if (external === 'change') updateJournalEntry(...args, first.id, { content: 'From the CLI' }, opts);
+      else deleteJournalEntry(...args, first.id, opts);
+      h.clickTab('stage');
+      h.clickTab('journal');
+      await waitFor(() => h.apiCalls.filter(c => c.route === '/api/memory/get').length >= 2);
+      assert.match(list.innerHTML, /Local draft/);
+      click('edit-save');
+      await waitFor(() => h.apiCalls.some(c => c.body.target === 'journal_update'));
+      const failed = h.apiCalls.find(c => c.body.target === 'journal_update');
+      assert.equal(failed.json.code, 'ERR_JOURNAL_CHANGED');
+      assert.equal(failed.status, 409);
+      assert.match(list.innerHTML, /Save as new entry/);
+      assert.equal(listJournalEntries(...args, opts).some(entry => entry.content === 'Local draft'), false);
+      click('edit-copy');
+      await waitFor(() => h.apiCalls.some(c => c.body.target === 'journal_add'));
+      const saved = listJournalEntries(...args, opts);
+      assert.equal(saved.length, external === 'change' ? 3 : 2);
+      assert.equal(saved.find(entry => entry.id === first.id)?.content, external === 'change' ? 'From the CLI' : undefined);
+      assert.notEqual(saved.find(entry => entry.content === 'Local draft').id, first.id);
+      assert.doesNotMatch(list.innerHTML, /data-edit-content=/);
+    });
+  }
+
+  it('protects a changed entry from stale pin and delete clicks while allowing an unrelated write', async (t) => {
+    const { dataDir, h, pair, first, other, click, type } = await openJournalEditor(t);
+    const args = [pair.characterId, pair.userId];
+    const opts = { dataDir };
+    const requests = target => h.apiCalls.filter(c => c.body.target === target);
+    updateJournalEntry(...args, other.id, { tags: ['new'] }, opts);
+    type('My edit');
+    click('edit-save');
+    await waitFor(() => requests('journal_update').length === 1);
+    assert.equal(requests('journal_update')[0].json.ok, true);
+    click('del', other.id);
+    updateJournalEntry(...args, other.id, { content: 'Changed after confirming the target' }, opts);
+    click('del-confirm', other.id);
+    await waitFor(() => requests('journal_delete').length === 1);
+    assert.equal(requests('journal_delete')[0].json.code, 'ERR_JOURNAL_CHANGED');
+    await waitFor(() => h.apiCalls.filter(c => c.route === '/api/memory/get').length >= 2);
+    updateJournalEntry(...args, first.id, { pinned: true }, opts);
+    click('pin');
+    await waitFor(() => requests('journal_pin').length === 1);
+    assert.equal(requests('journal_pin')[0].json.code, 'ERR_JOURNAL_CHANGED');
+    const saved = listJournalEntries(...args, opts);
+    assert.equal(saved.find(e => e.id === first.id).pinned, true);
+    assert.equal(saved.find(e => e.id === other.id).content, 'Changed after confirming the target');
+  });
+
+  it('preserves an edited composer draft if its first save was later changed in another editor', async (t) => {
+    let release;
+    const { h, pair, dataDir, click } = await openJournalEditor(t, {
+      onAfterFetch: async (route, body) => {
+        if (body.target === 'journal_add' && !release) await new Promise(resolve => { release = resolve; });
+      },
+    });
+    t.after(() => release?.());
+    click('edit-cancel');
+    const el = id => h.elements.get(id);
+    const button = id => el(id).dispatchEvent({ type: 'click' });
+    const saves = () => h.apiCalls.filter(c => c.route === '/api/memory/save');
+    button('btn-journal-new-toggle');
+    el('journal-add-content').value = 'First saved text';
+    button('btn-journal-add-save');
+    await waitFor(() => Boolean(release));
+    el('journal-add-content').value = 'New draft';
+    release();
+    await waitFor(() => saves().length === 1);
+    const original = saves()[0].json.entry;
+    updateJournalEntry(pair.characterId, pair.userId, original.id, { content: 'Already edited' }, { dataDir });
+    button('btn-journal-add-save');
+    await waitFor(() => saves().length === 2);
+    assert.equal(el('journal-composer-conflict').hidden, false);
+    assert.equal(el('btn-journal-add-save').hidden, true);
+    assert.equal(el('journal-add-content').value, 'New draft');
+    button('btn-journal-add-copy');
+    button('btn-journal-add-copy');
+    await waitFor(() => saves().length === 3);
+    const { entry, bundle } = saves()[2].json;
+    assert.equal(bundle.journal.length, 4);
+    assert.equal(bundle.journal.find(e => e.id === original.id).content, 'Already edited');
+    assert.equal(entry.content, 'New draft');
+    assert.equal(entry.conv, original.conv);
+    assert.equal(el('journal-composer-conflict').hidden, true);
+    assert.equal(el('journal-add-form').hidden, true);
   });
 
   it('submits one journal entry and keeps edits made to the form while the save was pending', async (t) => {

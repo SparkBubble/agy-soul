@@ -39,6 +39,7 @@ import {
   getMemoryBundle,
   getMemoryFileFingerprint,
   isPendingReflectionEffective,
+  journalEntryRevision,
   savePairCoreMemory,
   saveSharedMemory,
   togglePinJournalEntry,
@@ -210,6 +211,7 @@ function jsonResponse(status, payload, extraHeaders = {}) {
 
 function classifyDomainError(err) {
   const msg = String(err?.message || 'Internal server error');
+  if (err?.code === 'ERR_JOURNAL_CHANGED') return { status: 409, code: err.code, error: msg };
   const explicitStatus = Number.isInteger(err?.status)
     ? err.status
     : Number.isInteger(err?.statusCode)
@@ -246,6 +248,16 @@ function buildMarketSourceMeta(receipt) {
 
 function cardRevision(card) {
   return createHash('sha256').update(card.rawMarkdown).digest('hex');
+}
+
+function decorateEntry(entry) {
+  return { ...entry, revision: journalEntryRevision(entry) };
+}
+
+// Revisions are only needed by the editors. Keep them out of hooks and files.
+function getEditorMemory({ characterId, userId }, opts) {
+  const bundle = getMemoryBundle({ characterId, userId }, opts);
+  return { ...bundle, journal: bundle.journal.map(decorateEntry) };
 }
 
 function decorateCard(card, marketReceipts = null) {
@@ -1635,10 +1647,7 @@ export function createStudioController(opts = {}) {
       '/api/memory/get',
       (body = {}) => {
         const ctx = resolveMemoryContext(body);
-        const bundle = getMemoryBundle(
-          { characterId: ctx.characterId, userId: ctx.userId },
-          storeOpts,
-        );
+        const bundle = getEditorMemory(ctx, storeOpts);
         const pendingReflection = isPendingReflectionEffective({
           runtime: ctx.runtime,
           bindings: ctx.bindings,
@@ -1674,6 +1683,7 @@ export function createStudioController(opts = {}) {
         }
 
         const ctx = resolveMemoryContext(body);
+        const editOpts = { ...storeOpts, expectedRevision: body.expectedRevision };
         let actionResult = null;
 
         if (target === 'shared') {
@@ -1733,7 +1743,7 @@ export function createStudioController(opts = {}) {
                   ...(body.tags !== undefined ? { tags: body.tags } : {}),
                   ...(body.conv !== undefined ? { conv: body.conv } : {}),
                 };
-          actionResult = updateJournalEntry(ctx.characterId, ctx.userId, entryId, patch, storeOpts);
+          actionResult = updateJournalEntry(ctx.characterId, ctx.userId, entryId, patch, editOpts);
         } else if (target === 'journal_delete') {
           if (!ctx.characterId || !ctx.userId) {
             throw Object.assign(
@@ -1745,7 +1755,7 @@ export function createStudioController(opts = {}) {
           if (!entryId) {
             throw Object.assign(new Error('id is required for journal_delete'), { status: 400 });
           }
-          actionResult = deleteJournalEntry(ctx.characterId, ctx.userId, entryId, storeOpts);
+          actionResult = deleteJournalEntry(ctx.characterId, ctx.userId, entryId, editOpts);
         } else if (target === 'journal_pin') {
           if (!ctx.characterId || !ctx.userId) {
             throw Object.assign(
@@ -1762,7 +1772,7 @@ export function createStudioController(opts = {}) {
             ctx.userId,
             entryId,
             typeof body.pinned === 'boolean' ? body.pinned : undefined,
-            storeOpts,
+            editOpts,
           );
         }
 
@@ -1771,10 +1781,7 @@ export function createStudioController(opts = {}) {
           (target === 'shared' || ctx.characterId === ctx.resolved.characterId);
         const updatedBindings = ctx.convId && activeTarget ? recordReflectionAck(ctx.convId) : ctx.bindings;
 
-        const bundle = getMemoryBundle(
-          { characterId: ctx.characterId, userId: ctx.userId },
-          storeOpts,
-        );
+        const bundle = getEditorMemory(ctx, storeOpts);
         const pendingReflection = isPendingReflectionEffective({
           runtime: ctx.runtime,
           bindings: updatedBindings,
@@ -1793,7 +1800,7 @@ export function createStudioController(opts = {}) {
           ok: true,
           stateRevision,
           target,
-          ...(actionResult?.entry ? { entry: actionResult.entry } : {}),
+          ...(actionResult?.entry ? { entry: decorateEntry(actionResult.entry) } : {}),
           ...(typeof actionResult?.deleted === 'boolean' ? { deleted: actionResult.deleted } : {}),
           bundle,
           memoryFingerprint: getMemoryFileFingerprint(ctx, storeOpts),

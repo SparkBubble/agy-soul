@@ -420,6 +420,22 @@ export function listJournalEntries(characterId, userId, opts = {}) {
   return sortJournalEntries(parseJournalMd(raw));
 }
 
+// A change to a different entry in the same Markdown file is not a conflict.
+// Check the exact entry from the read used for the write, including metadata.
+export function journalEntryRevision({ id, date, pinned, tags, conv, content }) {
+  return crypto.createHash('sha256')
+    .update(JSON.stringify([id, date, pinned, tags, conv, content]))
+    .digest('hex');
+}
+
+function checkJournalRevision(entry, opts) {
+  if (typeof opts.expectedRevision !== 'string') return;
+  if (entry && journalEntryRevision(entry) === opts.expectedRevision) return;
+  throw Object.assign(new Error('The journal entry changed or was deleted. Review it before saving.'), {
+    code: 'ERR_JOURNAL_CHANGED',
+  });
+}
+
 function writeJournalEntries(characterId, userId, entries, opts = {}) {
   const pairDir = resolvePairMemoryDir(characterId, userId, opts);
   ensureDirSync(pairDir);
@@ -501,27 +517,30 @@ export function addJournalEntry(characterId, userId, input, opts = {}) {
  * @param {object} [opts={}]
  */
 export function updateJournalEntry(characterId, userId, id, patch = {}, opts = {}) {
-  if (!isValidId(characterId)) {
-    throw new Error(`Invalid characterId: ${String(characterId)}`);
-  }
-  if (!isValidId(userId)) {
-    throw new Error(`Invalid userId: ${String(userId)}`);
-  }
+  if (!patch || typeof patch !== 'object') throw new Error('Journal update patch must be an object');
+  return patchJournalEntry(characterId, userId, id, () => patch, opts);
+}
+
+function readJournalForEdit(characterId, userId, id, opts) {
+  if (!isValidId(characterId)) throw new Error(`Invalid characterId: ${String(characterId)}`);
+  if (!isValidId(userId)) throw new Error(`Invalid userId: ${String(userId)}`);
   const targetId = typeof id === 'string' ? id.trim() : '';
-  if (!targetId) {
-    throw new Error('Journal entry id is required');
-  }
-  if (!patch || typeof patch !== 'object') {
-    throw new Error('Journal update patch must be an object');
-  }
+  if (!targetId) throw new Error('Journal entry id is required');
 
   const existing = listJournalEntries(characterId, userId, opts);
   const idx = existing.findIndex((e) => e.id === targetId);
+  checkJournalRevision(existing[idx], opts);
+  return { existing, idx, targetId };
+}
+
+function patchJournalEntry(characterId, userId, id, getPatch, opts) {
+  const { existing, idx, targetId } = readJournalForEdit(characterId, userId, id, opts);
   if (idx < 0) {
     throw new Error(`Journal entry not found: ${targetId}`);
   }
 
   const prev = existing[idx];
+  const patch = getPatch(prev);
   let nextContent = prev.content;
   if (Object.prototype.hasOwnProperty.call(patch, 'content')) {
     const cleaned = normalizeBody(patch.content);
@@ -568,18 +587,7 @@ export function updateJournalEntry(characterId, userId, id, patch = {}, opts = {
  * @param {object} [opts={}]
  */
 export function deleteJournalEntry(characterId, userId, id, opts = {}) {
-  if (!isValidId(characterId)) {
-    throw new Error(`Invalid characterId: ${String(characterId)}`);
-  }
-  if (!isValidId(userId)) {
-    throw new Error(`Invalid userId: ${String(userId)}`);
-  }
-  const targetId = typeof id === 'string' ? id.trim() : '';
-  if (!targetId) {
-    throw new Error('Journal entry id is required');
-  }
-
-  const existing = listJournalEntries(characterId, userId, opts);
+  const { existing, targetId } = readJournalForEdit(characterId, userId, id, opts);
   const filtered = existing.filter((e) => e.id !== targetId);
   const deleted = filtered.length < existing.length;
 
@@ -615,32 +623,10 @@ export function deleteJournalEntry(characterId, userId, id, opts = {}) {
  * @param {object} [opts={}]
  */
 export function togglePinJournalEntry(characterId, userId, id, pinned, opts = {}) {
-  let explicitPinned = pinned;
-  let resolvedOpts = opts;
-  if (pinned && typeof pinned === 'object') {
-    resolvedOpts = pinned;
-    explicitPinned = undefined;
-  }
-
-  if (!isValidId(characterId)) {
-    throw new Error(`Invalid characterId: ${String(characterId)}`);
-  }
-  if (!isValidId(userId)) {
-    throw new Error(`Invalid userId: ${String(userId)}`);
-  }
-  const targetId = typeof id === 'string' ? id.trim() : '';
-  if (!targetId) {
-    throw new Error('Journal entry id is required');
-  }
-
-  const existing = listJournalEntries(characterId, userId, resolvedOpts);
-  const found = existing.find((e) => e.id === targetId);
-  if (!found) {
-    throw new Error(`Journal entry not found: ${targetId}`);
-  }
-
-  const nextPinned = typeof explicitPinned === 'boolean' ? explicitPinned : !found.pinned;
-  return updateJournalEntry(characterId, userId, targetId, { pinned: nextPinned }, resolvedOpts);
+  const resolvedOpts = pinned && typeof pinned === 'object' ? pinned : opts;
+  return patchJournalEntry(characterId, userId, id, entry => ({
+    pinned: typeof pinned === 'boolean' ? pinned : !entry.pinned,
+  }), resolvedOpts);
 }
 
 function maxIsoTimestamp(candidates) {
