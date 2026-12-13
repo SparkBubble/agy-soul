@@ -3283,7 +3283,14 @@ function renderHeaderAndHero() {
   const pairLabel = names.length > 0 ? names.join(' × ') : uiT('common.vanillaAgy');
   const pairNameEl = $('header-pair-name');
   if (pairNameEl) {
-    pairNameEl.textContent = paused ? uiT('header.pausedTitle', { pair: pairLabel }) : pairLabel;
+    const title = paused ? uiT('header.pausedTitle', { pair: pairLabel }) : pairLabel;
+    pairNameEl.title = title;
+    if (!paused && names.length === 2) {
+      // Let the user name wrap as a unit, even if the character name is very long.
+      pairNameEl.innerHTML = `<span>${escapeHtml(names[0])}</span><span> × ${escapeHtml(names[1])}</span>`;
+    } else {
+      pairNameEl.textContent = title;
+    }
   }
 
   const sourcePill = $('header-source-pill');
@@ -3764,7 +3771,7 @@ function renderStageGrid(kind, containerId) {
           <div class="tile-head">
             ${renderAvatarCircleHtml(card, fallbackGlyph)}
             <div class="tile-title-col">
-              <div class="tile-name">${escapeHtml(card.name)}</div>
+              <div class="tile-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</div>
               ${modePill || marketPill ? `<div class="tile-badge-row">${modePill}${marketPill}</div>` : ''}
             </div>
           </div>
@@ -3991,7 +3998,7 @@ function renderLibraryList() {
           ${renderAvatarCircleHtml(card, fallbackGlyph)}
           <div class="lib-item-main">
             <div class="lib-item-title">
-              <span>${escapeHtml(card.name)}</span>
+              <span class="lib-item-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</span>
               ${hasDirtyDraft ? `<span class="dirty-dot" title="${escapeHtml(uiT('editor.unsavedTitle'))}"></span>` : ''}
               ${modePill}
               ${marketPill}
@@ -4162,9 +4169,12 @@ function renderEditorForm() {
   if (kindTag) kindTag.textContent = isChar ? uiT('card.characterKind') : uiT('card.userKind');
   if (idLabel) idLabel.textContent = ed.isNew ? uiT('editor.newCardId') : ed.id;
 
+  const actions = $('editor-actions');
+  if (actions) actions.hidden = ed.isNew;
   const rawBtn = $('btn-editor-raw-toggle');
   if (rawBtn) {
     rawBtn.classList.toggle('is-active', ed.rawMode);
+    rawBtn.setAttribute('aria-pressed', String(ed.rawMode));
     rawBtn.disabled = ed.isNew;
   }
   const historyBtn = $('btn-editor-history');

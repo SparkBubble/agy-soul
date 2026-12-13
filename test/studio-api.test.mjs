@@ -5437,6 +5437,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       assert.equal(h.elements.get('lib-editor-view').hidden, false);
 
       // Character Ghost Guide is visible when body is empty
+      assert.equal(h.elements.get('editor-actions').hidden, true, 'new cards have no saved version to act on');
       const guideEl = h.elements.get('editor-ghost-guide');
       assert.equal(guideEl.classList.contains('is-hidden'), false);
       assert.equal(h.elements.get('btn-insert-skeleton').hidden, false);

@@ -1318,7 +1318,8 @@ button:disabled,
 .identity-title-row {
   display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 3px 6px;
   min-width: 0;
 }
 
@@ -1327,9 +1328,23 @@ button:disabled,
   font-size: 15px;
   letter-spacing: -0.015em;
   color: var(--fg);
-  white-space: nowrap;
+  min-width: 0;
+}
+
+.identity-name:has(> span) {
+  display: contents;
+}
+
+.identity-name:not(:has(> span)),
+.identity-name > span,
+.tile-name,
+.lib-item-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .hero-meta-row {
@@ -1782,6 +1797,9 @@ button:disabled,
   align-items: center;
   gap: 11px;
   min-width: 0;
+}
+
+.persona-tile.is-selected .tile-head {
   padding-right: 18px;
 }
 
@@ -1803,9 +1821,6 @@ button:disabled,
   font-weight: 610;
   letter-spacing: -0.01em;
   color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tile-badge-row {
@@ -2151,6 +2166,29 @@ button:disabled,
   align-items: center;
   gap: 3px;
   flex-wrap: wrap;
+}
+
+/* Keep the six controls in reading order, with two intentional rows. */
+@media (max-width: 540px) {
+  .editor-topbar:has(.editor-actions:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding-bottom: 8px;
+  }
+  .editor-actions {
+    display: contents;
+  }
+  .editor-topbar button {
+    min-width: 0;
+    min-height: 28px;
+    padding-inline: 3px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .editor-topbar .btn-danger-text {
+    color: var(--danger);
+  }
 }
 
 .editor-mode-seg {
