@@ -112,6 +112,263 @@ function createFixtureCards(dataDir) {
   return { character, user };
 }
 
+const studioHtml = fs.readFileSync(new URL('../sidecars/soul_studio/web/index.html', import.meta.url), 'utf8');
+const studioScript = new vm.Script(
+  fs.readFileSync(new URL('../sidecars/soul_studio/web/app.mjs', import.meta.url), 'utf8'),
+  { filename: 'app.mjs' },
+);
+
+async function waitFor(predicate, timeoutMs = 4000) {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() >= deadline) assert.fail(`Timed out after ${timeoutMs} ms waiting for ${predicate}`);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+// Each pane runs the same classic script against its own DOM, timers, host
+// events and conversation. By default requests go through the real controller.
+function createStudioFrontend(studio, {
+  token = 'reload-tok',
+  conversationId = 'conv-reload',
+  getWorkspaceUris = () => Promise.resolve([]),
+  onBeforeFetch,
+  onAfterFetch,
+} = {}) {
+  const docListeners = new Map();
+  let workspaceListener = null;
+  let reloadCalls = 0;
+  const focusedIds = [];
+  const apiCalls = [];
+  const timers = [];
+  const windowListeners = new Map();
+
+  function makeMockElement(id = '', dataset = {}, initialHidden = false) {
+    const classes = new Set();
+    const listeners = new Map();
+    const attrs = new Map();
+    return {
+      id,
+      hidden: initialHidden,
+      disabled: false,
+      checked: false,
+      value: '',
+      title: '',
+      href: '',
+      placeholder: '',
+      textContent: '',
+      innerHTML: '',
+      scrollTop: 0,
+      dataset: { ...dataset },
+      style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        toggle: (c, force) => {
+          if (force === undefined) {
+            if (classes.has(c)) classes.delete(c);
+            else classes.add(c);
+          } else if (force) classes.add(c);
+          else classes.delete(c);
+        },
+        contains: (c) => classes.has(c),
+      },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatchEvent(evt) {
+        for (const fn of listeners.get(evt.type) || []) fn(evt);
+      },
+      setAttribute(k, v) {
+        attrs.set(k, String(v));
+      },
+      getAttribute(k) {
+        return attrs.has(k) ? attrs.get(k) : null;
+      },
+      focus() {
+        focusedIds.push(id);
+      },
+      select() {},
+      setSelectionRange() {},
+      scrollIntoView() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+    };
+  }
+
+  // Read the actual tab and picker values so markup changes reach every test.
+  const elements = new Map();
+  const groups = new Map();
+  for (const [, attrs] of studioHtml.matchAll(/<[a-z][\w-]*\b([^>]*)>/gi)) {
+    const id = attrs.match(/\sid="([^"]+)"/)?.[1];
+    const control = attrs.match(/\sdata-(tab|panel|scope|scope-mode|lib-kind|share-tab|lang-choice|mem-subview)="([^"]+)"/);
+    if (!id && !control) continue;
+    const el = makeMockElement(id, {}, /\shidden(?:\s|$)/.test(attrs));
+    if (id) elements.set(id, el);
+    if (!control) continue;
+    const [, name, value] = control;
+    const key = name.replace(/-(.)/g, (_, ch) => ch.toUpperCase());
+    el.dataset[key] = value;
+    if (/\bis-active\b/.test(attrs)) el.classList.add('is-active');
+    el.closest = selector => selector === '[data-' + name + ']' ? el : null;
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(el);
+  }
+  const tabBarEl = makeMockElement('tab-bar');
+  const libKindBtns = groups.get('lib-kind');
+  const shareTabBtns = groups.get('share-tab');
+  const langChoiceBtns = groups.get('lang-choice');
+  elements.get('share-mode-bar').querySelectorAll = sel => sel === '[data-share-tab]' ? shareTabBtns : [];
+  elements.get('lang-popover').querySelectorAll = sel => sel === '[data-lang-choice]' ? langChoiceBtns : [];
+
+  const sidecarFetch = async (route, init) => {
+    const body = init?.body ? JSON.parse(init.body) : {};
+    // A test can stall a request, return a response, or delay delivery after the write.
+    const stub = onBeforeFetch && await onBeforeFetch(route, body);
+    const res = stub ?? await studio.inject({
+      method: init?.method || 'POST',
+      url: route,
+      headers: init?.headers || {},
+      body,
+    });
+    if (onAfterFetch) await onAfterFetch(route, body, res);
+    const { status = 200, json } = res;
+    apiCalls.push({ route, body, status, json });
+    return { ok: status >= 200 && status < 300, status, json: async () => json };
+  };
+
+  const docEl = makeMockElement('html');
+  docEl.lang = 'en';
+  const documentObj = {
+    hidden: false,
+    activeElement: null,
+    documentElement: docEl,
+    body: { appendChild() {}, removeChild() {} },
+    getElementById: (id) => elements.get(id) || null,
+    querySelector: (sel) => (sel === '.tab-bar' ? tabBarEl : null),
+    querySelectorAll: (sel) => {
+      if (sel === '.tab-panel') return groups.get('panel');
+      if (sel === '.tab-btn') return groups.get('tab');
+      if (sel === '[data-lib-kind]') return libKindBtns;
+      if (sel === '#scope-selector .seg-btn') return groups.get('scope');
+      if (sel === '#journal-subview-bar [data-mem-subview]') return groups.get('mem-subview');
+      return [];
+    },
+    createElement: () => makeMockElement('tmp'),
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+  };
+
+  const query = conversationId ? `?token=${token}&conversationId=${conversationId}` : `?token=${token}`;
+  const windowObj = {
+    innerWidth: 520,
+    innerHeight: 860,
+    location: { search: query, reload() { reloadCalls++; } },
+    addEventListener(type, fn) {
+      if (!windowListeners.has(type)) windowListeners.set(type, []);
+      windowListeners.get(type).push(fn);
+    },
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    sidecar: {
+      conversationId,
+      fetch: sidecarFetch,
+      getWorkspaceUris,
+      onWorkspaceChange(fn) {
+        workspaceListener = fn;
+        return () => { if (workspaceListener === fn) workspaceListener = null; };
+      },
+    },
+    fetch: sidecarFetch,
+  };
+
+  const ctx = vm.createContext({
+    window: windowObj,
+    document: documentObj,
+    navigator: {},
+    URL,
+    URLSearchParams,
+    Headers,
+    AbortController,
+    Event: class { constructor(type) { this.type = type; } },
+    MutationObserver: class { observe() {} },
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    setTimeout: (fn, ms) => {
+      const t = setTimeout(fn, ms);
+      timers.push({ kind: 'timeout', handle: t });
+      return t;
+    },
+    clearTimeout,
+    setInterval: (fn, ms) => {
+      const t = setInterval(fn, ms);
+      timers.push({ kind: 'interval', handle: t });
+      return t;
+    },
+    clearInterval,
+    console,
+  });
+
+  studioScript.runInContext(ctx);
+
+  function clickDelegated(containerId, selector, dataset = {}) {
+    const targetNode = {
+      dataset,
+      disabled: false,
+      closest: (sel) => (sel === selector ? targetNode : null),
+    };
+    elements.get(containerId).dispatchEvent({ type: 'click', target: targetNode });
+  }
+
+  function clickTab(tabName) {
+    const btn = elements.get(`tab-btn-${tabName}`);
+    tabBarEl.dispatchEvent({
+      type: 'click',
+      target: { closest: (sel) => (sel === '.tab-btn' ? btn : null) },
+    });
+  }
+
+  function triggerWindowEvent(type) {
+    for (const fn of windowListeners.get(type) || []) {
+      fn({ type });
+    }
+  }
+
+  return {
+    elements,
+    window: windowObj,
+    docEl,
+    langChoiceNodes: Object.fromEntries(langChoiceBtns.map(el => [el.dataset.langChoice, el])),
+    focusedIds,
+    apiCalls,
+    libKindBtns,
+    shareTabBtns,
+    clickTab,
+    clickDelegated,
+    triggerWindowEvent,
+    triggerWorkspaceChange: uris => workspaceListener?.(uris),
+    get reloadCalls() { return reloadCalls; },
+    pressSave(modifiers = { ctrlKey: true }) {
+      let prevented = false;
+      const event = { key: 's', ...modifiers, preventDefault() { prevented = true; } };
+      for (const fn of docListeners.get('keydown') || []) fn(event);
+      return prevented;
+    },
+    selectConversation(id) {
+      // The host may reuse the iframe, leaving its original query intact.
+      windowObj.sidecar.conversationId = id;
+    },
+    cleanup() {
+      for (const t of timers) {
+        if (t.kind === 'interval') clearInterval(t.handle);
+        else clearTimeout(t.handle);
+      }
+    },
+  };
+}
+
 describe('Soul Studio static assets, dev preload, and HTTP auth', () => {
   it('serves /, /styles.css, /app.mjs, /preload.js with proper MIME types and no-cache', async () => {
     const dataDir = makeTempDir();
@@ -1700,185 +1957,21 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
   });
 
   it('frontend boots past a forever-hanging getWorkspaceUris() and shows recoverable error UI on failure', async () => {
-    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
-    const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
-    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
-
-    function makeMockElement(id = '') {
-      const classes = new Set();
-      const listeners = new Map();
-      const el = {
-        id,
-        hidden: false,
-        disabled: false,
-        checked: false,
-        value: '',
-        title: '',
-        textContent: '',
-        innerHTML: '',
-        dataset: {},
-        style: { setProperty() {}, getPropertyValue: () => '' },
-        classList: {
-          add: (...c) => c.forEach((x) => classes.add(x)),
-          remove: (...c) => c.forEach((x) => classes.delete(x)),
-          toggle: (c, force) => {
-            if (force === undefined) {
-              if (classes.has(c)) classes.delete(c);
-              else classes.add(c);
-            } else if (force) classes.add(c);
-            else classes.delete(c);
-          },
-          contains: (c) => classes.has(c),
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, []);
-          listeners.get(type).push(fn);
-        },
-        dispatchEvent(evt) {
-          for (const fn of listeners.get(evt.type) || []) fn(evt);
-        },
-        setAttribute() {},
-        focus() {},
-        select() {},
-        setSelectionRange() {},
-        querySelector: () => null,
-        querySelectorAll: () => [],
-      };
-      return el;
-    }
-
-    function createBrowserHarness({ sidecarFetch, getWorkspaceUris }) {
-      const elements = new Map();
-      for (const id of htmlIds) {
-        elements.set(id, makeMockElement(id));
-      }
-      elements.get('header-pair-name').textContent = 'Loading…';
-      elements.get('header-subline').textContent = 'Syncing current conversation state';
-      elements.get('bootstrap-error-strip').hidden = true;
-      elements.get('warning-strip').hidden = true;
-      elements.get('preview-modal').hidden = true;
-
-      let wsListener = null;
-      const timers = [];
-      const docListeners = new Map();
-      const winListeners = new Map();
-
-      const documentObj = {
-        hidden: false,
-        activeElement: null,
-        documentElement: makeMockElement('html'),
-        body: { appendChild() {}, removeChild() {} },
-        getElementById: (id) => elements.get(id) || null,
-        querySelector: (sel) => (sel === '.tab-bar' ? makeMockElement('tab-bar') : null),
-        querySelectorAll: () => [],
-        createElement: () => makeMockElement('tmp'),
-        addEventListener(type, fn) {
-          if (!docListeners.has(type)) docListeners.set(type, []);
-          docListeners.get(type).push(fn);
-        },
-      };
-
-      const windowObj = {
-        innerWidth: 420,
-        innerHeight: 800,
-        location: { search: '?token=tok-ui&conversationId=conv-hang-test', reload() {} },
-        addEventListener(type, fn) {
-          if (!winListeners.has(type)) winListeners.set(type, []);
-          winListeners.get(type).push(fn);
-        },
-        matchMedia: () => ({ matches: false, addEventListener() {} }),
-        sidecar: {
-          conversationId: 'conv-hang-test',
-          fetch: sidecarFetch,
-          getWorkspaceUris,
-          onWorkspaceChange(fn) {
-            wsListener = fn;
-            return () => {
-              if (wsListener === fn) wsListener = null;
-            };
-          },
-        },
-        fetch: sidecarFetch,
-      };
-
-      const ctx = vm.createContext({
-        window: windowObj,
-        document: documentObj,
-        navigator: {},
-        URL,
-        URLSearchParams,
-        Headers,
-        AbortController,
-        Event: class {
-          constructor(type) {
-            this.type = type;
-          }
-        },
-        MutationObserver: class {
-          observe() {}
-        },
-        getComputedStyle: () => ({ getPropertyValue: () => '' }),
-        setTimeout: (fn, ms) => {
-          const t = setTimeout(fn, ms);
-          timers.push({ kind: 'timeout', handle: t });
-          return t;
-        },
-        clearTimeout,
-        setInterval: (fn, ms) => {
-          const t = setInterval(fn, ms);
-          timers.push({ kind: 'interval', handle: t });
-          return t;
-        },
-        clearInterval,
-        console,
-      });
-
-      vm.runInContext(js, ctx, { filename: 'app.mjs' });
-      return {
-        elements,
-        window: windowObj,
-        triggerWorkspaceChange: (uris) => wsListener?.(uris),
-        cleanup() {
-          for (const t of timers) {
-            if (t.kind === 'interval') clearInterval(t.handle);
-            else clearTimeout(t.handle);
-          }
-        },
-      };
-    }
-
     // Case A: a stalled getWorkspaceUris() must not block the initial bootstrap.
     const dataDirA = makeTempDir();
     createFixtureCards(dataDirA);
     const studioA = createStudioServer({ dataDir: dataDirA, token: 'tok-ui' });
-    const callsA = [];
     let finishProbe;
-    const harnessA = createBrowserHarness({
+    const harnessA = createStudioFrontend(studioA, {
+      token: 'tok-ui',
+      conversationId: 'conv-hang-test',
       getWorkspaceUris: () => new Promise(resolve => { finishProbe = resolve; }),
-      sidecarFetch: async (route, init) => {
-        const body = init?.body ? JSON.parse(init.body) : {};
-        callsA.push({ route, body });
-        const res = await studioA.inject({
-          method: init?.method || 'POST',
-          url: route,
-          headers: init?.headers || {},
-          body,
-        });
-        return {
-          ok: res.status >= 200 && res.status < 300,
-          status: res.status,
-          json: async () => res.json,
-        };
-      },
     });
+    const callsA = harnessA.apiCalls;
 
     try {
       assert.equal(harnessA.window.__AGY_SOUL_STUDIO_BOOTED__, true);
-      const deadline = Date.now() + 1500;
-      while (callsA.length === 0 && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 25));
-      }
-      await new Promise((r) => setTimeout(r, 30));
+      await waitFor(() => harnessA.elements.get('header-pair-name').textContent === 'Vanilla AGY', 1500);
 
       assert.equal(callsA.length, 1, 'POST /api/bootstrap must fire despite forever-pending getWorkspaceUris()');
       assert.equal(callsA[0].route, '/api/bootstrap');
@@ -1889,7 +1982,7 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
 
       // Late workspace-change push after initial boot seamlessly re-syncs workspacePath
       harnessA.triggerWorkspaceChange(['file:///tmp/late-workspace-proj']);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => callsA.length >= 2);
       assert.equal(callsA.length, 2);
       assert.equal(callsA[1].body.workspacePath, '/tmp/late-workspace-proj');
       finishProbe(['file:///tmp/old-workspace-proj']);
@@ -1904,41 +1997,26 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
     createFixtureCards(dataDirB);
     const studioB = createStudioServer({ dataDir: dataDirB, token: 'tok-ui' });
     let failFirst = true;
-    const harnessB = createBrowserHarness({
-      getWorkspaceUris: () => Promise.resolve([]),
-      sidecarFetch: async (route, init) => {
-        if (failFirst) {
+    const harnessB = createStudioFrontend(studioB, {
+      token: 'tok-ui',
+      conversationId: 'conv-hang-test',
+      onBeforeFetch(route) {
+        if (route === '/api/bootstrap' && failFirst) {
           failFirst = false;
-          return {
-            ok: false,
-            status: 503,
-            json: async () => ({ ok: false, error: '后端暂时不可用' }),
-          };
+          return { status: 503, json: { ok: false, error: '后端暂时不可用' } };
         }
-        const body = init?.body ? JSON.parse(init.body) : {};
-        const res = await studioB.inject({
-          method: init?.method || 'POST',
-          url: route,
-          headers: init?.headers || {},
-          body,
-        });
-        return {
-          ok: res.status >= 200 && res.status < 300,
-          status: res.status,
-          json: async () => res.json,
-        };
       },
     });
 
     try {
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => !harnessB.elements.get('bootstrap-error-strip').hidden);
       assert.equal(harnessB.elements.get('bootstrap-error-strip').hidden, false);
       assert.match(harnessB.elements.get('bootstrap-error-text').textContent, /后端暂时不可用/);
       assert.doesNotMatch(harnessB.elements.get('header-subline').textContent, /正在同步当前会话状态/);
 
       // Click Retry -> succeeds and clears error strip
       harnessB.elements.get('btn-retry-bootstrap').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => harnessB.elements.get('header-pair-name').textContent === 'Vanilla AGY');
       assert.equal(harnessB.elements.get('bootstrap-error-strip').hidden, true);
       assert.equal(harnessB.elements.get('header-pair-name').textContent, 'Vanilla AGY');
       assert.match(harnessB.elements.get('stage-character-grid').innerHTML, /example-character/);
@@ -2316,160 +2394,16 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
   });
 
   it('frontend applies studio intents (library new/edit, journal, settings, stage) and renders live pill status', async () => {
-    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
-    const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
-    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);
     const mockBridge = createMockPillBridge(true);
     mockBridge.setIntent({ tab: 'library', action: 'new', kind: 'user' });
     const studio = createStudioServer({ dataDir, token: 'ui-ab-tok', pillBridge: mockBridge });
 
-    const focusedIds = [];
-    function makeMockElement(id = '', dataset = {}) {
-      const classes = new Set();
-      const listeners = new Map();
-      return {
-        id,
-        hidden: false,
-        disabled: false,
-        checked: false,
-        value: '',
-        title: '',
-        textContent: '',
-        innerHTML: '',
-        dataset: { ...dataset },
-        style: { setProperty() {}, getPropertyValue: () => '' },
-        classList: {
-          add: (...c) => c.forEach((x) => classes.add(x)),
-          remove: (...c) => c.forEach((x) => classes.delete(x)),
-          toggle: (c, force) => {
-            if (force === undefined) {
-              if (classes.has(c)) classes.delete(c);
-              else classes.add(c);
-            } else if (force) classes.add(c);
-            else classes.delete(c);
-          },
-          contains: (c) => classes.has(c),
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, []);
-          listeners.get(type).push(fn);
-        },
-        dispatchEvent(evt) {
-          for (const fn of listeners.get(evt.type) || []) fn(evt);
-        },
-        setAttribute() {},
-        focus() {
-          focusedIds.push(id);
-        },
-        select() {},
-        setSelectionRange() {},
-        querySelector: () => null,
-        querySelectorAll: () => [],
-      };
-    }
-
-    const elements = new Map();
-    for (const id of htmlIds) {
-      elements.set(id, makeMockElement(id));
-    }
-    const tabPanels = ['stage', 'library', 'journal', 'settings'].map((tab) => {
-      const el = elements.get(`panel-${tab}`);
-      el.dataset.panel = tab;
-      el.hidden = tab !== 'stage';
-      return el;
-    });
-    const tabBtns = ['stage', 'library', 'journal', 'settings'].map((tab) =>
-      makeMockElement(`tab-btn-mock-${tab}`, { tab }),
-    );
-    const timers = [];
-    const winListeners = new Map();
-
-    const documentObj = {
-      hidden: false,
-      activeElement: null,
-      documentElement: makeMockElement('html'),
-      body: { appendChild() {}, removeChild() {} },
-      getElementById: (id) => elements.get(id) || null,
-      querySelector: (sel) => (sel === '.tab-bar' ? makeMockElement('tab-bar') : null),
-      querySelectorAll: (sel) => {
-        if (sel === '.tab-panel') return tabPanels;
-        if (sel === '.tab-btn') return tabBtns;
-        return [];
-      },
-      createElement: () => makeMockElement('tmp'),
-      addEventListener() {},
-    };
-
-    const sidecarFetch = async (route, init) => {
-      const body = init?.body ? JSON.parse(init.body) : {};
-      const res = await studio.inject({
-        method: init?.method || 'POST',
-        url: route,
-        headers: init?.headers || {},
-        body,
-      });
-      return {
-        ok: res.status >= 200 && res.status < 300,
-        status: res.status,
-        json: async () => res.json,
-      };
-    };
-
-    const windowObj = {
-      innerWidth: 960,
-      innerHeight: 800,
-      location: { search: '?token=ui-ab-tok&conversationId=conv-ui-intent', reload() {} },
-      addEventListener(type, fn) {
-        if (!winListeners.has(type)) winListeners.set(type, []);
-        winListeners.get(type).push(fn);
-      },
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      sidecar: {
-        conversationId: 'conv-ui-intent',
-        fetch: sidecarFetch,
-        getWorkspaceUris: () => Promise.resolve([]),
-        onWorkspaceChange: () => () => {},
-      },
-      fetch: sidecarFetch,
-    };
-
-    const ctx = vm.createContext({
-      window: windowObj,
-      document: documentObj,
-      navigator: {},
-      URL,
-      URLSearchParams,
-      Headers,
-      AbortController,
-      Event: class {
-        constructor(type) {
-          this.type = type;
-        }
-      },
-      MutationObserver: class {
-        observe() {}
-      },
-      getComputedStyle: () => ({ getPropertyValue: () => '' }),
-      setTimeout: (fn, ms) => {
-        const t = setTimeout(fn, ms);
-        timers.push({ kind: 'timeout', handle: t });
-        return t;
-      },
-      clearTimeout,
-      setInterval: (fn, ms) => {
-        const t = setInterval(fn, ms);
-        timers.push({ kind: 'interval', handle: t });
-        return t;
-      },
-      clearInterval,
-      console,
-    });
-
+    const h = createStudioFrontend(studio, { token: 'ui-ab-tok', conversationId: 'conv-ui-intent' });
+    const { elements, focusedIds } = h;
     try {
-      vm.runInContext(js, ctx, { filename: 'app.mjs' });
-      await new Promise((r) => setTimeout(r, 80));
+      await waitFor(() => focusedIds.includes('field-card-name'));
 
       // Initial bootstrap consumed pending { tab: 'library', action: 'new', kind: 'user' }
       assert.equal(elements.get('panel-library').hidden, false);
@@ -2480,8 +2414,8 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
       // Focus event picks up { tab: 'library', action: 'edit', kind: 'character', id: 'example-character' }
       focusedIds.length = 0;
       mockBridge.setIntent({ tab: 'library', action: 'edit', kind: 'character', id: 'example-character' });
-      for (const fn of winListeners.get('focus') || []) fn();
-      await new Promise((r) => setTimeout(r, 60));
+      h.triggerWindowEvent('focus');
+      await waitFor(() => focusedIds.includes('field-card-body'));
 
       assert.equal(elements.get('panel-library').hidden, false);
       assert.equal(elements.get('editor-kind-tag').textContent, 'Character Card');
@@ -2490,33 +2424,30 @@ describe('Soul Studio Option A+B: Pill Bridge API, Intent Deep-Link & Settings U
 
       // Focus picks up journal -> settings -> stage intents
       mockBridge.setIntent({ tab: 'journal' });
-      for (const fn of winListeners.get('focus') || []) fn();
-      await new Promise((r) => setTimeout(r, 60));
+      h.triggerWindowEvent('focus');
+      await waitFor(() => !elements.get('panel-journal').hidden);
       assert.equal(elements.get('panel-journal').hidden, false);
 
       mockBridge.setIntent({ tab: 'settings' });
-      for (const fn of winListeners.get('focus') || []) fn();
-      await new Promise((r) => setTimeout(r, 60));
+      h.triggerWindowEvent('focus');
+      await waitFor(() => !elements.get('panel-settings').hidden);
       assert.equal(elements.get('panel-settings').hidden, false);
       assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
 
       // Clicking #btn-pill-reattach invokes POST /api/pill/status { action: 'reattach' } and updates badge
       elements.get('btn-pill-reattach').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 60));
+      await waitFor(() => elements.get('pill-status-badge').dataset.state === 'active');
       assert.equal(mockBridge.reattachCalls, 1);
       assert.equal(elements.get('pill-status-badge').textContent, 'Attached (port 36139)');
       assert.equal(elements.get('pill-status-badge').dataset.state, 'active');
 
       // Stage intent
       mockBridge.setIntent({ tab: 'stage' });
-      for (const fn of winListeners.get('focus') || []) fn();
-      await new Promise((r) => setTimeout(r, 60));
+      h.triggerWindowEvent('focus');
+      await waitFor(() => !elements.get('panel-stage').hidden);
       assert.equal(elements.get('panel-stage').hidden, false);
     } finally {
-      for (const t of timers) {
-        if (t.kind === 'interval') clearInterval(t.handle);
-        else clearTimeout(t.handle);
-      }
+      h.cleanup();
     }
   });
 });
@@ -2975,8 +2906,6 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
   });
 
   it('frontend syncs via /api/sync/status, renders 2.37.0 badge notice, handles blank-chat draft & full-width #update-banner lifecycle', async () => {
-    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
-    const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);
 
@@ -3067,146 +2996,17 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       updater: mockUpdater,
     });
     const headers = { 'X-Sidecar-Token': 'ui-237-tok' };
+    await studio.inject({
+      method: 'POST', url: '/api/binding/set', headers,
+      body: { scope: 'global', patch: { characterId: 'example-character', userId: 'example-user' } },
+    });
     // Persist inline_badge so 2.37.0 degradation notice activates
     await studio.inject({ method: 'POST', url: '/api/settings/save', headers, body: { patch: { chatBadgeStyle: 'inline_badge' } } });
 
-    function makeMockElement(id = '', dataset = {}, initialHidden = false) {
-      const classes = new Set();
-      const listeners = new Map();
-      const attrs = new Map();
-      return {
-        id,
-        hidden: initialHidden,
-        disabled: false,
-        checked: false,
-        value: '',
-        title: '',
-        href: '',
-        textContent: '',
-        innerHTML: '',
-        dataset: { ...dataset },
-        style: { setProperty() {}, getPropertyValue: () => '' },
-        classList: {
-          add: (...c) => c.forEach((x) => classes.add(x)),
-          remove: (...c) => c.forEach((x) => classes.delete(x)),
-          toggle: (c, force) => {
-            if (force === undefined) {
-              if (classes.has(c)) classes.delete(c);
-              else classes.add(c);
-            } else if (force) classes.add(c);
-            else classes.delete(c);
-          },
-          contains: (c) => classes.has(c),
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, []);
-          listeners.get(type).push(fn);
-        },
-        dispatchEvent(evt) {
-          for (const fn of listeners.get(evt.type) || []) fn(evt);
-        },
-        setAttribute(k, v) {
-          attrs.set(k, String(v));
-        },
-        getAttribute(k) {
-          return attrs.has(k) ? attrs.get(k) : null;
-        },
-        focus() {},
-        select() {},
-        setSelectionRange() {},
-        querySelector: () => null,
-        querySelectorAll: () => [],
-      };
-    }
-
-    const elements = new Map();
-    for (const m of html.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
-      const [, , before, id, after] = m;
-      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
-      elements.set(id, makeMockElement(id, {}, isHidden));
-    }
-    elements.get('btn-scope-conversation').dataset.scope = 'conversation';
-    elements.get('btn-scope-workspace').dataset.scope = 'workspace';
-    elements.get('btn-scope-global').dataset.scope = 'global';
-    elements.get('btn-scope-mode-inherit').dataset.scopeMode = '__inherit__';
-    elements.get('btn-scope-mode-companion').dataset.scopeMode = 'companion';
-    elements.get('btn-scope-mode-immersive').dataset.scopeMode = 'immersive';
-
-    const timers = [];
-    const winListeners = new Map();
-    const calls = [];
-    const sidecarFetch = async (route, init) => {
-      const body = init?.body ? JSON.parse(init.body) : {};
-      calls.push({ route, body });
-      const res = await studio.inject({
-        method: init?.method || 'POST',
-        url: route,
-        headers: init?.headers || {},
-        body,
-      });
-      return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.json };
-    };
-
-    const documentObj = {
-      hidden: false,
-      activeElement: null,
-      documentElement: makeMockElement('html'),
-      body: { appendChild() {}, removeChild() {} },
-      getElementById: (id) => elements.get(id) || null,
-      querySelector: (sel) => (sel === '.tab-bar' ? makeMockElement('tab-bar') : null),
-      querySelectorAll: (sel) => {
-        if (sel === '#scope-selector .seg-btn') {
-          return [
-            elements.get('btn-scope-conversation'),
-            elements.get('btn-scope-workspace'),
-            elements.get('btn-scope-global'),
-          ];
-        }
-        return [];
-      },
-      createElement: () => makeMockElement('tmp'),
-      addEventListener() {},
-    };
-
-    const windowObj = {
-      innerWidth: 420,
-      innerHeight: 800,
-      location: { search: '?token=ui-237-tok', reload() {} },
-      addEventListener(type, fn) {
-        if (!winListeners.has(type)) winListeners.set(type, []);
-        winListeners.get(type).push(fn);
-      },
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      sidecar: {
-        conversationId: '',
-        fetch: sidecarFetch,
-        getWorkspaceUris: () => Promise.resolve([]),
-        onWorkspaceChange: () => () => {},
-      },
-      fetch: sidecarFetch,
-    };
-
-    const ctx = vm.createContext({
-      window: windowObj,
-      document: documentObj,
-      navigator: {},
-      URL,
-      URLSearchParams,
-      Headers,
-      AbortController,
-      Event: class { constructor(type) { this.type = type; } },
-      MutationObserver: class { observe() {} },
-      getComputedStyle: () => ({ getPropertyValue: () => '' }),
-      setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timers.push({ kind: 'timeout', handle: t }); return t; },
-      clearTimeout,
-      setInterval: (fn, ms) => { const t = setInterval(fn, ms); timers.push({ kind: 'interval', handle: t }); return t; },
-      clearInterval,
-      console,
-    });
-
+    const h = createStudioFrontend(studio, { token: 'ui-237-tok', conversationId: '' });
+    const { elements, apiCalls: calls } = h;
     try {
-      vm.runInContext(js, ctx, { filename: 'app.mjs' });
-      await new Promise((r) => setTimeout(r, 80));
+      await waitFor(() => calls.some(c => c.route === '/api/bootstrap'));
 
       // 1. 2.37.0 badge degradation notice is visible
       assert.equal(elements.get('badge-compat-notice').hidden, false);
@@ -3216,7 +3016,8 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-scope-conversation').textContent, 'New Chat Draft');
       assert.equal(elements.get('btn-scope-conversation').disabled, false);
 
-      // 3. External mutation (simulating Pill selecting draft card) -> focus sync updates header without clobbering pairDraft
+      // 3. A Pill preselection changes the pair while the inherited pair has a real draft.
+      assert.equal(elements.get('pair-body-input').disabled, false);
       elements.get('pair-body-input').value = 'dirty-unsaved-note';
       elements.get('pair-body-input').dispatchEvent({ type: 'input', target: elements.get('pair-body-input') });
 
@@ -3224,11 +3025,11 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
         method: 'POST',
         url: '/api/draft/set',
         headers,
-        body: { patch: { characterId: 'example-character' } },
+        body: { patch: { characterId: 'example-character', userId: null } },
       });
 
-      for (const fn of winListeners.get('focus') || []) fn();
-      await new Promise((r) => setTimeout(r, 80));
+      h.triggerWindowEvent('focus');
+      await waitFor(() => elements.get('header-pair-name').textContent === '示例角色');
 
       assert.ok(calls.some((c) => c.route === '/api/sync/status'), 'focus must poll /api/sync/status');
       assert.equal(elements.get('header-pair-name').textContent, '示例角色');
@@ -3242,7 +3043,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
 
       // Check for updates -> reveals full-width #update-banner with multi-version highlights & skipped versions
       elements.get('btn-check-update').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 60));
+      await waitFor(() => !elements.get('update-banner').hidden);
 
       assert.equal(elements.get('update-banner').hidden, false);
       assert.equal(elements.get('update-banner-title').textContent, 'Update available v0.1.0 → v1.0.0');
@@ -3268,12 +3069,12 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
 
       // Re-checking updates clears session snooze and shows banner again
       elements.get('btn-check-update').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 60));
+      await waitFor(() => !elements.get('update-banner').hidden);
       assert.equal(elements.get('update-banner').hidden, false);
 
       // Click "Dismiss this version" -> POSTs /api/update/dismiss { version: '1.0.0' }, hides banner & shows restore control
       elements.get('btn-banner-dismiss').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 60));
+      await waitFor(() => !elements.get('btn-clear-dismiss-update').hidden);
       assert.ok(
         calls.some((c) => c.route === '/api/update/dismiss' && c.body?.version === '1.0.0'),
         'Dismiss must POST /api/update/dismiss with version',
@@ -3287,22 +3088,19 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
 
       // External clear of dismissal (simulating another surface) syncs via /api/sync/status on focus
       await studio.inject({ method: 'POST', url: '/api/update/dismiss', headers, body: { clear: true } });
-      for (const fn of winListeners.get('focus') || []) fn();
-      await new Promise((r) => setTimeout(r, 80));
+      h.triggerWindowEvent('focus');
+      await waitFor(() => !elements.get('update-banner').hidden);
       assert.equal(elements.get('update-banner').hidden, false);
       assert.equal(elements.get('btn-clear-dismiss-update').hidden, true);
 
       // Click "Update now" in banner -> applies update, hides banner, updates version badge
       elements.get('btn-banner-apply-update').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 60));
+      await waitFor(() => elements.get('update-version-badge').textContent === 'v1.0.0');
       assert.equal(applyCount, 1);
       assert.equal(elements.get('update-banner').hidden, true);
       assert.equal(elements.get('update-version-badge').textContent, 'v1.0.0');
     } finally {
-      for (const t of timers) {
-        if (t.kind === 'interval') clearInterval(t.handle);
-        else clearTimeout(t.handle);
-      }
+      h.cleanup();
     }
   });
 
@@ -3426,143 +3224,10 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     });
 
     // 4. Frontend VM harness: boots in 'en', switches en -> zh-CN -> ja via #lang-popover & back to en via Settings
-    const elements = new Map();
-    const makeChoiceNode = (code) => {
-      const classes = new Set(code === 'en' ? ['is-active'] : []);
-      const attrs = new Map([['aria-checked', code === 'en' ? 'true' : 'false']]);
-      const node = {
-        dataset: { langChoice: code },
-        classList: {
-          toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
-          contains: (c) => classes.has(c),
-        },
-        setAttribute: (k, v) => attrs.set(k, String(v)),
-        getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
-        closest: (sel) => (sel === '[data-lang-choice]' ? node : null),
-      };
-      return node;
-    };
-    const langChoiceNodes = {
-      en: makeChoiceNode('en'),
-      'zh-CN': makeChoiceNode('zh-CN'),
-      ja: makeChoiceNode('ja'),
-    };
-    const langChoiceList = [langChoiceNodes.en, langChoiceNodes['zh-CN'], langChoiceNodes.ja];
-
-    for (const m of html.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
-      const [, , before, id, after] = m;
-      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
-      const classes = new Set();
-      const listeners = new Map();
-      const attrs = new Map();
-      elements.set(id, {
-        id,
-        hidden: isHidden,
-        disabled: false,
-        checked: false,
-        value: '',
-        textContent: '',
-        innerHTML: '',
-        title: '',
-        placeholder: '',
-        dataset: {},
-        style: {},
-        classList: {
-          add: (...c) => c.forEach((x) => classes.add(x)),
-          remove: (...c) => c.forEach((x) => classes.delete(x)),
-          toggle: (c, force) => {
-            if (force === undefined) {
-              if (classes.has(c)) classes.delete(c);
-              else classes.add(c);
-            } else if (force) classes.add(c);
-            else classes.delete(c);
-          },
-          contains: (c) => classes.has(c),
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, []);
-          listeners.get(type).push(fn);
-        },
-        dispatchEvent(evt) {
-          for (const fn of listeners.get(evt.type) || []) fn(evt);
-        },
-        setAttribute(k, v) {
-          attrs.set(k, String(v));
-        },
-        getAttribute(k) {
-          return attrs.has(k) ? attrs.get(k) : null;
-        },
-        focus() {},
-        select() {},
-        setSelectionRange() {},
-        querySelector: () => null,
-        querySelectorAll: (sel) => (id === 'lang-popover' && sel === '[data-lang-choice]' ? langChoiceList : []),
-      });
-    }
-
-    const docEl = { lang: 'en', dataset: {}, style: {} };
-    const timers = [];
-    const apiCalls = [];
-    const sidecarFetch = async (route, init) => {
-      const body = init?.body ? JSON.parse(init.body) : {};
-      apiCalls.push({ route, body });
-      const res = await studio.inject({
-        method: init?.method || 'POST',
-        url: route,
-        headers: init?.headers || {},
-        body,
-      });
-      return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.json };
-    };
-
-    const documentObj = {
-      hidden: false,
-      activeElement: null,
-      documentElement: docEl,
-      body: { appendChild() {}, removeChild() {} },
-      getElementById: (id) => elements.get(id) || null,
-      querySelector: (sel) => (sel === '.tab-bar' ? { addEventListener() {} } : null),
-      querySelectorAll: () => [],
-      createElement: () => ({ textContent: '', innerHTML: '' }),
-      addEventListener() {},
-    };
-
-    const windowObj = {
-      innerWidth: 420,
-      innerHeight: 800,
-      location: { search: '?token=i18n-tok&conversationId=conv-i18n', reload() {} },
-      addEventListener() {},
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      sidecar: {
-        conversationId: 'conv-i18n',
-        fetch: sidecarFetch,
-        getWorkspaceUris: () => Promise.resolve([]),
-        onWorkspaceChange: () => () => {},
-      },
-      fetch: sidecarFetch,
-    };
-
-    const ctx = vm.createContext({
-      window: windowObj,
-      document: documentObj,
-      navigator: {},
-      URL,
-      URLSearchParams,
-      Headers,
-      AbortController,
-      Event: class { constructor(type) { this.type = type; } },
-      MutationObserver: class { observe() {} },
-      getComputedStyle: () => ({ getPropertyValue: () => '' }),
-      setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timers.push({ kind: 'timeout', handle: t }); return t; },
-      clearTimeout,
-      setInterval: (fn, ms) => { const t = setInterval(fn, ms); timers.push({ kind: 'interval', handle: t }); return t; },
-      clearInterval,
-      console,
-    });
-
+    const h = createStudioFrontend(studio, { token: 'i18n-tok', conversationId: 'conv-i18n' });
+    const { elements, apiCalls, langChoiceNodes, docEl } = h;
     try {
-      vm.runInContext(js, ctx, { filename: 'app.mjs' });
-      await new Promise((r) => setTimeout(r, 80));
+      await waitFor(() => elements.get('header-pair-name').textContent === 'Vanilla AGY');
 
       // Default 'en' state: popover closed, zero CJK/Kana in rendered UI labels
       assert.equal(docEl.lang, 'en');
@@ -3607,7 +3272,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-lang-toggle').getAttribute('aria-expanded'), 'true');
 
       elements.get('lang-popover').dispatchEvent({ type: 'click', target: langChoiceNodes['zh-CN'] });
-      await new Promise((r) => setTimeout(r, 80));
+      await waitFor(() => docEl.lang === 'zh-CN');
 
       assert.equal(elements.get('lang-popover').hidden, true);
       assert.ok(
@@ -3633,7 +3298,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('lang-popover').hidden, false);
 
       elements.get('lang-popover').dispatchEvent({ type: 'click', target: langChoiceNodes.ja });
-      await new Promise((r) => setTimeout(r, 80));
+      await waitFor(() => docEl.lang === 'ja');
 
       assert.equal(elements.get('lang-popover').hidden, true);
       assert.ok(
@@ -3655,7 +3320,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
 
       // Click #btn-lang-en in Settings -> switches cleanly back to 'en' & syncs header popover
       elements.get('btn-lang-en').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 80));
+      await waitFor(() => docEl.lang === 'en');
 
       assert.equal(docEl.lang, 'en');
       assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'en');
@@ -3665,10 +3330,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('header-pair-name').textContent, 'Vanilla AGY');
       assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
     } finally {
-      for (const t of timers) {
-        if (t.kind === 'interval') clearInterval(t.handle);
-        else clearTimeout(t.handle);
-      }
+      h.cleanup();
     }
   });
 
@@ -3679,142 +3341,16 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     saveCard('character', { id: 'sora', meta: { name: 'Sora' }, body: 'Original Sora body' }, { dataDir });
 
     const studio = createStudioServer({ dataDir, token, pillBridge: null });
-    const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
-    const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
-    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
-    const elements = new Map();
-
-    for (const id of htmlIds) {
-      const classes = new Set();
-      const listeners = new Map();
-      elements.set(id, {
-        id,
-        hidden: id === 'editor-unsaved-confirm' || id === 'editor-delete-confirm' || id === 'preview-modal',
-        disabled: false,
-        checked: false,
-        value: '',
-        textContent: '',
-        innerHTML: '',
-        title: '',
-        placeholder: '',
-        dataset: {},
-        style: {},
-        classList: {
-          add: (...c) => c.forEach((x) => classes.add(x)),
-          remove: (...c) => c.forEach((x) => classes.delete(x)),
-          toggle: (c, force) => {
-            if (force === undefined) {
-              if (classes.has(c)) classes.delete(c);
-              else classes.add(c);
-            } else if (force) classes.add(c);
-            else classes.delete(c);
-          },
-          contains: (c) => classes.has(c),
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, []);
-          listeners.get(type).push(fn);
-        },
-        dispatchEvent(evt) {
-          for (const fn of listeners.get(evt.type) || []) fn(evt);
-        },
-        setAttribute() {},
-        focus() {},
-        select() {},
-        setSelectionRange() {},
-        scrollIntoView() {},
-        querySelector: () => null,
-        querySelectorAll: () => [],
-      });
-    }
-
-    const docEl = { lang: 'en', dataset: {}, style: {} };
-    const timers = [];
-    const docListeners = new Map();
-    const apiCalls = [];
-    const tabBarListeners = [];
-
-    const sidecarFetch = async (route, init) => {
-      const body = init?.body ? JSON.parse(init.body) : {};
-      apiCalls.push({ route, body });
-      const res = await studio.inject({
-        method: init?.method || 'POST',
-        url: route,
-        headers: init?.headers || {},
-        body,
-      });
-      return { ok: res.status >= 200 && res.status < 300, status: res.status, json: async () => res.json };
-    };
-
-    const documentObj = {
-      hidden: false,
-      activeElement: null,
-      documentElement: docEl,
-      body: { appendChild() {}, removeChild() {} },
-      getElementById: (id) => elements.get(id) || null,
-      querySelector: (sel) =>
-        sel === '.tab-bar'
-          ? {
-              addEventListener(type, fn) {
-                if (type === 'click') tabBarListeners.push(fn);
-              },
-            }
-          : null,
-      querySelectorAll: () => [],
-      createElement: () => ({ textContent: '', innerHTML: '' }),
-      addEventListener(type, fn) {
-        if (!docListeners.has(type)) docListeners.set(type, []);
-        docListeners.get(type).push(fn);
-      },
-    };
-
-    const windowObj = {
-      innerWidth: 420,
-      innerHeight: 800,
-      location: { search: `?token=${token}&conversationId=conv-ux`, reload() {} },
-      addEventListener() {},
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      sidecar: {
-        conversationId: 'conv-ux',
-        fetch: sidecarFetch,
-        getWorkspaceUris: () => Promise.resolve([]),
-        onWorkspaceChange: () => () => {},
-      },
-      fetch: sidecarFetch,
-    };
-
-    const ctx = vm.createContext({
-      window: windowObj,
-      document: documentObj,
-      navigator: {},
-      URL,
-      URLSearchParams,
-      Headers,
-      AbortController,
-      Event: class { constructor(type) { this.type = type; } },
-      MutationObserver: class { observe() {} },
-      getComputedStyle: () => ({ getPropertyValue: () => '' }),
-      setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timers.push({ kind: 'timeout', handle: t }); return t; },
-      clearTimeout,
-      setInterval: (fn, ms) => { const t = setInterval(fn, ms); timers.push({ kind: 'interval', handle: t }); return t; },
-      clearInterval,
-      console,
-    });
-
+    const h = createStudioFrontend(studio, { token, conversationId: 'conv-ux' });
+    const { elements, apiCalls } = h;
     try {
-      vm.runInContext(js, ctx, { filename: 'app.mjs' });
-      await new Promise((r) => setTimeout(r, 80));
-
-      // Switch to library tab
-      for (const fn of tabBarListeners) {
-        fn({ target: { closest: () => ({ dataset: { tab: 'library' } }) } });
-      }
+      await waitFor(() => apiCalls.some(c => c.route === '/api/bootstrap'));
+      h.clickTab('library');
+      h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'luna' });
+      await waitFor(() => !elements.get('lib-editor-view').hidden);
       assert.equal(elements.get('editor-unsaved-confirm').hidden, true);
       const initialId = elements.get('editor-id-label').textContent;
-      assert.ok(
-        ['example-character', 'luna', 'sora'].includes(initialId),
-        `Expected initial editor card id to be loaded, got: ${initialId}`,
-      );
+      assert.equal(initialId, 'luna');
 
       // Dirty the card body
       elements.get('field-card-body').value = 'Unsaved draft edit';
@@ -3831,20 +3367,8 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('field-card-body').value, 'Unsaved draft edit');
 
       // Ctrl/Cmd+S saves the dirty card and prevents browser Save Page dialog
-      let prevented = false;
-      for (const fn of docListeners.get('keydown') || []) {
-        fn({
-          ctrlKey: true,
-          metaKey: false,
-          altKey: false,
-          shiftKey: false,
-          isComposing: false,
-          key: 's',
-          preventDefault() { prevented = true; },
-        });
-      }
-      await new Promise((r) => setTimeout(r, 80));
-      assert.equal(prevented, true);
+      assert.equal(h.pressSave(), true);
+      await waitFor(() => apiCalls.some(c => c.route === '/api/cards/save'));
       assert.ok(
         apiCalls.some((c) => c.route === '/api/cards/save' && c.body?.body === 'Unsaved draft edit'),
         'Ctrl+S must save dirty card in Library tab',
@@ -3855,17 +3379,14 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       elements.get('field-card-raw').value = '---\nname: "Raw Edited"\n---\n\nCustom raw body';
       elements.get('field-card-raw').dispatchEvent({ type: 'input', target: elements.get('field-card-raw') });
       elements.get('btn-editor-clone').dispatchEvent({ type: 'click' });
-      await new Promise((r) => setTimeout(r, 80));
+      await waitFor(() => apiCalls.some(c => c.route === '/api/cards/save' && c.body.createNew));
 
       const cloneCall = apiCalls.find((c) => c.route === '/api/cards/save' && c.body?.createNew === true);
       assert.ok(cloneCall, 'Clone in raw mode must POST /api/cards/save with createNew: true');
       assert.match(cloneCall.body.rawMarkdown || '', /Custom raw body/);
       assert.match(cloneCall.body.meta?.name || '', /Raw Edited/);
     } finally {
-      for (const t of timers) {
-        if (t.kind === 'interval') clearInterval(t.handle);
-        else clearTimeout(t.handle);
-      }
+      h.cleanup();
     }
   });
 
@@ -4975,18 +4496,6 @@ describe('Soul Studio v1.0.0 Backend APIs: Token Breakdown, Backups/Restore, Exp
 });
 
 describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter, Soul Market & Editor Modals', () => {
-  const studioHtml = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
-  const studioJs = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
-
-  async function waitFor(predicate, { timeoutMs = 1500, intervalMs = 10 } = {}) {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) {
-      if (predicate()) return;
-      await new Promise((r) => setTimeout(r, intervalMs));
-    }
-    assert.ok(predicate(), 'Timed out waiting for expected frontend VM state');
-  }
-
   function sha256(buf) {
     return crypto.createHash('sha256').update(buf).digest('hex');
   }
@@ -5186,251 +4695,6 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     };
   }
 
-  function createV1FrontendHarness(
-    studio,
-    { token = 'vm-v1-tok', conversationId = 'conv-v1-vm', onBeforeFetch = null, onAfterFetch = null } = {},
-  ) {
-    const focusedIds = [];
-    const apiCalls = [];
-    const timers = [];
-    const windowListeners = new Map();
-
-    function makeMockElement(id = '', dataset = {}, initialHidden = false, extra = {}) {
-      const classes = new Set();
-      const listeners = new Map();
-      const attrs = new Map();
-      const el = {
-        id,
-        hidden: initialHidden,
-        disabled: false,
-        checked: false,
-        value: '',
-        title: '',
-        href: '',
-        placeholder: '',
-        textContent: '',
-        innerHTML: '',
-        scrollTop: 0,
-        dataset: { ...dataset },
-        style: { setProperty() {}, getPropertyValue: () => '' },
-        classList: {
-          add: (...c) => c.forEach((x) => classes.add(x)),
-          remove: (...c) => c.forEach((x) => classes.delete(x)),
-          toggle: (c, force) => {
-            if (force === undefined) {
-              if (classes.has(c)) classes.delete(c);
-              else classes.add(c);
-            } else if (force) classes.add(c);
-            else classes.delete(c);
-          },
-          contains: (c) => classes.has(c),
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, []);
-          listeners.get(type).push(fn);
-        },
-        dispatchEvent(evt) {
-          for (const fn of listeners.get(evt.type) || []) fn(evt);
-        },
-        setAttribute(k, v) {
-          attrs.set(k, String(v));
-        },
-        getAttribute(k) {
-          return attrs.has(k) ? attrs.get(k) : null;
-        },
-        focus() {
-          focusedIds.push(id);
-        },
-        select() {},
-        setSelectionRange() {},
-        scrollIntoView() {},
-        querySelector: () => null,
-        querySelectorAll: () => [],
-        ...extra,
-      };
-      return el;
-    }
-
-    const elements = new Map();
-    for (const m of studioHtml.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
-      const [, , before, id, after] = m;
-      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
-      elements.set(id, makeMockElement(id, {}, isHidden));
-    }
-
-    const tabs = ['stage', 'library', 'market', 'journal', 'settings'];
-    const tabPanels = tabs.map((tab) => {
-      const el = elements.get(`panel-${tab}`);
-      el.dataset.panel = tab;
-      el.hidden = tab !== 'stage';
-      return el;
-    });
-    const tabBtns = tabs.map((tab) => {
-      const el = elements.get(`tab-btn-${tab}`);
-      el.dataset.tab = tab;
-      if (tab === 'stage') el.classList.add('is-active');
-      return el;
-    });
-    const tabBarEl = makeMockElement('tab-bar');
-
-    const libKindBtns = [
-      makeMockElement('lib-kind-character', { libKind: 'character' }),
-      makeMockElement('lib-kind-user', { libKind: 'user' }),
-    ];
-    libKindBtns[0].classList.add('is-active');
-
-    const shareTabBtns = [
-      makeMockElement('share-tab-markdown', { shareTab: 'markdown' }),
-      makeMockElement('share-tab-submission', { shareTab: 'submission' }),
-    ];
-    shareTabBtns[0].classList.add('is-active');
-    elements.get('share-mode-bar').querySelectorAll = (sel) => (sel === '[data-share-tab]' ? shareTabBtns : []);
-
-    const langChoiceBtns = ['en', 'zh-CN', 'ja'].map((code) => makeMockElement(`lang-choice-${code}`, { langChoice: code }));
-    elements.get('lang-popover').querySelectorAll = (sel) => (sel === '[data-lang-choice]' ? langChoiceBtns : []);
-
-    elements.get('btn-scope-conversation').dataset.scope = 'conversation';
-    elements.get('btn-scope-workspace').dataset.scope = 'workspace';
-    elements.get('btn-scope-global').dataset.scope = 'global';
-
-    const sidecarFetch = async (route, init) => {
-      const body = init?.body ? JSON.parse(init.body) : {};
-      if (typeof onBeforeFetch === 'function') {
-        await onBeforeFetch(route, body);
-      }
-      const res = await studio.inject({
-        method: init?.method || 'POST',
-        url: route,
-        headers: init?.headers || {},
-        body,
-      });
-      if (onAfterFetch) await onAfterFetch(route, body, res);
-      apiCalls.push({ route, body, status: res.status, json: res.json });
-      return {
-        ok: res.status >= 200 && res.status < 300,
-        status: res.status,
-        json: async () => res.json,
-      };
-    };
-
-    const docEl = makeMockElement('html');
-    docEl.lang = 'en';
-    const documentObj = {
-      hidden: false,
-      activeElement: null,
-      documentElement: docEl,
-      body: { appendChild() {}, removeChild() {} },
-      getElementById: (id) => elements.get(id) || null,
-      querySelector: (sel) => (sel === '.tab-bar' ? tabBarEl : null),
-      querySelectorAll: (sel) => {
-        if (sel === '.tab-panel') return tabPanels;
-        if (sel === '.tab-btn') return tabBtns;
-        if (sel === '[data-lib-kind]') return libKindBtns;
-        if (sel === '#scope-selector .seg-btn') {
-          return [
-            elements.get('btn-scope-conversation'),
-            elements.get('btn-scope-workspace'),
-            elements.get('btn-scope-global'),
-          ];
-        }
-        return [];
-      },
-      createElement: () => makeMockElement('tmp'),
-      addEventListener() {},
-    };
-
-    const query = conversationId ? `?token=${token}&conversationId=${conversationId}` : `?token=${token}`;
-    const windowObj = {
-      innerWidth: 520,
-      innerHeight: 860,
-      location: { search: query, reload() {} },
-      addEventListener(type, fn) {
-        if (!windowListeners.has(type)) windowListeners.set(type, []);
-        windowListeners.get(type).push(fn);
-      },
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      sidecar: {
-        conversationId,
-        fetch: sidecarFetch,
-        getWorkspaceUris: () => Promise.resolve([]),
-        onWorkspaceChange: () => () => {},
-      },
-      fetch: sidecarFetch,
-    };
-
-    const ctx = vm.createContext({
-      window: windowObj,
-      document: documentObj,
-      navigator: {},
-      URL,
-      URLSearchParams,
-      Headers,
-      AbortController,
-      Event: class { constructor(type) { this.type = type; } },
-      MutationObserver: class { observe() {} },
-      getComputedStyle: () => ({ getPropertyValue: () => '' }),
-      setTimeout: (fn, ms) => {
-        const t = setTimeout(fn, ms);
-        timers.push({ kind: 'timeout', handle: t });
-        return t;
-      },
-      clearTimeout,
-      setInterval: (fn, ms) => {
-        const t = setInterval(fn, ms);
-        timers.push({ kind: 'interval', handle: t });
-        return t;
-      },
-      clearInterval,
-      console,
-    });
-
-    vm.runInContext(studioJs, ctx, { filename: 'app.mjs' });
-
-    function clickDelegated(containerId, selector, dataset = {}) {
-      const targetNode = {
-        dataset,
-        disabled: false,
-        closest: (sel) => (sel === selector ? targetNode : null),
-      };
-      elements.get(containerId).dispatchEvent({ type: 'click', target: targetNode });
-    }
-
-    function clickTab(tabName) {
-      const btn = elements.get(`tab-btn-${tabName}`);
-      tabBarEl.dispatchEvent({
-        type: 'click',
-        target: { closest: (sel) => (sel === '.tab-btn' ? btn : null) },
-      });
-    }
-
-    function triggerWindowEvent(type) {
-      for (const fn of windowListeners.get(type) || []) {
-        fn({ type });
-      }
-    }
-
-    return {
-      elements,
-      focusedIds,
-      apiCalls,
-      libKindBtns,
-      shareTabBtns,
-      clickTab,
-      clickDelegated,
-      triggerWindowEvent,
-      selectConversation(id) {
-        // The host may reuse the iframe, leaving its original query intact.
-        windowObj.sidecar.conversationId = id;
-      },
-      cleanup() {
-        for (const t of timers) {
-          if (t.kind === 'interval') clearInterval(t.handle);
-          else clearTimeout(t.handle);
-        }
-      },
-    };
-  }
-
   for (const destination of ['chat-b', 'chat-a']) {
     it(`ignores a delayed Stage response after a newer selection in ${destination}`, async (t) => {
       const dataDir = makeTempDir();
@@ -5446,7 +4710,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
         });
       }
       let release;
-      const h = createV1FrontendHarness(studio, {
+      const h = createStudioFrontend(studio, {
         token, conversationId: 'chat-a',
         onAfterFetch: async (route, body) => {
           if (route === '/api/binding/set' && body.patch.characterId === 'example-character') {
@@ -5481,7 +4745,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);
     const token = 'stage-stale-tok';
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token, conversationId: 'previous' });
+    const h = createStudioFrontend(createStudioServer({ dataDir, token }), { token, conversationId: 'previous' });
     t.after(() => h.cleanup());
     const pick = () => h.clickDelegated('stage-character-grid', '[data-bind-kind]', {
       bindKind: 'character', bindValue: 'example-character',
@@ -5506,7 +4770,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       body: { scope: 'conversation', conversationId: 'chat-a', patch: { characterId: 'example-character' } },
     });
     let release, reads = 0;
-    const h = createV1FrontendHarness(studio, {
+    const h = createStudioFrontend(studio, {
       token, conversationId: 'chat-a',
       onAfterFetch: async (route) => {
         if (route === '/api/preview' && ++reads === 2) {
@@ -5542,7 +4806,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       token: 'zero-tok',
       marketFetchImpl: buildV1MarketFetchImpl(),
     });
-    const h = createV1FrontendHarness(studio, { token: 'zero-tok', conversationId: 'conv-zero' });
+    const h = createStudioFrontend(studio, { token: 'zero-tok', conversationId: 'conv-zero' });
 
     try {
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
@@ -5610,7 +4874,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const studio = createStudioServer({ dataDir, token });
     const request = (url, body) => studio.inject({ method: 'POST', url, headers: { 'X-Sidecar-Token': token }, body });
     await request('/api/draft/set', { patch: { characterId: 'example-character', mode: 'immersive' } });
-    const h = createV1FrontendHarness(studio, { token, conversationId: '' });
+    const h = createStudioFrontend(studio, { token, conversationId: '' });
     t.after(() => h.cleanup());
     const el = id => h.elements.get(id);
     const use = el('btn-use-card');
@@ -5644,7 +4908,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
   it('shows empty-state Ghost Writing Guide, hides on first typed character, and distinguishes Character vs User guidance', async () => {
     const dataDir = makeTempDir();
     const studio = createStudioServer({ dataDir, token: 'ghost-tok' });
-    const h = createV1FrontendHarness(studio, { token: 'ghost-tok', conversationId: 'conv-ghost' });
+    const h = createStudioFrontend(studio, { token: 'ghost-tok', conversationId: 'conv-ghost' });
 
     try {
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
@@ -5743,7 +5007,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       },
     });
 
-    const h = createV1FrontendHarness(studio, { token: 'vol-tok', conversationId: convId });
+    const h = createStudioFrontend(studio, { token: 'vol-tok', conversationId: convId });
     try {
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
       await waitFor(() => /\d+ tok/.test(h.elements.get('header-token-text').textContent) && h.elements.get('header-token-text').textContent !== '0 tok');
@@ -5788,7 +5052,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
         return response;
       },
     });
-    const h = createV1FrontendHarness(studio, {
+    const h = createStudioFrontend(studio, {
       token,
       onAfterFetch: async (route, body) => {
         if (route === '/api/market/import-url' && body.action === 'preflight' && body.url.endsWith('/card.ja.md')) {
@@ -5848,7 +5112,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const token = 'market-detail-tok';
     const studio = createStudioServer({ dataDir, token, marketFetchImpl: buildV1MarketFetchImpl() });
     let release, first = true, fail = false;
-    const h = createV1FrontendHarness(studio, {
+    const h = createStudioFrontend(studio, {
       token,
       onBeforeFetch: async (route) => {
         if (route !== '/api/market/card-detail') return;
@@ -5896,7 +5160,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       token: 'mkt-vm-tok',
       marketFetchImpl: buildV1MarketFetchImpl(),
     });
-    const h = createV1FrontendHarness(studio, { token: 'mkt-vm-tok', conversationId: 'conv-mkt-vm' });
+    const h = createStudioFrontend(studio, { token: 'mkt-vm-tok', conversationId: 'conv-mkt-vm' });
 
     try {
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
@@ -6000,7 +5264,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const dataDir = makeTempDir();
     const { character } = createFixtureCards(dataDir);
     const token = 'discard-tok';
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token });
+    const h = createStudioFrontend(createStudioServer({ dataDir, token }), { token });
     t.after(() => h.cleanup());
     const el = (id) => h.elements.get(id);
     const click = (id) => el(id).dispatchEvent({ type: 'click' });
@@ -6045,7 +5309,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const token = 'save-race-tok';
     let releaseSave;
     let requests = 0;
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+    const h = createStudioFrontend(createStudioServer({ dataDir, token }), {
       token,
       onBeforeFetch: async (route) => {
         if (route === '/api/cards/save' && ++requests === 1) {
@@ -6116,7 +5380,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const { character } = createFixtureCards(dataDir);
     const token = 'editor-conflict-tok';
     const studio = createStudioServer({ dataDir, token });
-    const h = createV1FrontendHarness(studio, { token });
+    const h = createStudioFrontend(studio, { token });
     t.after(() => h.cleanup());
     const el = id => h.elements.get(id);
     const click = id => el(id).dispatchEvent({ type: 'click' });
@@ -6157,7 +5421,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const dataDir = makeTempDir();
     const { character } = createFixtureCards(dataDir);
     const token = 'removed-draft-tok';
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token });
+    const h = createStudioFrontend(createStudioServer({ dataDir, token }), { token });
     t.after(() => h.cleanup());
     const el = id => h.elements.get(id);
     const click = id => el(id).dispatchEvent({ type: 'click' });
@@ -6191,7 +5455,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       consumeIntent() { const next = intent; intent = null; return next; },
     };
     let release;
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token, pillBridge }), {
+    const h = createStudioFrontend(createStudioServer({ dataDir, token, pillBridge }), {
       token,
       onBeforeFetch: async (route) => {
         if (route === '/api/cards/get') await new Promise(resolve => { release = resolve; });
@@ -6215,7 +5479,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     createFixtureCards(dataDir);
     const token = 'read-away-tok';
     let release;
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+    const h = createStudioFrontend(createStudioServer({ dataDir, token }), {
       token,
       onAfterFetch: async (route) => {
         if (route === '/api/cards/get') await new Promise(resolve => { release = resolve; });
@@ -6241,7 +5505,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     createFixtureCards(dataDir);
     const token = 'read-tok';
     let release;
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+    const h = createStudioFrontend(createStudioServer({ dataDir, token }), {
       token,
       onBeforeFetch: async (route, body) => {
         if (route === '/api/cards/get' && body.kind === 'user') {
@@ -6280,7 +5544,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       const token = 'pending-card-action';
       const endpoint = '/api/cards/' + action;
       let release;
-      const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+      const h = createStudioFrontend(createStudioServer({ dataDir, token }), {
         token,
         onBeforeFetch: async (route) => {
           if (route === endpoint) await new Promise((resolve) => { release = resolve; });
@@ -6321,7 +5585,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const dataDir = makeTempDir();
     saveCard('character', { id: 'original', meta: { name: 'Draft', credit: 'Original writer' }, body: 'Text' }, { dataDir });
     const token = 'form-clone';
-    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token });
+    const h = createStudioFrontend(createStudioServer({ dataDir, token }), { token });
     t.after(() => h.cleanup());
     await waitFor(() => h.elements.get('editor-id-label').textContent === 'original');
     h.clickTab('library');
@@ -6346,7 +5610,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': token },
       body: { scope: 'global', patch: { characterId: 'example-character', userId: 'example-user' } },
     });
-    const h = createV1FrontendHarness(studio, { token });
+    const h = createStudioFrontend(studio, { token });
     t.after(() => h.cleanup());
     const el = id => h.elements.get(id);
     const click = id => el(id).dispatchEvent({ type: 'click' });
@@ -6402,7 +5666,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const add = content => addJournalEntry(pair.characterId, pair.userId, { content }, { dataDir }).entry;
     const first = add('First version');
     const other = add('Other entry');
-    const h = createV1FrontendHarness(studio, { token, onBeforeFetch, onAfterFetch });
+    const h = createStudioFrontend(studio, { token, onBeforeFetch, onAfterFetch });
     t.after(() => h.cleanup());
     await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
     h.clickTab('journal');
@@ -6573,7 +5837,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     });
     let release;
     let writes = 0;
-    const h = createV1FrontendHarness(studio, {
+    const h = createStudioFrontend(studio, {
       token,
       onBeforeFetch: async (route, body) => {
         if (route === '/api/memory/save' && body.target === 'journal_add' && ++writes === 1) {
@@ -6624,7 +5888,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     );
 
     const studio = createStudioServer({ dataDir, token: 'modal-tok' });
-    const h = createV1FrontendHarness(studio, { token: 'modal-tok', conversationId: 'conv-modal-vm' });
+    const h = createStudioFrontend(studio, { token: 'modal-tok', conversationId: 'conv-modal-vm' });
 
     try {
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
@@ -6716,7 +5980,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       pillBridge,
       updater,
     });
-    const h = createV1FrontendHarness(studio, { token: 'upd-dismiss-tok', conversationId: 'conv-upd-dismiss' });
+    const h = createStudioFrontend(studio, { token: 'upd-dismiss-tok', conversationId: 'conv-upd-dismiss' });
 
     try {
       // 1. Boot consumes `open_update` intent -> sets forceShowUpdateBanner = true and shows #update-banner
@@ -6799,7 +6063,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       token: 'upd-lang-tok',
       updater,
     });
-    const h = createV1FrontendHarness(studio, {
+    const h = createStudioFrontend(studio, {
       token: 'upd-lang-tok',
       conversationId: 'conv-upd-lang',
       onBeforeFetch: async (route) => {
@@ -6867,7 +6131,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       token: 'parity-tok',
       marketFetchImpl: buildV1MarketFetchImpl(),
     });
-    const h = createV1FrontendHarness(studio, { token: 'parity-tok', conversationId: 'conv-parity' });
+    const h = createStudioFrontend(studio, { token: 'parity-tok', conversationId: 'conv-parity' });
 
     try {
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
@@ -6907,7 +6171,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       token: 'lux-tok',
       marketFetchImpl: buildV1MarketFetchImpl(),
     });
-    const h = createV1FrontendHarness(studio, { token: 'lux-tok', conversationId: 'conv-lux-12345678' });
+    const h = createStudioFrontend(studio, { token: 'lux-tok', conversationId: 'conv-lux-12345678' });
 
     try {
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
@@ -6956,18 +6220,6 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
 });
 
 describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', () => {
-  const studioHtml = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
-  const studioJs = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
-
-  async function waitFor(predicate, timeoutMs = 4000, stepMs = 15) {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) {
-      if (predicate()) return;
-      await new Promise((r) => setTimeout(r, stepMs));
-    }
-    throw new Error(`Condition not met within ${timeoutMs}ms`);
-  }
-
   function createFakeInstalledPluginRoot(version = '1.0.0') {
     const pluginRoot = makeTempDir('agy-soul-reload-root-');
     fs.mkdirSync(path.join(pluginRoot, 'core'), { recursive: true });
@@ -6988,239 +6240,6 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
     fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'web', 'index.html'), '<!doctype html>', 'utf8');
     fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'web', 'styles.css'), 'body{}', 'utf8');
     return pluginRoot;
-  }
-
-  function createReloadFrontendHarness(studio, { token = 'reload-tok', conversationId = 'conv-reload', fetchOverride = null } = {}) {
-    const timers = [];
-    const windowListeners = new Map();
-    const apiCalls = [];
-    let reloadCalls = 0;
-
-    function makeMockElement(id = '', dataset = {}, initialHidden = false) {
-      const classes = new Set();
-      const listeners = new Map();
-      const attrs = new Map();
-      return {
-        id,
-        hidden: initialHidden,
-        disabled: false,
-        checked: false,
-        value: '',
-        title: '',
-        href: '',
-        placeholder: '',
-        textContent: '',
-        innerHTML: '',
-        scrollTop: 0,
-        dataset: { ...dataset },
-        style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
-        classList: {
-          add: (...c) => c.forEach((x) => classes.add(x)),
-          remove: (...c) => c.forEach((x) => classes.delete(x)),
-          toggle: (c, force) => {
-            if (force === undefined) {
-              if (classes.has(c)) classes.delete(c);
-              else classes.add(c);
-            } else if (force) classes.add(c);
-            else classes.delete(c);
-          },
-          contains: (c) => classes.has(c),
-        },
-        addEventListener(type, fn) {
-          if (!listeners.has(type)) listeners.set(type, []);
-          listeners.get(type).push(fn);
-        },
-        dispatchEvent(evt) {
-          for (const fn of listeners.get(evt.type) || []) fn(evt);
-        },
-        setAttribute(k, v) {
-          attrs.set(k, String(v));
-        },
-        getAttribute(k) {
-          return attrs.get(k) ?? null;
-        },
-        focus() {},
-        select() {},
-        scrollIntoView() {},
-        setSelectionRange() {},
-        closest: () => null,
-        querySelector: () => null,
-        querySelectorAll: () => [],
-      };
-    }
-
-    const elements = new Map();
-    for (const m of studioHtml.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
-      const [, , before, id, after] = m;
-      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
-      elements.set(id, makeMockElement(id, {}, isHidden));
-    }
-
-    const tabs = ['stage', 'library', 'market', 'journal', 'settings'];
-    const tabPanels = tabs.map((tab) => {
-      const el = elements.get(`panel-${tab}`);
-      el.dataset.panel = tab;
-      el.hidden = tab !== 'stage';
-      return el;
-    });
-    const tabBtns = tabs.map((tab) => {
-      const el = elements.get(`tab-btn-${tab}`);
-      el.dataset.tab = tab;
-      if (tab === 'stage') el.classList.add('is-active');
-      return el;
-    });
-    const tabBarEl = makeMockElement('tab-bar');
-    elements.get('btn-scope-conversation').dataset.scope = 'conversation';
-    elements.get('btn-scope-workspace').dataset.scope = 'workspace';
-    elements.get('btn-scope-global').dataset.scope = 'global';
-
-    const defaultSidecarFetch = async (route, init) => {
-      const body = init?.body ? JSON.parse(init.body) : {};
-      const res = await studio.inject({
-        method: init?.method || 'POST',
-        url: route,
-        headers: init?.headers || {},
-        body,
-      });
-      apiCalls.push({ route, body, status: res.status, json: res.json });
-      return {
-        ok: res.status >= 200 && res.status < 300,
-        status: res.status,
-        json: async () => res.json,
-      };
-    };
-
-    const sidecarFetch = async (route, init) => {
-      if (typeof fetchOverride === 'function') {
-        const body = init?.body ? JSON.parse(init.body) : {};
-        const custom = await fetchOverride(route, body, init, defaultSidecarFetch);
-        if (custom !== undefined) {
-          apiCalls.push({ route, body, status: custom.status ?? 200, custom: true });
-          return custom;
-        }
-      }
-      return defaultSidecarFetch(route, init);
-    };
-
-    const docEl = makeMockElement('html');
-    docEl.lang = 'en';
-    const documentObj = {
-      hidden: false,
-      activeElement: null,
-      documentElement: docEl,
-      body: { appendChild() {}, removeChild() {} },
-      getElementById: (id) => elements.get(id) || null,
-      querySelector: (sel) => (sel === '.tab-bar' ? tabBarEl : null),
-      querySelectorAll: (sel) => {
-        if (sel === '.tab-panel') return tabPanels;
-        if (sel === '.tab-btn') return tabBtns;
-        if (sel === '#scope-selector .seg-btn') {
-          return [
-            elements.get('btn-scope-conversation'),
-            elements.get('btn-scope-workspace'),
-            elements.get('btn-scope-global'),
-          ];
-        }
-        return [];
-      },
-      createElement: () => makeMockElement('tmp'),
-      addEventListener() {},
-    };
-
-    const windowObj = {
-      innerWidth: 520,
-      innerHeight: 860,
-      location: {
-        search: `?token=${token}&conversationId=${conversationId}`,
-        reload() {
-          reloadCalls += 1;
-        },
-      },
-      addEventListener(type, fn) {
-        if (!windowListeners.has(type)) windowListeners.set(type, []);
-        windowListeners.get(type).push(fn);
-      },
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      sidecar: {
-        conversationId,
-        fetch: sidecarFetch,
-        getWorkspaceUris: () => Promise.resolve([]),
-        onWorkspaceChange: () => () => {},
-      },
-      fetch: sidecarFetch,
-    };
-
-    const ctx = vm.createContext({
-      window: windowObj,
-      document: documentObj,
-      navigator: {},
-      URL,
-      URLSearchParams,
-      Headers,
-      AbortController,
-      Event: class {
-        constructor(type) {
-          this.type = type;
-        }
-      },
-      MutationObserver: class {
-        observe() {}
-      },
-      getComputedStyle: () => ({ getPropertyValue: () => '' }),
-      setTimeout: (fn, ms) => {
-        const t = setTimeout(fn, ms);
-        timers.push({ kind: 'timeout', handle: t });
-        return t;
-      },
-      clearTimeout,
-      setInterval: (fn, ms) => {
-        const t = setInterval(fn, ms);
-        timers.push({ kind: 'interval', handle: t });
-        return t;
-      },
-      clearInterval,
-      console,
-    });
-
-    vm.runInContext(studioJs, ctx, { filename: 'app.mjs' });
-
-    function clickDelegated(containerId, selector, dataset = {}) {
-      const targetNode = {
-        dataset,
-        disabled: false,
-        closest: (sel) => (sel === selector ? targetNode : null),
-      };
-      elements.get(containerId).dispatchEvent({ type: 'click', target: targetNode });
-    }
-
-    function clickTab(tabName) {
-      const btn = elements.get(`tab-btn-${tabName}`);
-      tabBarEl.dispatchEvent({
-        type: 'click',
-        target: { closest: (sel) => (sel === '.tab-btn' ? btn : null) },
-      });
-    }
-
-    function triggerWindowEvent(type) {
-      for (const fn of windowListeners.get(type) || []) fn({ type });
-    }
-
-    return {
-      elements,
-      apiCalls,
-      get reloadCalls() {
-        return reloadCalls;
-      },
-      clickTab,
-      clickDelegated,
-      triggerWindowEvent,
-      cleanup() {
-        for (const t of timers) {
-          if (t.kind === 'interval') clearInterval(t.handle);
-          else clearTimeout(t.handle);
-        }
-      },
-    };
   }
 
   it('reload.mjs computes deterministic build IDs, settles after file change, pauses on .update-in-progress, ignores *.old.*, and stops cleanly', async () => {
@@ -7471,20 +6490,11 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
     createFixtureCards(dataDirClean);
     const studioClean = createStudioServer({ dataDir: dataDirClean, token: 'clean-tok', serverBuildId: '1.0.0-aaa-1111' });
     let syncBuildClean = '1.0.0-aaa-1111';
-    const hClean = createReloadFrontendHarness(studioClean, {
+    const hClean = createStudioFrontend(studioClean, {
       token: 'clean-tok',
       conversationId: 'conv-clean-reload',
-      fetchOverride: async (route, body, init, fallback) => {
-        if (route === '/api/sync/status') {
-          const res = await fallback(route, init);
-          const data = await res.json();
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ ...data, serverBuildId: syncBuildClean }),
-          };
-        }
-        return undefined;
+      onAfterFetch(route, body, res) {
+        if (route === '/api/sync/status') res.json.serverBuildId = syncBuildClean;
       },
     });
 
@@ -7511,20 +6521,11 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
     createFixtureCards(dataDirDirty);
     const studioDirty = createStudioServer({ dataDir: dataDirDirty, token: 'dirty-tok', serverBuildId: '1.0.0-aaa-1111' });
     let syncBuildDirty = '1.0.0-aaa-1111';
-    const hDirty = createReloadFrontendHarness(studioDirty, {
+    const hDirty = createStudioFrontend(studioDirty, {
       token: 'dirty-tok',
       conversationId: 'conv-dirty-reload',
-      fetchOverride: async (route, body, init, fallback) => {
-        if (route === '/api/sync/status' || route === '/api/bootstrap') {
-          const res = await fallback(route, init);
-          const data = await res.json();
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ ...data, serverBuildId: syncBuildDirty }),
-          };
-        }
-        return undefined;
+      onAfterFetch(route, body, res) {
+        if (route === '/api/sync/status' || route === '/api/bootstrap') res.json.serverBuildId = syncBuildDirty;
       },
     });
 
@@ -7534,6 +6535,7 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       // Open Cards editor and make unsaved edit
       hDirty.clickTab('library');
       hDirty.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-character' });
+      await waitFor(() => !hDirty.elements.get('lib-editor-view').hidden);
       const bodyInput = hDirty.elements.get('field-card-body');
       bodyInput.value = 'My precious unsaved character draft!';
       bodyInput.dispatchEvent({ type: 'input', target: bodyInput });
@@ -7543,7 +6545,7 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       const syncBefore = hDirty.apiCalls.filter((c) => c.route === '/api/sync/status').length;
       hDirty.triggerWindowEvent('focus');
       await waitFor(() => hDirty.apiCalls.filter((c) => c.route === '/api/sync/status').length > syncBefore);
-      await new Promise((r) => setTimeout(r, 40));
+      await waitFor(() => !hDirty.elements.get('studio-toast').hidden);
 
       assert.equal(hDirty.reloadCalls, 0, 'Dirty card draft must defer auto-reload');
       assert.equal(hDirty.elements.get('field-card-body').value, 'My precious unsaved character draft!');
@@ -7573,20 +6575,11 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
     createFixtureCards(dataDirDiscard);
     const studioDiscard = createStudioServer({ dataDir: dataDirDiscard, token: 'disc-tok', serverBuildId: '1.0.0-aaa-1111' });
     let syncBuildDiscard = '1.0.0-aaa-1111';
-    const hDiscard = createReloadFrontendHarness(studioDiscard, {
+    const hDiscard = createStudioFrontend(studioDiscard, {
       token: 'disc-tok',
       conversationId: 'conv-discard-reload',
-      fetchOverride: async (route, body, init, fallback) => {
-        if (route === '/api/sync/status') {
-          const res = await fallback(route, init);
-          const data = await res.json();
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ ...data, serverBuildId: syncBuildDiscard }),
-          };
-        }
-        return undefined;
+      onAfterFetch(route, body, res) {
+        if (route === '/api/sync/status') res.json.serverBuildId = syncBuildDiscard;
       },
     });
 
@@ -7594,6 +6587,7 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       await waitFor(() => hDiscard.apiCalls.some((c) => c.route === '/api/bootstrap'));
       hDiscard.clickTab('library');
       hDiscard.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-character' });
+      await waitFor(() => !hDiscard.elements.get('lib-editor-view').hidden);
       const bodyInput = hDiscard.elements.get('field-card-body');
       bodyInput.value = 'Draft to discard';
       bodyInput.dispatchEvent({ type: 'input', target: bodyInput });
@@ -7632,7 +6626,7 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
         body: { scope: 'global', patch: { characterId, userId } },
       });
       write('Original');
-      const h = createReloadFrontendHarness(studio, { token });
+      const h = createStudioFrontend(studio, { token });
       t.after(() => h.cleanup());
       const input = h.elements.get(isPair ? 'pair-body-input' : 'mem-' + kind + '-input');
       const save = h.elements.get(isPair ? 'btn-save-pair' : 'btn-mem-' + kind + '-save');
@@ -7642,13 +6636,20 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       const reads = () => h.apiCalls.filter(c => c.route === (isPair ? '/api/bootstrap' : '/api/memory/get'));
       const saves = () => h.apiCalls.filter(c => c.route === (isPair ? '/api/pair/save' : '/api/memory/save'));
       await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
-      if (!isPair) h.clickTab('journal');
+      if (!isPair) {
+        h.clickTab('journal');
+        h.clickDelegated('journal-subview-bar', '[data-mem-subview]', { memSubview: kind });
+        assert.equal(h.elements.get('mem-view-' + kind).hidden, false);
+      }
       await waitFor(() => input.value === 'Original');
       const type = value => {
         input.value = value;
         input.dispatchEvent({ type: 'input', target: input });
       };
       type('My draft');
+      assert.equal(h.pressSave({ ctrlKey: true, isComposing: true }), false);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(saves().length, 0, 'leave keyboard events to the input method during composition');
       write('New <text> from the CLI');
       const count = reads().length;
       if (isPair) h.triggerWindowEvent('focus');
@@ -7663,6 +6664,10 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       assert.match(panel.innerHTML, /New &lt;text&gt; from the CLI/);
       assert.equal(input.value, 'My draft');
       type('My merged draft');
+      assert.equal(h.pressSave(), true);
+      assert.equal(h.pressSave({ metaKey: true }), true);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(saves().length, 1, 'keyboard shortcuts must not confirm a replacement');
       write('One more edit');
       choose('replace');
       await waitFor(() => saves().length === 2);
@@ -7690,8 +6695,8 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       body: { scope: 'global', patch: { characterId: 'example-character', userId: 'example-user' } },
     });
     let release;
-    const h = createReloadFrontendHarness(studio, {
-      fetchOverride: async (route, body) => {
+    const h = createStudioFrontend(studio, {
+      onBeforeFetch: async (route, body) => {
         if (route === '/api/memory/save' && body.target === 'core') {
           await new Promise(resolve => { release = resolve; });
         }
@@ -7735,7 +6740,7 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': 'reload-tok' },
       body: { scope: 'global', patch: pair },
     });
-    const h = createReloadFrontendHarness(studio);
+    const h = createStudioFrontend(studio);
     t.after(() => h.cleanup());
     await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
     h.clickTab('journal');
@@ -7773,7 +6778,7 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       body: { scope: 'conversation', conversationId: 'conv-reload', patch: { characterId, userId: 'alpha' } },
     });
     await bind('dev__team');
-    const h = createReloadFrontendHarness(studio);
+    const h = createStudioFrontend(studio);
     t.after(() => h.cleanup());
     const el = id => h.elements.get(id);
     await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
@@ -7802,7 +6807,7 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       body: { scope: 'conversation', conversationId: 'conv-reload', patch: { characterId, userId: 'example-user' } },
     });
     await bind('example-character');
-    const h = createReloadFrontendHarness(studio);
+    const h = createStudioFrontend(studio);
     const get = id => h.elements.get(id);
     const click = id => get(id).dispatchEvent({ type: 'click' });
     try {
@@ -7853,16 +6858,17 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
         currentVersion: '1.0.0', latestVersion: '1.0.1', updateAvailable: true, canAutoUpdate: true,
       }) },
     });
-    const h = createReloadFrontendHarness(studio, {
-      fetchOverride: async (route) => {
-        if (route === '/api/update/apply') return { ok: true, json: async () => ({ ok: true, willRestart: true }) };
-        if (route === '/api/sync/status') return { ok: true, json: async () => ({ ok: true, serverBuildId: 'new' }) };
+    const h = createStudioFrontend(studio, {
+      onBeforeFetch(route) {
+        if (route === '/api/update/apply') return { json: { ok: true, willRestart: true } };
+        if (route === '/api/sync/status') return { json: { ok: true, serverBuildId: 'new' } };
       },
     });
     try {
       await waitFor(() => h.elements.get('update-banner').hidden === false);
       h.clickTab('library');
       h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-character' });
+      await waitFor(() => !h.elements.get('lib-editor-view').hidden);
       const body = h.elements.get('field-card-body');
       body.value = 'Saved after update';
       body.dispatchEvent({ type: 'input', target: body });
@@ -7921,37 +6927,19 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
 
     let applyCompleted = false;
     let reconnectProbes = 0;
-    const h = createReloadFrontendHarness(studio, {
+    const h = createStudioFrontend(studio, {
       token: 'apply-restart-tok',
       conversationId: 'conv-apply-restart',
-      fetchOverride: async (route, body, init, fallback) => {
-        if (route === '/api/update/apply') {
-          const res = await fallback(route, init);
-          applyCompleted = true;
-          return res;
-        }
-        if (route === '/api/sync/status' && applyCompleted) {
-          reconnectProbes += 1;
-          if (reconnectProbes === 1) {
-            // Probe 1: old sidecar still shutting down (same serverBuildId) -> must keep polling
-            return {
-              ok: true,
-              status: 200,
-              json: async () => ({ ok: true, serverBuildId: '1.0.0-old-aaaa', stateRevision: 1 }),
-            };
-          }
-          if (reconnectProbes === 2) {
-            // Probe 2: sidecar exited mid-restart -> transient network error must be ignored
-            throw new TypeError('fetch failed: ECONNREFUSED');
-          }
-          // Probe 3: new sidecar booted with fresh serverBuildId -> reload immediately!
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ ok: true, serverBuildId: '1.0.1-new-bbbb', stateRevision: 1 }),
-          };
-        }
-        return undefined;
+      onAfterFetch(route) {
+        if (route === '/api/update/apply') applyCompleted = true;
+      },
+      onBeforeFetch(route) {
+        if (route !== '/api/sync/status' || !applyCompleted) return;
+        // Old sidecar responds, disconnects, then the new build responds.
+        reconnectProbes += 1;
+        if (reconnectProbes === 2) throw new TypeError('fetch failed: ECONNREFUSED');
+        const serverBuildId = reconnectProbes === 1 ? '1.0.0-old-aaaa' : '1.0.1-new-bbbb';
+        return { json: { ok: true, serverBuildId, stateRevision: 1 } };
       },
     });
 
