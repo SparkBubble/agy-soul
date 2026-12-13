@@ -4205,6 +4205,38 @@ describe('Soul Studio v1.0.0 Backend APIs: Token Breakdown, Backups/Restore, Exp
     assert.equal(prev.json.deliveryStatus.state, 'pending_inject');
   });
 
+  it('keeps automatic Studio history for meaningful form and raw edits, including custom frontmatter', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({ dataDir, token: 'history' });
+    const post = async (action, body) => {
+      const res = await studio.inject({
+        method: 'POST', url: `/api/cards/${action}`, headers: { 'X-Sidecar-Token': 'history' }, body,
+      });
+      assert.equal(res.status, 200, res.body);
+      return res.json;
+    };
+    for (const kind of ['character', 'user']) {
+      const card = { kind, id: 'draft' };
+      const original = await post('save', {
+        ...card, createNew: true, meta: { name: 'Draft', custom: 'keep' }, body: 'A\n---\nB',
+      });
+      await post('save', { ...card, meta: { name: 'Draft' }, body: 'A\n---\nB' });
+      assert.deepEqual((await post('backups', card)).backups, []);
+      const changed = await post('save', { ...card, meta: { name: 'Edited' }, body: 'A\n---\nB' });
+      assert.match(changed.card.rawMarkdown, /custom: "keep"/);
+      const [snap] = (await post('backups', card)).backups;
+      assert.ok(snap?.fileName);
+      const { preview } = await post('backups', { ...card, previewFile: snap.fileName });
+      assert.equal(preview.rawMarkdown, original.card.rawMarkdown);
+      await post('save', { ...card, rawMarkdown: changed.card.rawMarkdown.replace('A\n---\nB', 'C') });
+      assert.equal((await post('backups', card)).backups.length, 2);
+      const restored = await post('restore', { ...card, fileName: snap.fileName });
+      assert.equal(restored.card.name, 'Draft');
+      assert.equal(restored.card.body, 'A\n---\nB');
+      assert.equal((await post('backups', card)).backups.length, 3);
+    }
+  });
+
   it('supports card backups listing/preview, atomic restore, and market export bundles', async () => {
     const dataDir = makeTempDir();
     const pillEvents = [];

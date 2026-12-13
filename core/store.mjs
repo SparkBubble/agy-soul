@@ -320,7 +320,7 @@ function allocateUniqueId(dir, baseId) {
  * Enforces immutable `id` when editing an existing card.
  *
  * @param {'character' | 'user'} kind
- * @param {{ id?: string, rawMarkdown?: string, meta?: Record<string, unknown>, body?: string, createNew?: boolean }} input
+ * @param {{ id?: string, rawMarkdown?: string, meta?: Record<string, unknown>, body?: string, createNew?: boolean, backupBeforeEdit?: boolean }} input
  * @param {object} [opts]
  */
 export function saveCard(kind, input, opts = {}) {
@@ -418,6 +418,8 @@ export function saveCard(kind, input, opts = {}) {
     (typeof incomingMeta.createdAt === 'string' && incomingMeta.createdAt ? incomingMeta.createdAt : nowIso);
 
   const cleanMeta = {
+    // Form and avatar saves are patches. Only raw Markdown replaces the entire header.
+    ...(existing && typeof input.rawMarkdown !== 'string' ? parseYamlMd(existing.rawMarkdown).meta : {}),
     ...incomingMeta,
     schemaVersion: 1,
     id,
@@ -449,6 +451,12 @@ export function saveCard(kind, input, opts = {}) {
         : existing?.body ?? '';
 
   const fieldOrder = kind === 'character' ? CHARACTER_FIELD_ORDER : USER_FIELD_ORDER;
+  if (existing && input.backupBeforeEdit) {
+    // Repeated Save / Ctrl+S must not evict useful snapshots from the 20-entry history.
+    const unchanged = serializeYamlMd({ ...cleanMeta, updatedAt: existing.updatedAt }, body, fieldOrder);
+    if (unchanged === existing.rawMarkdown) return existing;
+    backupCard(kind, id, opts);
+  }
   const serialized = serializeYamlMd(cleanMeta, body, fieldOrder);
   const filePath = assertPathInside(dir, path.join(dir, `${id}.md`));
   atomicWriteFileSync(filePath, serialized);
@@ -636,7 +644,7 @@ function normalizeDeclaredMime(mimeType) {
   return base;
 }
 
-function detectSafeImageFormat(buf) {
+export function detectSafeImageFormat(buf) {
   // PNG: 89 50 4E 47 0D 0A 1A 0A
   if (
     buf.length >= 8 &&
@@ -1017,6 +1025,15 @@ export function readCardBackup(kind, id, backupFilename, opts = {}) {
   };
 }
 
+// Markdown snapshots do not contain the image bytes. Restoring an older avatar
+// reference (including an empty one) would let saveCard unlink today's only copy.
+export function restoreCardMarkdown(kind, id, rawMarkdown, opts = {}) {
+  const existing = getCard(kind, id, opts);
+  const backedUpCurrent = existing ? backupCard(kind, id, opts) : null;
+  const card = saveCard(kind, { id, rawMarkdown, meta: { avatar: existing?.avatar ?? '' } }, opts);
+  return { card, backedUpCurrent };
+}
+
 /**
  * Atomically restore a card from an owned backup snapshot under `backups/cards/`.
  * Reads and validates the snapshot first, backs up the current card (if present),
@@ -1030,27 +1047,7 @@ export function readCardBackup(kind, id, backupFilename, opts = {}) {
  */
 export function restoreCardBackup(kind, id, backupFilename, opts = {}) {
   const snapshot = readCardBackup(kind, id, backupFilename, opts);
-  const existing = getCard(kind, id, opts);
-  const backedUpCurrent = existing ? backupCard(kind, id, opts) : null;
-
-  const metaOverride = {};
-  if (snapshot.card.avatar) {
-    const avatarPath = resolveAvatarPath(snapshot.card.avatar, opts);
-    if (!avatarPath || !fs.existsSync(avatarPath)) {
-      metaOverride.avatar = existing?.avatar ?? '';
-    }
-  }
-
-  const card = saveCard(
-    kind,
-    {
-      id,
-      createNew: false,
-      rawMarkdown: snapshot.rawMarkdown,
-      ...(Object.keys(metaOverride).length > 0 ? { meta: metaOverride } : {}),
-    },
-    opts,
-  );
+  const { card, backedUpCurrent } = restoreCardMarkdown(kind, id, snapshot.rawMarkdown, opts);
 
   return {
     ok: true,

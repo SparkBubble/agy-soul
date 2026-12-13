@@ -12,6 +12,9 @@ import {
   getCard,
   listCardBackups,
   readBindings,
+  restoreCardBackup,
+  saveAvatar,
+  saveCard,
 } from '../core/store.mjs';
 import { runCardCli } from '../scripts/card-cli.mjs';
 
@@ -123,6 +126,7 @@ describe('scripts/card-cli & card backup snapshots', () => {
     assert.equal(fs.existsSync(backedUp.backup.filePath), true);
 
     // 5. Restore original snapshot by bare filename inside backups/cards/
+    const beforeRestore = listCardBackups('character', 'guide', opts).length;
     const restoreRes = await runCardCli([
       'restore',
       '--kind',
@@ -141,6 +145,7 @@ describe('scripts/card-cli & card backup snapshots', () => {
     assert.equal(restored.card.name, 'Guide');
     assert.equal(restored.card.defaultMode, 'immersive');
     assert.match(restored.card.body, /Original body/);
+    assert.equal(listCardBackups('character', 'guide', opts).length, beforeRestore + 1);
 
     // 6. List cards
     const listRes = await runCardCli(['list', '--kind', 'character', '--data-dir', tmpDir, '--json']);
@@ -161,6 +166,19 @@ describe('scripts/card-cli & card backup snapshots', () => {
     ]);
     const bound = JSON.parse(bindRes.stdout);
     assert.equal(bound.bindings.global.characterId, null);
+  });
+
+  it('checks image format before creating a card, changing text or consuming a backup slot', async () => {
+    const file = path.join(tmpDir, 'not-an-image.png');
+    fs.writeFileSync(file, 'plain text');
+    const save = ['save', '--kind', 'character', '--id', 'editor', '--data-dir', tmpDir];
+    const invalid = [...save, '--name', 'Changed', '--avatar-file', file, '--backup'];
+    await assert.rejects(runCardCli(invalid), /invalid avatar image format/);
+    assert.equal(getCard('character', 'editor', opts), null);
+    await runCardCli([...save, '--name', 'Original']);
+    await assert.rejects(runCardCli(invalid), /invalid avatar image format/);
+    assert.equal(getCard('character', 'editor', opts).name, 'Original');
+    assert.deepEqual(listCardBackups('character', 'editor', opts), []);
   });
 
   it('rejects missing flags, invalid inputs, non-file or oversized --avatar-file, and bad restore files', async () => {
@@ -310,6 +328,26 @@ describe('scripts/card-cli & card backup snapshots', () => {
       /does not belong to character\/target-card/,
     );
     assert.match(getCard('character', 'target-card', opts).body, /Original target/);
+  });
+
+  it('keeps the current avatar when restoring text from before an upload in Studio or the CLI', async () => {
+    for (const id of ['studio', 'cli']) {
+      saveCard('character', { id, body: 'First draft' }, opts);
+      const first = backupCard('character', id, opts);
+      const avatar = saveAvatar({ kind: 'character', id, base64: VALID_PNG_BASE64 }, opts);
+      saveCard('character', { id, body: 'Current draft' }, opts);
+      if (id === 'studio') {
+        restoreCardBackup('character', id, first.fileName, opts);
+      } else {
+        await runCardCli(['restore', '--kind', 'character', '--id', id, '--file', first.fileName, '--data-dir', tmpDir]);
+      }
+      const restored = getCard('character', id, opts);
+      assert.equal(restored.body, 'First draft');
+      assert.equal(restored.avatar, avatar.fileName);
+      assert.equal(fs.readFileSync(avatar.filePath, 'base64'), VALID_PNG_BASE64);
+      const history = listCardBackups('character', id, opts);
+      assert.ok(history.some((entry) => fs.readFileSync(entry.filePath, 'utf8').includes('Current draft')));
+    }
   });
 
   it('prunes per-card backups beyond MAX_CARD_BACKUPS cleanly', async () => {

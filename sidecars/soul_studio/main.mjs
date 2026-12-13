@@ -1326,6 +1326,7 @@ export function createStudioController(opts = {}) {
             meta: body?.meta,
             body: body?.body,
             createNew: Boolean(body?.createNew),
+            backupBeforeEdit: true,
           },
           storeOpts,
         );

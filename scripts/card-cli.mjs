@@ -8,9 +8,11 @@ import { getPaths, isValidId } from '../core/paths.mjs';
 import {
   MAX_AVATAR_BYTES,
   backupCard,
+  detectSafeImageFormat,
   getCard,
   listCardBackups,
   listCards,
+  restoreCardMarkdown,
   saveAvatar,
   saveCard,
   setBindingScope,
@@ -36,7 +38,7 @@ Commands:
   backup  Save a timestamped backup snapshot of an existing card before editing
           --kind <character|user> --id <slug> [--json]
 
-  restore Restore a card from a saved backup filename (in backups/cards/) or file path
+  restore Restore card text from a saved backup filename or path, keeping the current avatar
           --kind <character|user> --id <slug> --file <backupNameOrPath> [--json]
 
   list    List saved character and user cards
@@ -268,15 +270,7 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     const { kind, id } = requireValidKindAndId(flags, 'restore');
     const backupPath = resolveRestoreBackupPath(flags.file, opts, { kind, id });
     const rawMarkdown = fs.readFileSync(backupPath, 'utf8');
-    const card = saveCard(
-      kind,
-      {
-        id,
-        createNew: false,
-        rawMarkdown,
-      },
-      opts,
-    );
+    const { card } = restoreCardMarkdown(kind, id, rawMarkdown, opts);
     if (asJson) {
       return {
         exitCode: 0,
@@ -376,9 +370,9 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     }
 
     // Pre-validate --avatar-file before reading or mutating any card state
-    let avatarPath = '';
+    let avatarData = null;
     if (typeof flags['avatar-file'] === 'string' && flags['avatar-file'].trim()) {
-      avatarPath = path.resolve(flags['avatar-file'].trim());
+      const avatarPath = path.resolve(flags['avatar-file'].trim());
       let stat;
       try {
         stat = fs.statSync(avatarPath);
@@ -394,6 +388,8 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
       if (stat.size > MAX_AVATAR_BYTES) {
         throw new Error(`Avatar exceeds maximum size of ${MAX_AVATAR_BYTES} bytes (2MB): ${avatarPath}`);
       }
+      avatarData = fs.readFileSync(avatarPath);
+      detectSafeImageFormat(avatarData);
     }
 
     // Pre-validate --bind scope before mutating any card or backup state
@@ -419,13 +415,12 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     );
 
     let avatar = null;
-    if (avatarPath) {
-      const buf = fs.readFileSync(avatarPath);
+    if (avatarData) {
       const avatarRes = saveAvatar(
         {
           kind,
           id: card.id,
-          base64: buf.toString('base64'),
+          base64: avatarData.toString('base64'),
         },
         opts,
       );
