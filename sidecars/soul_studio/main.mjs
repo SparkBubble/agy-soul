@@ -39,6 +39,8 @@ import {
   deleteJournalEntry,
   getMemoryBundle,
   getMemoryFileFingerprint,
+  getPairCoreMemory,
+  getSharedMemory,
   isPendingReflectionEffective,
   journalEntryRevision,
   savePairCoreMemory,
@@ -251,6 +253,26 @@ function cardRevision(card) {
   return createHash('sha256').update(card.rawMarkdown).digest('hex');
 }
 
+// A missing note has no digest. A saved, intentionally blank note has one.
+function noteRevision(text) {
+  return text == null ? '' : createHash('sha256').update(text).digest('hex');
+}
+
+function checkNoteRevision(expectedRevision, text) {
+  const revision = noteRevision(text);
+  if (revision === expectedRevision) return null;
+  return {
+    ok: false,
+    code: 'ERR_NOTE_CHANGED',
+    error: 'The saved text changed. Review the new version before replacing it.',
+    current: { text: text ?? '', revision },
+  };
+}
+
+function decoratePair(pair) {
+  return pair ? { ...pair, revision: noteRevision(pair.body) } : null;
+}
+
 function decorateEntry(entry) {
   return { ...entry, revision: journalEntryRevision(entry) };
 }
@@ -258,6 +280,9 @@ function decorateEntry(entry) {
 // Revisions are only needed by the editors. Keep them out of hooks and files.
 function getEditorMemory({ characterId, userId }, opts) {
   const bundle = getMemoryBundle({ characterId, userId }, opts);
+  for (const note of [bundle.shared, bundle.core]) {
+    note.revision = noteRevision(note.exists ? note.content : null);
+  }
   return { ...bundle, journal: bundle.journal.map(decorateEntry) };
 }
 
@@ -870,7 +895,7 @@ export function createStudioController(opts = {}) {
       pendingDraft: activeDraft,
       runtime,
       cards,
-      pair: resolved.pair,
+      pair: decoratePair(resolved.pair),
       favorites: bindings.favorites,
       settings,
       hostCompat,
@@ -1527,6 +1552,11 @@ export function createStudioController(opts = {}) {
     [
       '/api/pair/save',
       (body = {}) => {
+        if (typeof body?.expectedRevision === 'string') {
+          const current = getPair(body.characterId, body.userId, storeOpts);
+          const conflict = checkNoteRevision(body.expectedRevision, current?.body);
+          if (conflict) return conflict;
+        }
         const pair = savePair(body?.characterId, body?.userId, body?.body ?? '', storeOpts);
         bumpStateRevision();
         notifyPillBridge('/api/pair/save', {
@@ -1536,7 +1566,7 @@ export function createStudioController(opts = {}) {
         return {
           ok: true,
           stateRevision,
-          pair,
+          pair: decoratePair(pair),
         };
       },
     ],
@@ -1686,6 +1716,13 @@ export function createStudioController(opts = {}) {
 
         const ctx = resolveMemoryContext(body);
         const editOpts = { ...storeOpts, expectedRevision: body.expectedRevision };
+        if ((target === 'shared' || target === 'core') && typeof body.expectedRevision === 'string') {
+          const current = target === 'shared'
+            ? getSharedMemory(ctx.userId, storeOpts)
+            : getPairCoreMemory(ctx.characterId, ctx.userId, storeOpts);
+          const conflict = checkNoteRevision(body.expectedRevision, current.exists ? current.content : null);
+          if (conflict) return conflict;
+        }
         let actionResult = null;
 
         if (target === 'shared') {

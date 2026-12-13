@@ -12,11 +12,26 @@ import { readHostEnvCache } from '../core/host-compat.mjs';
 import {
   addJournalEntry,
   deleteJournalEntry,
+  getPairCoreMemory,
+  getSharedMemory,
   listJournalEntries,
+  savePairCoreMemory,
+  saveSharedMemory,
   updateJournalEntry,
 } from '../core/memory.mjs';
 import { getPaths } from '../core/paths.mjs';
-import { backupCard, deleteCard, getCard, listCardBackups, readBindings, readCardBackup, saveCard, writeRuntime } from '../core/store.mjs';
+import {
+  backupCard,
+  deleteCard,
+  getCard,
+  getPair,
+  listCardBackups,
+  readBindings,
+  readCardBackup,
+  saveCard,
+  savePair,
+  writeRuntime,
+} from '../core/store.mjs';
 import { createUpdater } from '../core/updater.mjs';
 import { createPillBridge } from '../sidecars/soul_studio/cdp_pill_bridge.mjs';
 import { installAsyncHostRoutes, installEpipeGuard } from '../sidecars/soul_studio/host_bridge.mjs';
@@ -1080,6 +1095,37 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
         body: {},
       });
       assert.equal(badTok.status, 403, `POST ${route} with wrong token should return 403`);
+    }
+  });
+
+  it('distinguishes absent notes from saved blanks and returns the revision of the exact saved text', async () => {
+    const dataDir = makeTempDir();
+    const token = 'note-revision';
+    const studio = createStudioServer({ dataDir, token });
+    const pair = { characterId: 'example-character', userId: 'example-user' };
+    const headers = { 'X-Sidecar-Token': token };
+    const content = 'Line 1\r\n\r\n---\r\n\r\nLine 2\n';
+    for (const kind of ['shared', 'core', 'pair']) {
+      const save = async (text, expectedRevision) => {
+        const url = kind === 'pair' ? '/api/pair/save' : '/api/memory/save';
+        const changes = kind === 'pair' ? { body: text } : { target: kind, content: text };
+        const res = await studio.inject({
+          method: 'POST', url, headers, body: { ...pair, ...changes, expectedRevision },
+        });
+        return res.json;
+      };
+      const revision = res => (kind === 'pair' ? res.pair : res.bundle[kind]).revision;
+      const blank = await save('', '');
+      assert.equal(blank.ok, true);
+      assert.ok(revision(blank));
+      const stale = await save('Draft from before creation', '');
+      assert.equal(stale.code, 'ERR_NOTE_CHANGED');
+      assert.deepEqual(stale.current, { text: '', revision: revision(blank) });
+      const first = await save(content, revision(blank));
+      assert.equal(first.ok, true);
+      const next = await save('Continued typing', revision(first));
+      assert.equal(next.ok, true);
+      assert.notEqual(revision(next), revision(first));
     }
   });
 
@@ -7566,6 +7612,74 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       hDiscard.cleanup();
     }
   });
+
+  for (const kind of ['shared', 'core', 'pair']) {
+    it(`compares ${kind} notes with the original text through refreshes, then rechecks a reviewed replacement`, async (t) => {
+      const dataDir = makeTempDir();
+      createFixtureCards(dataDir);
+      const opts = { dataDir };
+      const characterId = 'example-character', userId = 'example-user';
+      const [read, write] = {
+        shared: [() => getSharedMemory(userId, opts).content, v => saveSharedMemory(userId, v, opts)],
+        core: [() => getPairCoreMemory(characterId, userId, opts).content, v => savePairCoreMemory(characterId, userId, v, opts)],
+        pair: [() => getPair(characterId, userId, opts)?.body, v => savePair(characterId, userId, v, opts)],
+      }[kind];
+      const isPair = kind === 'pair';
+      const token = 'note-write';
+      const studio = createStudioServer({ dataDir, token });
+      await studio.inject({
+        method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': token },
+        body: { scope: 'global', patch: { characterId, userId } },
+      });
+      write('Original');
+      const h = createReloadFrontendHarness(studio, { token });
+      t.after(() => h.cleanup());
+      const input = h.elements.get(isPair ? 'pair-body-input' : 'mem-' + kind + '-input');
+      const save = h.elements.get(isPair ? 'btn-save-pair' : 'btn-mem-' + kind + '-save');
+      const panelId = kind + '-note-conflict';
+      const panel = h.elements.get(panelId);
+      const choose = noteChoice => h.clickDelegated(panelId, '[data-note-choice]', { noteChoice });
+      const reads = () => h.apiCalls.filter(c => c.route === (isPair ? '/api/bootstrap' : '/api/memory/get'));
+      const saves = () => h.apiCalls.filter(c => c.route === (isPair ? '/api/pair/save' : '/api/memory/save'));
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+      if (!isPair) h.clickTab('journal');
+      await waitFor(() => input.value === 'Original');
+      const type = value => {
+        input.value = value;
+        input.dispatchEvent({ type: 'input', target: input });
+      };
+      type('My draft');
+      write('New <text> from the CLI');
+      const count = reads().length;
+      if (isPair) h.triggerWindowEvent('focus');
+      else h.clickTab('journal');
+      if (!isPair) await waitFor(() => reads().length > count);
+      assert.equal(input.value, 'My draft');
+      save.dispatchEvent({ type: 'click' });
+      await waitFor(() => saves().length === 1);
+      assert.equal(read(), 'New <text> from the CLI');
+      assert.equal(saves()[0].json.code, 'ERR_NOTE_CHANGED');
+      assert.equal(panel.hidden, false);
+      assert.match(panel.innerHTML, /New &lt;text&gt; from the CLI/);
+      assert.equal(input.value, 'My draft');
+      type('My merged draft');
+      write('One more edit');
+      choose('replace');
+      await waitFor(() => saves().length === 2);
+      assert.equal(read(), 'One more edit');
+      assert.match(panel.innerHTML, /One more edit/);
+      if (isPair) {
+        choose('discard');
+        await waitFor(() => input.value === 'One more edit');
+      } else {
+        choose('replace');
+        choose('replace');
+        await waitFor(() => saves().length === 3);
+        assert.equal(read(), 'My merged draft');
+      }
+      assert.equal(panel.hidden, true);
+    });
+  }
 
   it('protects separate shared and core drafts, including typing while a save is pending', async () => {
     const dataDir = makeTempDir();

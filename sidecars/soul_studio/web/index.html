@@ -441,6 +441,7 @@
                     placeholder="Free-form Markdown: e.g., mutual nicknames, projects built together, unique dynamics…"
                     rows="5"
                   ></textarea>
+                  <div class="inline-confirm is-warn note-conflict" id="pair-note-conflict" role="alert" hidden></div>
                   <div class="editor-footer">
                     <span class="status-text" id="pair-save-status"></span>
                     <button type="button" class="btn-ghost btn-xs" id="btn-discard-pair" data-i18n="editor.discardChanges" hidden>
@@ -1133,6 +1134,7 @@
                 placeholder="Free-form Markdown: long-term impressions from the character's perspective, key agreements, shared projects, and relationship arc…"
                 rows="10"
               ></textarea>
+              <div class="inline-confirm is-warn note-conflict" id="core-note-conflict" role="alert" hidden></div>
               <div class="editor-footer">
                 <span class="status-text" id="mem-core-status" data-i18n="journal.coreStatusClean">Strictly isolated per Character × User pair</span>
                 <button type="button" class="btn-primary btn-sm" id="btn-mem-core-save" data-i18n="journal.saveCoreBtn">
@@ -1158,6 +1160,7 @@
                 placeholder="Free-form Markdown: your role, tech stack, habits, long-term preferences, and pet peeves — shared across every character without repeating yourself."
                 rows="10"
               ></textarea>
+              <div class="inline-confirm is-warn note-conflict" id="shared-note-conflict" role="alert" hidden></div>
               <div class="editor-footer">
                 <span class="status-text" id="mem-shared-status" data-i18n="journal.sharedStatusClean">Shared across all characters for this user</span>
                 <button type="button" class="btn-primary btn-sm" id="btn-mem-shared-save" data-i18n="journal.saveSharedBtn">

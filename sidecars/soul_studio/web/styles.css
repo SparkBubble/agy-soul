@@ -2220,8 +2220,25 @@ button:disabled,
   flex-wrap: wrap;
 }
 
-#editor-file-conflict:not([hidden]) + .editor-footer {
+#editor-file-conflict:not([hidden]) + .editor-footer,
+.note-conflict:not([hidden]) + .editor-footer {
   display: none;
+}
+
+.note-comparison {
+  width: 100%;
+  max-height: min(25vh, 200px);
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 #editor-file-conflict .inline-confirm-actions {
