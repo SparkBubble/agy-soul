@@ -109,9 +109,10 @@ node scripts/install.mjs --copy
 ### 升级与热重载
 
 - **在面板或输入框旁的胶囊里**查看更新摘要，点**立即更新**。卡片和记忆会保留。面板会等你保存或放弃草稿后再刷新。点**忽略此版本**会同时隐藏两处提醒。
-- **用命令行更新**时，在新版目录中运行 `node scripts/install.mjs --copy`。如果面板还在显示旧版，到 **Plugins Manager** 把 `agy-soul` 关闭后重新启用即可。Hook 会在下一轮对话加载新代码。
+- **如果安装名带有前缀**，例如 `sparkbubble--agy-soul`，请从原来的插件市场更新。v0.2.0 的旧更新器会丢失前缀，直接运行独立安装脚本还可能多装一份 `agy-soul`。
+- **如果安装名就是 `agy-soul`**，可以在新版解压目录里运行 `node scripts/install.mjs --copy` 更新或补齐文件，原有卡片和记忆会保留。若面板仍显示旧版，到 **Plugins Manager** 把 `agy-soul` 关闭后重新启用即可。
 
-> **从 0.x 升级时**，v0.2.x 和 v0.3.0 的旧更新器可能漏掉本地[日语说明](https://github.com/SparkBubble/agy-soul/blob/main/README.ja.md)，v0.2.0 还可能漏掉中文说明和 `LICENSE`。三种界面语言都能正常使用。要补齐文件，请解压 v1.0.0 安装包，在解压目录里运行 `node scripts/install.mjs --copy`，原有卡片和记忆会保留。
+> v0.2.x 和 v0.3.0 的旧更新器可能漏掉本地[日语说明](https://github.com/SparkBubble/agy-soul/blob/main/README.ja.md)，v0.2.0 还可能漏掉中文说明和 `LICENSE`。三种界面语言都能正常使用。
 
 ### 卸载
 

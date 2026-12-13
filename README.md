@@ -109,9 +109,10 @@ node scripts/install.mjs --copy
 ### Upgrading & Hot Reload
 
 - **In Studio or the composer pill**, read the highlights and choose **Update now**. The plugin keeps your cards and memories. Studio waits for you to save or discard drafts before reloading. **Dismiss this version** hides the alert in both places.
-- **From the command line**, run `node scripts/install.mjs --copy` inside the new release. If the panel still shows the previous version, turn `agy-soul` off and back on in **Plugins Manager**. Hooks pick up the new code on the next turn.
+- **If the installed name has a prefix** such as `sparkbubble--agy-soul`, update through the marketplace that installed it. The v0.2.0 updater drops the prefix. Running the standalone installer can create a second copy under `agy-soul`.
+- **For a standard `agy-soul` install**, run `node scripts/install.mjs --copy` from the extracted release to update or restore missing files. Your cards and memories stay in place. If the panel still shows the previous version, turn `agy-soul` off and back on in **Plugins Manager**.
 
-> **Upgrading from 0.x?** The v0.2.x and v0.3.0 updaters can omit the local [Japanese guide](https://github.com/SparkBubble/agy-soul/blob/main/README.ja.md). The v0.2.0 updater can also omit the Chinese guide and `LICENSE`. All three interface languages still work. For a complete install, run `node scripts/install.mjs --copy` from the extracted v1.0.0 archive. This keeps your cards and memories.
+> The v0.2.x and v0.3.0 updaters can omit the local [Japanese guide](https://github.com/SparkBubble/agy-soul/blob/main/README.ja.md). The v0.2.0 updater can also omit the Chinese guide and `LICENSE`. All three interface languages still work.
 
 ### Uninstallation
 

@@ -31,6 +31,8 @@ rm -rf "$TMP"
 ```
 Expect exit code `0` and `"findings": []`.
 
+Validate the release archive under its original name, `agy-soul`. For a separate scoped upgrade test, compare the installed name, badge URL and skill links before and after the update. AGY CLI 1.5.30 flags a local name with a double hyphen, such as `sparkbubble--agy-soul`, in strict mode even before an upgrade. Preserve the local name for the host. The v0.2.0 updater drops the prefix, so use the original marketplace for that upgrade.
+
 > **Note on validating `.` directly**: Running `agy plugin validate . --strict --json` on the source repository root emits one expected warning about root `AGENTS.md` (`plugins load rules only from rules/`). Keep `AGENTS.md` at the repository root—never move it into `rules/`, which would inject contributor rules into end users' Layer 0 context.
 
 Other common causes of strict warnings:
