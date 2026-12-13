@@ -3006,8 +3006,6 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       const isHidden = /\bhidden\b/.test(`${before} ${after}`);
       elements.set(id, makeMockElement(id, {}, isHidden));
     }
-    elements.get('btn-mode-immersive').dataset.mode = 'immersive';
-    elements.get('btn-mode-companion').dataset.mode = 'companion';
     elements.get('btn-scope-conversation').dataset.scope = 'conversation';
     elements.get('btn-scope-workspace').dataset.scope = 'workspace';
     elements.get('btn-scope-global').dataset.scope = 'global';
@@ -3460,7 +3458,9 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-ja').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, 'Vanilla AGY');
-      assert.equal(elements.get('btn-mode-companion').textContent, 'Companion');
+      assert.equal(elements.has('btn-mode-companion'), false, 'Duplicate Hero #btn-mode-companion must not exist');
+      assert.equal(elements.has('btn-mode-immersive'), false, 'Duplicate Hero #btn-mode-immersive must not exist');
+      assert.equal(elements.get('btn-scope-mode-companion').textContent, 'Companion');
       assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
       assert.equal(elements.get('editor-kind-tag').textContent, 'Character Card');
       for (const id of [
@@ -3469,8 +3469,8 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
         'header-subline',
         'pause-btn-label',
         'reanchor-btn-label',
-        'btn-mode-companion',
-        'btn-mode-immersive',
+        'btn-scope-mode-companion',
+        'btn-scope-mode-immersive',
         'scope-caption',
         'pill-status-badge',
         'editor-kind-tag',
@@ -3505,7 +3505,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-ja').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, '原版 AGY');
-      assert.equal(elements.get('btn-mode-companion').textContent, '伴生');
+      assert.equal(elements.get('btn-scope-mode-companion').textContent, '伴生');
       assert.equal(elements.get('pill-status-badge').textContent, '待机（未检测到 CDP）');
       assert.equal(elements.get('editor-kind-tag').textContent, '模型人格卡');
 
@@ -3530,7 +3530,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, 'バニラ AGY');
-      assert.equal(elements.get('btn-mode-companion').textContent, '相棒');
+      assert.equal(elements.get('btn-scope-mode-companion').textContent, '相棒');
       assert.equal(elements.get('pill-status-badge').textContent, '待機中（CDP 未検出）');
       assert.equal(elements.get('editor-kind-tag').textContent, 'キャラクターカード');
 
@@ -5831,6 +5831,61 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
         partnerPos < jpPos,
         'Market newest sort must prefer updatedAt (12-12) over createdAt (12-05) matching core/market.mjs',
       );
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('enforces Quiet Luxury editorial structure across Stage, Cards, Market, and Journal tabs', async () => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({
+      dataDir,
+      token: 'lux-tok',
+      marketFetchImpl: buildV1MarketFetchImpl(),
+    });
+    const h = createV1FrontendHarness(studio, { token: 'lux-tok', conversationId: 'conv-lux-12345678' });
+
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      await waitFor(() => /example-character/.test(h.elements.get('stage-character-grid').innerHTML));
+
+      // 1. Stage: Quick-Switch Dock hidden when 0 favorites; Inherit/Vanilla live in header pills, NOT inside portrait grid; raw UUID hidden in subline
+      assert.equal(h.elements.get('favorites-dock-section').hidden, true);
+      assert.doesNotMatch(h.elements.get('header-subline').textContent, /conv-lux/);
+      assert.match(h.elements.get('header-subline').title, /conv-lux-12345678/);
+      assert.match(h.elements.get('stage-character-special').innerHTML, /__inherit__/);
+      assert.match(h.elements.get('stage-character-special').innerHTML, /__none__/);
+      assert.doesNotMatch(h.elements.get('stage-character-grid').innerHTML, /__inherit__|__none__/);
+
+      // 2. Cards: List view renders cleanly with ZERO misleading blue is-selected border on first card
+      h.clickTab('library');
+      const libHtml = h.elements.get('lib-card-list').innerHTML;
+      assert.match(libHtml, /data-lib-select="example-character"/);
+      assert.doesNotMatch(libHtml, /lib-item[^"]*is-selected/);
+
+      // 3. Market: Custom sort popover switches sort order cleanly & syncs #market-sort-select
+      h.clickTab('market');
+      await waitFor(() => /Studio Partner/.test(h.elements.get('market-card-list').innerHTML));
+      h.elements.get('btn-market-all-langs').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('market-sort-popover').hidden, true);
+      h.elements.get('btn-market-sort-toggle').dispatchEvent({ type: 'click', stopPropagation() {} });
+      assert.equal(h.elements.get('market-sort-popover').hidden, false);
+      h.clickDelegated('market-sort-popover', '[data-market-sort]', { marketSort: 'newest' });
+      assert.equal(h.elements.get('market-sort-popover').hidden, true);
+      assert.equal(h.elements.get('market-sort-select').value, 'newest');
+      assert.equal(h.elements.get('market-sort-label').textContent, 'Newest');
+
+      // 4. Journal: Empty state renders quick-pick character avatar pills & clicking one auto-pairs with local user card
+      h.clickTab('journal');
+      await waitFor(() => /data-journal-quick-char="example-character"/.test(h.elements.get('mem-journal-empty-pair').innerHTML));
+      assert.equal(h.elements.get('mem-journal-empty-pair').hidden, false);
+      h.clickDelegated('mem-journal-empty-pair', '[data-journal-quick-char]', { journalQuickChar: 'example-character' });
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/memory/get' && c.body?.characterId === 'example-character' && c.body?.userId === 'example-user'));
+      assert.equal(h.elements.get('mem-journal-empty-pair').hidden, true);
+      assert.equal(h.elements.get('mem-journal-active').hidden, false);
+      assert.equal(h.elements.get('btn-journal-new-toggle').hidden, false);
+      assert.match(h.elements.get('journal-entry-list').innerHTML, /data-journal-quick-new="1"/);
     } finally {
       h.cleanup();
     }

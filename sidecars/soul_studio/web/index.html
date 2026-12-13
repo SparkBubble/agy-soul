@@ -9,177 +9,179 @@
   </head>
   <body>
     <div id="app" class="studio-app">
-      <!-- Minimal 2-Row Frozen Header -->
+      <!-- Frosted Editorial 2-Row Frozen Header -->
       <header class="studio-header" id="studio-header">
-        <!-- Row 1: 38px Brand & Global Status Bar -->
-        <div class="header-top-row">
-          <div class="brand-cluster">
-            <span class="brand-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
-                <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z" />
-              </svg>
-            </span>
-            <span class="brand-title">Soul Studio</span>
-            <span class="live-status-dot" id="header-live-dot" data-state="vanilla" title="Vanilla"></span>
-          </div>
-
-          <div class="header-right-pills">
-            <!-- Native Language Popover Selector -->
-            <div class="lang-popover-wrap" id="lang-popover-wrap">
-              <button
-                type="button"
-                class="lang-trigger-btn"
-                id="btn-lang-toggle"
-                data-testid="lang-toggle"
-                data-lang="en"
-                aria-haspopup="menu"
-                aria-expanded="false"
-                aria-controls="lang-popover"
-                data-i18n-title="lang.toggleTitle"
-                data-i18n-aria-label="lang.toggleAria"
-                title="Switch interface language"
-                aria-label="Switch interface language"
-              >
-                <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9.5" />
-                  <path d="M2.5 12h19" />
-                  <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19z" />
+        <div class="studio-header-inner">
+          <!-- Row 1: Brand & Compact Global Status Pills -->
+          <div class="header-top-row">
+            <div class="brand-cluster">
+              <span class="brand-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+                  <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z" />
                 </svg>
-                <span class="lang-trigger-label" id="lang-trigger-label">EN</span>
-                <svg class="ui-icon lang-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
-              </button>
-              <div class="lang-popover" id="lang-popover" role="menu" hidden>
-                <button type="button" class="lang-option is-active" role="menuitemradio" aria-checked="true" data-lang-choice="en">
-                  <span class="lang-option-label">English</span>
-                  <svg class="lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </button>
-                <button type="button" class="lang-option" role="menuitemradio" aria-checked="false" data-lang-choice="zh-CN">
-                  <span class="lang-option-label">简体中文</span>
-                  <svg class="lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </button>
-                <button type="button" class="lang-option" role="menuitemradio" aria-checked="false" data-lang-choice="ja">
-                  <span class="lang-option-label">日本語</span>
-                  <svg class="lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                </button>
-              </div>
+              </span>
+              <span class="brand-title">Soul Studio</span>
+              <span class="live-status-dot" id="header-live-dot" data-state="vanilla" title="Vanilla"></span>
             </div>
 
-            <!-- Token Volume Pill (opens Visual Soul Volume Meter) -->
+            <div class="header-right-pills">
+              <!-- Native Language Popover Selector -->
+              <div class="lux-popover-wrap lang-popover-wrap" id="lang-popover-wrap">
+                <button
+                  type="button"
+                  class="lang-trigger-btn"
+                  id="btn-lang-toggle"
+                  data-testid="lang-toggle"
+                  data-lang="en"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="lang-popover"
+                  data-i18n-title="lang.toggleTitle"
+                  data-i18n-aria-label="lang.toggleAria"
+                  title="Switch interface language"
+                  aria-label="Switch interface language"
+                >
+                  <svg class="ui-icon" width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5" />
+                    <path d="M2.5 12h19" />
+                    <path d="M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19z" />
+                  </svg>
+                  <span class="lang-trigger-label" id="lang-trigger-label">EN</span>
+                  <svg class="ui-icon lang-chevron" width="10.5" height="10.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="lux-popover lang-popover" id="lang-popover" role="menu" hidden>
+                  <button type="button" class="lux-option lang-option is-active" role="menuitemradio" aria-checked="true" data-lang-choice="en">
+                    <span class="lang-option-label">English</span>
+                    <svg class="lux-check lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                  </button>
+                  <button type="button" class="lux-option lang-option" role="menuitemradio" aria-checked="false" data-lang-choice="zh-CN">
+                    <span class="lang-option-label">简体中文</span>
+                    <svg class="lux-check lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                  </button>
+                  <button type="button" class="lux-option lang-option" role="menuitemradio" aria-checked="false" data-lang-choice="ja">
+                    <span class="lang-option-label">日本語</span>
+                    <svg class="lux-check lang-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20 6L9 17l-5-5" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Token Volume Pill (opens Visual Soul Volume Meter) -->
+              <button
+                type="button"
+                class="token-pill"
+                id="btn-open-preview"
+                data-i18n-title="header.previewTooltipDefault"
+                title="Click to preview full soul package & volume breakdown"
+              >
+                <span class="token-dot" id="header-token-dot" data-level="green"></span>
+                <span class="token-text" id="header-token-text">0 tok</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Warning & Error Strips (zero height when hidden) -->
+          <div class="warning-strip" id="warning-strip" hidden></div>
+          <div class="error-strip" id="bootstrap-error-strip" role="alert" hidden>
+            <span class="error-strip-text" id="bootstrap-error-text"></span>
+            <button type="button" class="btn-subtle btn-xs" id="btn-retry-bootstrap" data-i18n="common.retry">Retry</button>
+          </div>
+
+          <!-- Row 2: 5 Balanced Editorial Top-Level Tabs -->
+          <nav class="tab-bar" role="tablist" data-i18n-aria-label="nav.ariaLabel" aria-label="Soul Studio Navigation">
             <button
               type="button"
-              class="token-pill"
-              id="btn-open-preview"
-              data-i18n-title="header.previewTooltipDefault"
-              title="Click to preview full soul package & volume breakdown"
+              class="tab-btn is-active"
+              role="tab"
+              aria-selected="true"
+              data-tab="stage"
+              id="tab-btn-stage"
             >
-              <span class="token-dot" id="header-token-dot" data-level="green"></span>
-              <span class="token-text" id="header-token-text">0 tok</span>
+              <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12" />
+              </svg>
+              <span class="tab-label" data-i18n="tab.stage">Stage</span>
             </button>
-          </div>
+
+            <button
+              type="button"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="library"
+              id="tab-btn-library"
+            >
+              <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="14" height="16" rx="2" />
+                <path d="M7 8h6M7 12h6M7 16h3" />
+                <path d="M17 7h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9" />
+              </svg>
+              <span class="tab-label" data-i18n="tab.library">Cards</span>
+            </button>
+
+            <button
+              type="button"
+              class="tab-btn tab-btn-market"
+              role="tab"
+              aria-selected="false"
+              data-tab="market"
+              id="tab-btn-market"
+            >
+              <svg class="tab-icon tab-icon-sparkle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z" />
+                <path d="M19 15l.8 2L22 17.8l-2.2.8L19 21l-.8-2.4-2.2-.8 2.2-.8L19 15z" />
+              </svg>
+              <span class="tab-label" data-i18n="tab.market">Market</span>
+              <span class="tab-market-glow" aria-hidden="true"></span>
+            </button>
+
+            <button
+              type="button"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="journal"
+              id="tab-btn-journal"
+            >
+              <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                <path d="M9 7h6M9 11h4" />
+              </svg>
+              <span class="tab-label" data-i18n="tab.journal">Journal</span>
+              <span class="tab-notify-dot" id="journal-tab-dot" hidden data-i18n-aria-label="journal.pendingDotAria" aria-label="Pending memories to organize"></span>
+            </button>
+
+            <button
+              type="button"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              data-tab="settings"
+              id="tab-btn-settings"
+            >
+              <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span class="tab-label" data-i18n="tab.settings">Settings</span>
+            </button>
+          </nav>
         </div>
-
-        <!-- Warning & Error Strips (zero height when hidden) -->
-        <div class="warning-strip" id="warning-strip" hidden></div>
-        <div class="error-strip" id="bootstrap-error-strip" role="alert" hidden>
-          <span class="error-strip-text" id="bootstrap-error-text"></span>
-          <button type="button" class="btn-subtle btn-xs" id="btn-retry-bootstrap" data-i18n="common.retry">Retry</button>
-        </div>
-
-        <!-- Row 2: 5 Sleek Top-Level Tabs -->
-        <nav class="tab-bar" role="tablist" data-i18n-aria-label="nav.ariaLabel" aria-label="Soul Studio Navigation">
-          <button
-            type="button"
-            class="tab-btn is-active"
-            role="tab"
-            aria-selected="true"
-            data-tab="stage"
-            id="tab-btn-stage"
-          >
-            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12" />
-            </svg>
-            <span class="tab-label" data-i18n="tab.stage">Stage</span>
-          </button>
-
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            aria-selected="false"
-            data-tab="library"
-            id="tab-btn-library"
-          >
-            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="14" height="16" rx="2" />
-              <path d="M7 8h6M7 12h6M7 16h3" />
-              <path d="M17 7h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9" />
-            </svg>
-            <span class="tab-label" data-i18n="tab.library">Cards</span>
-          </button>
-
-          <button
-            type="button"
-            class="tab-btn tab-btn-market"
-            role="tab"
-            aria-selected="false"
-            data-tab="market"
-            id="tab-btn-market"
-          >
-            <svg class="tab-icon tab-icon-sparkle" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z" />
-              <path d="M19 15l.8 2L22 17.8l-2.2.8L19 21l-.8-2.4-2.2-.8 2.2-.8L19 15z" />
-            </svg>
-            <span class="tab-label" data-i18n="tab.market">Market</span>
-            <span class="tab-market-glow" aria-hidden="true"></span>
-          </button>
-
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            aria-selected="false"
-            data-tab="journal"
-            id="tab-btn-journal"
-          >
-            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-              <path d="M9 7h6M9 11h4" />
-            </svg>
-            <span class="tab-label" data-i18n="tab.journal">Journal</span>
-            <span class="tab-notify-dot" id="journal-tab-dot" hidden data-i18n-aria-label="journal.pendingDotAria" aria-label="Pending memories to organize"></span>
-          </button>
-
-          <button
-            type="button"
-            class="tab-btn"
-            role="tab"
-            aria-selected="false"
-            data-tab="settings"
-            id="tab-btn-settings"
-          >
-            <svg class="tab-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-            <span class="tab-label" data-i18n="tab.settings">Settings</span>
-          </button>
-        </nav>
       </header>
 
       <!-- Main Inner Scroll Region (Viewport Locked) -->
       <main class="studio-scroll" id="studio-scroll">
-        <!-- Full-Width Update Notification Banner (conditionally shown right below Row 2) -->
+        <!-- Editorial-Width Update Notification Banner -->
         <aside class="update-banner" id="update-banner" role="region" aria-live="polite" hidden>
           <div class="update-banner-head">
             <div class="update-banner-title-wrap">
@@ -240,7 +242,7 @@
           <!-- Zero-State Welcome Card (shown when 0 character cards AND 0 user cards) -->
           <div class="welcome-zero-card" id="stage-zero-state" hidden>
             <div class="welcome-zero-icon" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
                 <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z" />
               </svg>
@@ -251,7 +253,7 @@
             </p>
             <div class="welcome-zero-actions">
               <button type="button" class="btn-primary btn-sm" id="btn-zero-explore-market">
-                <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="ui-icon" width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z" />
                 </svg>
                 <span data-i18n="zero.exploreMarket">Explore Soul Market</span>
@@ -262,33 +264,25 @@
             </div>
           </div>
 
-          <!-- Hero Soul Card + Avatar Ambient Aura -->
+          <!-- Layer 1: Quiet Hero Soul Stage Card -->
           <div class="hero-soul-card" id="stage-hero-card">
             <div class="hero-aura-layer" aria-hidden="true"></div>
-            <div class="hero-identity-row">
-              <div class="dual-avatar dual-avatar-hero" id="header-avatars" aria-hidden="true"></div>
-              <div class="identity-meta">
-                <div class="identity-title-row">
-                  <span class="identity-name" id="header-pair-name">Loading…</span>
-                  <span class="source-pill" id="header-source-pill">Vanilla</span>
-                </div>
-                <div class="hero-meta-row">
-                  <span class="delivery-pill" id="header-delivery-pill" data-tone="muted">Vanilla</span>
-                  <span class="identity-sub" id="header-subline">Syncing current conversation state</span>
+            <div class="hero-main-row">
+              <div class="hero-identity-row">
+                <div class="dual-avatar dual-avatar-hero" id="header-avatars" aria-hidden="true"></div>
+                <div class="identity-meta">
+                  <div class="identity-title-row">
+                    <span class="identity-name" id="header-pair-name">Loading…</span>
+                    <span class="source-pill" id="header-source-pill">Vanilla</span>
+                  </div>
+                  <div class="hero-meta-row">
+                    <span class="delivery-pill" id="header-delivery-pill" data-tone="muted">Vanilla</span>
+                    <span class="identity-sub" id="header-subline">Syncing current conversation state</span>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div class="hero-controls-row">
-              <div class="seg-control seg-compact" role="group" data-i18n-aria-label="scope.modeLabel" aria-label="Roleplay Mode">
-                <button type="button" class="seg-btn" id="btn-mode-companion" data-mode="companion" data-i18n="mode.companionShort">
-                  Companion
-                </button>
-                <button type="button" class="seg-btn" id="btn-mode-immersive" data-mode="immersive" data-i18n="mode.immersiveShort">
-                  Immersive
-                </button>
-              </div>
-              <div class="action-group">
+              <div class="hero-actions action-group">
                 <button
                   type="button"
                   class="btn-tonal"
@@ -296,7 +290,7 @@
                   data-i18n-title="header.pauseTooltip"
                   title="Temporarily pause or resume persona for this chat"
                 >
-                  <svg class="ui-icon" id="pause-btn-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg class="ui-icon" id="pause-btn-icon" width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="6" y="4" width="4" height="16" rx="1" />
                     <rect x="14" y="4" width="4" height="16" rx="1" />
                   </svg>
@@ -309,7 +303,7 @@
                   data-i18n-title="header.reanchorTooltip"
                   title="Schedule full soul package re-injection on the next message"
                 >
-                  <svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <svg class="ui-icon" width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
                     <path d="M3 3v5h5" />
                     <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
@@ -317,104 +311,109 @@
                   </svg>
                   <span id="reanchor-btn-label" data-i18n="header.btnReanchor">Re-anchor</span>
                 </button>
+                <button
+                  type="button"
+                  class="btn-tonal btn-hero-save"
+                  id="btn-start-add-favorite"
+                  data-i18n-title="stage.favoriteAddBtn"
+                  title="Save Current Combo"
+                >
+                  <svg class="ui-icon" width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                  </svg>
+                  <span data-i18n="stage.favoriteAddShort">Save</span>
+                </button>
               </div>
             </div>
           </div>
 
-          <!-- Avatar Quick-Switch Dock (Favorites) -->
-          <div class="section-block">
+          <!-- Inline Preset Save Bar (shown on demand when bookmarking current combo) -->
+          <div class="inline-form fav-add-drawer" id="favorite-add-bar" hidden>
+            <input
+              type="text"
+              class="input-control"
+              id="input-favorite-label"
+              data-i18n-placeholder="stage.favoriteInputPlaceholder"
+              placeholder="Name this preset (e.g., Coding Partner)"
+              maxlength="40"
+            />
+            <button type="button" class="btn-primary btn-sm" id="btn-confirm-add-favorite" data-i18n="stage.favoriteConfirmBtn">
+              Save
+            </button>
+            <button type="button" class="btn-ghost btn-sm" id="btn-cancel-add-favorite" data-i18n="common.cancel">
+              Cancel
+            </button>
+          </div>
+
+          <!-- Whisper-Quiet Quick-Switch Dock (auto-hidden when 0 favorites) -->
+          <div class="section-block fav-dock-section" id="favorites-dock-section" hidden>
             <div class="section-head">
               <h2 class="section-title" data-i18n="stage.favoritesTitle">Quick-Switch Dock</h2>
               <span class="section-hint" id="favorites-count-hint"></span>
             </div>
             <div class="fav-dock-scroll">
               <div class="favorites-dock" id="favorites-bar"></div>
-              <button type="button" class="fav-dock-add" id="btn-start-add-favorite" data-i18n-title="stage.favoriteAddBtn" title="Save Current">
-                <span class="fav-dock-add-circle" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </span>
-                <span class="fav-dock-label" data-i18n="stage.favoriteAddShort">Save</span>
-              </button>
-            </div>
-            <div class="inline-form" id="favorite-add-bar" hidden>
-              <input
-                type="text"
-                class="input-control"
-                id="input-favorite-label"
-                data-i18n-placeholder="stage.favoriteInputPlaceholder"
-                placeholder="Name this preset (e.g., Coding Partner)"
-                maxlength="40"
-              />
-              <button type="button" class="btn-primary btn-sm" id="btn-confirm-add-favorite" data-i18n="stage.favoriteConfirmBtn">
-                Save
-              </button>
-              <button type="button" class="btn-ghost btn-sm" id="btn-cancel-add-favorite" data-i18n="common.cancel">
-                Cancel
-              </button>
             </div>
           </div>
 
-          <!-- Scope Selector Card -->
-          <div class="tonal-card">
-            <div class="section-head">
-              <h2 class="section-title" data-i18n="stage.scopeTitle">Effective Scope</h2>
-              <div class="scope-head-right">
-                <span class="section-hint" id="scope-context-hint"></span>
+          <!-- Layer 2: Single-Row Compact Scope x Mode Toolbar -->
+          <div class="stage-toolbar-wrap">
+            <div class="stage-toolbar">
+              <div class="stage-toolbar-left">
+                <div class="seg-control" role="group" data-i18n-aria-label="stage.scopeGroupAria" aria-label="Binding Scope" id="scope-selector">
+                  <button type="button" class="seg-btn" id="btn-scope-conversation" data-scope="conversation" data-i18n="scope.conversation">This Chat</button>
+                  <button type="button" class="seg-btn" id="btn-scope-workspace" data-scope="workspace" data-i18n="scope.workspace">Project</button>
+                  <button type="button" class="seg-btn" id="btn-scope-global" data-scope="global" data-i18n="scope.global">Global Default</button>
+                </div>
                 <button type="button" class="btn-link btn-clear-draft" id="btn-clear-draft" hidden data-i18n="scope.clearDraft">
                   Clear Draft
                 </button>
               </div>
-            </div>
-            <div class="seg-control seg-full" role="group" data-i18n-aria-label="stage.scopeGroupAria" aria-label="Binding Scope" id="scope-selector">
-              <button type="button" class="seg-btn" id="btn-scope-conversation" data-scope="conversation" data-i18n="scope.conversation">This Chat</button>
-              <button type="button" class="seg-btn" id="btn-scope-workspace" data-scope="workspace" data-i18n="scope.workspace">Project</button>
-              <button type="button" class="seg-btn" id="btn-scope-global" data-scope="global" data-i18n="scope.global">Global Default</button>
-            </div>
-            <p class="field-caption" id="scope-caption"></p>
-            <div class="scope-mode-row" id="scope-mode-row">
-              <div class="scope-mode-head">
-                <span class="scope-mode-label" id="scope-mode-label" data-i18n="scope.modeLabel">Roleplay Mode</span>
-                <span class="section-hint" id="scope-mode-hint"></span>
-              </div>
-              <div class="seg-control seg-full" role="group" data-i18n-aria-label="stage.scopeModeAria" aria-label="Scope Roleplay Mode" id="scope-mode-selector">
-                <button type="button" class="seg-btn" id="btn-scope-mode-inherit" data-scope-mode="__inherit__" data-i18n="scope.modeInherit">
-                  Inherit Parent
-                </button>
-                <button type="button" class="seg-btn" id="btn-scope-mode-companion" data-scope-mode="companion" data-i18n="scope.modeCompanion">
-                  Companion
-                </button>
-                <button type="button" class="seg-btn" id="btn-scope-mode-immersive" data-scope-mode="immersive" data-i18n="scope.modeImmersive">
-                  Immersive
-                </button>
+
+              <div class="stage-toolbar-right">
+                <div class="seg-control" role="group" data-i18n-aria-label="stage.scopeModeAria" aria-label="Scope Roleplay Mode" id="scope-mode-selector">
+                  <button type="button" class="seg-btn" id="btn-scope-mode-inherit" data-scope-mode="__inherit__" data-i18n="scope.modeInherit">
+                    Inherit Parent
+                  </button>
+                  <button type="button" class="seg-btn" id="btn-scope-mode-companion" data-scope-mode="companion" data-i18n="scope.modeCompanion">
+                    Companion
+                  </button>
+                  <button type="button" class="seg-btn" id="btn-scope-mode-immersive" data-scope-mode="immersive" data-i18n="scope.modeImmersive">
+                    Immersive
+                  </button>
+                </div>
               </div>
             </div>
+            <p class="field-caption stage-scope-caption" id="scope-caption"></p>
           </div>
 
-          <!-- Character Cards Grid -->
+          <!-- Layer 3: Pure Persona Galleries -->
           <div class="section-block">
             <div class="section-head">
               <h2 class="section-title" data-i18n="card.characterKind">Character Card</h2>
-              <span class="section-hint" id="char-scope-status"></span>
+              <div class="special-toggle-group" id="stage-character-special"></div>
             </div>
             <div class="card-grid" id="stage-character-grid"></div>
           </div>
 
-          <!-- User Cards Grid -->
           <div class="section-block">
             <div class="section-head">
               <h2 class="section-title" data-i18n="card.userKind">User Card</h2>
-              <span class="section-hint" id="user-scope-status"></span>
+              <div class="special-toggle-group" id="stage-user-special"></div>
             </div>
             <div class="card-grid" id="stage-user-grid"></div>
           </div>
 
-          <!-- Collapsible Relationship Notes (Character × User Pair) -->
+          <!-- Collapsible Relationship Notes (Character x User Pair) -->
           <div class="section-block">
             <details class="collapsible-card" id="pair-details">
               <summary class="collapsible-summary">
-                <span class="collapsible-title" data-i18n="pair.title">Character × User Relationship Notes</span>
+                <span class="collapsible-summary-left">
+                  <svg class="collapsible-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 18l6-6-6-6" />
+                  </svg>
+                  <span class="collapsible-title" data-i18n="pair.title">Character × User Relationship Notes</span>
+                </span>
                 <span class="collapsible-badge" id="pair-summary-badge" data-i18n="pair.needBoth">Select both cards</span>
               </summary>
               <div class="collapsible-body" id="pair-editor-container">
@@ -457,7 +456,7 @@
           <!-- View A: Card List View -->
           <div class="lib-list-view" id="lib-list-view">
             <div class="library-toolbar">
-              <div class="seg-control seg-compact" role="group" data-i18n-aria-label="library.kindGroupAria" aria-label="Card Type">
+              <div class="seg-control" role="group" data-i18n-aria-label="library.kindGroupAria" aria-label="Card Type">
                 <button type="button" class="seg-btn is-active" data-lib-kind="character" data-i18n="card.characterKind">
                   Character Card
                 </button>
@@ -468,10 +467,14 @@
               <button type="button" class="btn-primary btn-sm" id="btn-lib-new" data-i18n="library.newBtn">+ New</button>
             </div>
 
-            <div class="search-row">
+            <div class="search-row search-input-wrap">
+              <svg class="search-field-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7.5" />
+                <path d="M20 20l-3.6-3.6" />
+              </svg>
               <input
                 type="search"
-                class="input-control"
+                class="input-control input-with-icon"
                 id="lib-search-input"
                 data-i18n-placeholder="library.searchPlaceholder"
                 placeholder="Filter cards by name, tagline, or tags…"
@@ -501,7 +504,7 @@
                     data-i18n-title="editor.historyTitle"
                     title="Backup History & Rollback"
                   >
-                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="ui-icon" width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <circle cx="12" cy="12" r="9" />
                       <path d="M12 7v5l3 2" />
                     </svg>
@@ -514,7 +517,7 @@
                     data-i18n-title="editor.shareTitle"
                     title="Export Markdown or Market Submission Bundle"
                   >
-                    <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg class="ui-icon" width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
                       <polyline points="16 6 12 2 8 6" />
                       <line x1="12" y1="2" x2="12" y2="15" />
@@ -615,13 +618,17 @@
                         maxlength="60"
                       />
                     </label>
-                    <label class="form-field" id="field-default-mode-wrap">
+                    <div class="form-field" id="field-default-mode-wrap">
                       <span class="field-label" data-i18n="editor.defaultModeLabel">Default Mode</span>
-                      <select class="input-control" id="field-card-default-mode">
+                      <div class="seg-control editor-mode-seg" id="editor-default-mode-seg" role="group" data-i18n-aria-label="editor.defaultModeLabel" aria-label="Default Mode">
+                        <button type="button" class="seg-btn is-active" data-editor-mode="companion" data-i18n="mode.companionShort">Companion</button>
+                        <button type="button" class="seg-btn" data-editor-mode="immersive" data-i18n="mode.immersiveShort">Immersive</button>
+                      </div>
+                      <select class="input-control" id="field-card-default-mode" hidden>
                         <option value="companion" data-i18n="editor.modeOptionCompanion">Companion (companion)</option>
                         <option value="immersive" data-i18n="editor.modeOptionImmersive">Immersive (immersive)</option>
                       </select>
-                    </label>
+                    </div>
                   </div>
 
                   <label class="form-field">
@@ -722,14 +729,20 @@
             <!-- Market Toolbar -->
             <div class="market-toolbar">
               <div class="market-search-row">
-                <input
-                  type="search"
-                  class="input-control market-search-input"
-                  id="market-search-input"
-                  data-i18n-placeholder="market.searchPlaceholder"
-                  placeholder="Search name, author, tags, or vibe…"
-                  autocomplete="off"
-                />
+                <div class="search-input-wrap market-search-wrap">
+                  <svg class="search-field-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7.5" />
+                    <path d="M20 20l-3.6-3.6" />
+                  </svg>
+                  <input
+                    type="search"
+                    class="input-control input-with-icon market-search-input"
+                    id="market-search-input"
+                    data-i18n-placeholder="market.searchPlaceholder"
+                    placeholder="Search name, author, tags, or vibe…"
+                    autocomplete="off"
+                  />
+                </div>
                 <button
                   type="button"
                   class="btn-icon-only"
@@ -772,12 +785,59 @@
                   <span data-i18n="market.allLanguages">All Languages</span>
                 </button>
 
-                <select class="input-control market-sort-select" id="market-sort-select" data-i18n-aria-label="market.sortAria" aria-label="Sort catalog">
-                  <option value="recommended" data-i18n="market.sortRecommended">Recommended</option>
-                  <option value="likes" data-i18n="market.sortLikes">Most Liked</option>
-                  <option value="newest" data-i18n="market.sortNewest">Newest</option>
-                  <option value="lightweight" data-i18n="market.sortLightweight">Lightweight</option>
-                </select>
+                <!-- Custom Quiet-Luxury Sort Popover (synced with hidden #market-sort-select) -->
+                <div class="lux-popover-wrap" id="market-sort-wrap">
+                  <button
+                    type="button"
+                    class="toggle-pill lux-select-pill"
+                    id="btn-market-sort-toggle"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="market-sort-popover"
+                    data-i18n-aria-label="market.sortAria"
+                    aria-label="Sort catalog"
+                  >
+                    <svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 7h12M3 12h9M3 17h6M18 6v12m0 0l-3-3m3 3l3-3" />
+                    </svg>
+                    <span id="market-sort-label" data-i18n="market.sortRecommended">Recommended</span>
+                    <svg class="ui-icon lang-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+                  <div class="lux-popover" id="market-sort-popover" role="menu" hidden>
+                    <button type="button" class="lux-option is-active" role="menuitemradio" aria-checked="true" data-market-sort="recommended">
+                      <span data-i18n="market.sortRecommended">Recommended</span>
+                      <svg class="lux-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                      </svg>
+                    </button>
+                    <button type="button" class="lux-option" role="menuitemradio" aria-checked="false" data-market-sort="likes">
+                      <span data-i18n="market.sortLikes">Most Liked</span>
+                      <svg class="lux-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                      </svg>
+                    </button>
+                    <button type="button" class="lux-option" role="menuitemradio" aria-checked="false" data-market-sort="newest">
+                      <span data-i18n="market.sortNewest">Newest</span>
+                      <svg class="lux-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                      </svg>
+                    </button>
+                    <button type="button" class="lux-option" role="menuitemradio" aria-checked="false" data-market-sort="lightweight">
+                      <span data-i18n="market.sortLightweight">Lightweight</span>
+                      <svg class="lux-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20 6L9 17l-5-5" />
+                      </svg>
+                    </button>
+                  </div>
+                  <select class="input-control market-sort-select" id="market-sort-select" data-i18n-aria-label="market.sortAria" aria-label="Sort catalog" hidden>
+                    <option value="recommended" data-i18n="market.sortRecommended">Recommended</option>
+                    <option value="likes" data-i18n="market.sortLikes">Most Liked</option>
+                    <option value="newest" data-i18n="market.sortNewest">Newest</option>
+                    <option value="lightweight" data-i18n="market.sortLightweight">Lightweight</option>
+                  </select>
+                </div>
               </div>
 
               <!-- Category Pills -->
@@ -794,6 +854,34 @@
 
             <!-- Market Card List -->
             <div class="market-card-list" id="market-card-list"></div>
+
+            <!-- Community Curated Footer Card -->
+            <aside class="market-community-footer" id="market-community-footer">
+              <div class="market-community-left">
+                <span class="market-community-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l1.6 4.2L18 8.8l-4.4 1.6L12 14.6l-1.6-4.2L6 8.8l4.4-1.6L12 3z" />
+                    <path d="M5 19h14" />
+                  </svg>
+                </span>
+                <div class="market-community-copy">
+                  <div class="market-community-title" data-i18n="market.communityTitle">Share your persona with the community</div>
+                  <div class="market-community-desc" data-i18n="market.communityDesc">Publish pure Markdown cards to SparkBubble/agy-soul-cards via PR — zero servers, open &amp; versioned.</div>
+                </div>
+              </div>
+              <a
+                class="btn-subtle btn-xs market-community-link"
+                id="link-market-community"
+                href="https://github.com/SparkBubble/agy-soul-cards#contributing"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span data-i18n="market.communityCta">Submit a Card</span>
+                <svg class="ui-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7 17L17 7M9 7h8v8" />
+                </svg>
+              </a>
+            </aside>
           </div>
 
           <!-- Market Card Detail View -->
@@ -835,48 +923,85 @@
             </div>
           </div>
 
-          <!-- Compact Target Pair / User Context Bar -->
-          <div class="mem-context-card">
-            <div class="mem-context-head">
-              <span class="section-title" data-i18n="journal.contextTitle">Journal Perspective</span>
-              <button type="button" class="btn-link" id="btn-mem-follow-active" hidden data-i18n="journal.followActive">
+          <!-- Editorial Journal Perspective Bar (Custom Avatar-Chip Popovers) -->
+          <div class="mem-perspective-bar">
+            <div class="mem-perspective-pickers">
+              <div class="lux-popover-wrap" id="mem-char-wrap">
+                <button
+                  type="button"
+                  class="mem-chip-trigger"
+                  id="btn-mem-char-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="mem-char-popover"
+                  data-i18n-aria-label="journal.selectCharAria"
+                  aria-label="Select Character Card"
+                >
+                  <span class="mem-chip-avatar" id="mem-char-avatar"></span>
+                  <span class="mem-chip-label" id="mem-char-label" data-i18n="journal.pickCharPlaceholder">Select Character</span>
+                  <svg class="ui-icon lang-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="lux-popover lux-popover-left mem-picker-popover" id="mem-char-popover" role="menu" hidden></div>
+              </div>
+
+              <span class="mem-cross" aria-hidden="true">×</span>
+
+              <div class="lux-popover-wrap" id="mem-user-wrap">
+                <button
+                  type="button"
+                  class="mem-chip-trigger"
+                  id="btn-mem-user-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="mem-user-popover"
+                  data-i18n-aria-label="journal.selectUserAria"
+                  aria-label="Select User Card"
+                >
+                  <span class="mem-chip-avatar" id="mem-user-avatar"></span>
+                  <span class="mem-chip-label" id="mem-user-label" data-i18n="journal.pickUserPlaceholder">Select User</span>
+                  <svg class="ui-icon lang-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div class="lux-popover lux-popover-left mem-picker-popover" id="mem-user-popover" role="menu" hidden></div>
+              </div>
+
+              <button type="button" class="btn-link mem-follow-btn" id="btn-mem-follow-active" hidden data-i18n="journal.followActive">
                 Follow Active Chat
               </button>
+
+              <!-- Synced hidden native selects for programmatic & test compatibility -->
+              <select class="input-control mem-select" id="mem-select-char" data-i18n-aria-label="journal.selectCharAria" aria-label="Select Character Card" hidden></select>
+              <select class="input-control mem-select" id="mem-select-user" data-i18n-aria-label="journal.selectUserAria" aria-label="Select User Card" hidden></select>
             </div>
-            <div class="mem-selector-row">
-              <select class="input-control mem-select" id="mem-select-char" data-i18n-aria-label="journal.selectCharAria" aria-label="Select Character Card"></select>
-              <span class="mem-cross" aria-hidden="true">×</span>
-              <select class="input-control mem-select" id="mem-select-user" data-i18n-aria-label="journal.selectUserAria" aria-label="Select User Card"></select>
-            </div>
+
             <div class="mem-stats-line" id="mem-stats-line" data-i18n="journal.loadingStats">Loading soul memory…</div>
           </div>
 
-          <!-- Three Clean Subviews -->
-          <div class="seg-control seg-full" role="group" data-i18n-aria-label="journal.subviewAria" aria-label="Memory Journal Views" id="journal-subview-bar">
-            <button type="button" class="seg-btn is-active" data-mem-subview="journal" data-i18n="journal.subviewJournal">
-              First-Person Diary
-            </button>
-            <button type="button" class="seg-btn" data-mem-subview="core" data-i18n="journal.subviewCore">
-              Core Impressions
-            </button>
-            <button type="button" class="seg-btn" data-mem-subview="shared" data-i18n="journal.subviewShared">
-              Shared User Facts
+          <!-- Editorial Underlined Sub-Nav + Right Contextual Action -->
+          <div class="journal-subnav-row">
+            <div class="editorial-subnav" role="tablist" data-i18n-aria-label="journal.subviewAria" aria-label="Memory Journal Views" id="journal-subview-bar">
+              <button type="button" class="editorial-tab is-active" role="tab" aria-selected="true" data-mem-subview="journal" data-i18n="journal.subviewJournal">
+                First-Person Diary
+              </button>
+              <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="core" data-i18n="journal.subviewCore">
+                Core Impressions
+              </button>
+              <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="shared" data-i18n="journal.subviewShared">
+                Shared User Facts
+              </button>
+            </div>
+            <button type="button" class="btn-primary btn-xs journal-new-btn" id="btn-journal-new-toggle" hidden data-i18n="journal.newEntryBtn">
+              + Write Entry
             </button>
           </div>
 
           <!-- Subview C: Role First-Person Journal -->
           <div class="mem-subview" id="mem-view-journal">
-            <div class="fav-empty" id="mem-journal-empty-pair" hidden data-i18n="journal.emptyPairJournal">
-              Select both a Character Card and a User Card to read or write this pair's first-person diary.
-            </div>
+            <div class="journal-empty-hero" id="mem-journal-empty-pair" hidden></div>
             <div id="mem-journal-active" class="mem-stack">
-              <div class="section-head">
-                <span class="section-hint" id="mem-journal-count-label">0 entries</span>
-                <button type="button" class="btn-primary btn-xs" id="btn-journal-new-toggle" data-i18n="journal.newEntryBtn">
-                  + Write Entry
-                </button>
-              </div>
-
               <!-- Inline New Journal Composer -->
               <div class="editor-card" id="journal-add-form" hidden>
                 <div class="editor-mini-bar">
@@ -922,8 +1047,11 @@
                 </div>
               </div>
 
-              <!-- Tag Filter Pills -->
-              <div class="tag-filter-bar" id="journal-tag-bar"></div>
+              <!-- Tag Filter Pills + Subtle Entry Count -->
+              <div class="journal-filter-row" id="journal-filter-row">
+                <div class="tag-filter-bar" id="journal-tag-bar"></div>
+                <span class="section-hint" id="mem-journal-count-label">0 entries</span>
+              </div>
 
               <!-- Chronological Entry List -->
               <div class="journal-entry-list" id="journal-entry-list"></div>
@@ -932,9 +1060,7 @@
 
           <!-- Subview B: Pair Core Impressions -->
           <div class="mem-subview" id="mem-view-core" hidden>
-            <div class="fav-empty" id="mem-core-empty-pair" hidden data-i18n="journal.emptyPairCore">
-              Select both a Character Card and a User Card to edit isolated core impressions for this pair.
-            </div>
+            <div class="journal-empty-hero" id="mem-core-empty-pair" hidden></div>
             <div id="mem-core-active" class="editor-card">
               <div class="editor-mini-bar">
                 <span class="mini-label" id="mem-core-pair-label" data-i18n="journal.coreDefaultLabel">Core impressions of the user (recommended ≤ 1000 chars)</span>
@@ -958,9 +1084,7 @@
 
           <!-- Subview A: Shared User Basic Facts -->
           <div class="mem-subview" id="mem-view-shared" hidden>
-            <div class="fav-empty" id="mem-shared-empty-user" hidden data-i18n="journal.emptyUserShared">
-              Select a User Card first to view or edit basic user facts shared across all characters.
-            </div>
+            <div class="journal-empty-hero" id="mem-shared-empty-user" hidden></div>
             <div id="mem-shared-active" class="editor-card">
               <div class="editor-mini-bar">
                 <span class="mini-label" id="mem-shared-user-label" data-i18n="journal.sharedDefaultLabel">Cross-character shared facts (recommended ≤ 800 chars)</span>
@@ -983,191 +1107,222 @@
           </div>
         </section>
 
-        <!-- ==================== Tab 5: Settings ==================== -->
+        <!-- ==================== Tab 5: Settings (Inset Grouped Preferences) ==================== -->
         <section class="tab-panel" id="panel-settings" role="tabpanel" data-panel="settings" hidden>
-          <div class="settings-list">
-            <!-- Interface Language (Trilingual) -->
-            <div class="setting-card" id="setting-language-card">
-              <div class="setting-row-col">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.languageTitle">Interface Language</div>
-                  <div class="setting-desc" data-i18n="settings.languageDesc">Switch display language for Soul Studio, Soul Market filter, composer pill, and chat badges</div>
-                </div>
-                <div class="seg-control seg-full" role="group" data-i18n-aria-label="settings.languageTitle" aria-label="Interface Language">
-                  <button type="button" class="seg-btn is-active" data-lang-option="en" id="btn-lang-en">English</button>
-                  <button type="button" class="seg-btn" data-lang-option="zh-CN" id="btn-lang-zh">简体中文</button>
-                  <button type="button" class="seg-btn" data-lang-option="ja" id="btn-lang-ja">日本語</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="setting-card">
-              <div class="setting-row-col">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.badgeStyleTitle">Chat Badge Style</div>
-                  <div class="setting-desc" data-i18n="settings.badgeStyleDesc">Control how injected system notifications appear in the chat canvas</div>
-                </div>
-                <div class="seg-control seg-full" role="group" data-i18n-aria-label="settings.badgeStyleTitle" aria-label="Chat Badge Style">
-                  <button type="button" class="seg-btn" data-badge-style="inline_badge" id="btn-badge-inline" data-i18n="settings.badgeInline">
-                    Inline Badge
-                  </button>
-                  <button type="button" class="seg-btn" data-badge-style="native_collapsible" id="btn-badge-native" data-i18n="settings.badgeNative">
-                    Native Collapsible
-                  </button>
-                </div>
-                <div class="compat-notice" id="badge-compat-notice" role="status" hidden></div>
-              </div>
-            </div>
-
-            <!-- Composer Status Bar Pill -->
-            <div class="setting-card" id="setting-composer-pill-card">
-              <label class="setting-row">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.pillTitle">Composer Status Bar Pill</div>
-                  <div class="setting-desc" data-i18n="settings.pillDesc">Show active persona &amp; quick switcher in the bottom composer status bar</div>
-                </div>
-                <input type="checkbox" class="toggle-input" id="setting-composer-pill" />
-              </label>
-              <div class="setting-subrow pill-status-row" id="pill-status-row">
-                <div class="pill-status-meta">
-                  <span class="pill-status-badge" id="pill-status-badge" data-state="standby">Standby (CDP not detected)</span>
-                  <span class="setting-desc pill-status-detail" id="pill-status-detail" hidden></span>
-                </div>
-                <button type="button" class="btn-subtle btn-xs" id="btn-pill-reattach" data-i18n="settings.pillReconnect">
-                  Reconnect
-                </button>
-              </div>
-            </div>
-
-            <div class="setting-card">
-              <label class="setting-row">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.reinjectCompactTitle">Auto Re-inject After /compact</div>
-                  <div class="setting-desc" data-i18n="settings.reinjectCompactDesc">Automatically re-inject full soul package after a context compaction checkpoint</div>
-                </div>
-                <input type="checkbox" class="toggle-input" id="setting-reinject-compact" />
-              </label>
-            </div>
-
-            <div class="setting-card">
-              <div class="setting-row">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.periodicAnchorTitle">Periodic Light Anchor Turns</div>
-                  <div class="setting-desc" data-i18n="settings.periodicAnchorDesc">Inject a 1-line anchor every N user turns (0 = off, preserves KV Cache)</div>
-                </div>
-                <input
-                  type="number"
-                  class="input-control input-num"
-                  id="setting-periodic-anchor"
-                  min="0"
-                  max="99"
-                  step="1"
-                />
-              </div>
-            </div>
-
-            <div class="setting-card">
-              <label class="setting-row">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.temporalTitle">Temporal &amp; Reunion Awareness</div>
-                  <div class="setting-desc" data-i18n="settings.temporalDesc">Attach local time on full injection and a brief reunion whisper after long silence</div>
-                </div>
-                <input type="checkbox" class="toggle-input" id="setting-temporal-awareness" />
-              </label>
-              <div class="setting-subrow" id="setting-reunion-row">
-                <span class="setting-sublabel" data-i18n="settings.reunionThreshold">Reunion silence threshold (minutes)</span>
-                <input
-                  type="number"
-                  class="input-control input-num"
-                  id="setting-reunion-gap"
-                  min="1"
-                  max="10080"
-                  step="10"
-                />
-              </div>
-            </div>
-
-            <div class="setting-card">
-              <label class="setting-row">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.subagentsTitle">Apply Global Persona to Subagents</div>
-                  <div class="setting-desc" data-i18n="settings.subagentsDesc">
-                    Off by default (isolation guard): prevents background workers like /swarm from inheriting global persona
+          <div class="settings-groups">
+            <!-- Group 1: Appearance & Surface -->
+            <div class="settings-group">
+              <h2 class="settings-group-heading" data-i18n="settings.groupAppearance">Appearance &amp; Surface</h2>
+              <div class="settings-group-card">
+                <!-- Interface Language -->
+                <div class="setting-item" id="setting-language-card">
+                  <div class="setting-row setting-row-responsive">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.languageTitle">Interface Language</div>
+                      <div class="setting-desc" data-i18n="settings.languageDesc">Switch display language for Soul Studio, Soul Market filter, composer pill, and chat badges</div>
+                    </div>
+                    <div class="seg-control setting-seg-compact" role="group" data-i18n-aria-label="settings.languageTitle" aria-label="Interface Language">
+                      <button type="button" class="seg-btn is-active" data-lang-option="en" id="btn-lang-en">English</button>
+                      <button type="button" class="seg-btn" data-lang-option="zh-CN" id="btn-lang-zh">简体中文</button>
+                      <button type="button" class="seg-btn" data-lang-option="ja" id="btn-lang-ja">日本語</button>
+                    </div>
                   </div>
                 </div>
-                <input type="checkbox" class="toggle-input" id="setting-apply-subagents" />
-              </label>
-            </div>
 
-            <div class="setting-card">
-              <div class="setting-row-col">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.dataDirTitle">Unified Data Directory</div>
-                  <div class="setting-desc" data-i18n="settings.dataDirDesc">
-                    All Markdown cards, relationship notes, avatars, and configs live here; uninstalling code never deletes your data
+                <!-- Chat Badge Style -->
+                <div class="setting-item">
+                  <div class="setting-row setting-row-responsive">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.badgeStyleTitle">Chat Badge Style</div>
+                      <div class="setting-desc" data-i18n="settings.badgeStyleDesc">Control how injected system notifications appear in the chat canvas</div>
+                    </div>
+                    <div class="seg-control setting-seg-compact" role="group" data-i18n-aria-label="settings.badgeStyleTitle" aria-label="Chat Badge Style">
+                      <button type="button" class="seg-btn" data-badge-style="inline_badge" id="btn-badge-inline" data-i18n="settings.badgeInline">
+                        Inline Badge
+                      </button>
+                      <button type="button" class="seg-btn" data-badge-style="native_collapsible" id="btn-badge-native" data-i18n="settings.badgeNative">
+                        Native Collapsible
+                      </button>
+                    </div>
                   </div>
+                  <div class="compat-notice" id="badge-compat-notice" role="status" hidden></div>
                 </div>
-                <div class="path-copy-row">
-                  <code class="path-box" id="setting-data-dir">—</code>
-                  <button type="button" class="btn-subtle btn-xs" id="btn-copy-datadir" data-i18n="settings.copyPath">
-                    Copy Path
-                  </button>
+
+                <!-- Composer Status Bar Pill -->
+                <div class="setting-item" id="setting-composer-pill-card">
+                  <label class="setting-row">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.pillTitle">Composer Status Bar Pill</div>
+                      <div class="setting-desc" data-i18n="settings.pillDesc">Show active persona &amp; quick switcher in the bottom composer status bar</div>
+                    </div>
+                    <input type="checkbox" class="toggle-input" id="setting-composer-pill" />
+                  </label>
+                  <div class="setting-inline-subrow pill-status-row" id="pill-status-row">
+                    <div class="pill-status-meta">
+                      <span class="pill-status-badge" id="pill-status-badge" data-state="standby">Standby (CDP not detected)</span>
+                      <span class="setting-desc pill-status-detail" id="pill-status-detail" hidden></span>
+                    </div>
+                    <button type="button" class="btn-subtle btn-xs" id="btn-pill-reattach" data-i18n="settings.pillReconnect">
+                      Reconnect
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <!-- Soul Memory Preferences -->
-            <div class="setting-card" id="phase2-memory-slot">
-              <label class="setting-row">
-                <div class="setting-info">
-                  <div class="setting-title" data-i18n="settings.memoryEnabledTitle">Enable Soul Memory &amp; First-Person Diary</div>
-                  <div class="setting-desc" data-i18n="settings.memoryEnabledDesc">
-                    Load shared user facts, core impressions, and pinned/recent diary entries within a hard budget on full injection
+            <!-- Group 2: Soul Injection & Conversation -->
+            <div class="settings-group">
+              <h2 class="settings-group-heading" data-i18n="settings.groupInjection">Soul Injection &amp; Conversation</h2>
+              <div class="settings-group-card">
+                <div class="setting-item">
+                  <label class="setting-row">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.reinjectCompactTitle">Auto Re-inject After /compact</div>
+                      <div class="setting-desc" data-i18n="settings.reinjectCompactDesc">Automatically re-inject full soul package after a context compaction checkpoint</div>
+                    </div>
+                    <input type="checkbox" class="toggle-input" id="setting-reinject-compact" />
+                  </label>
+                </div>
+
+                <div class="setting-item">
+                  <div class="setting-row">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.periodicAnchorTitle">Periodic Light Anchor Turns</div>
+                      <div class="setting-desc" data-i18n="settings.periodicAnchorDesc">Inject a 1-line anchor every N user turns (0 = off, preserves KV Cache)</div>
+                    </div>
+                    <input
+                      type="number"
+                      class="input-control input-num"
+                      id="setting-periodic-anchor"
+                      min="0"
+                      max="99"
+                      step="1"
+                    />
                   </div>
                 </div>
-                <input type="checkbox" class="toggle-input" id="setting-memory-enabled" />
-              </label>
 
-              <div class="setting-sublist" id="setting-memory-subcontrols">
-                <div class="setting-subrow">
-                  <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory injection character cap (hard budget)</span>
-                  <input type="number" class="input-control input-num" id="setting-memory-max-chars" min="200" max="12000" step="200" />
+                <div class="setting-item">
+                  <label class="setting-row">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.temporalTitle">Temporal &amp; Reunion Awareness</div>
+                      <div class="setting-desc" data-i18n="settings.temporalDesc">Attach local time on full injection and a brief reunion whisper after long silence</div>
+                    </div>
+                    <input type="checkbox" class="toggle-input" id="setting-temporal-awareness" />
+                  </label>
+                  <div class="setting-inline-subrow" id="setting-reunion-row">
+                    <span class="setting-sublabel" data-i18n="settings.reunionThreshold">Reunion silence threshold (minutes)</span>
+                    <input
+                      type="number"
+                      class="input-control input-num"
+                      id="setting-reunion-gap"
+                      min="1"
+                      max="10080"
+                      step="10"
+                    />
+                  </div>
                 </div>
-                <div class="setting-subrow">
-                  <span class="setting-sublabel" data-i18n="settings.memoryRecentCount">Recent diary entries loaded by default</span>
-                  <input type="number" class="input-control input-num" id="setting-memory-recent-count" min="0" max="30" step="1" />
-                </div>
-                <label class="setting-subrow">
-                  <span class="setting-sublabel" data-i18n="settings.memoryFlashback">Keyword flashback of older diary entries (max once each)</span>
-                  <input type="checkbox" class="toggle-input" id="setting-memory-flashback" />
-                </label>
-                <div class="setting-subrow">
-                  <span class="setting-sublabel" data-i18n="settings.reflectionTurns">Reflection reminder turn threshold</span>
-                  <input type="number" class="input-control input-num" id="setting-reflection-turns" min="1" max="100" step="1" />
+
+                <div class="setting-item">
+                  <label class="setting-row">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.subagentsTitle">Apply Global Persona to Subagents</div>
+                      <div class="setting-desc" data-i18n="settings.subagentsDesc">
+                        Off by default (isolation guard): prevents background workers like /swarm from inheriting global persona
+                      </div>
+                    </div>
+                    <input type="checkbox" class="toggle-input" id="setting-apply-subagents" />
+                  </label>
                 </div>
               </div>
             </div>
 
-            <!-- Plugin Version & Upstream Auto-Updater -->
-            <div class="setting-card" id="setting-updater-card">
-              <div class="setting-row-col">
-                <div class="setting-info">
-                  <div class="setting-title-row">
-                    <span class="setting-title" id="update-card-title" data-i18n="update.title">Plugin Version &amp; Updates</span>
-                    <span class="update-version-badge" id="update-version-badge">v—</span>
-                  </div>
-                  <div class="setting-desc" id="update-status-detail" data-i18n="update.detailDefault">Click to check GitHub for upstream updates</div>
+            <!-- Group 3: Soul Memory -->
+            <div class="settings-group" id="phase2-memory-slot">
+              <h2 class="settings-group-heading" data-i18n="settings.groupMemory">Soul Memory</h2>
+              <div class="settings-group-card">
+                <div class="setting-item">
+                  <label class="setting-row">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.memoryEnabledTitle">Enable Soul Memory &amp; First-Person Diary</div>
+                      <div class="setting-desc" data-i18n="settings.memoryEnabledDesc">
+                        Load shared user facts, core impressions, and pinned/recent diary entries within a hard budget on full injection
+                      </div>
+                    </div>
+                    <input type="checkbox" class="toggle-input" id="setting-memory-enabled" />
+                  </label>
                 </div>
-                <div class="update-action-row">
-                  <button type="button" class="btn-subtle btn-xs" id="btn-check-update" data-i18n="update.btnCheck">
-                    Check Updates
-                  </button>
-                  <button type="button" class="btn-primary btn-xs" id="btn-apply-update" hidden data-i18n="update.btnApply">
-                    Update Now
-                  </button>
-                  <button type="button" class="btn-ghost btn-xs" id="btn-clear-dismiss-update" hidden data-i18n="update.clearDismiss">
-                    Show Dismissed Alert
-                  </button>
+
+                <div class="setting-sublist" id="setting-memory-subcontrols">
+                  <div class="setting-item setting-item-sub">
+                    <div class="setting-row">
+                      <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory injection character cap (hard budget)</span>
+                      <input type="number" class="input-control input-num" id="setting-memory-max-chars" min="200" max="12000" step="200" />
+                    </div>
+                  </div>
+                  <div class="setting-item setting-item-sub">
+                    <div class="setting-row">
+                      <span class="setting-sublabel" data-i18n="settings.memoryRecentCount">Recent diary entries loaded by default</span>
+                      <input type="number" class="input-control input-num" id="setting-memory-recent-count" min="0" max="30" step="1" />
+                    </div>
+                  </div>
+                  <div class="setting-item setting-item-sub">
+                    <label class="setting-row">
+                      <span class="setting-sublabel" data-i18n="settings.memoryFlashback">Keyword flashback of older diary entries (max once each)</span>
+                      <input type="checkbox" class="toggle-input" id="setting-memory-flashback" />
+                    </label>
+                  </div>
+                  <div class="setting-item setting-item-sub">
+                    <div class="setting-row">
+                      <span class="setting-sublabel" data-i18n="settings.reflectionTurns">Reflection reminder turn threshold</span>
+                      <input type="number" class="input-control input-num" id="setting-reflection-turns" min="1" max="100" step="1" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Group 4: Storage & Updates -->
+            <div class="settings-group">
+              <h2 class="settings-group-heading" data-i18n="settings.groupStorage">Storage &amp; Updates</h2>
+              <div class="settings-group-card">
+                <div class="setting-item">
+                  <div class="setting-row-col">
+                    <div class="setting-info">
+                      <div class="setting-title" data-i18n="settings.dataDirTitle">Unified Data Directory</div>
+                      <div class="setting-desc" data-i18n="settings.dataDirDesc">
+                        All Markdown cards, relationship notes, avatars, and configs live here; uninstalling code never deletes your data
+                      </div>
+                    </div>
+                    <div class="path-copy-row">
+                      <code class="path-box" id="setting-data-dir">—</code>
+                      <button type="button" class="btn-subtle btn-xs" id="btn-copy-datadir" data-i18n="settings.copyPath">
+                        Copy Path
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="setting-item" id="setting-updater-card">
+                  <div class="setting-row setting-row-responsive">
+                    <div class="setting-info">
+                      <div class="setting-title-row">
+                        <span class="setting-title" id="update-card-title" data-i18n="update.title">Plugin Version &amp; Updates</span>
+                        <span class="update-version-badge" id="update-version-badge">v—</span>
+                      </div>
+                      <div class="setting-desc" id="update-status-detail" data-i18n="update.detailDefault">Click to check GitHub for upstream updates</div>
+                    </div>
+                    <div class="update-action-row">
+                      <button type="button" class="btn-subtle btn-xs" id="btn-check-update" data-i18n="update.btnCheck">
+                        Check Updates
+                      </button>
+                      <button type="button" class="btn-primary btn-xs" id="btn-apply-update" hidden data-i18n="update.btnApply">
+                        Update Now
+                      </button>
+                      <button type="button" class="btn-ghost btn-xs" id="btn-clear-dismiss-update" hidden data-i18n="update.clearDismiss">
+                        Show Dismissed Alert
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1263,7 +1418,7 @@
             </button>
           </div>
           <div class="modal-body">
-            <div class="seg-control seg-full" id="share-mode-bar" role="group">
+            <div class="seg-control" id="share-mode-bar" role="group">
               <button type="button" class="seg-btn is-active" data-share-tab="markdown" data-i18n="share.tabMarkdown">
                 Pure Markdown Card
               </button>
