@@ -1461,6 +1461,32 @@ test('RUNTIME_ENTRIES includes README.ja.md and excludes releases.json and docs/
   ]);
 });
 
+test('the copy installer restores omitted manuals and license with the same version as the release notes', (t) => {
+  const root = makeTempDir('agy-soul-upgrade-docs-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const opts = { pluginsDir: path.join(root, 'plugins'), dataDir: path.join(root, 'data'), logger: null };
+  // The v0.2.0 updater only copied the English manual. Recreate its file list.
+  const omitted = ['README.zh-CN.md', 'README.ja.md', 'LICENSE'];
+  const { targetPath } = installCopy({ ...opts, entries: RUNTIME_ENTRIES.filter(file => !omitted.includes(file)) });
+  for (const file of omitted) assert.equal(fs.existsSync(path.join(targetPath, file)), false);
+  createUserDataFixture(opts.dataDir);
+  const result = installCopy(opts);
+  assert.deepEqual(result.skipped, []);
+  assert.deepEqual(fs.readdirSync(targetPath).sort(), [...RUNTIME_ENTRIES].sort());
+  const read = file => fs.readFileSync(path.join(targetPath, file), 'utf8');
+  const { version } = JSON.parse(read('plugin.json'));
+  const latest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'releases.json'), 'utf8')).releases[0];
+  assert.equal(latest.version, version);
+  const changelog = fs.readFileSync(path.join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
+  assert.equal(changelog.match(/^## \[[^\]]+\].*$/m)?.[0], '## [' + version + '] - ' + latest.date);
+  for (const file of ['README.md', 'README.zh-CN.md', 'README.ja.md', 'LICENSE']) {
+    assert.equal(read(file), fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'));
+    if (file !== 'LICENSE') assert.ok(read(file).includes('release-v' + version + '-'), file);
+  }
+  assert.equal(fs.readFileSync(path.join(opts.dataDir, 'characters', 'my-soul.md'), 'utf8'),
+    '# My Custom Soul\nKeep me forever!\n');
+});
+
 test('repo root releases.json conforms to schemaVersion 1 with trilingual highlights for 1.0.0 and history', () => {
   const releasesPath = path.join(REPO_ROOT, 'releases.json');
   assert.equal(fs.existsSync(releasesPath), true, 'releases.json must exist at repo root');
