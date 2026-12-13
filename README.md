@@ -108,9 +108,10 @@ node scripts/install.mjs --copy
 
 ### Upgrading & Hot Reload
 
-- **Smart In-Panel & Pill One-Click Update (Recommended)**: When a newer release is available, Soul Studio fetches concise trilingual release highlights from `releases.json` (aggregating multi-version spans automatically if you are several versions behind) and shows a full-width update banner beneath the Aux Pane header alongside a pulsing indicator light & update prompt card in the Composer Pill. Click **Update Now** to download, verify, and atomically swap runtime files (never touching `~/.gemini/config/agy-soul/`), then smoothly restart the Sidecar — or click **Dismiss this version** to silence both surfaces until a newer release arrives.
-- **Manual CLI Upgrade**: Pull or extract the new release and re-run `node scripts/install.mjs --copy`.
-- **Manual Hot Reload (Optional)**: After manually overwriting files via CLI, disable and re-enable `agy-soul` once in Antigravity's **Plugins Manager** (or via `[agy-soul](customization://agy-soul)`) to hot-reload the Sidecar UI/server without restarting Antigravity; hooks pick up the updated files automatically on the next turn.
+- **In Studio or the composer pill**, read the highlights and choose **Update now**. The plugin keeps your cards and memories. Studio waits for you to save or discard drafts before reloading. **Dismiss this version** hides the alert in both places.
+- **From the command line**, run `node scripts/install.mjs --copy` inside the new release. If the panel still shows the previous version, turn `agy-soul` off and back on in **Plugins Manager**. Hooks pick up the new code on the next turn.
+
+> Upgrading from v0.2.2 or v0.3.0 through the old updater can leave out the local Japanese manual. The Japanese interface still works. Read the [Japanese guide online](https://github.com/SparkBubble/agy-soul/blob/main/README.ja.md) or use the new release’s installer to get a local copy.
 
 ### Uninstallation
 
@@ -143,6 +144,7 @@ node scripts/install.mjs --uninstall
 5. **Write a journal entry**
    - Ask the assistant in chat to create or refine a card, or to write a journal entry. The skill backs up existing cards before editing. Pass `--conv <conversationId>` to `memory-cli.mjs` to target the current pair. Run `resolve --conv <conversationId> --json` to check the IDs first. Journal refreshes after a CLI write and keeps an unsaved draft with its original pair if you switch.
    - After 10 turns by default, a reminder appears on **Journal**. You decide what to record. Edit shared facts or impressions, and pin, tag or delete individual entries.
+   - If someone edits or deletes the same journal entry, choose **Save as new entry** to keep your draft. If relationship notes, shared facts or core impressions change elsewhere, Studio shows the saved text below your draft. Merge any changes you want to keep before choosing **Replace saved text**. These notes have no automatic version history.
 
 ---
 

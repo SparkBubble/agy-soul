@@ -32,6 +32,7 @@ First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schem
 - **Use in This Chat** and **Use on First Message** select a saved card directly from the editor. Saving alone leaves chat, project and global selections unchanged.
 
 ### Changed
+- Prompt generation and Studio startup each parse the selected journal once. The next request reads fresh entries.
 - **Clean Zero-Seed Startup (`core/store.mjs`, `sidecars/soul_studio/main.mjs`)**: Removed automatic first-run creation of `example-character` and `example-user` cards so brand-new installs start clean with 0 cards while preserving any existing user cards untouched and continuing to tolerate legacy `seededExamples` fields in `settings.json`.
 
 ### Fixed
@@ -43,6 +44,7 @@ First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schem
 - Market updates detect changes to names, anchors, tags, mode and avatar bytes as well as the body. Deleting a character from Studio clears its adoption record.
 - If a Market card or GitHub import changes after preview, Studio asks you to review it again before saving. Switching languages during loading keeps the last selection.
 - Relationship and journal drafts stay with their original pair when the active selection changes. The visible Journal picks up CLI writes without discarding drafts or dismissing a different pair's reminder.
+- Journal keeps edits through filtering and detects changes to the same entry before saving, pinning or deleting. Save a conflicting draft as a new entry. For relationship notes, shared facts and core impressions, compare and merge the saved text with your draft before replacing it.
 - Switching chats clears stale prompt previews. Earlier responses can no longer replace a newer selection or apply a blank chat's choice to the previous conversation.
 - Narrow panes keep tab names, both partners' names and editor controls readable. Journal keeps the date of a draft even when only its date changed.
 - **Active Pair Auto-Resolution & Mismatch Guard for Memory CLI (`core/compiler.mjs`, `scripts/memory-cli.mjs`, `skills/soul/SKILL.md`)** (fixes #3, thanks `@XiaoYin320`):
