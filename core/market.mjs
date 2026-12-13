@@ -116,6 +116,27 @@ function sha256Hex(input) {
   return crypto.createHash('sha256').update(input).digest('hex');
 }
 
+// Compare what an import would install, excluding volatile catalog counters,
+// transport/cache details and local adoption status. No preview state on disk.
+function withPreviewId(preview) {
+  const card = preview.card || preview;
+  const variant = preview.variant || preview;
+  const previewId = sha256Hex(JSON.stringify([
+    preview.sourceKey || preview.key, preview.id, preview.lang, preview.rawSha256,
+    card.version, card.avatar?.sha256, card.defaultMode, card.tags, variant.name, variant.tagline,
+  ]));
+  return { ...preview, previewId };
+}
+
+function previewChanged() {
+  return {
+    ok: false,
+    conflict: false,
+    code: 'ERR_PREVIEW_CHANGED',
+    error: 'The card has changed since the preview. Review it again before saving.',
+  };
+}
+
 function getHeader(headers, name) {
   if (!headers) return '';
   const target = String(name || '').toLowerCase();
@@ -1931,7 +1952,7 @@ export async function fetchMarketCardDetail(params = {}, extraOpts = {}) {
   const budgetLevel = variant.budgetLevel || classifyTokenBudget(estimatedTokens);
   const adoption = getCardAdoptionStatus(card, opts);
 
-  return {
+  return withPreviewId({
     ok: true,
     key: card.key,
     id: card.id,
@@ -1951,7 +1972,7 @@ export async function fetchMarketCardDetail(params = {}, extraOpts = {}) {
     fromCache,
     cacheFilePath,
     adoption,
-  };
+  });
 }
 
 /**
@@ -2394,6 +2415,7 @@ function applyOptionalBindNow({ bindNow, localId, mode, conversationId = '', wor
  *   key: string,
  *   lang?: string,
  *   uiLang?: string,
+ *   expectedPreviewId?: string,
  *   conflictStrategy?: '' | 'copy' | 'overwrite_with_backup',
  *   copyId?: string,
  *   bindNow?: boolean,
@@ -2420,6 +2442,7 @@ export async function adoptMarketCard(params = {}, extraOpts = {}) {
     };
   }
 
+  if (params.expectedPreviewId && params.expectedPreviewId !== detail.previewId) return previewChanged();
   const { card, variant, meta, body, lang: resolvedLang, rawSha256 } = detail;
 
   // Finish network work before checking conflicts and reading receipts. Another
@@ -2980,7 +3003,7 @@ async function preflightMarketUrlInternal(params = {}, extraOpts = {}) {
 
     return {
       ok: true,
-      preview: {
+      preview: withPreviewId({
         ok: true,
         sourceType: resolved.type,
         sourceUrl: resolved.sourceUrl,
@@ -3021,7 +3044,7 @@ async function preflightMarketUrlInternal(params = {}, extraOpts = {}) {
         suggestedCopyId: existingLocal ? findAvailableCopyId(id, opts) : id,
         blocked: scan.blocked,
         securityWarnings: scan.warnings,
-      },
+      }),
       avatarBuffer: avatarData?.buffer || null,
     };
   } catch (err) {
@@ -3075,6 +3098,7 @@ export async function preflightMarketUrl(params = {}, extraOpts = {}) {
  *   url: string,
  *   lang?: string,
  *   uiLang?: string,
+ *   expectedPreviewId?: string,
  *   conflictStrategy?: '' | 'copy' | 'overwrite_with_backup',
  *   copyId?: string,
  *   bindNow?: boolean,
@@ -3102,6 +3126,7 @@ export async function importMarketUrl(params = {}, extraOpts = {}) {
   }
   const preflight = internal.preview;
   const avatarBuffer = internal.avatarBuffer;
+  if (params.expectedPreviewId && params.expectedPreviewId !== preflight.previewId) return previewChanged();
 
   if (preflight.blocked && !params.allowRiskyImport) {
     return {

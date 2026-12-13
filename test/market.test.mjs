@@ -873,6 +873,27 @@ test('fetchMarketAvatar & validateMarketAvatarBuffer: caches valid avatars and r
 // 5. Adoption, Local Modification Protection, Backups, Receipts & bindNow
 // ===========================================================================
 
+test('adoption uses the reviewed variant and rejects a changed preview before touching local files', async (t) => {
+  const dataDir = makeTempDir();
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const catalog = buildSampleCatalog();
+  const opts = {
+    dataDir,
+    fetchImpl: async url => url.endsWith('/avatar.webp') ? mockResponse(VALID_WEBP_BUF)
+      : mockResponse(url.endsWith('/card.en.md') ? GEMINEKO_EN_MD : GEMINEKO_ZH_MD),
+  };
+  const params = { key: 'characters/gemineko', lang: 'en', catalog };
+  const preview = await fetchMarketCardDetail(params, opts);
+  assert.equal(preview.ok, true);
+  assert.match(preview.previewId, /^[a-f0-9]{64}$/);
+  const mismatch = await adoptMarketCard({ ...params, expectedPreviewId: preview.previewId, lang: 'zh-CN', bindNow: true }, opts);
+  assert.equal(mismatch.code, 'ERR_PREVIEW_CHANGED');
+  assert.equal(getCard('character', 'gemineko', { dataDir }), null);
+  assert.equal(readBindings({ dataDir }).pendingDraft, null);
+  const accepted = await adoptMarketCard({ ...params, expectedPreviewId: preview.previewId }, opts);
+  assert.equal(accepted.ok, true);
+});
+
 test('adoptMarketCard: fresh adopt saves card + local avatar + receipt + bindNow (conversation & pendingDraft)', async (t) => {
   const dataDir = makeTempDir();
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));

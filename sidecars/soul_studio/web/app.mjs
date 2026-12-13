@@ -522,6 +522,7 @@ const UI_I18N = {
     'market.importUrlPlaceholder': 'https://github.com/owner/repo/tree/main/cards/characters/...',
     'market.preflightBtn': 'Preflight',
     'market.preflighting': 'Checking…',
+    'market.previewChanged': 'The card has changed. Review a fresh preview before saving.',
     'market.importToLib': 'Import to Library',
     'market.importAndUse': 'Import & Use Here',
     'market.importing': 'Importing…',
@@ -1070,6 +1071,7 @@ const UI_I18N = {
     'market.importUrlPlaceholder': 'https://github.com/owner/repo/tree/main/cards/characters/...',
     'market.preflightBtn': '安全预检',
     'market.preflighting': '预检中…',
+    'market.previewChanged': '卡片内容已更新，请重新预览后再保存。',
     'market.importToLib': '导入到卡片库',
     'market.importAndUse': '导入并立即使用',
     'market.importing': '导入中…',
@@ -1617,6 +1619,7 @@ const UI_I18N = {
     'market.importUrlPlaceholder': 'https://github.com/owner/repo/tree/main/cards/characters/...',
     'market.preflightBtn': '事前検査',
     'market.preflighting': '検査中…',
+    'market.previewChanged': 'カードが更新されました。保存する前にもう一度プレビューしてください。',
     'market.importToLib': 'ライブラリに導入',
     'market.importAndUse': '導入してすぐ使用',
     'market.importing': '導入中…',
@@ -2042,15 +2045,7 @@ const state = {
     detailError: '',
     adopting: false,
     conflict: null, // { mode: 'adopt' | 'import', data, retryParams }
-    importModal: {
-      open: false,
-      url: '',
-      loading: false,
-      importing: false,
-      error: '',
-      preflight: null,
-      selectedLang: '',
-    },
+    importModal: createImportDraft(),
   },
   journal: {
     subview: 'journal',
@@ -5051,7 +5046,7 @@ function closeConflictModal() {
   if (modal) modal.hidden = true;
 }
 
-async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy = '', copyId = '' }) {
+async function executeMarketAdopt({ key, lang, expectedPreviewId, bindNow = false, conflictStrategy = '', copyId = '' }) {
   const m = state.market;
   if (m.adopting) return;
   const request = m.detailRequest;
@@ -5063,6 +5058,7 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
       {
         key,
         lang,
+        expectedPreviewId,
         bindNow: Boolean(bindNow),
         ...(conflictStrategy ? { conflictStrategy } : {}),
         ...(copyId ? { copyId } : {}),
@@ -5071,7 +5067,13 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
     );
     if (!res) return;
 
+    if (res.code === 'ERR_PREVIEW_CHANGED') {
+      if (m.detailRequest === request) void openMarketDetail(key, lang);
+      showToast(uiT('market.previewChanged'), true);
+      return;
+    }
     if (res.conflict) {
+      if (m.detailRequest !== request) return;
       m.adopting = false;
       renderMarketDetailView();
       openConflictModal(res, (strategy) => {
@@ -5079,6 +5081,7 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
         void executeMarketAdopt({
           key,
           lang,
+          expectedPreviewId,
           bindNow,
           conflictStrategy: strategy,
           copyId: strategy === 'copy' ? res.suggestedCopyId || '' : '',
@@ -5121,9 +5124,10 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
 }
 
 // ---------------- GitHub URL Preflight Import Modal ----------------
-function openImportModal() {
-  state.market.importModal = {
-    open: true,
+function createImportDraft(open = false) {
+  return {
+    open,
+    request: 0,
     url: '',
     loading: false,
     importing: false,
@@ -5131,6 +5135,10 @@ function openImportModal() {
     preflight: null,
     selectedLang: '',
   };
+}
+
+function openImportModal() {
+  state.market.importModal = createImportDraft(true);
   const modal = $('market-import-modal');
   const input = $('input-market-import-url');
   if (input) input.value = '';
@@ -5147,6 +5155,8 @@ function closeImportModal() {
 
 function renderImportModal() {
   const im = state.market.importModal;
+  const input = $('input-market-import-url');
+  if (input) input.disabled = im.importing;
   const preBtn = $('btn-market-preflight');
   const errEl = $('market-import-error');
   const prevEl = $('market-import-preview');
@@ -5232,16 +5242,32 @@ function renderImportModal() {
   }
 }
 
-async function handlePreflightUrl(langOverride = '') {
+function syncImportUrl() {
   const im = state.market.importModal;
-  const urlInput = $('input-market-import-url');
-  const url = (urlInput ? urlInput.value : im.url).trim();
+  const url = ($('input-market-import-url')?.value ?? im.url).trim();
+  if (im.url !== url && !im.importing) {
+    im.request++;
+    im.url = url;
+    im.preflight = null;
+    im.selectedLang = '';
+    im.loading = false;
+    im.error = '';
+    renderImportModal();
+  }
+  return im;
+}
+
+async function handlePreflightUrl(langOverride = '') {
+  const im = syncImportUrl();
+  if (!im.open || im.importing || (im.loading && !langOverride)) return;
+  const { url } = im;
   if (!url) {
     im.error = uiT('market.importUrlRequired');
     renderImportModal();
     return;
   }
-  im.url = url;
+  const request = ++im.request;
+  const isCurrent = () => im === state.market.importModal && im.open && im.request === request;
   im.loading = true;
   im.error = '';
   if (langOverride) im.selectedLang = langOverride;
@@ -5256,6 +5282,7 @@ async function handlePreflightUrl(langOverride = '') {
       },
       { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
     );
+    if (!isCurrent()) return;
     if (res.ok === false) {
       im.preflight = null;
       im.error = res.error || uiT('error.requestFailed', { status: 400 });
@@ -5264,17 +5291,20 @@ async function handlePreflightUrl(langOverride = '') {
       im.selectedLang = res.lang || im.selectedLang;
     }
   } catch (err) {
+    if (!isCurrent()) return;
     im.preflight = null;
     im.error = err?.message || uiT('error.requestFailed', { status: 500 });
   } finally {
-    im.loading = false;
-    renderImportModal();
+    if (isCurrent()) {
+      im.loading = false;
+      renderImportModal();
+    }
   }
 }
 
 async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', copyId = '' } = {}) {
-  const im = state.market.importModal;
-  if (!im.url || !im.preflight || im.preflight.blocked || im.importing) return;
+  const im = syncImportUrl();
+  if (!im.open || !im.url || !im.preflight || im.preflight.blocked || im.importing || im.loading) return;
   im.importing = true;
   im.error = '';
   renderImportModal();
@@ -5284,6 +5314,7 @@ async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', 
       {
         url: im.url,
         action: 'import',
+        expectedPreviewId: im.preflight.previewId,
         ...(im.selectedLang ? { lang: im.selectedLang } : {}),
         ...(conflictStrategy ? { conflictStrategy } : {}),
         ...(copyId ? { copyId } : {}),
@@ -5292,6 +5323,15 @@ async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', 
       { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
     );
     if (!res) return;
+    if (im !== state.market.importModal || !im.open) {
+      if (res.ok) void fetchBootstrap({ silent: true });
+      return;
+    }
+    if (res.code === 'ERR_PREVIEW_CHANGED') {
+      im.preflight = null;
+      im.error = uiT('market.previewChanged');
+      return;
+    }
     if (res.conflict) {
       im.importing = false;
       renderImportModal();
@@ -5323,7 +5363,7 @@ async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', 
     renderImportModal();
   } finally {
     im.importing = false;
-    renderImportModal();
+    if (im === state.market.importModal) renderImportModal();
   }
 }
 
@@ -7704,6 +7744,7 @@ function bindEvents() {
     void executeMarketAdopt({
       key,
       lang,
+      expectedPreviewId: m.detailData.previewId,
       bindNow: mode === 'bind',
     });
   });
@@ -7728,6 +7769,7 @@ function bindEvents() {
     if (e.target === $('market-import-modal')) closeImportModal();
   });
   $('btn-market-preflight')?.addEventListener('click', () => void handlePreflightUrl());
+  $('input-market-import-url')?.addEventListener('input', syncImportUrl);
   $('input-market-import-url')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();

@@ -11,7 +11,7 @@ import vm from 'node:vm';
 import { readHostEnvCache } from '../core/host-compat.mjs';
 import { addJournalEntry } from '../core/memory.mjs';
 import { getPaths } from '../core/paths.mjs';
-import { backupCard, readBindings, saveCard, writeRuntime } from '../core/store.mjs';
+import { backupCard, getCard, readBindings, saveCard, writeRuntime } from '../core/store.mjs';
 import { createUpdater } from '../core/updater.mjs';
 import { createPillBridge } from '../sidecars/soul_studio/cdp_pill_bridge.mjs';
 import { installAsyncHostRoutes, installEpipeGuard } from '../sidecars/soul_studio/host_bridge.mjs';
@@ -5666,6 +5666,76 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     } finally {
       h.cleanup();
     }
+  });
+
+  it('invalidates edited import URLs, ignores delayed previews and rechecks the reviewed content on import', async (t) => {
+    const dataDir = makeTempDir();
+    const token = 'import-preview-tok';
+    const files = buildV1MarketFetchImpl();
+    let changed = false, release;
+    const studio = createStudioServer({
+      dataDir, token,
+      marketFetchImpl: async url => {
+        const response = await files(url);
+        if (changed && String(url).endsWith('/card.en.md')) {
+          return makeFakeResponse((await response.text()) + '\nRevision after preview.');
+        }
+        return response;
+      },
+    });
+    const h = createV1FrontendHarness(studio, {
+      token,
+      onAfterFetch: async (route, body) => {
+        if (route === '/api/market/import-url' && body.action === 'preflight' && body.url.endsWith('/card.ja.md')) {
+          await new Promise(resolve => { release = resolve; });
+        }
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    const requests = action => h.apiCalls.filter(c => c.route === '/api/market/import-url' && c.body.action === action);
+    const input = el('input-market-import-url');
+    const typeUrl = lang => {
+      input.value = `https://github.com/example-org/cards/blob/main/cards/characters/studio-partner/card.${lang}.md`;
+      input.dispatchEvent({ type: 'input', target: input });
+    };
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('market');
+    click('btn-market-open-import');
+    typeUrl('en');
+    click('btn-market-preflight');
+    await waitFor(() => requests('preflight').length === 1);
+    assert.match(el('market-import-preview').innerHTML, /working calmly alongside/);
+    typeUrl('ja');
+    assert.equal(el('market-import-preview').hidden, true);
+    assert.equal(el('btn-import-confirm-bind').hidden, true);
+    click('btn-import-confirm-bind');
+    assert.equal(requests('import').length, 0);
+    click('btn-market-preflight');
+    await waitFor(() => Boolean(release));
+    typeUrl('en');
+    click('btn-market-preflight');
+    await waitFor(() => requests('preflight').length === 2);
+    release();
+    await waitFor(() => requests('preflight').length === 3);
+    assert.match(el('market-import-preview').innerHTML, /working calmly alongside/);
+
+    changed = true;
+    click('btn-import-confirm-lib');
+    await waitFor(() => requests('import').length === 1);
+    const attempt = requests('import')[0];
+    assert.equal(attempt.body.expectedPreviewId, requests('preflight')[1].json.previewId);
+    assert.equal(attempt.json.code, 'ERR_PREVIEW_CHANGED');
+    assert.equal(getCard('character', 'studio-partner', { dataDir }), null);
+    assert.equal(el('btn-import-confirm-lib').hidden, true);
+    assert.match(el('market-import-error').textContent, /changed/i);
+
+    click('btn-market-preflight');
+    await waitFor(() => /Revision after preview/.test(el('market-import-preview').innerHTML));
+    click('btn-import-confirm-lib');
+    await waitFor(() => requests('import').length === 2);
+    assert.match(getCard('character', 'studio-partner', { dataDir }).body, /Revision after preview/);
   });
 
   it('keeps the latest Market language when an earlier preview arrives last and offers a retry on failure', async (t) => {

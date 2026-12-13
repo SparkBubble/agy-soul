@@ -1999,6 +1999,7 @@ export function createStudioController(opts = {}) {
         const result = await marketApi.adoptMarketCard(
           {
             key,
+            expectedPreviewId: body.expectedPreviewId,
             ...(typeof body?.lang === 'string' && body.lang.trim() ? { lang: body.lang.trim() } : {}),
             uiLang,
             conflictStrategy: typeof body?.conflictStrategy === 'string' ? body.conflictStrategy.trim() : '',
@@ -2122,6 +2123,7 @@ export function createStudioController(opts = {}) {
           const result = await marketApi.importMarketUrl(
             {
               url: rawUrl,
+              expectedPreviewId: body.expectedPreviewId,
               ...(lang ? { lang } : {}),
               uiLang,
               conflictStrategy: typeof body?.conflictStrategy === 'string' ? body.conflictStrategy.trim() : '',
