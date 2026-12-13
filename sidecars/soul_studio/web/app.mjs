@@ -3127,43 +3127,7 @@ async function applyStudioIntent(intent) {
     }
     if (action === 'edit') {
       const targetId = typeof intent.id === 'string' ? intent.id.trim() : '';
-      if (
-        targetId &&
-        !state.editor.isNew &&
-        state.editor.kind === kind &&
-        state.editor.id === targetId
-      ) {
-        state.libKind = kind;
-        state.libView = 'editor';
-        switchTab('library');
-        renderLibraryTab();
-        $(state.editor.rawMode ? 'field-card-raw' : 'field-card-body')?.focus();
-        return;
-      }
-      guardUnsavedEditor(async () => {
-        state.libKind = kind;
-        switchTab('library');
-        const cards = getCardsByKind(kind);
-        const found = targetId ? cards.find((c) => c.id === targetId) : null;
-        if (found) {
-          loadCardIntoEditor(kind, found, { enterEditor: true });
-          $('field-card-body')?.focus();
-        } else if (targetId) {
-          try {
-            const res = await postApi('/api/cards/get', { kind, id: targetId });
-            if (res?.card) {
-              loadCardIntoEditor(kind, res.card, { enterEditor: true });
-              $('field-card-body')?.focus();
-            } else {
-              renderLibraryTab();
-            }
-          } catch {
-            renderLibraryTab();
-          }
-        } else {
-          renderLibraryTab();
-        }
-      });
+      openLibraryCard(kind, targetId, { focus: true });
       return;
     }
     if (intent.kind === 'character' || intent.kind === 'user') {
@@ -6787,18 +6751,38 @@ async function handleSavePair() {
   }
 }
 
-async function handleSelectLibraryCard(id) {
-  const kind = state.libKind;
-  const editor = state.editor;
-  const seq = ++state.libReadSeq;
-  const stillSelected = () => state.libReadSeq === seq && state.libKind === kind &&
-    state.libView === 'list' && state.editor === editor && !editor.dirty;
-  try {
-    const res = await postApi('/api/cards/get', { kind, id });
-    if (stillSelected()) loadCardIntoEditor(kind, res.card, { enterEditor: true });
-  } catch (err) {
-    if (stillSelected()) showToast(err.message, true);
+// A deep link and a list click are competing selections. Neither may replace
+// a draft started after the request or reopen the editor after navigation.
+function openLibraryCard(kind, id, { focus = false } = {}) {
+  const show = view => {
+    if (state.activeTab !== 'library') switchTab('library');
+    if (state.libKind === kind && state.libView === view) return;
+    state.libKind = kind;
+    state.libView = view;
+    renderLibraryTab();
+  };
+  if (id && !state.editor.isNew && state.editor.kind === kind && state.editor.id === id) {
+    state.libReadSeq++;
+    show('editor');
+    if (focus) $(state.editor.rawMode ? 'field-card-raw' : 'field-card-body')?.focus();
+    return;
   }
+  guardUnsavedEditor(async () => {
+    const editor = state.editor;
+    const seq = ++state.libReadSeq;
+    show('list');
+    if (!id) return;
+    const stillSelected = () => state.libReadSeq === seq && state.libKind === kind &&
+      state.libView === 'list' && state.editor === editor && !editor.dirty;
+    try {
+      const res = await postApi('/api/cards/get', { kind, id });
+      if (!stillSelected() || !res?.card) return;
+      loadCardIntoEditor(kind, res.card);
+      if (focus) $('field-card-body')?.focus();
+    } catch (err) {
+      if (stillSelected()) showToast(err.message, true);
+    }
+  });
 }
 
 function extractRawFrontmatterName(rawMarkdown) {
@@ -7110,6 +7094,7 @@ function insertTextAtCursor(textarea, text) {
 
 function switchTab(rawTabName) {
   const tabName = normalizeTabName(rawTabName) || 'stage';
+  if (state.activeTab === 'library' && tabName !== 'library') state.libReadSeq++;
   state.activeTab = tabName;
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     const active = btn.dataset.tab === tabName;
@@ -7565,6 +7550,7 @@ function bindEvents() {
       const nextKind = btn.dataset.libKind;
       if (nextKind === state.libKind) return;
       guardUnsavedEditor(() => {
+        state.libReadSeq++;
         state.libKind = nextKind;
         state.libView = 'list';
         renderLibraryTab();
@@ -7592,13 +7578,7 @@ function bindEvents() {
     }
     const item = e.target?.closest?.('[data-lib-select]');
     if (!item) return;
-    const targetId = item.dataset.libSelect;
-    if (!state.editor.isNew && state.editor.kind === state.libKind && state.editor.id === targetId) {
-      state.libView = 'editor';
-      renderLibraryTab();
-      return;
-    }
-    guardUnsavedEditor(() => handleSelectLibraryCard(targetId));
+    openLibraryCard(state.libKind, item.dataset.libSelect);
   });
 
   $('btn-editor-back')?.addEventListener('click', () => {

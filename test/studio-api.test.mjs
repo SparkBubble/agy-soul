@@ -6131,6 +6131,60 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.match(copy.body, /Local raw text/);
   });
 
+  it('keeps the new draft if an older edit link finishes loading a card missing at bootstrap', async (t) => {
+    const dataDir = makeTempDir();
+    const token = 'edit-link-tok';
+    let intent = { tab: 'library', action: 'edit', kind: 'character', id: 'later' };
+    const pillBridge = {
+      peekIntent: () => intent,
+      consumeIntent() { const next = intent; intent = null; return next; },
+    };
+    let release;
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token, pillBridge }), {
+      token,
+      onBeforeFetch: async (route) => {
+        if (route === '/api/cards/get') await new Promise(resolve => { release = resolve; });
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    await waitFor(() => Boolean(release));
+    saveCard('character', { id: 'later', meta: { name: 'From CLI' }, body: 'Another card' }, { dataDir });
+    h.elements.get('btn-lib-new').dispatchEvent({ type: 'click' });
+    const field = h.elements.get('field-card-name');
+    field.value = 'My first draft';
+    field.dispatchEvent({ type: 'input', target: field });
+    release();
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/cards/get' && c.json.card?.id === 'later'));
+    assert.equal(field.value, 'My first draft');
+    assert.equal(h.elements.get('editor-dirty-dot').hidden, false);
+  });
+
+  it('cancels a pending card read when switching tabs, even on a quick return to Cards', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'read-away-tok';
+    let release;
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), {
+      token,
+      onAfterFetch: async (route) => {
+        if (route === '/api/cards/get') await new Promise(resolve => { release = resolve; });
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    const label = h.elements.get('editor-id-label');
+    await waitFor(() => label.textContent === 'example-character');
+    h.clickTab('library');
+    h.libKindBtns[1].dispatchEvent({ type: 'click' });
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-user' });
+    await waitFor(() => Boolean(release));
+    h.clickTab('stage');
+    h.clickTab('library');
+    release();
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/cards/get'));
+    assert.equal(label.textContent, 'example-character');
+    assert.equal(h.elements.get('lib-list-view').hidden, false);
+  });
+
   it('ignores a delayed card read after starting a new draft and picks up external edits while clean', async (t) => {
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);
