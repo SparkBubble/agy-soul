@@ -14,7 +14,7 @@ Soul Studio runs on Node.js built-ins with no frontend build or persistent MCP t
 ### Try it in one chat
 
 1. After [installation](#installation-upgrading--uninstallation), open **··· → Plugins → Soul Studio** from your chat. On Antigravity 2.36, use **+ → Soul Studio** in the right pane.
-2. In **Market**, preview a card and choose **Adopt & Use in This Chat**. Or write one in **Cards**, save it and select it under **Stage → This Chat**. Send a message and check the delivery status on **Stage**.
+2. In **Market**, preview a character and choose **Adopt & Use in This Chat**. To write your own, save a card in **Cards** and click **Use in This Chat** (**Use on First Message** in a blank chat). Send a message and check the delivery status on **Stage**.
 3. To try memory, create and select a **User Card** as well. Ask “Write in our journal that I prefer an example before the explanation.” Open **Journal** to check the entry for that character and user.
 
 A character works on its own. Shared facts belong to a user card. Core memories and journal entries belong to a specific character and user together.
@@ -23,18 +23,15 @@ A character works on its own. Shared facts belong to a user card. Core memories 
 
 ## Key Features
 
-| Area | Capabilities |
+| Tab | What you can do |
 | :--- | :--- |
-| **Ultra-Light Zero-Overhead Architecture** | Zero `npm install` dependencies, zero frontend bundling, zero persistent MCP tools, and zero edits to `rules/AGENTS.md` (Layer 0). |
-| **Zero-Server Soul Market** | Dedicated **Market** tab backed directly by [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) with multi-channel HTTPS failover (`GitHub Pages` `ETag/304` → `jsDelivr` → `GitHub Raw` → offline local cache). Supports trilingual filtering + **All Languages** toggle (`zh-CN → en → ja` fallback), GitHub Discussions likes & sorting, full Markdown prompt preview with SHA-256 verification, one-click **Adopt** / **Adopt & Use in This Chat**, modification protection & auto-backup updates, and arbitrary GitHub URL preflight import. |
-| **Zero-Seed Start & Ghost Writing Guide** | Starts completely clean with **0 auto-seeded example cards** (never touching existing user cards), guiding new users to either browse Soul Market or write their first card with a low-contrast, theme-adaptive **Ghost Writing Guide** overlay inside the empty editor that fades the moment you start typing. |
-| **Quiet-Luxury Soul Studio Aux Pane** | Editorial 2-row frosted header with 5 top-level tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), a Stage **Hero Soul Card** with Canvas-sampled **Avatar Ambient Aura**, a **Favorites Avatar Quick-Switch Dock** (up to 12 presets), a Cards **List ↔ Focus Editor** workflow with **Backup History Rollback** and **Market Submission Export Bundle** (`meta.json` + `card.<lang>.md`), custom Quiet-Luxury popovers, grouped Settings cards, and a visual **Soul Volume Meter** showing segmented token breakdown (`protocol` / `character` / `user` / `pair` / `memory`) alongside delivery status and KV-Cache steady indicator. |
-| **Full Trilingual Support (`EN` / `中文` / `日本語`)** | Natural English (default, zero CJK/kana leakage), Simplified Chinese, and Japanese across the Aux Pane, Soul Market filter, Composer Pill, and chat badges, switched via a compact native header popover (`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`) synced in real time. |
-| **Pure Free-Form Markdown Cards & Chat-Native Card CLI** | Character cards, User cards, and Character × User relationship notes use free-form Markdown with JSON-escaped YAML frontmatter — no rigid templates, preserves `---` horizontal rules in body text, supports `{{char}}` / `{{user}}` macro expansion, local avatar uploads (`<= 2MB`, unsafe SVG rejected), and chat-initiated AI card creation/refinement with automatic backups via `scripts/card-cli.mjs` + `skills/soul/SKILL.md`. |
-| **3-Tier Tri-State Inheritance & KV-Cache Injection** | Resolves deterministically across `Conversation > Workspace > Global` (`Inherit / Explicit Vanilla / Pinned Card`, per-scope mode, OOC Pause, Re-anchor). The `PreInvocation` hook uses SHA-256 content fingerprints to inject only on first turn, card/binding edits, `/compact` recovery, or manual Re-anchor — **0 injection** on steady-state turns and **0 disk writes** across same-turn tool loops. |
-| **Artifact Purity Shield & Temporal Whispers** | In `companion` mode the prompt asks the assistant to keep its voice in conversation and use professional language for code, comments, documentation, commits and tool calls. Local time hints and reunion messages after an idle period (four hours by default) stay out of the cache fingerprint. |
-| **Three-Layer Pure-Markdown Soul Memory** | Cross-character shared user facts plus per-(Character × User) core impressions and first-person journals; features hard character-budget trimming, single-shot deduplicated keyword flashback, non-blocking `Stop` hook reflection prompts, `<character_persona id="...">` prompt tags, and `memory-cli.mjs` with `--conv` active-pair auto-resolution, `resolve`, and mismatch guard — **no third-party LLM API key required**. |
-| **Smart Update Notifications & Dual-Entry Sync** | Converged onto the **right-hand half-screen Aux Pane (`/`)** and an optional **composer status-bar pill** strictly scoped to the current conversation (including new-chat pre-selection drafts), with transcript-verified delivery feedback, trilingual `releases.json` multi-version upgrade summaries, a full-width Aux Pane update banner, and a Composer Pill pulsing indicator light & Popover update card with synced **"Dismiss this version"**. |
+| **Stage** | See who is active and when a change takes effect. Switch between up to 12 favorites, pause the persona, or set a default for one project or all projects. |
+| **Cards** | Write a character, describe yourself, or ask the assistant to refine a card in chat. Edit free-form Markdown, add an avatar, restore earlier text and share a copy. |
+| **Market** | Explore the [community catalog](https://github.com/SparkBubble/agy-soul-cards) or preview a supported GitHub URL. Review the full prompt before adopting. Updates flag local edits, including name and avatar changes. |
+| **Journal** | Keep facts that follow your user card across characters. Each character and user pair has its own impressions and journal. Pin entries and filter by tag. No extra model API key is needed. |
+| **Settings** | Adjust memory limits and reminders, control the optional composer pill and review updates. Use the header to switch between English (default), Simplified Chinese and Japanese. |
+
+Soul Studio uses built-in Node.js modules and Antigravity hooks. It leaves Layer 0 workspace rules alone. An unchanged tool loop in the same turn adds no prompt text and writes no files.
 
 ---
 
@@ -127,25 +124,25 @@ node scripts/install.mjs --uninstall
 
 ## Quick Start
 
-1. **Clean Zero-Seed Start & Empty-State Ghost Writing Guide**
-   - Brand-new installs start clean with **0 auto-created example cards** (existing cards from earlier versions are never deleted).
-   - Empty **Stage** and **Cards** views welcome you with two direct actions: **Browse Soul Market** or **Write Your First Card**.
-   - When creating a new card, the empty Markdown editor displays a low-contrast, theme-adaptive **Ghost Writing Guide** tailored to Character or User cards in your chosen language — it fades away the moment you start typing.
-2. **Two Ways to Open Soul Studio (Trilingual & Live-Synced)**
-   - **Right-Hand Half-Screen Aux Pane (`/`, Primary Studio)**: On Antigravity `2.37.0+`, click `··· → Plugins → Soul Studio` in the conversation top-right menu (on `2.36.x`, click `+ → Soul Studio` in the right pane), or ask the assistant to open Soul Studio and click the [Soul Studio](sidecar://agy-soul/soul_studio/) pill in chat. Switch seamlessly between **English**, **简体中文**, and **日本語** via the top-right `🌐 EN ▾` popover across the 5 tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`).
-   - **Composer Status-Bar Pill** (when CDP is available): Click the persona pill in the composer footer to quickly switch the **current conversation's** favorite preset, character card, user card, `companion`/`immersive` mode, pause (OOC), or re-anchor — or pre-select a persona before sending message #1 in a blank chat (without changing workspace/global defaults) — and act on update alerts directly from the popover. Both surfaces stay in strict two-way sync via `stateRevision` + SSE.
-3. **Discover & Adopt Characters in Soul Market**
-   - Open the **Market** tab to browse the zero-server [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) catalog.
-   - By default, cards are filtered to your current UI language; toggle **All Languages** to explore every community card with automatic `zh-CN → en → ja` display fallback. Sort by **Recommended**, **Most Liked** (from GitHub Discussions), **Newest**, or **Lightweight Tokens**, inspect the full Markdown prompt, and click **Adopt to Library** or **Adopt & Use in This Chat**.
-   - Use **Import URL** to preview a supported GitHub card or directory before importing. Review the text before you use a community card. For a card you edited, choose **Save as New Copy** or **Backup Original & Overwrite** when updating.
-4. **Stage Hero Card, Favorites Dock, Volume Meter & History Rollback**
-   - The **Stage** tab features a **Hero Soul Card** accented by Canvas-sampled **Avatar Ambient Aura**, followed by your **Favorites Avatar Quick-Switch Dock** (up to 12 presets) and independent `Conversation` / `Workspace` / `Global` tri-state selectors.
+1. **Open the panel**
+   - Choose **··· → Plugins → Soul Studio** in the chat, or **+ → Soul Studio** in the right pane on Antigravity 2.36. You can also ask the assistant to open Soul Studio and click its link.
+   - If the composer pill is available, use it to switch favorites, cards and mode, pause or re-anchor the current chat. Update notices and language changes sync with the panel.
+2. **Write a card**
+   - A fresh library starts empty. Upgrades keep your cards. Choose **Write My First Card** on **Stage** or in **Cards**. The Ghost Writing Guide offers ideas for a character or a user profile and fades when you type.
+   - **Save Card** stores the Markdown in your library. **Use in This Chat** selects the saved card for your next message. In a blank chat choose **Use on First Message**. Your project and global defaults stay the same. Studio waits for you to send a message.
+3. **Or start with Soul Market**
+   - Select **Explore Soul Market**. The catalog starts in your interface language. Turn on **All Languages** to browse other cards. Missing translations fall back in the order `zh-CN → en → ja`.
+   - Sort by **Recommended**, **Most Liked**, **Newest** or **Lightweight**. Read the prompt, then choose **Adopt to Library** or **Adopt & Use in This Chat**.
+   - You can also preview a GitHub card file or folder. If the content changes before you save, preview it again. To update a customized card, choose **Save as New Copy** or **Backup Original & Overwrite**.
+4. **Check what will change**
+   - On **Stage**, **This Chat** takes priority over **Project**, which takes priority over **Global Default**. You can inherit a selection, choose a card or clear it at that level. Check the active pair and delivery status at the top.
    - Click the token count in the header for an **estimate** of how the protocol, character, user, relationship and memory contribute to the prompt. You can also check whether the prompt reached the conversation.
    - In **Cards**, open **History** to preview or restore the last 20 Markdown snapshots per card. Studio backs up the previous text before a changed save, Market update or restore. Restoring text keeps the current avatar. Image files have no version history.
+   - If another editor or the CLI changed your card, compare the saved text with your draft. Choose **Save as copy** to keep both, or **Back up & replace text** to keep the same ID. If the original is gone, save a copy with a new ID.
    - **Share** exports Markdown for either card type. Character cards also include a submission template for `agy-soul-cards`. Check the detected language, author and license before submitting. Review personal details before sharing a user card.
-5. **Soul Memory & Natural In-Chat Card/Journal Workflows**
+5. **Write a journal entry**
    - Ask the assistant in chat to create or refine a card, or to write a journal entry. The skill backs up existing cards before editing. Pass `--conv <conversationId>` to `memory-cli.mjs` to target the current pair. Run `resolve --conv <conversationId> --json` to check the IDs first. Journal refreshes after a CLI write and keeps an unsaved draft with its original pair if you switch.
-   - After a configurable number of turns (default `10`), the `Stop` hook lights a subtle reflection indicator on the **Journal** tab so you can read, pin, filter by tag, edit inline, or delete entries across **Shared User Facts / Pair Core Impressions / First-Person Journal**.
+   - After 10 turns by default, a reminder appears on **Journal**. You decide what to record. Edit shared facts or impressions, and pin, tag or delete individual entries.
 
 ---
 
@@ -315,6 +312,8 @@ agy-soul/
 
 ## Development, Testing & Validation
 
+Run these commands from a source checkout. Release archives contain only runtime files.
+
 ```bash
 # Use temporary data and an empty conversation database directory for this session.
 (
@@ -333,7 +332,7 @@ agy-soul/
 )
 ```
 
-See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md), [docs/WORKFLOW.md](./docs/WORKFLOW.md), and [docs/SPIKE_NOTES.md](./docs/SPIKE_NOTES.md) for living architecture, contributor workflow, and platform verification notes, and [CHANGELOG.md](./CHANGELOG.md) for release history.
+See [docs/ARCHITECTURE.md](https://github.com/SparkBubble/agy-soul/blob/main/docs/ARCHITECTURE.md), [docs/WORKFLOW.md](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md), and [docs/SPIKE_NOTES.md](https://github.com/SparkBubble/agy-soul/blob/main/docs/SPIKE_NOTES.md) for living architecture, contributor workflow, and platform verification notes, and [CHANGELOG.md](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md) for release history.
 
 ---
 
