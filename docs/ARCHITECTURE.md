@@ -41,7 +41,7 @@ agy-soul/
 ├── scripts/
 │   ├── install.mjs                     # Pure-copy local installer (--copy / --status / --uninstall; no --link)
 │   ├── card-cli.mjs                    # Zero-dependency CLI for get, save, backup, restore, list, bind
-│   └── memory-cli.mjs                  # Zero-dependency CLI for add-journal, set-core, set-shared, list, pin, delete
+│   └── memory-cli.mjs                  # Zero-dependency CLI for resolve, add-journal, set-core, set-shared, list, pin, delete (--conv auto-resolution & mismatch guard)
 └── test/                               # Built-in `node:test` suites covering core, market, i18n, hooks, studio API, pill, updater
 ```
 
@@ -99,7 +99,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 - **Content fingerprint `hash`**: SHA-256 of active cards, mode, pair notes, and memory snapshot hash. Intentionally excludes timestamps, turn counts, and reunion state to preserve prompt KV cache.
 
 ### 3.2 Prompt Compilation (`core/compiler.mjs` & `core/temporal.mjs`)
-- **Language & restraint**: Protocol framing (`<agy_soul>`, `<soul_protocol>`, `<transition>`, `<context_time>`, `<soul_memory>`, `<soul_flashback>`, `<agy_soul_clear>`, `<agy_soul_anchor>`) is concise English so it aligns with Antigravity's system prompt and avoids colliding with user cards.
+- **Language & restraint**: Protocol framing (`<agy_soul>`, `<soul_protocol>`, `<character_persona id="...">`, `<user_persona id="...">`, `<transition>`, `<context_time>`, `<soul_memory>`, `<soul_flashback>`, `<agy_soul_clear>`, `<agy_soul_anchor>`) is concise English so it aligns with Antigravity's system prompt and avoids colliding with user cards. Persona envelopes carry XML-escaped `id="..."` attributes so active card IDs stay unambiguous in-context.
 - **Modes**:
   - `companion` (default): Natural in-character conversational prose paired with the **Artifact Purity Shield** (100% clean, objective source code, comments, technical docs, reports, configs, git commits, shell commands, and tool args).
   - `immersive`: First-person immersion unless OOC or technical output is explicitly requested.
@@ -162,7 +162,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 ### 5.1 Host Version Shield (`core/host-compat.mjs`)
 - Detection priority: `ANTIGRAVITY_LS_VERSION` → `ANTIGRAVITY_AGENTAPI_EXE` adjacent manifests → `<appDataDir>/daemon/hub_<port>.json` (matching `ANTIGRAVITY_LS_ADDRESS`, then live-PID `hub_*.json` by newest `mtime`) → cached `host-env.json`.
 - Never parse `/opt/Antigravity/version` (that is Electron's version).
-- Forces `allowMetadata = false` on affected versions (such as `2.37.0`) so `PreInvocation` omits `metadata.user_markdown` and never triggers the host `ScrubInternalFields` panic, while preserving `inline_badge` on known safe versions (`2.36.x`).
+- Forces `allowMetadata = false` on affected versions (`2.37.0` and macOS `2.36.0`) so `PreInvocation` omits `metadata.user_markdown` and never triggers the host `ScrubInternalFields` panic, while preserving `inline_badge` on known safe versions (Linux `2.36.x`).
 
 ### 5.2 Trilingual i18n Synchronization (`en` / `zh-CN` / `ja`)
 Default language is `'en'` (zero CJK/kana leakage), with a native header language popover (`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`) supporting `'en'`, `'zh-CN'`, and `'ja'` (`normalizeLanguage()` maps `ja`/`ja-*`/`jp*` → `'ja'` and `zh`/`zh-*` → `'zh-CN'`). Keep all three languages aligned across:

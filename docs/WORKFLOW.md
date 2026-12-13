@@ -128,8 +128,8 @@ Releases are consumed both directly from GitHub Releases (including Soul Studio'
 
 When splitting larger work across parallel agents, partition by clear file ownership to prevent merge conflicts:
 
-- **Core engine**: `core/*.mjs` + matching `test/{yaml-md,store,resolver,temporal,compiler,memory,market,updater,i18n}.test.mjs`
+- **Core engine**: `core/*.mjs` + matching `test/{yaml-md,store,resolver,temporal,compiler,delivery,memory,market,updater,i18n}.test.mjs`
 - **Hooks**: `hooks/*.mjs` + `hooks.json` + `test/{inject,reflect-signal}.test.mjs`
 - **Soul Studio & Pill**: `sidecars/soul_studio/**` + `test/{studio-api,pill-bridge}.test.mjs`
-- **Packaging, Skill & Docs**: `plugin.json`, `releases.json`, `scripts/*.mjs`, `skills/soul/SKILL.md`, `README*.md`, `CHANGELOG.md`, `docs/*.md`, `AGENTS.md`
+- **Packaging, CLIs, Skill & Docs**: `plugin.json`, `releases.json`, `scripts/*.mjs`, `test/{card-cli,memory-cli}.test.mjs`, `skills/soul/SKILL.md`, `README*.md`, `CHANGELOG.md`, `docs/*.md`, `AGENTS.md`
 - **Verification**: Read-only audit + full `node --test` + pure-copy bundle `agy plugin validate ... --strict --json` + trilingual (`en` / `zh-CN` / `ja`) i18n parity check across `core/i18n.mjs`, `web/app.mjs`, and `host_pill_script.mjs`.

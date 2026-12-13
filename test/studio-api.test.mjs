@@ -1421,6 +1421,22 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       'styles.css must define global [hidden] { display: none !important; }',
     );
     assert.match(css, /@media\s*\(min-width:\s*780px\)/, 'styles.css must include responsive wide layout rules');
+    // Regression: Market Detail prompt card must have a bounded scroll frame and grounded non-sticky action bar
+    assert.doesNotMatch(
+      css,
+      /position:\s*sticky\b/,
+      'styles.css must not float sticky action bars over scrolling panel content',
+    );
+    assert.match(
+      css,
+      /\.market-prompt-card\s+\.preview-pre\s*\{[^}]*max-height:\s*clamp\([^)]+\)[^}]*overflow-y:\s*auto;/s,
+      'styles.css must give .market-prompt-card .preview-pre a bounded scroll frame',
+    );
+    assert.match(
+      css,
+      /\.market-detail-sticky-bar\s*\{[^}]*position:\s*static;/s,
+      'styles.css must ground .market-detail-sticky-bar in normal flow (position: static)',
+    );
   });
 
   it('serves classic script (no type="module") and matches real sidecar_sdk HTTP contract end-to-end', async () => {

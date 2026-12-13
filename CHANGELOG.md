@@ -5,9 +5,9 @@ All notable changes to `agy-soul` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-12
+## [1.0.0] - 2026-12-13
 
-First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schema `v1`, introducing the zero-server **Soul Market**, full trilingual (`en` / `zh-CN` / `ja`) support, a visual redesign of the Soul Studio Aux Pane, and upgraded multi-version update notifications.
+First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schema `v1`, introducing the zero-server **Soul Market**, full trilingual (`en` / `zh-CN` / `ja`) support, a Quiet-Luxury editorial redesign of the Soul Studio Aux Pane, upgraded multi-version update notifications, and safer active-pair memory CLI resolution.
 
 ### Added
 - **Zero-Server Soul Market (`core/market.mjs`, `/api/market/*`, Studio Market Tab)**:
@@ -18,8 +18,8 @@ First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schem
   - Added idiomatic Japanese (`ja`) support across `core/i18n.mjs`, Soul Studio `UI_I18N`, Composer Pill (`host_pill_script.mjs`), and chat badges, keeping English (`en`) as the default language with zero CJK/kana leakage.
   - Replaced the bilingual toggle with a compact native-style header language popover (`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`) synced in real time across the Aux Pane, Composer Pill, and Soul Market filter.
   - Added full Japanese documentation in `README.ja.md` (registered in `RUNTIME_ENTRIES`) with trilingual cross-links across `README.md`, `README.zh-CN.md`, and `README.ja.md`.
-- **Soul Studio Aux Pane Visual Redesign & Creator Tools (`sidecars/soul_studio/web/`, `sidecars/soul_studio/main.mjs`, `core/compiler.mjs`)**:
-  - Streamlined the sticky header from 3 rows to 2 compact rows with 5 top-level icon tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), tonal elevation surfaces synced to Antigravity light/dark CSS tokens, and refined SVG iconography.
+- **Quiet-Luxury Soul Studio Aux Pane Redesign & Creator Tools (`sidecars/soul_studio/web/`, `sidecars/soul_studio/main.mjs`, `core/compiler.mjs`)**:
+  - Rebuilt all 5 Soul Studio tabs in a cohesive **Quiet-Luxury editorial aesthetic**: streamlined 2-row frosted header with 5 top-level icon tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), tonal elevation surfaces synced to Antigravity light/dark CSS tokens, custom Quiet-Luxury dropdown popovers (language, Market sort, Journal card pickers), grouped inset-divider Settings cards, and refined SVG iconography.
   - **Hero Soul Card with Avatar Ambient Aura**: Consolidates active conversation status and controls (`Companion`/`Immersive`, Pause, Re-anchor) into a Stage Hero card accented by a subtle Canvas-sampled radial ambient glow from the active character's avatar (Fail-Open fallback to `--accent`).
   - **Favorites Avatar Quick-Switch Dock**: Upgraded saved favorites (up to 12) into a horizontal avatar quick-switch strip directly below the Hero card.
   - **Cards List ↔ Focus Editor, Backup History Rollback & Market Export Bundle**: Dedicated full-width editing view with a **History** drawer (`POST /api/cards/backups`, `POST /api/cards/restore`) to preview and roll back timestamped `backups/cards/` snapshots (auto-backing up current edits first) and a **Share / Submit** modal (`POST /api/cards/export-bundle`) generating ready-to-submit `agy-soul-cards` `meta.json` + `card.<lang>.md` bundles without `<a download>`.
@@ -38,6 +38,7 @@ First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schem
   - Added read-only `node scripts/memory-cli.mjs resolve --conv <conversationId>` and `--conv` auto-resolution across `add-journal`, `set-core`, `set-shared`, `list`, `pin`, and `delete-journal` (with `ERR_PAIR_MISMATCH`, `ERR_CONVERSATION_INACTIVE` / `ERR_UNRESOLVED_PAIR`, and `ERR_UNKNOWN_CARD` guards, `--force` override, and explicit `characterId` / `userId` / `pairKey` / `filePath` verification outputs).
   - Updated `skills/soul/SKILL.md` to recommend `--conv <conversationId>` without manual `--char`/`--user` guessing and to verify the resolved target pair after writing.
 - **Windows Non-ASCII Username Sidecar Troubleshooting (`README.md`, `README.zh-CN.md`, `README.ja.md`)** (thanks `@RasakiSSS`, #2): Documented the safe ASCII/CRLF `%LOCALAPPDATA%` PowerShell workaround and read-only attribute note for Antigravity's upstream `agy-node.cmd` startup error (`'ELECTRON_RUN_AS_NODE' is not recognized`) on Windows accounts with non-ASCII usernames.
+- **Soul Market Detail Prompt Scroll & Grounded Action Bar (`sidecars/soul_studio/web/styles.css`, `sidecars/soul_studio/web/index.html`)**: Added a dedicated bounded scroll frame (`max-height: clamp(240px, 42vh, 460px)`) with custom subtle scrollbar styling for the Market Detail prompt `<pre>` card and grounded `.market-detail-sticky-bar` into clean normal document flow (`position: static`) so action buttons never float over or clip prompt text.
 
 ## [0.3.0] - 2026-12-02
 

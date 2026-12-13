@@ -2696,7 +2696,7 @@ button:disabled,
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-bottom: 12px;
+  padding-bottom: 0;
 }
 
 .market-detail-hero {
@@ -2780,7 +2780,34 @@ button:disabled,
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
+}
+
+.market-prompt-card .preview-pre {
+  max-height: clamp(240px, 42vh, 460px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 16px;
+  line-height: 1.62;
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-muted) transparent;
+}
+
+.market-prompt-card .preview-pre::-webkit-scrollbar {
+  width: 6px;
+}
+
+.market-prompt-card .preview-pre::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.market-prompt-card .preview-pre::-webkit-scrollbar-thumb {
+  background: var(--surface-muted);
+  border-radius: 3px;
+}
+
+.market-prompt-card .preview-pre::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-muted);
 }
 
 .market-prompt-actions {
@@ -2790,16 +2817,13 @@ button:disabled,
 }
 
 .market-detail-sticky-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 15;
-  padding: 11px 15px;
-  border-radius: var(--radius-md);
-  background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--hairline-strong);
-  box-shadow: var(--shadow-popover);
+  position: static;
+  margin-top: 2px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--card-line);
+  box-shadow: var(--card-shadow);
   display: flex;
   align-items: center;
   justify-content: flex-end;

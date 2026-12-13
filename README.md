@@ -20,12 +20,12 @@ Adopt verified community characters from the zero-server **Soul Market**, author
 | **Ultra-Light Zero-Overhead Architecture** | Zero `npm install` dependencies, zero frontend bundling, zero persistent MCP tools, and zero edits to `rules/AGENTS.md` (Layer 0). |
 | **Zero-Server Soul Market** | Dedicated **Market** tab backed directly by [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) with multi-channel HTTPS failover (`GitHub Pages` `ETag/304` → `jsDelivr` → `GitHub Raw` → offline local cache). Supports trilingual filtering + **All Languages** toggle (`zh-CN → en → ja` fallback), GitHub Discussions likes & sorting, full Markdown prompt preview with SHA-256 verification, one-click **Adopt** / **Adopt & Use Now**, modification protection & auto-backup updates, and arbitrary GitHub URL preflight import. |
 | **Zero-Seed Start & Ghost Writing Guide** | Starts completely clean with **0 auto-seeded example cards** (never touching existing user cards), guiding new users to either browse Soul Market or write their first card with a low-contrast, theme-adaptive **Ghost Writing Guide** overlay inside the empty editor that fades the moment you start typing. |
-| **Redesigned Soul Studio Aux Pane** | Streamlined 2-row header with 5 top-level tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), a Stage **Hero Soul Card** with Canvas-sampled **Avatar Ambient Aura**, a **Favorites Avatar Quick-Switch Dock** (up to 12 presets), a Cards **List ↔ Focus Editor** workflow with **Backup History Rollback** and **Market Submission Export Bundle** (`meta.json` + `card.<lang>.md`), and a visual **Soul Volume Meter** showing segmented token breakdown (`protocol` / `character` / `user` / `pair` / `memory`) alongside delivery status and KV-Cache steady indicator. |
+| **Quiet-Luxury Soul Studio Aux Pane** | Editorial 2-row frosted header with 5 top-level tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), a Stage **Hero Soul Card** with Canvas-sampled **Avatar Ambient Aura**, a **Favorites Avatar Quick-Switch Dock** (up to 12 presets), a Cards **List ↔ Focus Editor** workflow with **Backup History Rollback** and **Market Submission Export Bundle** (`meta.json` + `card.<lang>.md`), custom Quiet-Luxury popovers, grouped Settings cards, and a visual **Soul Volume Meter** showing segmented token breakdown (`protocol` / `character` / `user` / `pair` / `memory`) alongside delivery status and KV-Cache steady indicator. |
 | **Full Trilingual Support (`EN` / `中文` / `日本語`)** | Natural English (default, zero CJK/kana leakage), Simplified Chinese, and Japanese across the Aux Pane, Soul Market filter, Composer Pill, and chat badges, switched via a compact native header popover (`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`) synced in real time. |
 | **Pure Free-Form Markdown Cards & Chat-Native Card CLI** | Character cards, User cards, and Character × User relationship notes use free-form Markdown with JSON-escaped YAML frontmatter — no rigid templates, preserves `---` horizontal rules in body text, supports `{{char}}` / `{{user}}` macro expansion, local avatar uploads (`<= 2MB`, unsafe SVG rejected), and chat-initiated AI card creation/refinement with automatic backups via `scripts/card-cli.mjs` + `skills/soul/SKILL.md`. |
 | **3-Tier Tri-State Inheritance & KV-Cache Injection** | Resolves deterministically across `Conversation > Workspace > Global` (`Inherit / Explicit Vanilla / Pinned Card`, per-scope mode, OOC Pause, Re-anchor). The `PreInvocation` hook uses SHA-256 content fingerprints to inject only on first turn, card/binding edits, `/compact` recovery, or manual Re-anchor — **0 injection** on steady-state turns and **0 disk writes** across same-turn tool loops. |
 | **Artifact Purity Shield & Temporal Whispers** | Default `companion` mode keeps natural dialogue vivid and in-character while enforcing 100% clean, professional, persona-free source code, comments, technical docs, Git commits, shell commands, and tool arguments (plus `immersive` mode). Includes subtle local time-of-day context and graduated reunion whispers after idle gaps (default 4 hours) excluded from cache hashes. |
-| **Three-Layer Pure-Markdown Soul Memory** | Cross-character shared user facts plus per-(Character × User) core impressions and first-person journals; features hard character-budget trimming, single-shot deduplicated keyword flashback, non-blocking `Stop` hook reflection prompts, and `memory-cli.mjs` — **no third-party LLM API key required**. |
+| **Three-Layer Pure-Markdown Soul Memory** | Cross-character shared user facts plus per-(Character × User) core impressions and first-person journals; features hard character-budget trimming, single-shot deduplicated keyword flashback, non-blocking `Stop` hook reflection prompts, `<character_persona id="...">` prompt tags, and `memory-cli.mjs` with `--conv` active-pair auto-resolution, `resolve`, and mismatch guard — **no third-party LLM API key required**. |
 | **Smart Update Notifications & Dual-Entry Sync** | Converged onto the **right-hand half-screen Aux Pane (`/`)** and an optional **composer status-bar pill** strictly scoped to the current conversation (including new-chat pre-selection drafts), with transcript-verified delivery feedback, trilingual `releases.json` multi-version upgrade summaries, a full-width Aux Pane update banner, and a Composer Pill pulsing indicator light & Popover update card with synced **"Dismiss this version"**. |
 
 ---
@@ -135,7 +135,7 @@ node scripts/install.mjs --uninstall
    - Click the header token capsule to open the visual **Soul Volume Meter**, inspecting segmented token usage (`protocol` / `character` / `user` / `pair` / `memory`), live delivery verification, and KV-Cache steady state.
    - In **Cards**, switch between the clean card list and the full-width **Focus Editor**, where **History** lets you preview and roll back timestamped `backups/cards/` snapshots in one click and **Share / Submit** generates a ready-to-submit `agy-soul-cards` export bundle (`meta.json` + `card.<lang>.md`).
 5. **Soul Memory & Natural In-Chat Card/Journal Workflows**
-   - Ask the assistant in chat to create or refine a card from an idea or reference image (`scripts/card-cli.mjs`, with automatic backup before edits), or say *"remember this"* / *"write this into your journal"* (`scripts/memory-cli.mjs`) to save tagged first-person entries with zero external API keys.
+   - Ask the assistant in chat to create or refine a card from an idea or reference image (`scripts/card-cli.mjs`, with automatic backup before edits), or say *"remember this"* / *"write this into your journal"* (`scripts/memory-cli.mjs --conv <conversationId>` with automatic active-pair resolution and mismatch guard) to save tagged first-person entries with zero external API keys.
    - After a configurable number of turns (default `10`), the `Stop` hook lights a subtle reflection indicator on the **Journal** tab so you can read, pin, filter by tag, edit inline, or delete entries across **Shared User Facts / Pair Core Impressions / First-Person Journal**.
 
 ---
@@ -159,8 +159,8 @@ anchor: "{{char}}: Collaborate with {{user}} in a warm, clear, well-structured v
 tags:
   - "companion"
   - "coding"
-createdAt: "2026-12-12T00:00:00.000Z"
-updatedAt: "2026-12-12T00:00:00.000Z"
+createdAt: "2026-12-13T00:00:00.000Z"
+updatedAt: "2026-12-13T00:00:00.000Z"
 ---
 
 Write free-form Markdown here describing voice, habits, and 2–3 sample lines.
@@ -181,8 +181,8 @@ tagline: "Personal profile"
 avatar: ""
 tags:
   - "profile"
-createdAt: "2026-12-12T00:00:00.000Z"
-updatedAt: "2026-12-12T00:00:00.000Z"
+createdAt: "2026-12-13T00:00:00.000Z"
+updatedAt: "2026-12-13T00:00:00.000Z"
 ---
 
 - Preferred language: English.
@@ -196,7 +196,7 @@ updatedAt: "2026-12-12T00:00:00.000Z"
 schemaVersion: 1
 characterId: "example-character"
 userId: "example-user"
-updatedAt: "2026-12-12T00:00:00.000Z"
+updatedAt: "2026-12-13T00:00:00.000Z"
 ---
 
 Prefer concise, direct collaboration during daily coding; lay out trade-offs before committing to major architectural changes.
@@ -207,7 +207,7 @@ Prefer concise, direct collaboration during daily coding; lay out trade-offs bef
 Each entry is delimited by a standard HTML comment header (invisible in rendered Markdown, unambiguous in plain text):
 
 ```markdown
-<!-- soul-entry id="m_20261212_1030_a1b2" date="2026-12-12" pinned="true" tags="architecture,agreement" conv="example01" -->
+<!-- soul-entry id="m_20261213_1030_a1b2" date="2026-12-13" pinned="true" tags="architecture,agreement" conv="example01" -->
 Mapped out the project's module boundaries with Example User today. They care a lot about zero dependencies and maintainability—next time we design a feature, check whether any new abstraction is truly needed first.
 ```
 
@@ -281,7 +281,7 @@ agy-soul/
 ├── scripts/
 │   ├── install.mjs                      # Pure-copy install / status / uninstall CLI
 │   ├── card-cli.mjs                     # Zero-dependency card get / save / backup / restore / list / bind CLI
-│   └── memory-cli.mjs                   # Zero-dependency memory read/write CLI
+│   └── memory-cli.mjs                   # Zero-dependency memory CLI (resolve, --conv auto-resolution & mismatch guard)
 ├── test/                                # Automated node:test unit & integration test suite
 └── docs/                                # Living architecture, workflow & platform spike notes
     ├── ARCHITECTURE.md

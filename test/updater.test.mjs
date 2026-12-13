@@ -1478,11 +1478,11 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   }
 
   const v1 = byVersion.get('1.0.0');
-  assert.equal(v1.date, '2026-12-12');
+  assert.equal(v1.date, '2026-12-13');
   assert.equal(v1.breaking, false);
-  assert.equal(v1.highlights.en.length, 3);
-  assert.equal(v1.highlights['zh-CN'].length, 3);
-  assert.equal(v1.highlights.ja.length, 3);
+  assert.equal(v1.highlights.en.length, 4);
+  assert.equal(v1.highlights['zh-CN'].length, 4);
+  assert.equal(v1.highlights.ja.length, 4);
 
   const normalized = normalizeReleasesManifest(raw);
   assert.ok(normalized);
@@ -1533,21 +1533,21 @@ test('summarizeVersionSpan handles single-version jump in en, zh-CN, and ja usin
   assert.equal(enSummary.isMultiVersion, false);
   assert.equal(enSummary.hasBreaking, false);
   assert.equal(enSummary.source, 'releases.json');
-  assert.equal(enSummary.headlineHighlights.length, 3);
+  assert.equal(enSummary.headlineHighlights.length, 4);
   assert.ok(enSummary.headlineHighlights.every((h) => h.version === '1.0.0' && h.breaking === false));
   assert.match(enSummary.headlineHighlights[0].text, /Soul Market/);
   assert.equal(enSummary.groupedDetails.length, 1);
   assert.equal(enSummary.groupedDetails[0].version, '1.0.0');
-  assert.equal(enSummary.groupedDetails[0].highlights.length, 3);
+  assert.equal(enSummary.groupedDetails[0].highlights.length, 4);
 
   const zhSummary = summarizeVersionSpan(manifest, '0.3.0', '1.0.0', 'zh_CN');
   assert.equal(zhSummary.lang, 'zh-CN');
-  assert.equal(zhSummary.headlineHighlights.length, 3);
+  assert.equal(zhSummary.headlineHighlights.length, 4);
   assert.match(zhSummary.headlineHighlights[0].text, /人格集市/);
 
   const jaSummary = summarizeVersionSpan(manifest.releases, '0.3.0', '1.0.0', 'jp');
   assert.equal(jaSummary.lang, 'ja');
-  assert.equal(jaSummary.headlineHighlights.length, 3);
+  assert.equal(jaSummary.headlineHighlights.length, 4);
   assert.match(jaSummary.headlineHighlights[0].text, /人格マーケット|Soul Market/);
 
   // Up-to-date or older target yields empty summary with source: 'none'
@@ -1770,7 +1770,7 @@ test('checkForUpdates fetches releases.json via jsDelivr, caches in updates/rele
     assert.equal(status.summary.source, 'releases.json');
     assert.equal(status.summary.lang, 'en');
     assert.equal(status.summary.versionsSkipped, 1);
-    assert.equal(status.summary.headlineHighlights.length, 3);
+    assert.equal(status.summary.headlineHighlights.length, 4);
     assert.match(status.summary.headlineHighlights[0].text, /Soul Market/);
 
     // Verify jsDelivr was hit and GitHub Raw was NOT needed
@@ -1813,7 +1813,7 @@ test('checkForUpdates fetches releases.json via jsDelivr, caches in updates/rele
     assert.equal(bootedStatus.updateAvailable, true);
     assert.equal(bootedStatus.summary.source, 'releases.json');
     assert.equal(bootedStatus.summary.lang, 'ja');
-    assert.equal(bootedStatus.summary.headlineHighlights.length, 3);
+    assert.equal(bootedStatus.summary.headlineHighlights.length, 4);
 
     // When already up to date (currentVersion === latestVersion), releases.json is NOT fetched
     const upToDateUrls = [];
