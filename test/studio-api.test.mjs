@@ -5444,12 +5444,15 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       assert.match(guideEl.innerHTML, /Personality &amp; vibe/);
       assert.match(guideEl.innerHTML, /2–3 sample voice lines/);
       assert.match(guideEl.innerHTML, /Artifact Purity Shield/);
+      assert.match(guideEl.innerHTML, /Companion mode/);
+      assert.equal(h.elements.get('field-card-body').getAttribute('aria-describedby'), 'editor-ghost-guide');
 
       // Typing a single character immediately hides Ghost Guide
       const bodyEl = h.elements.get('field-card-body');
       bodyEl.value = 'A';
       bodyEl.dispatchEvent({ type: 'input', target: bodyEl });
       assert.equal(guideEl.classList.contains('is-hidden'), true);
+      assert.equal(bodyEl.getAttribute('aria-describedby'), '');
       assert.equal(h.elements.get('btn-insert-skeleton').hidden, true);
 
       // Clearing body brings Ghost Guide back immediately

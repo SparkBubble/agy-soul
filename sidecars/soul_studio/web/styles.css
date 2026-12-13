@@ -65,9 +65,9 @@
   --seg-memory: #ec4899;
 
   /* Ghost guide subtle contrast */
-  --ghost-title: color-mix(in srgb, var(--fg) 42%, transparent);
-  --ghost-text: color-mix(in srgb, var(--fg) 30%, transparent);
-  --ghost-note: color-mix(in srgb, var(--fg) 24%, transparent);
+  --ghost-title: color-mix(in srgb, var(--fg) 84%, transparent);
+  --ghost-text: color-mix(in srgb, var(--fg) 68%, transparent);
+  --ghost-note: color-mix(in srgb, var(--fg) 64%, transparent);
 
   /* Quiet Luxury depth, specular top highlight, frosted glass & aura */
   --glass-bg: color-mix(in srgb, var(--bg) 82%, transparent);
@@ -121,10 +121,6 @@ html[data-theme="light"] {
   --seg-user: #16a34a;
   --seg-pair: #d97706;
   --seg-memory: #db2777;
-
-  --ghost-title: color-mix(in srgb, var(--fg) 42%, transparent);
-  --ghost-text: color-mix(in srgb, var(--fg) 32%, transparent);
-  --ghost-note: color-mix(in srgb, var(--fg) 26%, transparent);
 
   --glass-bg: color-mix(in srgb, var(--bg) 86%, transparent);
   --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.85);
@@ -2313,13 +2309,17 @@ button:disabled,
 
 /* Empty-State Subtle Ghost Writing Guide */
 .textarea-ghost-container {
-  position: relative;
+  /* Size this shared cell to the longer of the guide and the textarea.
+     Keeping the invisible guide in flow avoids a jump on the first key. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border-radius: 9px;
   background: var(--surface-well);
 }
 
 .md-textarea-ghostable {
-  position: relative;
+  grid-area: 1 / 1;
+  align-self: stretch;
   z-index: 2;
   background: transparent;
   min-height: 235px;
@@ -2330,13 +2330,12 @@ button:disabled,
 }
 
 .editor-ghost-guide {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
   z-index: 1;
   padding: 11px 13px;
   pointer-events: none;
   user-select: none;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -2357,6 +2356,7 @@ button:disabled,
 .ghost-guide-item strong {
   color: var(--ghost-title);
   font-weight: 600;
+  margin-inline-end: 3px;
 }
 
 .ghost-guide-footer {

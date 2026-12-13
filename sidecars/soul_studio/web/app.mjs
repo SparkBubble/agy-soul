@@ -110,23 +110,23 @@ const GHOST_GUIDE_BY_LANG = {
       items: [
         {
           title: 'Personality & vibe',
-          body: 'Are they lively, calm, sharp-tongued, or gentle? What endearing quirks or contrasts stand out?',
+          body: 'What makes this character distinctive?',
         },
         {
-          title: 'Addressing & self-reference',
-          body: 'How do they address you (supports {{user}} macro) and refer to themselves?',
+          title: 'Names',
+          body: 'What do they call themselves and {{user}}?',
         },
         {
-          title: 'Speech rhythm & boundaries',
-          body: 'Crisp short lines or warm detail? Signature phrasing habits or thoughtful limits?',
+          title: 'Style & boundaries',
+          body: 'How do they speak? What do they avoid?',
         },
         {
-          title: '2–3 sample voice lines (recommended)',
-          body: 'Write how they greet you, praise you, or catch a bug — real lines beat long adjective lists.',
+          title: '2–3 sample voice lines',
+          body: 'Try a greeting or a quick bug report.',
         },
       ],
       footer:
-        'Pure free-form Markdown with zero template restrictions. Code, docs, and commits stay strictly clean automatically via the Artifact Purity Shield.',
+        'Write freely in Markdown. In Companion mode, the Artifact Purity Shield asks the model to keep code, docs and commits professional.',
     },
     user: {
       items: [
@@ -143,7 +143,7 @@ const GHOST_GUIDE_BY_LANG = {
           body: 'Direct conclusions first, step-by-step explanations, or relaxed brainstorming?',
         },
       ],
-      footer: 'Pure free-form Markdown — write naturally in your own words.',
+      footer: 'Write in your own words. Any Markdown format works.',
     },
   },
   'zh-CN': {
@@ -151,23 +151,23 @@ const GHOST_GUIDE_BY_LANG = {
       items: [
         {
           title: '性格与底色',
-          body: 'Ta 是怎样的性格？平时元气、冷静、毒舌还是温柔？有哪些可爱的反差？',
+          body: '这个角色最鲜明的特点是什么？',
         },
         {
           title: '称呼与自称',
-          body: '怎么称呼你（支持 {{user}} 宏），Ta 平时如何自称？',
+          body: '角色怎么自称，又怎么称呼 {{user}}？',
         },
         {
-          title: '说话节奏与小习惯',
-          body: '偏好短句还是细腻表达？有哪些标志性的语气词或克制边界？',
+          title: '说话习惯与边界',
+          body: '常用什么表达？有哪些话不会说？',
         },
         {
-          title: '2–3 句声线示例（强烈推荐）',
-          body: '写出 Ta 在「打招呼 / 夸你 / 帮你拦坑」时的真实台词，效果远胜堆砌形容词。',
+          title: '写两三句台词',
+          body: '试试用角色的口吻打招呼，或提醒你一处疏漏。',
         },
       ],
       footer:
-        '正文为纯自由 Markdown，无格式限制；代码、文档与 Commit 的专业纯净护盾由插件自动保障，无需在正文重复写。',
+        '正文可以自由写成 Markdown。伴生模式会提示模型在代码、文档和提交信息中保持专业语气。',
     },
     user: {
       items: [
@@ -184,7 +184,7 @@ const GHOST_GUIDE_BY_LANG = {
           body: '偏好直接给结论、分步讲原理，还是轻松边聊边写？',
         },
       ],
-      footer: '正文为纯自由 Markdown，按你最顺手的方式自然记录即可。',
+      footer: '用自己的话写就好，Markdown 格式不限。',
     },
   },
   ja: {
@@ -192,23 +192,23 @@ const GHOST_GUIDE_BY_LANG = {
       items: [
         {
           title: '性格と雰囲気',
-          body: '元気・冷静・毒舌・穏やかなど、核となる性格や魅力的なギャップは？',
+          body: 'このキャラクターらしさはどんなところ？',
         },
         {
           title: '呼び方と一人称',
-          body: 'あなたをどう呼ぶか（{{user}} マクロ対応）、自分のことを何と呼ぶか。',
+          body: '自分のことや {{user}} をどう呼びますか？',
         },
         {
-          title: '話し方のリズムと境界線',
-          body: 'テンポよく短めか丁寧か、口癖や大切にしたい距離感は？',
+          title: '話し方と距離感',
+          body: 'よく使う表現や、避けたい話題は？',
         },
         {
-          title: '2〜3個のセリフ例（おすすめ）',
-          body: '「あいさつ / ほめる / 落とし穴を止める」ときの自然なセリフを書くと声色が安定します。',
+          title: 'セリフを2〜3つ',
+          body: 'あいさつや、ミスに気づいたときの一言を書いてみましょう。',
         },
       ],
       footer:
-        '自由記述の Markdown でテンプレート制限なし。コード・文書・コミットの純粋性はプラグインが自動保護します。',
+        'Markdown で自由に書けます。相棒モードでは、コードや文書、コミットメッセージは仕事向けの文体で書くようモデルに伝えます。',
     },
     user: {
       items: [
@@ -225,7 +225,7 @@ const GHOST_GUIDE_BY_LANG = {
           body: '結論ファースト、段階的な解説、気軽に相談しながら進めるなど。',
         },
       ],
-      footer: '自由記述の Markdown — 自分の言葉で気楽に書けます。',
+      footer: 'Markdown で自由に、自分の言葉で書けます。',
     },
   },
 };
@@ -419,14 +419,15 @@ const UI_I18N = {
     'editor.avatarHint': 'Supports PNG / JPG / WebP / script-free SVG (≤ 2MB)',
     'editor.avatarHintNew': 'Save the card first before uploading a local avatar (≤ 2MB)',
     'editor.nameLabel': 'Name',
-    'editor.namePlaceholder': 'e.g., Nova, Kai, or your preferred name',
+    'editor.namePlaceholder': 'Character name or your preferred name',
+    'editor.bodyLabel': 'Card text in Markdown',
     'editor.defaultModeLabel': 'Default Mode',
     'editor.modeOptionCompanion': 'Companion (companion)',
     'editor.modeOptionImmersive': 'Immersive (immersive)',
     'editor.taglineLabel': 'Tagline',
     'editor.taglinePlaceholder': 'Briefly capture character vibe or user profile',
     'editor.anchorLabel': 'Light Anchor (optional 1-liner for periodic reinforcement)',
-    'editor.anchorPlaceholder': 'e.g., {{char}}: crisp, warm partner who calls {{user}} teammate',
+    'editor.anchorPlaceholder': 'How does {{char}} speak to {{user}}?',
     'editor.tagsLabel': 'Tags (comma-separated)',
     'editor.tagsPlaceholder': 'e.g., coding, companion, calm',
     'editor.insertSkeleton': 'Insert Writing Skeleton',
@@ -965,14 +966,15 @@ const UI_I18N = {
     'editor.avatarHint': '支持 PNG / JPG / WebP / 无脚本 SVG（≤ 2MB）',
     'editor.avatarHintNew': '请先保存卡片，再上传本地头像（≤ 2MB）',
     'editor.nameLabel': '名称',
-    'editor.namePlaceholder': '例如：星野、林雾，或你的昵称',
+    'editor.namePlaceholder': '填写角色名或你希望使用的称呼',
+    'editor.bodyLabel': '卡片正文（Markdown）',
     'editor.defaultModeLabel': '默认模式',
     'editor.modeOptionCompanion': '伴生工作（companion）',
     'editor.modeOptionImmersive': '沉浸扮演（immersive）',
     'editor.taglineLabel': '一句话标语',
     'editor.taglinePlaceholder': '简短勾勒角色气质或用户特点',
     'editor.anchorLabel': '轻锚点（可选 1 行，周期巩固时优先使用）',
-    'editor.anchorPlaceholder': '例如：{{char}}：简洁友好的对话搭档，自然称呼 {{user}}',
+    'editor.anchorPlaceholder': '{{char}} 常用什么口吻和 {{user}} 说话？',
     'editor.tagsLabel': '标签（逗号分隔）',
     'editor.tagsPlaceholder': '例如：coding, 伴生, 冷静',
     'editor.insertSkeleton': '插入写作骨架',
@@ -1510,14 +1512,15 @@ const UI_I18N = {
     'editor.avatarHint': 'PNG / JPG / WebP / 安全な SVG に対応（≤ 2MB）',
     'editor.avatarHintNew': 'アバターを設定する前に一度カードを保存してください（≤ 2MB）',
     'editor.nameLabel': '名前',
-    'editor.namePlaceholder': '例：ソラ、レン、またはあなたのニックネーム',
+    'editor.namePlaceholder': 'キャラクター名や希望の呼び名',
+    'editor.bodyLabel': 'カード本文（Markdown）',
     'editor.defaultModeLabel': '既定モード',
     'editor.modeOptionCompanion': '相棒モード（companion）',
     'editor.modeOptionImmersive': '没入モード（immersive）',
     'editor.taglineLabel': 'ひとこと紹介',
     'editor.taglinePlaceholder': 'キャラクターの雰囲気やユーザーの特徴を簡潔に',
     'editor.anchorLabel': 'ライトアンカー（任意1行・定期補強で使用）',
-    'editor.anchorPlaceholder': '例：{{char}}：落ち着いた頼れる相棒、{{user}}と自然に会話する',
+    'editor.anchorPlaceholder': '{{char}} は {{user}} にどんな口調で話しますか？',
     'editor.tagsLabel': 'タグ（カンマ区切り）',
     'editor.tagsPlaceholder': '例：coding, 相棒, 落ち着き',
     'editor.insertSkeleton': '書き出し雛形を挿入',
@@ -4111,14 +4114,12 @@ function startNewCardEditor(kind, { enterEditor = true, focusName = true } = {})
 function renderEditorGhostGuide() {
   const guideEl = $('editor-ghost-guide');
   if (!guideEl) return;
-  const hasContent = (state.editor.body || '').length > 0;
-  guideEl.classList.toggle('is-hidden', hasContent);
   const guide = getGhostGuide(state.editor.kind);
   guideEl.innerHTML =
     guide.items
       .map(
         (item) =>
-          `<div class="ghost-guide-item"><strong>${escapeHtml(item.title)}</strong>: ${escapeHtml(item.body)}</div>`,
+          `<div class="ghost-guide-item"><strong>${escapeHtml(item.title)}</strong> ${escapeHtml(item.body)}</div>`,
       )
       .join('') +
     `<div class="ghost-guide-footer">${escapeHtml(guide.footer)}</div>`;
@@ -4157,6 +4158,7 @@ function updateEditorMetrics() {
   const guideEl = $('editor-ghost-guide');
   if (guideEl) {
     guideEl.classList.toggle('is-hidden', body.length > 0);
+    $('field-card-body')?.setAttribute('aria-describedby', body.length ? '' : 'editor-ghost-guide');
   }
 }
 
