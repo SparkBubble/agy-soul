@@ -278,7 +278,7 @@ const UI_I18N = {
 
     // Zero-state welcome
     'zero.title': 'Meet Your First Soul Partner',
-    'zero.desc': 'Pick a character from Soul Market or write your own. Select a card on Stage to use it on your next message.',
+    'zero.desc': 'Find a character in Soul Market or write your own card. Select it for this chat to start with your next message.',
     'zero.exploreMarket': 'Explore Soul Market',
     'zero.createFirst': '+ Write My First Card',
     'zero.libCharDesc': 'No character cards yet. Browse Soul Market to adopt one in a click, or write your own.',
@@ -446,6 +446,9 @@ const UI_I18N = {
     'editor.statusDirty': 'Unsaved changes (Ctrl/Cmd + S to save)',
     'editor.statusNew': 'Fill in details and click "Save Card" to create',
     'editor.statusSynced': 'Synced to local .md file',
+    'editor.useHere': 'Use in This Chat',
+    'editor.useDraft': 'Use on First Message',
+    'editor.selectedHere': 'Selected here',
     'editor.cloneSuffix': '{name} (Copy)',
 
     // Backup History Modal
@@ -699,7 +702,7 @@ const UI_I18N = {
     'toast.pairSaved': 'Relationship notes saved',
     'toast.cardNameRequired': 'Please enter a card name',
     'toast.cardSaved': 'Card saved',
-    'toast.cardCreated': 'Card saved. Select it on Stage to use it.',
+    'toast.cardCreated': 'Saved to Cards',
     'toast.cardCloned': 'Cloned as "{name}"',
     'toast.cardDeleted': 'Card deleted and bindings cleaned up',
     'toast.avatarTooLarge': 'Avatar file exceeds the 2MB limit',
@@ -833,7 +836,7 @@ const UI_I18N = {
 
     // Zero-state welcome
     'zero.title': '迎接你的第一位灵魂搭档',
-    'zero.desc': '从集市领养一位角色，或自己写一张卡。在「装配」里选中它，下一条消息就会生效。',
+    'zero.desc': '从集市领养一位角色，或自己写一张卡。为本对话选好卡片，下一条消息就会生效。',
     'zero.exploreMarket': '逛逛人格集市',
     'zero.createFirst': '+ 手写第一张卡',
     'zero.libCharDesc': '还没有模型人格卡。去人格集市一键领养心仪搭档，或亲手创作一张。',
@@ -1001,6 +1004,9 @@ const UI_I18N = {
     'editor.statusDirty': '有未保存更改（Ctrl/Cmd + S 保存）',
     'editor.statusNew': '填写后点击「保存卡片」创建',
     'editor.statusSynced': '已同步到本地 .md 文件',
+    'editor.useHere': '用于本对话',
+    'editor.useDraft': '为首条消息预选',
+    'editor.selectedHere': '本对话已选用',
     'editor.cloneSuffix': '{name} (副本)',
 
     // Backup History Modal
@@ -1254,7 +1260,7 @@ const UI_I18N = {
     'toast.pairSaved': '关系备注已保存',
     'toast.cardNameRequired': '请填写卡片名称',
     'toast.cardSaved': '卡片已保存',
-    'toast.cardCreated': '卡片已保存，去「装配」选中它就能使用。',
+    'toast.cardCreated': '已存入卡片库',
     'toast.cardCloned': '已克隆为「{name}」',
     'toast.cardDeleted': '卡片已删除并清理关联绑定',
     'toast.avatarTooLarge': '头像文件超过 2MB 上限',
@@ -1387,7 +1393,7 @@ const UI_I18N = {
 
     // Zero-state welcome
     'zero.title': '最初のソウルパートナーを迎えよう',
-    'zero.desc': 'マーケットでキャラクターを探すか、自分でカードを書いてみましょう。「ステージ」で選ぶと、次のメッセージから有効になります。',
+    'zero.desc': 'マーケットでキャラクターを探すか、自分でカードを書いてみましょう。このチャットで使うカードを選ぶと、次のメッセージから反映されます。',
     'zero.exploreMarket': 'マーケットを見る',
     'zero.createFirst': '+ 最初のカードを書く',
     'zero.libCharDesc': 'キャラクターカードはまだありません。マーケットから導入するか、自分で作成してみましょう。',
@@ -1555,6 +1561,9 @@ const UI_I18N = {
     'editor.statusDirty': '未保存の変更あり（Ctrl/Cmd + S で保存）',
     'editor.statusNew': '入力して「カードを保存」で作成',
     'editor.statusSynced': 'ローカル .md ファイルと同期済み',
+    'editor.useHere': 'このチャットで使用',
+    'editor.useDraft': '最初のメッセージから使用',
+    'editor.selectedHere': 'このチャットで選択中',
     'editor.cloneSuffix': '{name} (コピー)',
 
     // Backup History Modal
@@ -1808,7 +1817,7 @@ const UI_I18N = {
     'toast.pairSaved': '関係メモを保存しました',
     'toast.cardNameRequired': 'カード名を入力してください',
     'toast.cardSaved': 'カードを安全に保存しました',
-    'toast.cardCreated': 'カードを保存しました。「ステージ」で選ぶと使えます。',
+    'toast.cardCreated': 'カードを保存しました',
     'toast.cardCloned': '「{name}」として複製しました',
     'toast.cardDeleted': 'カードを削除し関連バインドを整理しました',
     'toast.avatarTooLarge': 'アバター画像が 2MB 上限を超えています',
@@ -2995,6 +3004,7 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   renderUpdateBanner();
   renderStageTab();
   renderLibraryTab();
+  renderEditorSelection();
   if (state.market.loaded) {
     renderMarketBrowse();
     if (state.market.view === 'detail' && state.market.detailData) {
@@ -4195,8 +4205,22 @@ function markCardDirty() {
   ed.editSeq = (ed.editSeq || 0) + 1;
 }
 
+function renderEditorSelection() {
+  const button = $('btn-use-card');
+  if (!button) return;
+  const ed = state.editor;
+  button.hidden = !ed.id || ed.isNew || ed.dirty || !getCardsByKind(ed.kind).some(c => c.id === ed.id);
+  if (button.hidden) return;
+  const field = ed.kind === 'character' ? 'characterId' : 'userId';
+  const selected = state.bootstrap?.resolved?.[field] === ed.id;
+  button.disabled = Boolean(selected || ed.selecting || ed.saving || ed.cloning || ed.deleting);
+  button.textContent = uiT(selected ? 'editor.selectedHere'
+    : isDraftScope('conversation') ? 'editor.useDraft' : 'editor.useHere');
+}
+
 function updateEditorMetrics() {
   const ed = state.editor;
+  renderEditorSelection();
   for (const id of ['btn-save-card', 'btn-unsaved-save-continue', 'btn-unsaved-discard',
     'btn-editor-conflict-copy', 'btn-editor-conflict-overwrite', 'btn-editor-conflict-cancel']) {
     const btn = $(id);
@@ -6533,6 +6557,32 @@ function describeBindingFeedback(scope, kind, rawVal, chosenName) {
   return `${subject}${getDeliveryTimingSuffix()}`;
 }
 
+async function selectCard(scope, kind, rawVal, name) {
+  const field = kind === 'character' ? 'characterId' : 'userId';
+  const val = rawVal === '__none__' ? null : rawVal;
+  try {
+    if (!await setBinding(scope, { [field]: val })) return;
+    showToast(describeBindingFeedback(scope, kind, rawVal, name));
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function useSavedCard() {
+  const ed = state.editor;
+  const button = $('btn-use-card');
+  if (!button || button.hidden || button.disabled || ed.selecting || ed.dirty || ed.isNew) return;
+  ed.selecting = true;
+  renderEditorSelection();
+  try {
+    // The editor always targets the visible chat, regardless of Stage scope.
+    await selectCard('conversation', ed.kind, ed.id, ed.name);
+  } finally {
+    ed.selecting = false;
+    renderEditorSelection();
+  }
+}
+
 async function handleScopeModeClick(rawMode) {
   const scope = state.scope;
   try {
@@ -6838,7 +6888,11 @@ async function handleSaveCard({ replace = null } = {}) {
     const savedEditor = state.editor;
     await fetchBootstrap({ silent: true });
     if (state.editor !== savedEditor || savedEditor.dirty) return false;
-    showToast(uiT(ed.isNew ? 'toast.cardCreated' : 'toast.cardSaved'));
+    if (ed.isNew && state.libView === 'editor' && state.activeTab === 'library' && !ed.pendingAction) {
+      $('btn-use-card')?.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      showToast(uiT(ed.isNew ? 'toast.cardCreated' : 'toast.cardSaved'));
+    }
     maybeFlushPendingHotReload();
     return true;
   } catch (err) {
@@ -7471,16 +7525,8 @@ function bindEvents() {
     if (!target) return;
     const kind = target.dataset.bindKind;
     const rawVal = target.dataset.bindValue;
-    const field = kind === 'character' ? 'characterId' : 'userId';
-    const val = rawVal === '__none__' ? null : rawVal;
     const chosenName = target.querySelector?.('.tile-name')?.textContent || '';
-    const scope = state.scope;
-    try {
-      if (!await setBinding(scope, { [field]: val })) return;
-      showToast(describeBindingFeedback(scope, kind, rawVal, chosenName));
-    } catch (err) {
-      showToast(err.message, true);
-    }
+    await selectCard(state.scope, kind, rawVal, chosenName);
   };
   $('stage-character-grid')?.addEventListener('click', (e) => void handleStageBindClick(e));
   $('stage-user-grid')?.addEventListener('click', (e) => void handleStageBindClick(e));
@@ -7738,6 +7784,7 @@ function bindEvents() {
   });
 
   $('btn-save-card')?.addEventListener('click', () => void handleSaveCard());
+  $('btn-use-card')?.addEventListener('click', () => void useSavedCard());
 
   // Soul Market Events
   $('market-search-input')?.addEventListener('input', (e) => {

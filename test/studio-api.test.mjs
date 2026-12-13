@@ -5531,9 +5531,63 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       await waitFor(() => h.apiCalls.some((c) => c.route === '/api/cards/save'));
       await waitFor(() => h.elements.get('stage-zero-state').hidden === true);
       assert.equal(h.elements.get('stage-hero-card').hidden, false);
+
+      const use = h.elements.get('btn-use-card');
+      const created = h.apiCalls.find(c => c.route === '/api/cards/save').json.card;
+      assert.equal(h.apiCalls.some(c => c.route === '/api/binding/set' || c.route === '/api/draft/set'), false);
+      assert.equal(use.hidden, false);
+      assert.equal(use.textContent, 'Use in This Chat');
+      use.dispatchEvent({ type: 'click' });
+      use.dispatchEvent({ type: 'click' });
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/binding/set'));
+      const writes = h.apiCalls.filter(c => c.route === '/api/binding/set');
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].body.conversationId, 'conv-zero');
+      assert.equal(writes[0].body.scope, 'conversation');
+      assert.deepEqual(writes[0].body.patch, { characterId: created.id });
+      assert.equal(use.disabled, true);
+      assert.equal(h.elements.get('header-pair-name').textContent, created.name);
     } finally {
       h.cleanup();
     }
+  });
+
+  it('preselects a saved user card before message one, retaining the existing draft character and global scope', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'editor-use-draft-tok';
+    const studio = createStudioServer({ dataDir, token });
+    const request = (url, body) => studio.inject({ method: 'POST', url, headers: { 'X-Sidecar-Token': token }, body });
+    await request('/api/draft/set', { patch: { characterId: 'example-character', mode: 'immersive' } });
+    const h = createV1FrontendHarness(studio, { token, conversationId: '' });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const use = el('btn-use-card');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickDelegated('scope-selector', '[data-scope]', { scope: 'global' });
+    h.clickTab('library');
+    h.libKindBtns[1].dispatchEvent({ type: 'click' });
+    h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-user' });
+    await waitFor(() => el('editor-id-label').textContent === 'example-user');
+    assert.equal(use.hidden, false);
+    assert.equal(use.textContent, 'Use on First Message');
+    use.dispatchEvent({ type: 'click' });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/draft/set'));
+    const { pendingDraft, global } = readBindings({ dataDir });
+    assert.equal(pendingDraft.userId, 'example-user');
+    assert.equal(pendingDraft.characterId, 'example-character');
+    assert.equal(pendingDraft.mode, 'immersive');
+    assert.ok(!global?.userId);
+    assert.equal(use.disabled, true);
+    await request('/api/draft/clear', {});
+    h.triggerWindowEvent('focus');
+    await waitFor(() => !use.disabled);
+    const field = el('field-card-body');
+    field.value = 'Unsaved preference';
+    field.dispatchEvent({ type: 'input', target: field });
+    assert.equal(use.hidden, true);
+    use.dispatchEvent({ type: 'click' });
+    assert.equal(h.apiCalls.filter(c => c.route === '/api/draft/set').length, 1);
   });
 
   it('shows empty-state Ghost Writing Guide, hides on first typed character, and distinguishes Character vs User guidance', async () => {

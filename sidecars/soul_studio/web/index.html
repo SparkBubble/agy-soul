@@ -249,7 +249,7 @@
             </div>
             <h2 class="welcome-zero-title" data-i18n="zero.title">Meet Your First Soul Partner</h2>
             <p class="welcome-zero-desc" data-i18n="zero.desc">
-              Pick a character from Soul Market or write your own. Select a card on Stage to use it on your next message.
+              Find a character in Soul Market or write your own card. Select it for this chat to start with your next message.
             </p>
             <div class="welcome-zero-actions">
               <button type="button" class="btn-primary btn-sm" id="btn-zero-explore-market">
@@ -728,9 +728,12 @@
                 </div>
               </div>
 
-              <div class="editor-footer">
+              <div class="editor-footer card-editor-footer">
                 <span class="status-text" id="editor-save-status" aria-live="polite"></span>
-                <button type="button" class="btn-primary" id="btn-save-card" data-i18n="editor.saveCard" data-i18n-title="editor.shortcutHint">Save Card</button>
+                <div class="card-save-actions">
+                  <button type="button" class="btn-tonal" id="btn-use-card" hidden>Use in This Chat</button>
+                  <button type="button" class="btn-primary" id="btn-save-card" data-i18n="editor.saveCard" data-i18n-title="editor.shortcutHint">Save Card</button>
+                </div>
               </div>
             </div>
           </div>

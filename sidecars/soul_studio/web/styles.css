@@ -2213,7 +2213,8 @@ button:disabled,
   color: var(--fg);
 }
 
-.inline-confirm-actions {
+.inline-confirm-actions,
+.card-save-actions {
   display: inline-flex;
   gap: 5px;
   flex-wrap: wrap;
@@ -2401,6 +2402,20 @@ button:disabled,
   justify-content: space-between;
   gap: 8px;
   padding-top: 2px;
+}
+
+.card-editor-footer {
+  flex-wrap: wrap;
+}
+
+.card-save-actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.card-editor-footer button {
+  min-height: 30px;
+  white-space: normal;
 }
 
 .status-text {
