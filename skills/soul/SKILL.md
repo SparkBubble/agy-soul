@@ -1,113 +1,119 @@
 ---
 name: soul
-description: "打开 Soul Studio，在 Antigravity 中切换或暂停角色、浏览人格集市、按描述或图片写卡，管理用户基础事实、核心印象和日记。"
+description: "Open Soul Studio in Antigravity, switch or pause characters, browse Soul Market, draft or edit cards from text or images, and manage shared facts, pair impressions and journals."
 ---
 
 # Soul Studio
 
-用用户当前的语言回复。管理设置时附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 和 [插件管理](customization://agy-soul)。链接使用实际安装名并保留市场前缀，勿改用 `plugin://`。
+Reply in the user's language. For settings requests, include [Soul Studio](sidecar://agy-soul/soul_studio/) and [Manage plugin](customization://agy-soul). Use the installed plugin name in both links, including any marketplace prefix. Keep the URI schemes as shown.
 
-## 面板和生效范围
+## Choose a card or mode
 
-- 从对话右上角 **··· → Plugins → Soul Studio** 打开面板。Antigravity 2.36 使用右侧面板的 **+ → Soul Studio**。消息由用户发送。
-- **装配** 负责选卡、暂停和巩固人格。点顶栏的 Token 数字查看提示词和送达状态。**卡片** 用于编辑、恢复和分享。**集市** 支持按语言筛选、预览 GitHub 卡片和领养。**记忆** 管理日记。**设置** 调整用量和提醒。
-- 角色、用户和模式分别按对话、项目、全局的顺序解析。省略字段表示继承。卡位的 `null` 表示无卡，模式的 `null` 表示跟随角色默认。仅有用户卡时使用 `companion`。
-- **伴生** 模式保留聊天语气，代码、注释、技术文档、提交说明、命令和工具参数使用专业表达。**沉浸** 模式用角色第一人称回应，遵循用户对出戏和技术交付的要求。
-- 输入框下方的胶囊只调整当前对话或首条消息的预选，并显示更新提醒。尚无会话 ID 时用面板或胶囊预选，不改项目或全局默认。
+Open **··· → Plugins → Soul Studio** at the top right of the chat. On Antigravity 2.36, use **+ → Soul Studio** in the right pane. The user sends chat messages.
 
-## 写卡与修改
+- **Stage** selects cards, pauses a character or re-anchors the prompt. Click the token estimate in the header to preview the prompt and check delivery.
+- **Cards** edits, restores and shares cards. **Market** filters by language, previews GitHub cards and lets users adopt characters.
+- **Journal** manages memory. **Settings** controls limits and reminders.
+- The optional composer pill changes only the current chat and shows updates. If there is no conversation ID yet, preselect cards for the first message in the pane or pill. Leave project and global defaults unchanged.
 
-在本插件根目录运行命令。以下是 Bash 示例。先替换尖括号占位符，只执行本次请求需要的命令。数据目录默认为 `~/.gemini/config/agy-soul/`，可用 `AGY_SOUL_DATA_DIR` 指定。不要手改 `runtime/`，不要把完整 CLI 输出贴回对话。
+Resolve the character, user and mode separately. Check the conversation, then the project, then global defaults. Omitted fields inherit. A `null` card slot stays empty. A `null` mode uses the character default. A user card alone uses `companion`.
 
-- 有参考图时先看图。角色卡按用户设定写，附上自然的对话示例。用户卡只记录用户提供的事实和偏好。保留原有章节、`---` 分隔线和 `{{char}}`、`{{user}}` 宏。
-- 用 `--kind character` 或 `--kind user` 区分类型。新卡通常省略 `--id`。卡片 ID 匹配 `^[a-z0-9][a-z0-9_-]{0,63}$`，创建后不可变。直接写 Markdown 时，文件头字符串用 JSON 双引号。
-- `--stdin` 和 `--body` 接收完整正文，不含文件头。按要求更换头像时加 `--avatar-file "<path>"`。支持 PNG、JPEG、WebP 和受限 SVG，上限 2 MiB。
+In **Companion** mode, keep the character's voice in conversation. Use professional language in code, comments, technical docs, commit messages, commands and tool arguments. In **Immersive** mode, speak in the first person as the character. Follow explicit requests to step out of character or deliver technical work.
 
-### 新建
+## Create or edit cards
+
+Run only the requested operations from the installed plugin root. In the Bash examples, replace angle-bracket placeholders with verified values. Use `AGY_SOUL_DATA_DIR` or the default `~/.gemini/config/agy-soul/`. Never edit `runtime/` by hand or paste full CLI output into chat.
+
+- Inspect any reference image first. Base character cards on the user's brief and include a short dialogue example. Limit user cards to facts and preferences the user supplied.
+- Keep the Markdown body free-form. Preserve the author's headings, `---` separators and both macros (`{{char}}`, `{{user}}`). `--stdin` and `--body` take the complete body without frontmatter. When writing Markdown directly, JSON-quote frontmatter strings.
+- Choose `--kind character` or `--kind user`. Let the CLI generate new IDs unless the user specifies one. IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and are immutable. Only characters use `--mode` and `--anchor`.
+- If the user requests an avatar, add `--avatar-file "<path>"`. Accepted formats are PNG, JPEG, WebP and restricted SVG up to 2 MiB.
+
+### Create a card
 
 ```bash
-node scripts/card-cli.mjs save --kind character --name "编程助手" --mode companion --stdin --json <<'CARD'
-你是 {{char}}，负责协助 {{user}} 排查问题。先给出复现步骤，再解释原因。
+node scripts/card-cli.mjs save --kind character --name "Coding assistant" --mode companion --stdin --json <<'CARD'
+You are {{char}}. Help {{user}} reproduce a bug before explaining its cause.
 
-例如，先问“哪个输入能稳定复现问题？”
+Start with a question such as "Which input reliably triggers the bug?"
 CARD
 ```
 
-### 查看与修改
+### Edit or restore a card
 
 ```bash
 node scripts/card-cli.mjs list --kind character --json
 node scripts/card-cli.mjs get --kind character --id "<cardId>" --json
 ```
 
-核对 `card.id`、`card.kind` 和原文，保存前确认文件没有被其他编辑器改动。**修改已有卡必须先备份**，用 `save --backup` 或先运行 `backup`。只传要改的字段，保留其余设定和头像。`--mode` 和 `--anchor` 仅用于角色卡。
+Check `card.id`, `card.kind` and the current text. Recheck for external edits before saving. **Back up an existing card before every edit.** Use `save --backup` or run `backup` first. Pass only the fields that should change.
 
 ```bash
-node scripts/card-cli.mjs save --kind character --id "<cardId>" --tagline "先复现问题，再解释原因" --backup --json
+node scripts/card-cli.mjs save --kind character --id "<cardId>" --tagline "Reproduce the bug first" --backup --json
 ```
 
-核对 `created`、`card.id`、`backup.fileName` 和 `bound`。用户要求恢复时，从 `get` 返回的 `backups` 选择这张卡的快照。恢复前会备份当前文字，头像不变。每张卡最多保留 20 份 Markdown 快照，图片需单独备份。
+Check `created`, `card.id`, `backup.fileName` and `bound` where present. For a requested restore, choose a snapshot from the `backups` returned by `get` for that card. Restore backs up the current text and keeps the current avatar. Each card has up to 20 Markdown snapshots. Back up images separately.
 
 ```bash
 node scripts/card-cli.mjs restore --kind character --id "<cardId>" --file "<backupFileName>" --json
 ```
 
-### 绑定
+### Apply a card
 
-保存默认不切换对话。仅在用户要求使用时绑定。明确指定范围，避免误改全局。绑定当前对话可在 `save` 时加 `--bind conversation --conv "<conversationId>"`，或执行下方命令。只换一张卡时仅传对应的 `--char` 或 `--user`。
+Saving alone leaves the selection unchanged. Bind only when requested. Set the scope explicitly to avoid changing global defaults. For this chat, add `--bind conversation --conv "<conversationId>"` to `save` or bind existing cards as shown below. To change just one slot, pass only its `--char` or `--user` option.
 
 ```bash
 node scripts/card-cli.mjs bind --scope conversation --conv "<conversationId>" --char "<cardId>" --user "<userId>" --json
 ```
 
-下一条消息生效。告知主要改动、卡片 ID、备份文件名和生效范围，附上 [Soul Studio](sidecar://agy-soul/soul_studio/)，确认用户是否满意、是否需要微调或恢复。
+Changes apply on the next message. Summarize the edit, card ID, backup filename if any, and scope. Link to [Soul Studio](sidecar://agy-soul/soul_studio/) and ask whether the user wants to keep, revise or restore the card.
 
-## 记忆
+## Manage memory
 
-用户基础事实可跨角色使用。核心印象和日记只属于当前组合。关系备注在「装配」编辑。不要把某个组合的约定写成共享事实。
+Shared facts follow the user card across characters. Core impressions and diary entries belong to one character and user pair. Keep private agreements with that pair. Edit relationship notes on Stage.
 
-### 确认目标
+### Resolve the target before writing
 
-使用宿主提供的真实会话 ID，不沿用上次的卡片 ID。先查询当前选择。需要指定项目时，给每条记忆命令加上 `--workspace "<path>"`。
+Use the host's current conversation ID. Never reuse IDs from an earlier selection. If needed, add `--workspace "<path>"` to each memory command.
 
 ```bash
 node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
 ```
 
-1. 核对 `active`、`paused`、`characterId`、`userId` 和 `pairKey`。查询成功也可能是暂停或未选卡。提示词中的 `<character_persona id="…">` 和 `<user_persona id="…">` 仅反映上次注入。
-2. 当前会话优先只传 `--conv`。暂停、未启用或缺卡时，说明原因。遇到 `ERR_PAIR_MISMATCH`、`ERR_CONVERSATION_INACTIVE`、`ERR_UNRESOLVED_PAIR` 或 `ERR_UNKNOWN_CARD` 时停止写入，重新核对目标。不要自动加 `--force`。
-3. 仅在用户明确指定其他组合时使用已核实的显式 ID。用 CLI 返回的 `pairKey`，不要自行拼接。出现 `legacyPair` 时，请用户在「记忆」核对旧路径，保留归属不明的文件。
+1. Check `active`, `paused`, `characterId`, `userId` and `pairKey`. A successful query can still show an inactive conversation. The prompt tags `<character_persona id="…">` and `<user_persona id="…">` describe the last injection.
+2. For the current chat, prefer `--conv` alone. If paused, inactive or missing a required card, stop and explain what is missing. On `ERR_PAIR_MISMATCH`, `ERR_CONVERSATION_INACTIVE`, `ERR_UNRESOLVED_PAIR` or `ERR_UNKNOWN_CARD`, recheck the target. Never retry automatically with `--force`.
+3. Use verified explicit IDs only when the user requests another pair. Use the returned `pairKey` without reconstructing it. If `legacyPair` appears, direct the user to review the old paths in Journal. Leave unassigned files untouched.
 
-### 写入
+### Write memory
 
-**用户基础事实** 只需用户卡。仅有用户卡时，用 `list --user "<userId>" --json` 查询。`set-shared` 成功时核对 `userId`，此时 `characterId` 和 `pairKey` 为 `null`。
+**Shared facts** require a user card. With only that card, read facts using `list --user "<userId>" --json`. After `set-shared`, verify `userId`. Both `characterId` and `pairKey` should be `null`.
 
 ```bash
-node scripts/memory-cli.mjs set-shared --conv "<conversationId>" --append "喜欢先看最小示例。" --json
+node scripts/memory-cli.mjs set-shared --conv "<conversationId>" --append "Prefers a minimal example first." --json
 ```
 
-**核心印象和日记** 需要两张卡同时生效。事实和印象用 `--append` 追加。`--content` 或单独的 `--stdin` 会替换全文，先读取并合并要保留的内容。
+**Core impressions and journal entries** require both cards. For facts and impressions, use `--append` to add text. Read and merge existing content before replacing it with `--content` or `--stdin` alone.
 
 ```bash
 node scripts/memory-cli.mjs list --conv "<conversationId>" --json
-node scripts/memory-cli.mjs set-core --conv "<conversationId>" --append "每次修复后都补一个回归测试。" --json
+node scripts/memory-cli.mjs set-core --conv "<conversationId>" --append "We agreed to add a regression test for each fix." --json
 ```
 
-日记以当前角色的第一人称记录本次实际发生的事。选一到三个具体标签。需要置顶时加 `--pinned`。
+Write in the first person as the character. Record only events from this conversation. Choose one to three specific tags. Add `--pinned` if requested.
 
 ```bash
-node scripts/memory-cli.mjs add-journal --conv "<conversationId>" --tags "调试,约定" --stdin --json <<'ENTRY'
-今天我和用户修复了分页问题，并按约定补了回归测试。
+node scripts/memory-cli.mjs add-journal --conv "<conversationId>" --tags "debugging,testing" --stdin --json <<'ENTRY'
+I reproduced the pagination bug, corrected the page count and added a regression test.
 ENTRY
 ```
 
-### 管理日记
+### Manage a journal entry
 
-用 `list` 核对条目 ID。按请求执行 `pin` 或 `pin --unpin`。仅在用户明确要求删除该篇时用 `delete-journal`。
+Use `list` to verify the entry ID before running `pin` or `pin --unpin`. Use `delete-journal` only when the user explicitly requests deletion of that entry.
 
 ```bash
-node scripts/memory-cli.mjs list --conv "<conversationId>" --tag "调试" --json
+node scripts/memory-cli.mjs list --conv "<conversationId>" --tag "debugging" --json
 node scripts/memory-cli.mjs pin --conv "<conversationId>" --id "<entryId>" --json
 ```
 
-写入后检查 `userId`、`characterId`、`pairKey` 和 `filePath`。新增日记还要检查 `entry.id`。说明保存位置，附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 供用户查看。
+After writing, check `userId`, `characterId`, `pairKey` and `filePath`. For new entries, also check `entry.id`. Report the saved target and link to [Soul Studio](sidecar://agy-soul/soul_studio/) for review in Journal.
