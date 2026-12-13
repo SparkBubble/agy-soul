@@ -227,6 +227,21 @@ describe('hooks/reflect-signal & scripts/memory-cli', () => {
     assert.equal(rt.pendingReflectionAt, '');
   });
 
+  it('only reads the conversation binding table when a reflection needs an acknowledgement check', (t) => {
+    const conversationId = 'reflection-reads';
+    const { bindingsFile } = getPaths(storeOpts);
+    saveSettings({ memoryEnabled: true, reflectionSuggestTurns: 1 }, storeOpts);
+    writeRuntime(conversationId, { active: true, characterId: 'peer', userId: 'author' }, storeOpts);
+    const read = t.mock.method(fs, 'readFileSync');
+    const bindingReads = () => read.mock.calls.filter(({ arguments: args }) => args[0] === bindingsFile).length;
+    const stop = () => runStopHook({ conversationId, terminationReason: 'NO_TOOL_CALL' }, storeOpts);
+    stop();
+    assert.equal(readRuntime(conversationId, storeOpts).pendingReflection, true);
+    assert.equal(bindingReads(), 0);
+    stop();
+    assert.equal(bindingReads(), 1);
+  });
+
   it('fails open via CLI subprocess and completes in < 20ms in-process', () => {
     const convId = 'conv-perf-stop';
     writeRuntime(

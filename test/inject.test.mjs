@@ -3,7 +3,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { writeHostEnvCache } from '../core/host-compat.mjs';
@@ -36,6 +35,8 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INJECT_SCRIPT = path.join(REPO_ROOT, 'hooks', 'inject.mjs');
+const DatabaseSync = process.getBuiltinModule('node:sqlite')?.DatabaseSync;
+const sqliteOnly = { skip: DatabaseSync ? false : 'Run with --experimental-sqlite on early Node 22 releases' };
 
 /**
  * Encode an unsigned varint for building deterministic protobuf test fixtures.
@@ -529,7 +530,7 @@ describe('hooks/inject', () => {
     assert.deepEqual(nextOut, {});
   });
 
-  it('detects /compact via (a) SQLite steps step_type=23, (b) transcriptPath CHECKPOINT JSONL, and (c) initialNumSteps drop without double-triggering', () => {
+  it('detects /compact through SQLite checkpoints without double-triggering', sqliteOnly, () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
 
@@ -590,6 +591,11 @@ describe('hooks/inject', () => {
     assert.equal(readRuntime(convSqlite, storeOpts).lastCompactMarker, 'checkpoint:25');
     assert.equal(readRuntime(convSqlite, storeOpts).userTurnCount, turnsBeforeMid);
 
+  });
+
+  it('recovers from transcript CHECKPOINT or a step count drop without SQLite', () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
+    saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
     // --- (b) transcriptPath CHECKPOINT JSONL fallback (no SQLite DB) ---
     const convJsonl = 'conv-compact-jsonl';
     const transcriptPath = path.join(tmpRoot, 'transcript_full.jsonl');
@@ -726,7 +732,7 @@ describe('hooks/inject', () => {
     assert.equal(readRuntime(convId, storeOpts).turnsSinceAnchor, 0);
   });
 
-  it('enforces Lock L6 Subagent Guard via payload flag, real SQLite protobuf fields 5 & 8, explicit binding override, and applyToSubagents=true', () => {
+  it('enforces the subagent guard via the payload flag without SQLite', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
 
     // 1. Direct boolean payload.isSubagent = true -> {} with ZERO runtime write
@@ -739,7 +745,10 @@ describe('hooks/inject', () => {
     });
     assert.deepEqual(directSub, {});
     assert.equal(fs.existsSync(runtimeFilePath('sub-direct')), false);
+  });
 
+  it('enforces Lock L6 via real SQLite protobuf fields 5 & 8, explicit binding override, and applyToSubagents=true', sqliteOnly, () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     // 2. Real SQLite DB with protobuf field 5 (parent_conversation_id) only
     const field5Blob = Buffer.concat([
       encodePbVarintField(1, 42),
@@ -961,7 +970,7 @@ describe('hooks/inject', () => {
   it('meets < 35ms in-process performance budget for both full inject and steady-state', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const convId = 'conv-perf';
-    createConversationDb(dbDir, convId, {
+    if (DatabaseSync) createConversationDb(dbDir, convId, {
       metadataBlob: encodePbBytesField(1, convId),
       steps: [{ idx: 0, step_type: 14 }],
     });
@@ -1345,7 +1354,7 @@ describe('hooks/inject', () => {
     assert.match(outExpired.injectSteps[0].systemMessage.systemMessage, /露娜/);
   });
 
-  it('short-circuits transcript.jsonl fallback scan when SQLite steps table is readable with zero checkpoints', () => {
+  it('short-circuits transcript.jsonl fallback scan when SQLite steps table is readable with zero checkpoints', sqliteOnly, () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const convId = 'conv-sqlite-shortcircuit';
     createConversationDb(dbDir, convId, {
@@ -1546,6 +1555,21 @@ describe('hooks/inject', () => {
     );
     assert.deepEqual(t3, {});
     assert.equal(readRuntime(convMulti, storeOpts).lastFullInjectVerified, false);
+  });
+
+  it('outputs a complete large UTF-8 protocol response through a pipe even when node:sqlite is unavailable', () => {
+    const body = 'Long Markdown 正文\n'.repeat(24000) + 'end-of-card';
+    saveCard('character', { id: 'large', body }, storeOpts);
+    setBindingScope({ scope: 'global', patch: { characterId: 'large' } }, storeOpts);
+    fs.writeFileSync(path.join(dbDir, 'large-card.db'), '');
+    const res = spawnSync(process.execPath, ['--no-experimental-sqlite', INJECT_SCRIPT], {
+      input: JSON.stringify({ conversationId: 'large-card', invocationNum: 0, initialNumSteps: 1 }),
+      encoding: 'utf8', env: hookEnv, maxBuffer: 2 * 1024 * 1024,
+    });
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stderr, '');
+    assert.ok(res.stdout.endsWith('}\n'), 'stdout truncated before the final JSON delimiter');
+    assert.ok(JSON.parse(res.stdout).injectSteps[0].systemMessage.systemMessage.includes(body));
   });
 
   it('hooks/inject.mjs outputs {} with zero stderr warnings under --no-warnings=ExperimentalWarning', () => {

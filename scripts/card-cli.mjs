@@ -470,7 +470,7 @@ async function main() {
   try {
     const res = await runCardCli(process.argv.slice(2));
     if (res.stdout) process.stdout.write(res.stdout);
-    process.exit(res.exitCode ?? 0);
+    process.exitCode = res.exitCode ?? 0;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (wantsJson) {
@@ -478,7 +478,7 @@ async function main() {
     } else {
       process.stderr.write(`Error: ${message}\n`);
     }
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 

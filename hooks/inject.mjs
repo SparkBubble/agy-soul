@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   compileAnchorPrompt,
@@ -190,6 +189,10 @@ function readConversationDbSignals(dbPath, { readSubagent = true, readCompact = 
 
   let db = null;
   try {
+    // Node 22.5–22.12 can run without node:sqlite enabled. Keep the payload
+    // subagent flag and transcript fallback usable even on those installations.
+    const DatabaseSync = process.getBuiltinModule('node:sqlite')?.DatabaseSync;
+    if (!DatabaseSync) return signals;
     db = new DatabaseSync(dbPath, { readOnly: true, timeout: SQLITE_TIMEOUT_MS });
 
     if (readSubagent) {
@@ -1053,20 +1056,16 @@ function isDirectExecution() {
 }
 
 async function main() {
+  let output = {};
   try {
     const raw = await readStdinUtf8();
-    if (!raw || !raw.trim()) {
-      process.stdout.write('{}\n');
-      process.exit(0);
-    }
-    const payload = JSON.parse(raw);
-    const output = runPreInvocation(payload);
-    process.stdout.write(`${JSON.stringify(output ?? {})}\n`);
-    process.exit(0);
+    if (raw.trim()) output = runPreInvocation(JSON.parse(raw));
   } catch {
-    process.stdout.write('{}\n');
-    process.exit(0);
+    // Fail open on malformed input.
   }
+  // Allow the pipe to drain even when the full Markdown payload exceeds its buffer.
+  process.stdout.on('error', () => { process.exitCode = 0; });
+  process.stdout.write(`${JSON.stringify(output ?? {})}\n`);
 }
 
 if (isDirectExecution()) {

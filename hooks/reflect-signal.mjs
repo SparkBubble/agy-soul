@@ -63,7 +63,6 @@ export function runStopHook(payload, options = {}) {
       return {};
     }
 
-    const bindings = readBindings(storeOpts);
     const nowIso = coerceDate(options?.now).toISOString();
 
     let turnsSinceReflection = Number.isFinite(runtime.turnsSinceReflection)
@@ -78,7 +77,8 @@ export function runStopHook(payload, options = {}) {
       pendingReflection &&
       !isPendingReflectionEffective({
         runtime,
-        bindings,
+        // Most turns only increment the counter. Skip parsing every chat's binding on those turns.
+        bindings: readBindings(storeOpts),
         characterId: runtime.characterId,
         userId: runtime.userId,
         opts: storeOpts,
@@ -148,18 +148,12 @@ function isDirectExecution() {
 async function main() {
   try {
     const raw = await readStdinUtf8();
-    if (!raw || !raw.trim()) {
-      process.stdout.write('{}\n');
-      process.exit(0);
-    }
-    const payload = JSON.parse(raw);
-    const output = runStopHook(payload);
-    process.stdout.write(`${JSON.stringify(output ?? {})}\n`);
-    process.exit(0);
+    if (raw.trim()) runStopHook(JSON.parse(raw));
   } catch {
-    process.stdout.write('{}\n');
-    process.exit(0);
+    // Fail open on malformed input.
   }
+  process.stdout.on('error', () => { process.exitCode = 0; });
+  process.stdout.write('{}\n');
 }
 
 if (isDirectExecution()) {
