@@ -26,10 +26,12 @@ import { classifyTokenBudget, estimateTokens } from './compiler.mjs';
 import { getPaths, isSafeAvatarFilename, isValidId, slugifyId } from './paths.mjs';
 import {
   CHARACTER_FIELD_ORDER,
+  MAX_AVATAR_BYTES,
   USER_FIELD_ORDER,
   backupCard,
   getCard,
   readSettings,
+  resolveAvatarPath,
   saveAvatar,
   saveCard,
   setBindingScope,
@@ -215,6 +217,33 @@ export function computeCardBodyHash(body) {
     .replace(/\r\n?/g, '\n')
     .trimEnd();
   return sha256Hex(Buffer.from(normalized, 'utf8'));
+}
+
+// The local file differs from the remote Markdown after adoption (IDs, avatar names,
+// timestamps). Compare against the actual installed card, including avatar replacements
+// that reuse the same filename. Read only bounded local files on the Market path.
+function installedCardHash(card, opts) {
+  const { meta } = parseYamlMd(card.rawMarkdown);
+  delete meta.updatedAt;
+  delete meta.createdAt;
+  const header = Object.keys(meta).sort().map((key) => [key, meta[key]]);
+  let avatar = '';
+  if (card.avatar) {
+    try {
+      const file = resolveAvatarPath(card.avatar, opts);
+      const stat = file && fs.statSync(file);
+      avatar = stat?.isFile() && stat.size <= MAX_AVATAR_BYTES ? sha256Hex(fs.readFileSync(file)) : 'missing';
+    } catch {
+      avatar = 'missing';
+    }
+  }
+  return sha256Hex(JSON.stringify({ header, body: computeCardBodyHash(card.body), avatar }));
+}
+
+function isLocallyModified({ card, receipt }, opts) {
+  if (receipt.originalCardSha256) return installedCardHash(card, opts) !== receipt.originalCardSha256;
+  // Older receipts only recorded the body. A missing baseline cannot authorize an overwrite.
+  return !receipt.originalSha256 || computeCardBodyHash(card.body) !== receipt.originalSha256;
 }
 
 /**
@@ -926,7 +955,7 @@ function normalizeCatalogPayload(raw, { isCustomFeed = false, feedUrl = '' } = {
  * Read `market-receipts.json` (Fail-Open; never writes on disk).
  *
  * @param {object} [opts]
- * @returns {{ schemaVersion: 1, receipts: Record<string, { sourceKey: string, catalogId: string, version: string, lang: string, originalSha256: string, remoteSha256: string, adoptedAt: string }> }}
+ * @returns {{ schemaVersion: 1, receipts: Record<string, { sourceKey: string, catalogId: string, version: string, lang: string, originalSha256: string, originalCardSha256: string, remoteSha256: string, adoptedAt: string }> }}
  */
 export function readMarketReceipts(opts = {}) {
   const { marketReceiptsFile } = resolveMarketPaths(opts);
@@ -946,6 +975,7 @@ export function readMarketReceipts(opts = {}) {
       version: typeof entry.version === 'string' ? entry.version : '',
       lang: typeof entry.lang === 'string' ? entry.lang : '',
       originalSha256: typeof entry.originalSha256 === 'string' ? entry.originalSha256 : '',
+      originalCardSha256: typeof entry.originalCardSha256 === 'string' ? entry.originalCardSha256 : '',
       remoteSha256: typeof entry.remoteSha256 === 'string' ? entry.remoteSha256 : '',
       adoptedAt: typeof entry.adoptedAt === 'string' ? entry.adoptedAt : '',
     };
@@ -973,6 +1003,7 @@ export function writeMarketReceipts(doc, opts = {}) {
       version: typeof entry.version === 'string' ? entry.version : '',
       lang: typeof entry.lang === 'string' ? entry.lang : '',
       originalSha256: typeof entry.originalSha256 === 'string' ? entry.originalSha256 : '',
+      originalCardSha256: typeof entry.originalCardSha256 === 'string' ? entry.originalCardSha256 : '',
       remoteSha256: typeof entry.remoteSha256 === 'string' ? entry.remoteSha256 : '',
       adoptedAt: typeof entry.adoptedAt === 'string' ? entry.adoptedAt : new Date().toISOString(),
     };
@@ -1065,10 +1096,7 @@ export function getCardAdoptionStatus(cardOrKey, opts = {}) {
   // 1 & 2. Receipted match at canonical localId or copy ID (e.g., gemineko-2)
   if (found.card && found.localId && found.receipt) {
     const installedVersion = found.receipt.version || '';
-    const locallyModified = Boolean(
-      found.receipt.originalSha256 &&
-        computeCardBodyHash(found.card.body) !== found.receipt.originalSha256,
-    );
+    const locallyModified = isLocallyModified(found, opts);
     const hasUpdate = Boolean(remoteVersion && installedVersion && isNewerVersion(remoteVersion, installedVersion));
     return {
       adopted: true,
@@ -2268,10 +2296,7 @@ function resolveAdoptionTarget({
   // target the receipted localId so updating a copy-adopted card never clobbers an unrelated `baseId`.
   if (found.card && found.localId && found.receipt) {
     const targetId = found.localId;
-    const locallyModified = Boolean(
-      found.receipt.originalSha256 &&
-        computeCardBodyHash(found.card.body) !== found.receipt.originalSha256,
-    );
+    const locallyModified = isLocallyModified(found, storeOpts);
 
     if (!locallyModified && !conflictStrategy) {
       return {
@@ -2397,6 +2422,15 @@ export async function adoptMarketCard(params = {}, extraOpts = {}) {
 
   const { card, variant, meta, body, lang: resolvedLang, rawSha256 } = detail;
 
+  // Finish network work before checking conflicts and reading receipts. Another
+  // adoption or a local edit can complete while this download is pending.
+  const avatarRes = card.avatar?.path
+    ? await fetchMarketAvatar(
+        { key: card.key, card, catalog: params.catalog, forceRefresh: Boolean(params.forceRefresh) },
+        opts,
+      )
+    : null;
+
   const target = resolveAdoptionTarget({
     baseId: card.id,
     sourceKey: card.key,
@@ -2454,16 +2488,7 @@ export async function adoptMarketCard(params = {}, extraOpts = {}) {
 
   let avatarSaved = false;
   let avatarWarning = '';
-  if (card.avatar && card.avatar.path) {
-    const avatarRes = await fetchMarketAvatar(
-      {
-        key: card.key,
-        card,
-        catalog: params.catalog,
-        forceRefresh: Boolean(params.forceRefresh),
-      },
-      opts,
-    );
+  if (avatarRes) {
     if (avatarRes.ok && avatarRes.buffer) {
       try {
         const storedAvatar = saveAvatar(
@@ -2491,6 +2516,7 @@ export async function adoptMarketCard(params = {}, extraOpts = {}) {
     version: String(card.version || '1.0.0'),
     lang: resolvedLang,
     originalSha256: computeCardBodyHash(savedCard.body),
+    originalCardSha256: installedCardHash(savedCard, opts),
     remoteSha256: rawSha256,
     adoptedAt: new Date().toISOString(),
   };
@@ -3155,6 +3181,7 @@ export async function importMarketUrl(params = {}, extraOpts = {}) {
     version: preflight.version || '1.0.0',
     lang: preflight.lang,
     originalSha256: computeCardBodyHash(savedCard.body),
+    originalCardSha256: installedCardHash(savedCard, opts),
     remoteSha256: preflight.rawSha256,
     adoptedAt: new Date().toISOString(),
   };

@@ -1050,6 +1050,57 @@ test('adoptMarketCard: clean update auto-backs up; locally modified triggers con
   assert.equal(getCardAdoptionStatus(v12Catalog.cards[0], { dataDir }).locallyModified, false);
 });
 
+test('Market protects edits to metadata and same-format avatars while retaining legacy body receipts', async (t) => {
+  const dataDir = makeTempDir();
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const params = { key: 'characters/gemineko', lang: 'zh-CN', catalog: buildSampleCatalog() };
+  const opts = { dataDir, fetchImpl: async url => mockResponse(url.endsWith('.webp') ? VALID_WEBP_BUF : GEMINEKO_ZH_MD) };
+  const { card } = await adoptMarketCard(params, opts);
+  const modified = () => getCardAdoptionStatus(params.key, opts).locallyModified;
+  saveCard('character', { id: card.id, body: card.body.replaceAll('\n', '\r\n') }, opts);
+  assert.equal(modified(), false);
+  for (const meta of [
+    { name: 'My custom name' }, { tagline: 'A different tagline' }, { anchor: 'New anchor' },
+    { defaultMode: 'immersive' }, { tags: ['local'] },
+  ]) {
+    saveCard('character', { id: card.id, meta }, opts);
+    assert.equal(modified(), true, JSON.stringify(meta));
+    const result = await adoptMarketCard(params, opts);
+    assert.equal(result.reason, 'locally_modified');
+    saveCard('character', { id: card.id, rawMarkdown: card.rawMarkdown }, opts);
+    assert.equal(modified(), false);
+  }
+  const avatar = Buffer.from(VALID_WEBP_BUF);
+  avatar[avatar.length - 1] ^= 1;
+  saveAvatar({ kind: 'character', id: card.id, mimeType: 'image/webp', base64: avatar.toString('base64') }, opts);
+  assert.equal(modified(), true);
+  assert.equal((await adoptMarketCard(params, opts)).reason, 'locally_modified');
+  assert.deepEqual(fs.readFileSync(resolveAvatarPath(card.avatar, opts)), avatar);
+  const legacy = readMarketReceipts(opts);
+  delete legacy.receipts[card.id].originalCardSha256;
+  writeMarketReceipts(legacy, opts);
+  saveCard('character', { id: card.id, body: 'Local change' }, opts);
+  assert.equal((await adoptMarketCard(params, opts)).reason, 'locally_modified');
+});
+
+test('adoption checks local conflicts and reads receipts after waiting for the avatar', async (t) => {
+  const dataDir = makeTempDir();
+  t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  const params = { key: 'characters/gemineko', lang: 'zh-CN', catalog: buildSampleCatalog() };
+  const result = await adoptMarketCard(params, {
+    dataDir,
+    fetchImpl: async url => {
+      if (!url.endsWith('.webp')) return mockResponse(GEMINEKO_ZH_MD);
+      saveCard('character', { id: 'gemineko', body: 'A card created while waiting' }, { dataDir });
+      writeMarketReceipts({ receipts: { other: { sourceKey: 'characters/other' } } }, { dataDir });
+      return mockResponse(VALID_WEBP_BUF);
+    },
+  });
+  assert.equal(result.reason, 'existing_local_card');
+  assert.equal(getCard('character', 'gemineko', { dataDir }).body, 'A card created while waiting');
+  assert.deepEqual(Object.keys(readMarketReceipts({ dataDir }).receipts), ['other']);
+});
+
 test('getCardAdoptionStatus & adoptMarketCard: detects pre-existing unreceipted local card conflict', async (t) => {
   const dataDir = makeTempDir();
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));

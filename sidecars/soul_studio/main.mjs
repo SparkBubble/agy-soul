@@ -30,6 +30,7 @@ import {
   importMarketUrl,
   preflightMarketUrl,
   readMarketReceipts,
+  writeMarketReceipts,
 } from '../../core/market.mjs';
 import {
   addJournalEntry,
@@ -1347,6 +1348,13 @@ export function createStudioController(opts = {}) {
         const kind = body?.kind;
         const id = body?.id;
         const result = deleteCard(kind, id, storeOpts);
+        if (kind === 'character' && result.deleted) {
+          const doc = marketApi.readMarketReceipts(storeOpts);
+          if (Object.hasOwn(doc.receipts, id)) {
+            delete doc.receipts[id];
+            writeMarketReceipts(doc, storeOpts);
+          }
+        }
         bumpStateRevision();
         notifyPillBridge('/api/cards/delete', { kind, id });
         return {

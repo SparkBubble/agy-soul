@@ -4355,6 +4355,21 @@ describe('Soul Studio v1.0.0 Backend APIs: Token Breakdown, Backups/Restore, Exp
     assert.equal(expMissing.status, 404);
   });
 
+  it('does not attribute a new local card to a deleted Market adoption with the same id', async () => {
+    const dataDir = makeTempDir();
+    const { fetchImpl } = buildOfflineMarketHarness();
+    const studio = createStudioServer({ dataDir, token: 'receipt', marketFetchImpl: fetchImpl });
+    const post = (url, body) => studio.inject({ method: 'POST', url, headers: { 'X-Sidecar-Token': 'receipt' }, body });
+    const adopted = await post('/api/market/adopt', { key: 'characters/gemineko', lang: 'en' });
+    assert.equal(adopted.json.localId, 'gemineko');
+    const identity = { kind: 'character', id: 'gemineko' };
+    assert.equal((await post('/api/cards/delete', identity)).json.deleted, true);
+    const saved = await post('/api/cards/save', { ...identity, createNew: true, meta: { name: 'Local' }, body: 'Original' });
+    assert.equal(saved.json.card.id, 'gemineko');
+    assert.equal(saved.json.card.marketSource, null);
+    assert.equal(saved.json.cards.characters[0].marketSource, null);
+  });
+
   it('serves all Soul Market routes 100% offline (catalog, detail, adopt/conflict/bindNow, import-url, avatar proxy)', async () => {
     const dataDir = makeTempDir();
     const { fetchImpl, avatarBuf } = buildOfflineMarketHarness();
