@@ -7,6 +7,7 @@ import {
   ensureDirSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
+import { resolvePairMemoryDir } from './pairs.mjs';
 import { getPaths, isValidId } from './paths.mjs';
 
 const HEADER_LINE_REGEX = /^\s*<!--\s*soul-entry\b([\s\S]*?)-->\s*$/;
@@ -135,14 +136,6 @@ function ensureMtimeNotBehindWrite(filePath, writeDate) {
 function resolveSharedFilePath(userId, opts = {}) {
   const paths = getPaths(opts);
   return assertPathInside(paths.sharedMemoriesDir, path.join(paths.sharedMemoriesDir, `${userId}.md`));
-}
-
-function resolvePairMemoryDir(characterId, userId, opts = {}) {
-  const paths = getPaths(opts);
-  return assertPathInside(
-    paths.pairMemoriesDir,
-    path.join(paths.pairMemoriesDir, `${characterId}__${userId}`),
-  );
 }
 
 function resolvePairCoreFilePath(characterId, userId, opts = {}) {
@@ -340,7 +333,7 @@ export function saveSharedMemory(userId, content, opts = {}) {
 }
 
 /**
- * Read character×user core impression memory (`memories/pairs/<charId>__<userId>/core.md`).
+ * Read character×user core impression memory (`memories/pairs/<pairKey>/core.md`).
  * Fail-open on missing file or invalid IDs.
  *
  * @param {string} characterId
@@ -381,7 +374,7 @@ export function getPairCoreMemory(characterId, userId, opts = {}) {
 }
 
 /**
- * Atomically save character×user core impression memory (`memories/pairs/<charId>__<userId>/core.md`).
+ * Atomically save character×user core impression memory (`memories/pairs/<pairKey>/core.md`).
  *
  * @param {string} characterId
  * @param {string} userId
@@ -412,7 +405,7 @@ export function savePairCoreMemory(characterId, userId, content, opts = {}) {
 }
 
 /**
- * List journal entries for `<characterId>__<userId>`, sorted reverse chronologically
+ * List journal entries for `<pairKey>`, sorted reverse chronologically
  * by `date desc`, preserving newest-first order within the same day.
  *
  * @param {string} characterId
@@ -444,7 +437,7 @@ function writeJournalEntries(characterId, userId, entries, opts = {}) {
 }
 
 /**
- * Add a new first-person journal entry for `<characterId>__<userId>`.
+ * Add a new first-person journal entry for `<pairKey>`.
  *
  * @param {string} characterId
  * @param {string} userId

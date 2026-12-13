@@ -30,7 +30,7 @@ description: "管理 agy-soul 灵魂人格插件：唤起半屏 Soul Studio 辅�
 
 - 角色卡：`characters/<id>.md`
 - 用户卡：`users/<id>.md`
-- 关系备注：`pairs/<characterId>__<userId>.md`
+- 关系备注：`pairs/<pairKey>.md`
 - 卡片备份：`backups/cards/<kind>-<id>.<timestamp>.<hex>.md`
 
 当用户在对话中给出一段灵感、人设描述、聊天记录或直接拖入/提供参考图片，希望新建或润色人格卡时，使用插件目录下的零依赖 `scripts/card-cli.mjs` 完成读取、备份、原子落盘与绑定：
@@ -97,7 +97,7 @@ updatedAt: "2026-11-29T00:00:00.000Z"
 ```
 
 - 用户卡（`users/<id>.md`）将 `kind` 设为 `"user"`，无需 `defaultMode` 与 `anchor`。
-- 关系备注（`pairs/<characterId>__<userId>.md`）Frontmatter 仅需 `schemaVersion: 1`、`characterId`、`userId`、`updatedAt`。
+- 关系备注（`pairs/<pairKey>.md`）Frontmatter 仅需 `schemaVersion: 1`、`characterId`、`userId`、`updatedAt`。
 
 保存完成后，附上 [Soul Studio](sidecar://agy-soul/soul_studio/) 提示用户可在右侧半屏面板即时查看灵魂体量仪、一键装配、回滚历史快照，或导出投稿包分享到「人格集市」。
 
@@ -107,8 +107,10 @@ updatedAt: "2026-11-29T00:00:00.000Z"
 记忆数据同样存储在 `~/.gemini/config/agy-soul/memories/`（遵循 `AGY_SOUL_DATA_DIR` 覆盖），分为三层纯 Markdown：
 
 - **共享用户基础事实**：`memories/shared/<userId>.md`（跨角色共享的用户客观信息、技术栈、作息与偏好，建议精炼在 800 字以内）
-- **羁绊核心印象**：`memories/pairs/<characterId>__<userId>/core.md`（当前角色对用户的长期印象、重要约定与关系默契，建议 1000 字以内）
-- **角色第一人称日记**：`memories/pairs/<characterId>__<userId>/journal.md`（以角色自己的视角与口吻写下的相处瞬间；支持置顶 `pinned` 与标签 `tags`）
+- **羁绊核心印象**：`memories/pairs/<pairKey>/core.md`（当前角色对用户的长期印象、重要约定与关系默契，建议 1000 字以内）
+- **角色第一人称日记**：`memories/pairs/<pairKey>/journal.md`（以角色自己的视角与口吻写下的相处瞬间；支持置顶 `pinned` 与标签 `tags`）
+
+`pairKey` 以 CLI 返回值为准。通常是 `<characterId>__<userId>`，有多种有效拆分方式时会改用 `<characterId>@<userId>`。不要自行拼接路径，也不要擅自合并归属不明的旧记忆。
 
 ### 4.1 何时记录与写作原则
 

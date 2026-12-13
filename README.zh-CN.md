@@ -198,7 +198,9 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 - 沟通偏好：喜欢结构清晰、开门见山的回复，必要时附带可执行示例。
 ```
 
-### 关系备注（`pairs/<char-id>__<user-id>.md`）
+### 关系备注（`pairs/<pairKey>.md`）
+
+通常，组合名为 `<角色 ID>__<用户 ID>`。如果旧文件名能拆成多组合法 ID，面板会改用 `<角色 ID>@<用户 ID>`。运行 `node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json` 可核对实际的 `pairKey`。遇到重名的旧文件时，只有文件头中两个 ID 都匹配的关系备注才会载入。归属不明的旧印象和日记保留在原处，不再自动注入。请先核对内容，再把确认属于这对搭档的条目逐条复制到对应组合。
 
 ```markdown
 ---
@@ -211,7 +213,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 双方约定在日常开发中保持简洁直接的协作节奏；遇到复杂架构决策时先列出备选方案再收敛。
 ```
 
-### 第一人称日记条目（`memories/pairs/<char-id>__<user-id>/journal.md`）
+### 第一人称日记条目（`memories/pairs/<pairKey>/journal.md`）
 
 每条日记使用标准 HTML 注释头分隔（在 Markdown 预览中隐形、纯文本下清晰无歧义）：
 
@@ -232,7 +234,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 ~/.gemini/config/agy-soul/
 ├── characters/                          # 模型人格卡（<id>.md）
 ├── users/                               # 用户画像卡（<id>.md）
-├── pairs/                               # 角色 × 用户关系备注（<char-id>__<user-id>.md）
+├── pairs/                               # 角色 × 用户关系备注（<pairKey>.md）
 ├── avatars/                             # 本地头像（png/jpg/jpeg/webp/svg，<= 2MB）
 ├── backups/cards/                       # 卡片编辑/恢复前的带时间戳快照备份（每卡保留最近 20 份）
 ├── market-cache/                        # 人格集市本地缓存（仅 Sidecar/CLI 读写，Hook 永不读取）
@@ -243,7 +245,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 ├── market-receipts.json                 # 集市领养来源与原始 SHA-256 回执（仅 Sidecar/CLI 读写）
 ├── memories/                            # 三层纯 Markdown 灵魂记忆
 │   ├── shared/<user-id>.md              # 跨角色共享的用户基础事实
-│   └── pairs/<char-id>__<user-id>/
+│   └── pairs/<pairKey>/
 │       ├── core.md                      # 角色 × 用户隔离的核心印象与约定
 │       └── journal.md                   # 角色第一人称日记流
 ├── runtime/<convId>.json                # 每会话 Hook 独占运行时状态（自动保留最近 200 条）
@@ -270,6 +272,7 @@ agy-soul/
 │   ├── updater.mjs                      # 上游 Release 检查、releases.json 跨版本摘要与锁安全自更新
 │   ├── market.mjs                       # 零服务器人格集市引擎（多通道容灾、ETag/304、SHA-256、回执、URL 导入）
 │   ├── store.mjs                        # 零种卡卡片/关系/头像/绑定/预选草稿/备份恢复/设置/运行时存储
+│   ├── pairs.mjs                        # 关系备注、组合记忆路径与旧文件兼容
 │   ├── resolver.mjs                     # 三级三态继承（含新对话草稿）解析与内容 SHA-256 指纹
 │   ├── temporal.mjs                     # 本地时段与分段久别重逢低语生成
 │   ├── compiler.mjs                     # 灵魂包编译、表里分层护盾、宏替换与分段 Token 体量估算

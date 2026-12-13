@@ -12,7 +12,7 @@ import {
   saveSharedMemory,
   togglePinJournalEntry,
 } from '../core/memory.mjs';
-import { getPaths, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
+import { getPairStorageKeys, getPaths, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
 import { resolveEffectiveConfig } from '../core/resolver.mjs';
 import { getCard, listCards, readBindings, readRuntime, readSettings } from '../core/store.mjs';
 
@@ -34,7 +34,7 @@ const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
                   (--conv <conversationId> [--workspace <path>] | --user <id>)
                   (--content <text> | --append <text> | --stdin) [--force]
 
-  set-core        覆盖或追加「角色 × 用户」核心印象 (memories/pairs/<char>__<user>/core.md)
+  set-core        覆盖或追加「角色 × 用户」核心印象 (memories/pairs/<pairKey>/core.md)
                   (--conv <conversationId> [--workspace <path>] | --char <id> --user <id>)
                   (--content <text> | --append <text> | --stdin) [--force]
 
@@ -261,7 +261,7 @@ export function resolveConversationMemoryState({
 
   const memoryUserId = isValidId(userId) ? userId : null;
   const pairKey =
-    isValidId(characterId) && isValidId(memoryUserId) ? `${characterId}__${memoryUserId}` : null;
+    isValidId(characterId) && isValidId(memoryUserId) ? getPairStorageKeys(characterId, memoryUserId).pairKey : null;
 
   return {
     conversationId: convId,
@@ -415,7 +415,7 @@ function resolveMemoryTarget(flags, opts, { kind = 'pair' } = {}) {
       if (!userId) {
         throw createCliError(
           'ERR_UNRESOLVED_PAIR',
-          `Conversation "${convId}" has active character "${charId}" but no active user card (character-only mode: userId=null). Pair memory (memories/pairs/<char>__<user>/) requires both a character card and a user card in agy-soul.`,
+          `Conversation "${convId}" has active character "${charId}" but no active user card (character-only mode: userId=null). Pair memory (memories/pairs/<pairKey>/) requires both a character card and a user card in agy-soul.`,
         );
       }
     }
@@ -437,7 +437,7 @@ function resolveMemoryTarget(flags, opts, { kind = 'pair' } = {}) {
     opts,
   });
 
-  const pairKey = charId && userId ? `${charId}__${userId}` : null;
+  const pairKey = charId && userId ? getPairStorageKeys(charId, userId).pairKey : null;
   return {
     convId,
     characterId: charId,
@@ -663,7 +663,7 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
     const paths = getPaths(opts);
     const targetFilePath =
       isValidId(charId) && isValidId(userId)
-        ? path.join(paths.pairMemoriesDir, `${charId}__${userId}`, 'journal.md')
+        ? path.join(paths.pairMemoriesDir, target.pairKey, 'journal.md')
         : isValidId(userId)
           ? path.join(paths.sharedMemoriesDir, `${userId}.md`)
           : '';

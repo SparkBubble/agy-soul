@@ -318,20 +318,29 @@ export function safeConversationFilename(convId) {
 }
 
 /**
- * Build the canonical pair relationship filename: <characterId>__<userId>.md
- *
- * @param {string} characterId
- * @param {string} userId
- * @returns {string}
+ * Retain the original filename unless it admits another valid pair of slugs.
+ * Count overlapping separators and validate both halves (including the length
+ * limit). Never depend on which cards happen to exist at the time of a read.
+ * An @ cannot occur in either slug or in a legacy key.
  */
-export function getPairFilename(characterId, userId) {
+export function getPairStorageKeys(characterId, userId) {
   if (!isValidId(characterId)) {
     throw new Error(`Invalid characterId: ${String(characterId)}`);
   }
   if (!isValidId(userId)) {
     throw new Error(`Invalid userId: ${String(userId)}`);
   }
-  return `${characterId}__${userId}.md`;
+  const joined = `${characterId}__${userId}`;
+  for (let i = joined.indexOf('__'); i !== -1; i = joined.indexOf('__', i + 1)) {
+    if (i !== characterId.length && isValidId(joined.slice(0, i)) && isValidId(joined.slice(i + 2))) {
+      return { pairKey: `${characterId}@${userId}`, legacyKey: joined };
+    }
+  }
+  return { pairKey: joined, legacyKey: null };
+}
+
+export function getPairFilename(characterId, userId) {
+  return `${getPairStorageKeys(characterId, userId).pairKey}.md`;
 }
 
 /**

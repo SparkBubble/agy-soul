@@ -34,6 +34,7 @@ First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schem
 - **Clean Zero-Seed Startup (`core/store.mjs`, `sidecars/soul_studio/main.mjs`)**: Removed automatic first-run creation of `example-character` and `example-user` cards so brand-new installs start clean with 0 cards while preserving any existing user cards untouched and continuing to tolerate legacy `seededExamples` fields in `settings.json`.
 
 ### Fixed
+- Distinct character and user IDs containing double underscores now have separate relationship notes, core impressions and journals. Ordinary paths stay the same. Ambiguous older files remain in place for review.
 - Hooks now finish writing large UTF-8 responses before exiting. Persona injection also works when the Node.js runtime lacks the optional SQLite module.
 - A blank chat's preselection survives unrelated tool loops, older conversations and delayed claims for a previous draft. The memory CLI no longer revives a cleared binding from the last injection.
 - Studio saves the previous Markdown before an edit, preserves custom header fields when editing or cloning and keeps drafts intact when earlier requests finish. The card CLI validates images before editing. Both Studio and the CLI back up the current text and keep the current avatar when restoring a snapshot.

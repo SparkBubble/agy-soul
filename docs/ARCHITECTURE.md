@@ -18,6 +18,7 @@ agy-soul/
 │   ├── atomic-fs.mjs                   # Atomic writes (same-dir temp + rename with Windows lock retry) & path safety
 │   ├── yaml-md.mjs                     # Free-form Markdown + line-0 JSON-quoted YAML frontmatter (preserves body `---`)
 │   ├── store.mjs                       # Zero-seed card/pair/avatar/binding/draft/favorites/settings/runtime store & card backup restore
+│   ├── pairs.mjs                       # Relationship notes, canonical pair memory directories and legacy ownership checks
 │   ├── resolver.mjs                    # 3-tier tri-state inheritance + SHA-256 content fingerprint
 │   ├── temporal.mjs                    # 7 English time bands, ISO date context, graduated reunion cues
 │   ├── compiler.mjs                    # English soul protocol, Artifact Purity Shield, macros, transitions, badges, segmented token breakdown
@@ -58,7 +59,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 ~/.gemini/config/agy-soul/
 ├── characters/<id>.md                  # Pure free-form Markdown character cards
 ├── users/<id>.md                       # Pure free-form Markdown user cards
-├── pairs/<charId>__<userId>.md         # Character x User relationship notes
+├── pairs/<pairKey>.md         # Character x User relationship notes
 ├── avatars/<kind>-<id>.<ext>           # Local avatars (png/jpg/webp/safe svg, <= 2MB)
 ├── backups/cards/<kind>-<id>.*.md      # Timestamped card backup snapshots before edits/restores (pruned >20 per card)
 ├── market-cache/                       # Soul Market disk cache (Sidecar/CLI only; Hooks never read)
@@ -69,7 +70,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 ├── market-receipts.json                # Adoption source, version, remote digest and installed-card fingerprint
 ├── memories/
 │   ├── shared/<userId>.md              # Layer 1: cross-character user facts
-│   └── pairs/<charId>__<userId>/
+│   └── pairs/<pairKey>/
 │       ├── core.md                     # Layer 2: evergreen impressions & agreements
 │       └── journal.md                  # Layer 3: first-person character journal (`<!-- soul-entry ... -->`)
 ├── bindings.json                       # Global / workspace / conversation bindings, favorites (<=12), pendingDraft
@@ -78,6 +79,8 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 ├── runtime/<convId>.json               # Per-conversation Hook state (pruned >200 files by mtime)
 └── updates/                            # Updater cache (`releases-cache.json`), crash-recovery journal, retired `.old.<ts>` list
 ```
+
+`getPairStorageKeys` in `core/paths.mjs` checks every possible split of `<characterId>__<userId>` against the ID rules. Only keys with more than one valid split switch to `<characterId>@<userId>`. The choice remains stable when cards are added or deleted. A missing canonical relationship note can fall back to the old file if both frontmatter IDs match. An empty canonical note takes precedence. Core impressions and journals have no owner metadata, so their ambiguous legacy files are excluded from all automatic reads, updates, flashbacks and reflection checks. No file is migrated by a hook.
 
 ### Single-Writer Ownership
 

@@ -198,7 +198,9 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 - 好みのやり取り：要点が整理された簡潔な回答と、必要に応じた実行可能なサンプル。
 ```
 
-### 関係性メモ（`pairs/<char-id>__<user-id>.md`）
+### 関係性メモ（`pairs/<pairKey>.md`）
+
+通常のペア名は `<キャラクターID>__<ユーザーID>` です。複数の有効な組み合わせに分解できる場合は `<キャラクターID>@<ユーザーID>` を使います。`node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json` で実際の `pairKey` を確認できます。旧ファイルの名前が重複する場合、ヘッダーの両方の ID が一致する関係メモだけを読み込みます。どのペアのものか分からない印象と日記は元の場所に残し、プロンプトには含めません。内容を確認し、該当する記録だけを正しいペアにコピーしてください。
 
 ```markdown
 ---
@@ -211,7 +213,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 普段の開発ではテンポよく要点を共有し、大きな設計変更の前には選択肢とトレードオフを並べてから決める約束。
 ```
 
-### 一人称の日記エントリ（`memories/pairs/<char-id>__<user-id>/journal.md`）
+### 一人称の日記エントリ（`memories/pairs/<pairKey>/journal.md`）
 
 各エントリは標準の HTML コメントヘッダーで区切られます（Markdown プレビュー上では見えず、プレーンテキストでも曖昧さがありません）：
 
@@ -232,7 +234,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 ~/.gemini/config/agy-soul/
 ├── characters/                          # キャラクターカード（<id>.md）
 ├── users/                               # ユーザーカード（<id>.md）
-├── pairs/                               # キャラ × ユーザー関係性メモ（<char-id>__<user-id>.md）
+├── pairs/                               # キャラ × ユーザー関係性メモ（<pairKey>.md）
 ├── avatars/                             # ローカルアバター（png/jpg/jpeg/webp/svg、<= 2MB）
 ├── backups/cards/                       # 編集・復元前のタイムスタンプ付きスナップショット（1枚につき最新20件保持）
 ├── market-cache/                        # 人格マーケット用キャッシュ（Sidecar/CLI 専用、Hook は参照しない）
@@ -243,7 +245,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 ├── market-receipts.json                 # 導入元・元 SHA-256 記録（Sidecar/CLI 専用、Hook は参照しない）
 ├── memories/                            # 3層純粋 Markdown 記憶
 │   ├── shared/<user-id>.md              # キャラ横断のユーザー基本事実
-│   └── pairs/<char-id>__<user-id>/
+│   └── pairs/<pairKey>/
 │       ├── core.md                      # キャラ × ユーザー独立のコア印象と約束
 │       └── journal.md                   # キャラ一人称の日記ストリーム
 ├── runtime/<convId>.json                # 会話ごとの Hook 専用ランタイム状態（最新 200 件保持）
@@ -270,6 +272,7 @@ agy-soul/
 │   ├── updater.mjs                      # GitHub Release 確認・releases.json 複数版集約・ロック安全自動更新
 │   ├── market.mjs                       # サーバーレス人格マーケット（多経路取得・ETag/304・SHA-256・URL 導入）
 │   ├── store.mjs                        # ゼロシードカード・ペア・アバター・バインド・履歴復元・設定・ランタイム管理
+│   ├── pairs.mjs                        # ペアの関係メモ、記憶の保存先、旧ファイルとの互換性
 │   ├── resolver.mjs                     # 3層3値継承（新規下書き含む）＆SHA-256 指紋算出
 │   ├── temporal.mjs                     # ローカル時間帯＆段階的な再会ささやき生成
 │   ├── compiler.mjs                     # 魂パック編集・表裏分離シールド・マクロ展開・内訳別トークン推定

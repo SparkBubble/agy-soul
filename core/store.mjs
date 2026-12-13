@@ -12,7 +12,6 @@ import {
 import { DEFAULT_LANGUAGE, normalizeLanguage } from './i18n.mjs';
 import {
   findWorkspaceBindingEntry,
-  getPairFilename,
   getPaths,
   getWorkspaceLookupKey,
   isSafeAvatarFilename,
@@ -60,12 +59,7 @@ export const USER_FIELD_ORDER = Object.freeze([
   'updatedAt',
 ]);
 
-export const PAIR_FIELD_ORDER = Object.freeze([
-  'schemaVersion',
-  'characterId',
-  'userId',
-  'updatedAt',
-]);
+export { PAIR_FIELD_ORDER, getPair, savePair } from './pairs.mjs';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   version: 1,
@@ -578,63 +572,6 @@ export function deleteCard(kind, id, opts = {}) {
   }
 
   return { deleted: existed, kind, id, removedAvatar, prunedBindings };
-}
-
-/**
- * Read a pair relationship note (`pairs/<charId>__<userId>.md`). Returns null if absent.
- *
- * @param {string} characterId
- * @param {string} userId
- * @param {object} [opts]
- */
-export function getPair(characterId, userId, opts = {}) {
-  if (!isValidId(characterId) || !isValidId(userId)) return null;
-  const paths = getPaths(opts);
-  const filePath = assertPathInside(paths.pairsDir, path.join(paths.pairsDir, getPairFilename(characterId, userId)));
-  const raw = safeReadTextSync(filePath, null);
-  if (raw === null) return null;
-  const parsed = parseYamlMd(raw);
-  return {
-    schemaVersion: 1,
-    characterId,
-    userId,
-    updatedAt: typeof parsed.meta.updatedAt === 'string' ? parsed.meta.updatedAt : '',
-    body: parsed.body,
-    rawMarkdown: raw,
-    filePath,
-  };
-}
-
-/**
- * Atomically save a pair relationship note (`pairs/<charId>__<userId>.md`).
- *
- * @param {string} characterId
- * @param {string} userId
- * @param {string} body
- * @param {object} [opts]
- */
-export function savePair(characterId, userId, body = '', opts = {}) {
-  if (!isValidId(characterId)) throw new Error(`Invalid characterId: ${String(characterId)}`);
-  if (!isValidId(userId)) throw new Error(`Invalid userId: ${String(userId)}`);
-  const paths = getPaths(opts);
-  ensureDirSync(paths.pairsDir);
-  const filePath = assertPathInside(paths.pairsDir, path.join(paths.pairsDir, getPairFilename(characterId, userId)));
-  const updatedAt = new Date().toISOString();
-  const meta = {
-    schemaVersion: 1,
-    characterId,
-    userId,
-    updatedAt,
-  };
-  const bodyStr = typeof body === 'string' ? body : '';
-  const rawMarkdown = serializeYamlMd(meta, bodyStr, PAIR_FIELD_ORDER);
-  atomicWriteFileSync(filePath, rawMarkdown);
-  return {
-    ...meta,
-    body: bodyStr,
-    rawMarkdown,
-    filePath,
-  };
 }
 
 function normalizeDeclaredMime(mimeType) {

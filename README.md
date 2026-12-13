@@ -198,7 +198,9 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 - Communication style: concise, well-structured answers with runnable examples when helpful.
 ```
 
-### Relationship Notes (`pairs/<char-id>__<user-id>.md`)
+### Relationship Notes (`pairs/<pairKey>.md`)
+
+Most pairs use `<char-id>__<user-id>`. If the filename can represent more than one pair of valid IDs, Studio uses `<char-id>@<user-id>` instead. Run `node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json` to check the exact `pairKey`. For an ambiguous old file, Studio reads a relationship note only when both IDs in the header match. Older impressions and journals without a clear owner stay on disk and out of prompts. Check their contents before copying individual entries into the correct pair.
 
 ```markdown
 ---
@@ -211,7 +213,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 Prefer concise, direct collaboration during daily coding; lay out trade-offs before committing to major architectural changes.
 ```
 
-### First-Person Journal Entry (`memories/pairs/<char-id>__<user-id>/journal.md`)
+### First-Person Journal Entry (`memories/pairs/<pairKey>/journal.md`)
 
 Each entry is delimited by a standard HTML comment header (invisible in rendered Markdown, unambiguous in plain text):
 
@@ -232,7 +234,7 @@ Overrideable via `AGY_SOUL_DATA_DIR` so Hooks and the Sidecar always share a sin
 ~/.gemini/config/agy-soul/
 ├── characters/                          # Character cards (<id>.md)
 ├── users/                               # User profile cards (<id>.md)
-├── pairs/                               # Character × User relationship notes (<char-id>__<user-id>.md)
+├── pairs/                               # Character × User relationship notes (<pairKey>.md)
 ├── avatars/                             # Local avatars (png/jpg/jpeg/webp/svg, <= 2MB)
 ├── backups/cards/                       # Timestamped card backup snapshots (pruned >20 per card)
 ├── market-cache/                        # Soul Market local cache (Sidecar/CLI only; Hooks never read)
@@ -243,7 +245,7 @@ Overrideable via `AGY_SOUL_DATA_DIR` so Hooks and the Sidecar always share a sin
 ├── market-receipts.json                 # Adopted card provenance & SHA-256 map (Sidecar/CLI only)
 ├── memories/                            # Three-layer pure-Markdown soul memory
 │   ├── shared/<user-id>.md              # Shared user facts across characters
-│   └── pairs/<char-id>__<user-id>/
+│   └── pairs/<pairKey>/
 │       ├── core.md                      # Isolated Character × User core impressions
 │       └── journal.md                   # Character first-person journal stream
 ├── runtime/<convId>.json                # Per-conversation Hook-owned runtime state (retains latest 200)
@@ -270,6 +272,7 @@ agy-soul/
 │   ├── updater.mjs                      # GitHub Release checker, releases.json multi-version summary & lock-safe updater
 │   ├── market.mjs                       # Zero-server Soul Market engine (failover, ETag/304, SHA-256, receipts, URL import)
 │   ├── store.mjs                        # Zero-seed card/pair/avatar/binding/draft/settings/backup/runtime store
+│   ├── pairs.mjs                        # Pair notes, memory paths and legacy compatibility
 │   ├── resolver.mjs                     # 3-tier tri-state inheritance (incl. pendingDraft) & SHA-256 hash
 │   ├── temporal.mjs                     # Local time-of-day & graduated reunion whisper generator
 │   ├── compiler.mjs                     # Soul bundle compiler, Artifact Purity Shield, macros & segmented token breakdown
