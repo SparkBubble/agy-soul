@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   addJournalEntry,
   buildMemorySnapshot,
+  createMemoryReadScope,
   deleteJournalEntry,
   findMemoryFlashback,
   generateEntryId,
@@ -43,6 +44,14 @@ describe('core/memory', () => {
     const id2 = generateEntryId(fixed);
     assert.match(id1, /^m_20261129_0135_[0-9a-f]{4}$/);
     assert.match(id2, /^m_20261129_0135_[0-9a-f]{4}$/);
+  });
+
+  it('preserves explicit journal IDs and computes the same position-based fallback for older entries', () => {
+    const raw = [
+      '<!-- soul-entry id="fixed" date="2026-12-13" -->', 'newer',
+      '<!-- soul-entry date="2026-12-13" -->', 'older',
+    ].join('\n');
+    assert.deepEqual(parseJournalMd(raw).map(entry => entry.id), ['fixed', 'm_legacy_23b13da1']);
   });
 
   it('parses and serializes journal.md round-trip, sanitizing header attrs while preserving multi-line body', () => {
@@ -128,6 +137,21 @@ describe('core/memory', () => {
     assert.throws(() => savePairCoreMemory('luna', '../bad', 'bad', opts));
     assert.equal(getSharedMemory('../escape', opts).exists, false);
     assert.equal(getPairCoreMemory('../bad', 'traveler', opts).exists, false);
+  });
+
+  it('limits a journal read scope to the selected pair and never uses it as a write base', () => {
+    const scope = createMemoryReadScope(opts);
+    const load = (characterId, userId, context = scope) => getMemoryBundle({ characterId, userId }, context).journal;
+    const args = ['first', 'reader'];
+    addJournalEntry(...args, { content: 'Original' }, opts);
+    assert.equal(load(...args).length, 1);
+    addJournalEntry(...args, { content: 'Another writer' }, opts);
+    assert.equal(load(...args).length, 1, 'one response should see one snapshot');
+    addJournalEntry(...args, { content: 'Latest' }, scope);
+    assert.equal(load(...args, createMemoryReadScope(opts)).length, 3);
+    assert.deepEqual(load('other', 'reader'), []);
+    assert.deepEqual(load('first', 'other'), []);
+    assert.equal(load(...args).length, 3);
   });
 
   it('supports journal add, reverse-chronological ordering, update, togglePin, delete, and pair isolation', () => {

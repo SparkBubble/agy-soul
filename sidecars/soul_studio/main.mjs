@@ -35,6 +35,7 @@ import {
 import {
   addJournalEntry,
   buildMemorySnapshot,
+  createMemoryReadScope,
   deleteJournalEntry,
   getMemoryBundle,
   getMemoryFileFingerprint,
@@ -762,8 +763,9 @@ export function createStudioController(opts = {}) {
       opts: storeOpts,
     });
 
+    const memoryOpts = createMemoryReadScope(storeOpts);
     const memorySnapshot = resolved.active
-      ? buildMemorySnapshot({ resolved, settings, opts: storeOpts })
+      ? buildMemorySnapshot({ resolved, settings, opts: memoryOpts })
       : {
           enabled: Boolean(settings.memoryEnabled),
           memoryBlock: '',
@@ -827,7 +829,7 @@ export function createStudioController(opts = {}) {
 
     const memoryBundle = getMemoryBundle(
       { characterId: resolved.characterId, userId: resolved.userId },
-      storeOpts,
+      memoryOpts,
     );
     const pendingReflection = isPendingReflectionEffective({
       runtime,

@@ -210,14 +210,12 @@ export function parseJournalMd(raw) {
     const content = currentBodyLines.join('\n').trim();
     const rawId = typeof currentAttrs.id === 'string' ? currentAttrs.id.trim() : '';
     const date = typeof currentAttrs.date === 'string' ? currentAttrs.date.trim() : '';
-    const fallbackHash = crypto
-      .createHash('sha256')
-      .update(`${date}\n${content}\n${entries.length}`)
-      .digest('hex')
-      .slice(0, 8);
+    // Only older, hand-written entries need a generated ID.
+    const id = rawId || 'm_legacy_' + crypto.createHash('sha256')
+      .update(`${date}\n${content}\n${entries.length}`).digest('hex').slice(0, 8);
 
     entries.push({
-      id: rawId || `m_legacy_${fallbackHash}`,
+      id,
       date,
       pinned: String(currentAttrs.pinned || '').trim().toLowerCase() === 'true',
       tags: normalizeTags(currentAttrs.tags || ''),
@@ -418,6 +416,24 @@ export function listJournalEntries(characterId, userId, opts = {}) {
   const raw = safeReadTextSync(filePath, null);
   if (raw === null) return [];
   return sortJournalEntries(parseJournalMd(raw));
+}
+
+// Share one parsed journal within a single invocation or Studio response.
+// All mutation paths still call listJournalEntries directly for a fresh read.
+const JOURNAL_VIEW = Symbol('journalView');
+
+export function createMemoryReadScope(opts) {
+  return { ...opts, [JOURNAL_VIEW]: {} };
+}
+
+function readJournalView(characterId, userId, opts) {
+  const view = opts[JOURNAL_VIEW];
+  if (!view) return listJournalEntries(characterId, userId, opts);
+  if (view.characterId !== characterId || view.userId !== userId) {
+    const entries = listJournalEntries(characterId, userId, opts);
+    Object.assign(view, { characterId, userId, entries });
+  }
+  return view.entries;
 }
 
 // A change to a different entry in the same Markdown file is not a conflict.
@@ -663,7 +679,7 @@ export function getMemoryBundle({ characterId = null, userId = null } = {}, opts
       : { content: '', exists: false, updatedAt: null };
 
   const journal =
-    validCharId && validUserId ? listJournalEntries(validCharId, validUserId, opts) : [];
+    validCharId && validUserId ? readJournalView(validCharId, validUserId, opts) : [];
   const journalUpdatedAt =
     validCharId && validUserId
       ? getFileMtimeIso(resolvePairJournalFilePath(validCharId, validUserId, opts))
@@ -834,7 +850,7 @@ function formatJournalSnapshotLine(entry) {
  *
  * Budget policy (`settings.memoryMaxChars`, default 3200):
  * - Shared user facts (`memories/shared/<userId>.md`): <= 35% of budget
- * - Pair core impressions (`memories/pairs/<char>__<user>/core.md`): <= 35% of budget
+ * - Pair core impressions (`memories/pairs/<pairKey>/core.md`): <= 35% of budget
  * - Remaining budget: pinned journal entries first, then newest non-pinned entries up to
  *   `settings.memoryRecentJournalCount` (default 5), stopping cleanly at entry boundary
  *   without ever chopping mid-sentence.
@@ -949,7 +965,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
 
   // 3. Journal entries: pinned first, then recent non-pinned newest-first, strict entry-boundary cutoff
   if (isValidId(characterId) && isValidId(userId)) {
-    const allEntries = listJournalEntries(characterId, userId, opts);
+    const allEntries = readJournalView(characterId, userId, opts);
     if (allEntries.length > 0) {
       const pinnedEntries = allEntries.filter((e) => e.pinned);
       const recentEntries = allEntries.filter((e) => !e.pinned).slice(0, recentLimit);
@@ -1144,7 +1160,7 @@ export function findMemoryFlashback({
     }
   }
 
-  const allEntries = listJournalEntries(characterId, userId, opts);
+  const allEntries = readJournalView(characterId, userId, opts);
   const candidates = allEntries.filter((entry) => !excluded.has(entry.id));
   if (candidates.length === 0) {
     return null;

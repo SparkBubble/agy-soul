@@ -14,6 +14,7 @@ import { resolveHostCompat } from '../core/host-compat.mjs';
 import { normalizeLanguage } from '../core/i18n.mjs';
 import {
   buildMemorySnapshot,
+  createMemoryReadScope,
   findMemoryFlashback,
   isPendingReflectionEffective,
 } from '../core/memory.mjs';
@@ -592,6 +593,7 @@ export function runPreInvocation(payload, options = {}) {
 
     // Phase 2 memory snapshot + hash binding
     const memoryHook = options?.memoryHook !== undefined ? options.memoryHook : defaultMemoryHook;
+    const memoryOpts = memoryHook === builtInMemoryHook ? createMemoryReadScope(storeOpts) : storeOpts;
     let memoryBlock = '';
     let memoryIncluded = false;
     let snapshotIncludedIds = [];
@@ -602,7 +604,7 @@ export function runPreInvocation(payload, options = {}) {
       typeof memoryHook.getSnapshot === 'function'
     ) {
       try {
-        const snap = memoryHook.getSnapshot({ resolved, settings, runtime, storeOpts });
+        const snap = memoryHook.getSnapshot({ resolved, settings, runtime, storeOpts: memoryOpts });
         if (snap && typeof snap === 'object') {
           if (typeof snap.memoryBlock === 'string' && snap.memoryBlock.trim()) {
             memoryBlock = snap.memoryBlock;
@@ -936,7 +938,7 @@ export function runPreInvocation(payload, options = {}) {
           runtime,
           lastUserInput,
           alreadyLoadedIds: snapshotIncludedIds,
-          storeOpts,
+          storeOpts: memoryOpts,
         });
         if (fb && typeof fb === 'object' && typeof fb.text === 'string' && fb.text.trim()) {
           flashbackText = compileFlashbackPrompt(fb.text, { resolved, lang });

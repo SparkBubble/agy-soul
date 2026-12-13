@@ -810,6 +810,30 @@ describe('hooks/inject', () => {
     assert.match(outAllowed.injectSteps[0].systemMessage.systemMessage, /露娜/);
   });
 
+  it('reads the journal once for snapshot and flashback, then sees new entries on the next invocation', t => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
+    saveSettings({ memoryEnabled: true, memoryRecentJournalCount: 1, memoryFlashbackEnabled: true }, storeOpts);
+    const add = (content, date, tags = []) => addJournalEntry('luna', 'traveler', { content, date, tags }, storeOpts);
+    const { filePath } = add('An earlier conversation', '2026-11-20', ['archive']);
+    add('Recent', '2026-11-22');
+    const payload = { conversationId: 'one-read', invocationNum: 0, cwd: '/ws/p', initialNumSteps: 1 };
+    invoke({ ...payload, lastUserInput: 'first' });
+    const nativeRead = fs.readFileSync;
+    let reads = 0;
+    t.mock.method(fs, 'readFileSync', function (file, ...args) {
+      if (file === filePath) reads++;
+      return nativeRead.call(this, file, ...args);
+    });
+    const recalled = invoke({ ...payload, initialNumSteps: 3, lastUserInput: 'archive' });
+    assert.match(JSON.stringify(recalled), /An earlier conversation/);
+    assert.equal(reads, 1);
+    add('New from the CLI', '2026-11-23');
+    reads = 0;
+    const next = invoke({ ...payload, initialNumSteps: 5, lastUserInput: 'next' });
+    assert.match(JSON.stringify(next), /New from the CLI/);
+    assert.equal(reads, 1);
+  });
+
   it('supports Phase 2 memoryHook extension seam (snapshot hash/block, flashback with L11 guard, preserving Stop fields)', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
