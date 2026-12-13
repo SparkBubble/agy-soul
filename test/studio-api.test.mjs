@@ -6338,6 +6338,87 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.equal(el('journal-add-form').hidden, true);
   });
 
+  async function openJournalEditor(t, { onBeforeFetch, onAfterFetch } = {}) {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'entry-vm';
+    const studio = createStudioServer({ dataDir, token });
+    const pair = { characterId: 'example-character', userId: 'example-user' };
+    await studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': token },
+      body: { scope: 'global', patch: pair },
+    });
+    const add = content => addJournalEntry(pair.characterId, pair.userId, { content }, { dataDir }).entry;
+    const first = add('First version');
+    const other = add('Other entry');
+    const h = createV1FrontendHarness(studio, { token, onBeforeFetch, onAfterFetch });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/memory/get'));
+    const list = h.elements.get('journal-entry-list');
+    const click = (action, id = first.id) => {
+      const key = ('journal-' + action).replace(/-(.)/g, (_, letter) => letter.toUpperCase());
+      h.clickDelegated('journal-entry-list', '[data-journal-' + action + ']', { [key]: id });
+    };
+    click('edit');
+    const type = (content) => {
+      const field = { value: content };
+      const card = {
+        dataset: { journalCard: first.id },
+        querySelector: sel => sel === '[data-edit-content]' ? field : null,
+      };
+      list.dispatchEvent({ type: 'input', target: { closest: () => card } });
+    };
+    return { h, dataDir, pair, first, other, list, click, type };
+  }
+
+  it('keeps a journal edit through filtering and clicks on another entry until explicitly finished', async (t) => {
+    const { h, other, list, click, type } = await openJournalEditor(t);
+    type('An unfinished thought');
+    h.clickDelegated('journal-tag-bar', '[data-journal-tag]', { journalTag: '__pinned__' });
+    assert.match(list.innerHTML, /An unfinished thought/);
+    h.clickDelegated('journal-tag-bar', '[data-journal-tag]', { journalTag: 'all' });
+    click('edit', other.id);
+    assert.match(list.innerHTML, /An unfinished thought/);
+    click('del', other.id);
+    assert.match(list.innerHTML, /An unfinished thought/);
+    assert.doesNotMatch(list.innerHTML, /data-journal-del-confirm=/);
+    assert.match(h.elements.get('studio-toast').textContent, /save or cancel/i);
+    click('edit-cancel');
+    click('edit', other.id);
+    assert.ok(list.innerHTML.includes('data-edit-content="' + other.id + '"'));
+  });
+
+  it('saves one inline journal edit at a time without swallowing text typed while saving', async (t) => {
+    let release;
+    let writes = 0;
+    const { h, first, list, click, type } = await openJournalEditor(t, {
+      onBeforeFetch: async (route, body) => {
+        if (body.target === 'journal_update' && ++writes === 1) {
+          await new Promise(resolve => { release = resolve; });
+        }
+      },
+    });
+    t.after(() => release?.());
+    const saves = () => h.apiCalls.filter(c => c.body.target === 'journal_update');
+    type('First change');
+    click('edit-save');
+    await waitFor(() => Boolean(release));
+    click('edit-save');
+    type('A second change');
+    release();
+    await waitFor(() => saves().length === 1);
+    assert.equal(writes, 1);
+    assert.equal(saves()[0].json.entry.content, 'First change');
+    assert.match(list.innerHTML, /A second change/);
+    click('edit-save');
+    await waitFor(() => saves().length === 2);
+    assert.equal(saves()[1].json.entry.id, first.id);
+    assert.equal(saves()[1].json.entry.content, 'A second change');
+    assert.doesNotMatch(list.innerHTML, /data-edit-content=/);
+  });
+
   it('submits one journal entry and keeps edits made to the form while the save was pending', async (t) => {
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);

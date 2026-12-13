@@ -596,6 +596,7 @@ const UI_I18N = {
     'journal.emptyEntries': 'This first-person diary is empty. Ask the character to "write this in your diary" or click "+ Write Entry" above.',
     'journal.emptyFiltered': 'No diary entries match the current filter.',
     'journal.editTitle': 'Edit Entry · {id}',
+    'journal.finishEdit': 'Save or cancel this edit before changing another entry.',
     'journal.pinShort': 'Pin',
     'journal.unpin': 'Unpin',
     'journal.pinTitle': 'Pin this entry',
@@ -1154,6 +1155,7 @@ const UI_I18N = {
     'journal.emptyEntries': '这本第一人称日记还是空白的。可以在对话里说「写进你的日记」，或点右上角「+ 写一条日记」。',
     'journal.emptyFiltered': '当前筛选条件下没有匹配的日记条目。',
     'journal.editTitle': '编辑日记 · {id}',
+    'journal.finishEdit': '请先保存或取消正在编辑的日记，再改动其他条目。',
     'journal.pinShort': '置顶',
     'journal.unpin': '取消置顶',
     'journal.pinTitle': '置顶该条目',
@@ -1711,6 +1713,7 @@ const UI_I18N = {
     'journal.emptyEntries': '一人称日記はまだ空です。チャットで「日記に書いて」と頼むか、右上の「+ 日記を書く」から追加できます。',
     'journal.emptyFiltered': '現在の絞り込み条件に一致する日記はありません。',
     'journal.editTitle': '日記を編集 · {id}',
+    'journal.finishEdit': '別の日記を変更する前に、編集中の日記を保存するか、編集をキャンセルしてください。',
     'journal.pinShort': 'ピン留め',
     'journal.unpin': '解除',
     'journal.pinTitle': 'この日記をピン留め',
@@ -2092,7 +2095,7 @@ const state = {
     adding: false,
     composerId: '',
     composerSeq: 0,
-    editingId: '',
+    renderedEntries: [],
     editDraft: null,
     confirmDeleteId: '',
     loading: false,
@@ -2272,7 +2275,7 @@ function hasJournalComposerDraft() {
 function hasActiveJournalEdit() {
   const j = state.journal;
   if (!j) return false;
-  return Boolean(j.editingId || j.sharedDirty || j.coreDirty || hasJournalComposerDraft());
+  return Boolean(j.editDraft || j.sharedDirty || j.coreDirty || hasJournalComposerDraft());
 }
 
 function hasUnsavedDrafts() {
@@ -5455,14 +5458,6 @@ function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit =
       j.coreDraft = res.bundle.core?.content || '';
       j.coreDirty = false;
     }
-    if (j.editingId) {
-      const stillExists =
-        Array.isArray(res.bundle.journal) && res.bundle.journal.some((e) => e.id === j.editingId);
-      if (!stillExists) {
-        j.editingId = '';
-        j.editDraft = null;
-      }
-    }
   }
   if (typeof res.pendingReflection === 'boolean') {
     j.pendingReflection = res.pendingReflection;
@@ -5754,7 +5749,7 @@ function setJournalTarget(target, manual) {
   j.coreDraft = '';
   j.sharedDirty = false;
   j.coreDirty = false;
-  j.editingId = '';
+  j.renderedEntries = [];
   j.editDraft = null;
   j.confirmDeleteId = '';
   j.tagFilter = 'all';
@@ -5790,27 +5785,35 @@ function selectJournalUser(nextUserId) {
 }
 
 function syncInlineJournalDraftFromDom(cardEl) {
-  const j = state.journal;
-  if (!j.editingId) return;
+  const draft = state.journal.editDraft;
+  if (!draft) return;
   const targetCard =
     cardEl ||
     $('journal-entry-list')?.querySelector?.('[data-edit-content]')?.closest?.('.journal-card') ||
     null;
   if (!targetCard) return;
-  if (targetCard.dataset?.journalCard && targetCard.dataset.journalCard !== j.editingId) return;
+  if (targetCard.dataset?.journalCard && targetCard.dataset.journalCard !== draft.id) return;
   const contentEl = targetCard.querySelector('[data-edit-content]');
   const dateEl = targetCard.querySelector('[data-edit-date]');
   const tagsEl = targetCard.querySelector('[data-edit-tags]');
   const pinnedEl = targetCard.querySelector('[data-edit-pinned]');
   if (!contentEl) return;
-  j.editDraft = {
-    id: j.editingId,
-    content: contentEl.value,
-    date: dateEl ? dateEl.value : todayIsoDate(),
-    tagsText: tagsEl ? tagsEl.value : '',
-    pinned: Boolean(pinnedEl?.checked),
-    dirty: true,
-  };
+  draft.content = contentEl.value;
+  if (dateEl) draft.date = dateEl.value;
+  if (tagsEl) draft.tagsText = tagsEl.value;
+  if (pinnedEl) draft.pinned = pinnedEl.checked;
+}
+
+function canLeaveJournalEdit() {
+  const draft = state.journal.editDraft;
+  if (!draft) return true;
+  syncInlineJournalDraftFromDom();
+  const { source } = draft;
+  if (!draft.saving && draft.content === source.content && draft.date === source.date &&
+      draft.tagsText === source.tags.join(', ') && draft.pinned === source.pinned) return true;
+  showToast(uiT('journal.finishEdit'), true);
+  $('journal-entry-list')?.querySelector?.('[data-edit-content]')?.focus?.();
+  return false;
 }
 
 function renderJournalEntries({ preserveInlineEdit = true } = {}) {
@@ -5864,15 +5867,21 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
 
   const listEl = $('journal-entry-list');
   if (!listEl) return;
-  if (preserveInlineEdit && j.editingId) {
+  if (preserveInlineEdit && j.editDraft) {
     const activeEditCard = listEl.querySelector?.('[data-edit-content]')?.closest?.('.journal-card');
     const mountedId = activeEditCard?.dataset?.journalCard || '';
-    if (activeEditCard && mountedId === j.editingId) {
+    if (activeEditCard && mountedId === j.editDraft.id) {
       syncInlineJournalDraftFromDom(activeEditCard);
       return;
     }
   }
 
+  // Keep an active editor visible even if another filter or an external
+  // deletion has removed its source from the list of saved entries.
+  if (j.editDraft && !filtered.some(entry => entry.id === j.editDraft.id)) {
+    filtered.unshift(j.editDraft.source);
+  }
+  j.renderedEntries = filtered;
   if (filtered.length === 0) {
     if (entries.length === 0 && (j.showAddForm || hasJournalComposerDraft())) {
       listEl.innerHTML = j.showAddForm ? '' : `<p class="section-hint">${escapeHtml(uiT('journal.draftHint'))}</p>`;
@@ -5896,7 +5905,7 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   listEl.innerHTML = filtered
     .map((entry) => {
       const safeId = escapeHtml(entry.id);
-      const isEditing = j.editingId === entry.id;
+      const isEditing = j.editDraft?.id === entry.id;
       const isConfirmDel = j.confirmDeleteId === entry.id;
       const tagsHtml = Array.isArray(entry.tags) && entry.tags.length > 0
         ? `<div class="journal-tags-row">${entry.tags
@@ -5905,17 +5914,13 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
         : '';
 
       if (isEditing) {
-        const draft = j.editDraft && j.editDraft.id === entry.id ? j.editDraft : null;
-        const editContent = draft ? draft.content : entry.content;
-        const editDate = draft ? draft.date : entry.date || todayIsoDate();
-        const tagsStr = draft ? draft.tagsText : Array.isArray(entry.tags) ? entry.tags.join(', ') : '';
-        const editPinned = draft ? Boolean(draft.pinned) : Boolean(entry.pinned);
+        const { content: editContent, date: editDate, tagsText: tagsStr, pinned: editPinned } = j.editDraft;
         return `
           <article class="journal-card ${editPinned ? 'is-pinned' : ''}" data-journal-card="${safeId}">
             <div class="editor-mini-bar">
               <span class="mini-label">${escapeHtml(uiT('journal.editTitle', { id: entry.id }))}</span>
             </div>
-            <textarea class="md-textarea md-textarea-sm" data-edit-content="${safeId}" rows="4">${escapeHtml(editContent)}</textarea>
+            <textarea class="md-textarea md-textarea-sm" data-edit-content="${safeId}" aria-label="${escapeHtml(uiT('journal.editTitle', { id: entry.id }))}" rows="4">${escapeHtml(editContent)}</textarea>
             <div class="journal-meta-grid">
               <label class="form-field">
                 <span class="field-label">${escapeHtml(uiT('journal.dateLabel'))}</span>
@@ -7218,8 +7223,8 @@ async function handleAddJournalEntry() {
 
 async function saveInlineJournalEdit(id, cardEl = null) {
   const j = state.journal;
-  const targetId = id || j.editingId;
-  if (!targetId || !j.characterId || !j.userId) return false;
+  const draft = j.editDraft;
+  if (!draft || draft.saving || draft.id !== id || !j.characterId || !j.userId) return false;
   const card =
     cardEl ||
     $('journal-entry-list')?.querySelector?.('[data-edit-content]')?.closest?.('.journal-card') ||
@@ -7227,17 +7232,15 @@ async function saveInlineJournalEdit(id, cardEl = null) {
   if (card) {
     syncInlineJournalDraftFromDom(card);
   }
-  const draft = j.editDraft && j.editDraft.id === targetId ? j.editDraft : null;
-  const content = (card?.querySelector('[data-edit-content]')?.value ?? draft?.content ?? '').trim();
-  const date = card?.querySelector('[data-edit-date]')?.value || draft?.date || todayIsoDate();
-  const tags = parseTagsCsv(card?.querySelector('[data-edit-tags]')?.value ?? draft?.tagsText ?? '');
-  const pinned = card?.querySelector('[data-edit-pinned]')
-    ? Boolean(card.querySelector('[data-edit-pinned]').checked)
-    : Boolean(draft?.pinned);
+  const content = draft.content.trim();
+  const date = draft.date || todayIsoDate();
+  const tags = parseTagsCsv(draft.tagsText);
+  const pinned = draft.pinned;
   if (!content) {
     showToast(uiT('toast.journalEmptyEdit'), true);
     return false;
   }
+  draft.saving = true;
   try {
     const res = await postApi('/api/memory/save', {
       target: 'journal_update',
@@ -7245,25 +7248,26 @@ async function saveInlineJournalEdit(id, cardEl = null) {
       workspacePath: state.workspacePath,
       characterId: j.characterId,
       userId: j.userId,
-      id: targetId,
+      id,
       patch: { content, date, tags, pinned },
     });
     if (!sameMemoryTarget(j, res.bundle)) return false;
     syncInlineJournalDraftFromDom();
-    const latest = j.editDraft;
-    if (j.editingId === targetId && (!latest ||
-        (latest.content.trim() === content && latest.date === date && latest.pinned === pinned &&
-         JSON.stringify(parseTagsCsv(latest.tagsText)) === JSON.stringify(tags)))) {
-      j.editingId = '';
+    if (j.editDraft === draft && draft.content.trim() === content && draft.date === date && draft.pinned === pinned &&
+        JSON.stringify(parseTagsCsv(draft.tagsText)) === JSON.stringify(tags)) {
       j.editDraft = null;
+    } else if (res.entry) {
+      draft.source = res.entry;
     }
-    applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
+    applyMemoryResponse(res, { preserveDrafts: true });
     showToast(uiT('toast.journalUpdated'));
     maybeFlushPendingHotReload();
     return true;
   } catch (err) {
     showToast(err.message, true);
     return false;
+  } finally {
+    draft.saving = false;
   }
 }
 
@@ -7914,7 +7918,7 @@ function bindEvents() {
         } else if (state.journal.subview === 'core') {
           if (state.journal.coreDirty) void handleSaveCoreMemory();
         } else if (state.journal.subview === 'journal') {
-          if (state.journal.editingId) void saveInlineJournalEdit(state.journal.editingId);
+          if (state.journal.editDraft) void saveInlineJournalEdit(state.journal.editDraft.id);
           else if (state.journal.showAddForm) void handleAddJournalEntry();
         }
       }
@@ -8035,7 +8039,7 @@ function bindEvents() {
 
   const handleJournalInlineDraftInput = (e) => {
     const card = e.target?.closest?.('.journal-card');
-    if (card && state.journal.editingId) {
+    if (card && state.journal.editDraft) {
       syncInlineJournalDraftFromDom(card);
     }
   };
@@ -8070,8 +8074,10 @@ function bindEvents() {
 
     const editBtn = e.target?.closest?.('[data-journal-edit]');
     if (editBtn) {
-      j.editingId = editBtn.dataset.journalEdit;
-      j.editDraft = null;
+      const source = j.renderedEntries.find(entry => entry.id === editBtn.dataset.journalEdit);
+      if (!source || !canLeaveJournalEdit()) return;
+      j.editDraft = { source, id: source.id, content: source.content, date: source.date,
+        tagsText: source.tags.join(', '), pinned: source.pinned };
       j.confirmDeleteId = '';
       renderJournalEntries({ preserveInlineEdit: false });
       $('journal-entry-list')?.querySelector?.('[data-edit-content]')?.focus?.();
@@ -8080,7 +8086,7 @@ function bindEvents() {
 
     const cancelEditBtn = e.target?.closest?.('[data-journal-edit-cancel]');
     if (cancelEditBtn) {
-      j.editingId = '';
+      if (j.editDraft?.saving) return;
       j.editDraft = null;
       renderJournalEntries({ preserveInlineEdit: false });
       maybeFlushPendingHotReload();
@@ -8097,9 +8103,9 @@ function bindEvents() {
 
     const delBtn = e.target?.closest?.('[data-journal-del]');
     if (delBtn) {
+      if (!canLeaveJournalEdit()) return;
       const targetId = delBtn.dataset.journalDel;
       j.confirmDeleteId = j.confirmDeleteId === targetId ? '' : targetId;
-      j.editingId = '';
       j.editDraft = null;
       renderJournalEntries({ preserveInlineEdit: false });
       return;
