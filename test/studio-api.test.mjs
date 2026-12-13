@@ -5551,6 +5551,52 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     }
   });
 
+  it('keeps the latest Market language when an earlier preview arrives last and offers a retry on failure', async (t) => {
+    const dataDir = makeTempDir();
+    const token = 'market-detail-tok';
+    const studio = createStudioServer({ dataDir, token, marketFetchImpl: buildV1MarketFetchImpl() });
+    let release, first = true, fail = false;
+    const h = createV1FrontendHarness(studio, {
+      token,
+      onBeforeFetch: async (route) => {
+        if (route !== '/api/market/card-detail') return;
+        if (first) {
+          first = false;
+          await new Promise((resolve) => { release = resolve; });
+        } else if (fail) {
+          throw new Error('Preview unavailable');
+        }
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    const content = () => h.elements.get('market-detail-content').innerHTML;
+    const actions = () => h.elements.get('market-detail-actions').innerHTML;
+    const switchLang = detailLang => h.clickDelegated('market-detail-content', '[data-detail-lang]', { detailLang });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('market');
+    await waitFor(() => /Studio Partner/.test(h.elements.get('market-card-list').innerHTML));
+    h.clickDelegated('market-card-list', '[data-market-open]', { marketOpen: 'characters/studio-partner', marketLang: 'en' });
+    await waitFor(() => Boolean(release));
+    switchLang('ja');
+    await waitFor(() => /スタジオパートナー/.test(content()) && !actions().includes('disabled'));
+    release();
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/market/card-detail' && c.body.lang === 'en'));
+    assert.match(content(), /スタジオパートナー/);
+    assert.doesNotMatch(content(), /working calmly alongside/);
+
+    fail = true;
+    switchLang('en');
+    await waitFor(() => /Preview unavailable/.test(content()));
+    assert.doesNotMatch(actions(), /data-market-adopt/);
+    assert.match(actions(), /data-market-retry-detail/);
+    fail = false;
+    h.clickDelegated('market-detail-actions', '[data-market-retry-detail]');
+    await waitFor(() => /working calmly alongside/.test(content()));
+    h.clickDelegated('market-detail-actions', '[data-market-adopt]', { marketAdopt: 'library' });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/market/adopt'));
+    assert.equal(h.apiCalls.find(c => c.route === '/api/market/adopt').body.lang, 'en');
+  });
+
   it('renders Soul Market catalog, toggles All Languages fallback, opens Card Detail, and resolves adopt conflicts', async () => {
     const dataDir = makeTempDir();
     const studio = createStudioServer({

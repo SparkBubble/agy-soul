@@ -2003,6 +2003,7 @@ const state = {
     view: 'browse', // 'browse' | 'detail'
     detailKey: '',
     detailLang: '',
+    detailRequest: 0,
     detailLoading: false,
     detailData: null,
     detailError: '',
@@ -4746,7 +4747,14 @@ function renderMarketDetailView() {
   const detail = m.detailData;
   const card = detail?.card || catalogCard;
 
+  if (m.detailError) {
+    if (badgesEl) badgesEl.innerHTML = '';
+    contentEl.innerHTML = `<div class="market-empty-card" role="alert">${escapeHtml(m.detailError)}</div>`;
+    actionsEl.innerHTML = `<button type="button" class="btn-primary btn-sm" data-market-retry-detail>${escapeHtml(uiT('common.retry'))}</button>`;
+    return;
+  }
   if (!card) {
+    if (badgesEl) badgesEl.innerHTML = '';
     contentEl.innerHTML = `<div class="market-empty-card">${escapeHtml(uiT('market.detailLoading'))}</div>`;
     actionsEl.innerHTML = '';
     return;
@@ -4812,15 +4820,13 @@ function renderMarketDetailView() {
   const langTabsHtml = languages
     .map(
       (l) =>
-        `<button type="button" class="cat-pill ${l === activeLang ? 'is-active' : ''}" data-detail-lang="${escapeHtml(l)}">${escapeHtml(formatLangDisplayName(l))}</button>`,
+        `<button type="button" class="cat-pill ${l === activeLang ? 'is-active' : ''}" aria-pressed="${l === activeLang}" data-detail-lang="${escapeHtml(l)}">${escapeHtml(formatLangDisplayName(l))}</button>`,
     )
     .join('');
 
   const promptContent = m.detailLoading
     ? uiT('market.detailLoading')
-    : m.detailError
-      ? m.detailError
-      : detail?.rawMarkdown || detail?.parsed?.body || '';
+    : detail?.rawMarkdown || detail?.parsed?.body || '';
 
   contentEl.innerHTML = `
     <div class="market-detail-hero">
@@ -4840,7 +4846,7 @@ function renderMarketDetailView() {
       ${creditParts.length > 0 ? `<div class="market-detail-credits">${creditParts.join('')}</div>` : ''}
     </div>
 
-    <div class="market-detail-lang-bar" role="tablist">
+    <div class="market-detail-lang-bar" role="group">
       ${langTabsHtml}
     </div>
 
@@ -4848,15 +4854,15 @@ function renderMarketDetailView() {
       <div class="editor-mini-bar">
         <span class="preview-label">${escapeHtml(uiT('market.promptPreview'))}</span>
         <div class="market-prompt-actions">
-          <button type="button" class="btn-subtle btn-xs" id="btn-market-copy-prompt">${escapeHtml(uiT('common.copy'))}</button>
+          <button type="button" class="btn-subtle btn-xs" id="btn-market-copy-prompt" ${m.detailLoading ? 'disabled' : ''}>${escapeHtml(uiT('common.copy'))}</button>
           <a class="btn-subtle btn-xs" href="${escapeHtml(discussionUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(uiT('market.upvoteDiscuss'))}</a>
         </div>
       </div>
-      <pre class="preview-pre">${escapeHtml(promptContent)}</pre>
+      <pre class="preview-pre" tabindex="0">${escapeHtml(promptContent)}</pre>
     </div>
   `;
 
-  // Sticky bottom actions
+  // Actions sit outside the scrollable preview.
   const busy = m.adopting || m.detailLoading;
   const canCleanUpdate = Boolean(adoption.adopted && adoption.hasUpdate && !adoption.locallyModified);
   if (canCleanUpdate) {
@@ -4882,6 +4888,8 @@ function renderMarketDetailView() {
 
 async function openMarketDetail(key, preferredLang = '') {
   const m = state.market;
+  const request = ++m.detailRequest;
+  const changedCard = m.detailKey !== key;
   m.view = 'detail';
   m.detailKey = key;
   m.detailLang = preferredLang || getUiLang();
@@ -4889,8 +4897,12 @@ async function openMarketDetail(key, preferredLang = '') {
   m.detailError = '';
   m.detailLoading = true;
   renderMarketDetailView();
-  const scrollEl = $('studio-scroll');
-  if (scrollEl) scrollEl.scrollTop = 0;
+  if (changedCard) {
+    const scrollEl = $('studio-scroll');
+    const contentEl = $('market-detail-content');
+    if (scrollEl) scrollEl.scrollTop = 0;
+    if (contentEl) contentEl.scrollTop = 0;
+  }
 
   try {
     const res = await postApi(
@@ -4898,7 +4910,7 @@ async function openMarketDetail(key, preferredLang = '') {
       { key, lang: m.detailLang },
       { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
     );
-    if (m.detailKey !== key) return;
+    if (m.detailRequest !== request) return;
     if (res.ok === false) {
       m.detailError = res.error || uiT('error.requestFailed', { status: 500 });
     } else {
@@ -4906,10 +4918,10 @@ async function openMarketDetail(key, preferredLang = '') {
       if (res.lang) m.detailLang = res.lang;
     }
   } catch (err) {
-    if (m.detailKey !== key) return;
+    if (m.detailRequest !== request) return;
     m.detailError = err?.message || uiT('error.requestFailed', { status: 500 });
   } finally {
-    if (m.detailKey === key) {
+    if (m.detailRequest === request) {
       m.detailLoading = false;
       renderMarketDetailView();
     }
@@ -4949,6 +4961,7 @@ function closeConflictModal() {
 async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy = '', copyId = '' }) {
   const m = state.market;
   if (m.adopting) return;
+  const request = m.detailRequest;
   m.adopting = true;
   renderMarketDetailView();
   try {
@@ -5003,7 +5016,7 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
 
     // Refresh catalog adoption state and detail view
     void fetchMarketCatalog({ forceRefresh: false, silent: true }).then(() => {
-      if (state.market.view === 'detail' && state.market.detailKey === key) {
+      if (m.view === 'detail' && m.detailKey === key && m.detailRequest === request) {
         void openMarketDetail(key, lang);
       }
     });
@@ -7546,6 +7559,7 @@ function bindEvents() {
   });
 
   $('btn-market-detail-back')?.addEventListener('click', () => {
+    state.market.detailRequest++;
     state.market.view = 'browse';
     state.market.detailKey = '';
     renderMarketBrowse();
@@ -7569,6 +7583,12 @@ function bindEvents() {
   });
 
   $('market-detail-actions')?.addEventListener('click', (e) => {
+    const m = state.market;
+    if (m.detailError && e.target?.closest?.('[data-market-retry-detail]')) {
+      void openMarketDetail(m.detailKey, m.detailLang);
+      return;
+    }
+    if (!m.detailData || m.detailLoading) return;
     const btn = e.target?.closest?.('[data-market-adopt]');
     if (!btn || btn.disabled) return;
     const mode = btn.dataset.marketAdopt;
