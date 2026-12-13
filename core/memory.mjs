@@ -731,26 +731,30 @@ function getFileMtimeMs(filePath) {
   }
 }
 
-function getLatestMemoryMtimeMs({ characterId = null, userId = null } = {}, opts = {}) {
-  const validCharId = isValidId(characterId) ? characterId : null;
-  const validUserId = isValidId(userId) ? userId : null;
-  let latestMs = Number.NaN;
+function memoryFiles({ characterId, userId }, opts) {
+  if (!isValidId(userId)) return [];
+  const files = [resolveSharedFilePath(userId, opts)];
+  if (isValidId(characterId)) {
+    files.push(resolvePairCoreFilePath(characterId, userId, opts), resolvePairJournalFilePath(characterId, userId, opts));
+  }
+  return files;
+}
 
-  const consider = (ms) => {
-    if (Number.isFinite(ms) && (!Number.isFinite(latestMs) || ms > latestMs)) {
-      latestMs = ms;
+// Sidecar polling only. Do not include file times in the prompt or its configuration hash.
+export function getMemoryFileFingerprint(target, opts = {}) {
+  return memoryFiles(target, opts).map((file) => {
+    try {
+      const st = fs.statSync(file, { throwIfNoEntry: false });
+      return st?.isFile() ? [st.mtimeMs, st.size, st.ino].join(':') : '-';
+    } catch {
+      return '-';
     }
-  };
+  }).join('|');
+}
 
-  if (validUserId) {
-    consider(getFileMtimeMs(resolveSharedFilePath(validUserId, opts)));
-  }
-  if (validCharId && validUserId) {
-    consider(getFileMtimeMs(resolvePairCoreFilePath(validCharId, validUserId, opts)));
-    consider(getFileMtimeMs(resolvePairJournalFilePath(validCharId, validUserId, opts)));
-  }
-
-  return latestMs;
+function getLatestMemoryMtimeMs(target, opts) {
+  const times = memoryFiles(target, opts).map(getFileMtimeMs).filter(Number.isFinite);
+  return times.length ? Math.max(...times) : Number.NaN;
 }
 
 /**

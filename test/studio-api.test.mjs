@@ -9,6 +9,7 @@ import { afterEach, describe, it } from 'node:test';
 import vm from 'node:vm';
 
 import { readHostEnvCache } from '../core/host-compat.mjs';
+import { addJournalEntry } from '../core/memory.mjs';
 import { getPaths } from '../core/paths.mjs';
 import { backupCard, readBindings, saveCard, writeRuntime } from '../core/store.mjs';
 import { createUpdater } from '../core/updater.mjs';
@@ -1348,6 +1349,17 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       body: { conversationId: convId },
     });
     assert.equal(getBefore.json.pendingReflection, true);
+
+    // Manually browsing and saving another pair must not clear this chat's reminder.
+    const other = await studio.inject({
+      method: 'POST',
+      url: '/api/memory/save',
+      headers,
+      body: { target: 'journal_add', conversationId: convId, characterId: 'other', userId: 'example-user', content: 'Unrelated note' },
+    });
+    assert.equal(other.status, 200);
+    assert.equal(other.json.pendingReflection, true);
+    assert.ok(!readBindings({ dataDir }).conversations[convId].reflectionAckAt);
 
     // Dismiss via ack_reflection
     const ackRes = await studio.inject({
@@ -5834,6 +5846,52 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.match(clone().rawMarkdown, /credit: "Original writer"/);
   });
 
+  it('submits one journal entry and keeps edits made to the form while the save was pending', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'adding-tok';
+    const studio = createStudioServer({ dataDir, token });
+    await studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': token },
+      body: { scope: 'global', patch: { characterId: 'example-character', userId: 'example-user' } },
+    });
+    let release;
+    let writes = 0;
+    const h = createV1FrontendHarness(studio, {
+      token,
+      onBeforeFetch: async (route, body) => {
+        if (route === '/api/memory/save' && body.target === 'journal_add' && ++writes === 1) {
+          await new Promise((resolve) => { release = resolve; });
+        }
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/memory/get'));
+    click('btn-journal-new-toggle');
+    el('journal-add-content').value = 'A saved note';
+    click('btn-journal-add-save');
+    await waitFor(() => Boolean(release));
+    click('btn-journal-add-save');
+    el('journal-add-tags').value = 'still editing';
+    release();
+    await waitFor(() => h.apiCalls.some(c => c.body.target === 'journal_add'));
+    assert.equal(writes, 1);
+    assert.equal(el('btn-journal-add-save').disabled, false);
+    assert.equal(el('journal-add-tags').value, 'still editing');
+    assert.equal(el('journal-add-form').hidden, false);
+    assert.match(el('journal-entry-list').innerHTML, /A saved note/);
+    click('btn-journal-add-save');
+    await waitFor(() => h.apiCalls.some(c => c.body.target === 'journal_update'));
+    const updated = h.apiCalls.find(c => c.body.target === 'journal_update').json;
+    assert.equal(updated.bundle.journal.length, 1);
+    assert.deepEqual(updated.bundle.journal[0].tags, ['still editing']);
+    assert.equal(el('journal-add-form').hidden, true);
+  });
+
   it('opens Card Focus Editor Backup History modal (/api/cards/backups + restore) and Export/Share bundle modal', async () => {
     const dataDir = makeTempDir();
     saveCard(
@@ -6836,6 +6894,167 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
       assert.equal(hDiscard.reloadCalls, 1);
     } finally {
       hDiscard.cleanup();
+    }
+  });
+
+  it('protects separate shared and core drafts, including typing while a save is pending', async () => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({ dataDir, token: 'reload-tok' });
+    await studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': 'reload-tok' },
+      body: { scope: 'global', patch: { characterId: 'example-character', userId: 'example-user' } },
+    });
+    let release;
+    const h = createReloadFrontendHarness(studio, {
+      fetchOverride: async (route, body) => {
+        if (route === '/api/memory/save' && body.target === 'core') {
+          await new Promise(resolve => { release = resolve; });
+        }
+      },
+    });
+    try {
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+      h.clickTab('journal');
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/memory/get'));
+      const core = h.elements.get('mem-core-input');
+      const shared = h.elements.get('mem-shared-input');
+      const input = (el, value) => {
+        el.value = value;
+        el.dispatchEvent({ type: 'input', target: el });
+      };
+      input(core, 'Core draft');
+      input(shared, 'Shared draft');
+      h.elements.get('btn-mem-shared-save').dispatchEvent({ type: 'click' });
+      await waitFor(() => h.apiCalls.some(c => c.body.target === 'shared'));
+      assert.equal(core.value, 'Core draft');
+      h.elements.get('btn-mem-core-save').dispatchEvent({ type: 'click' });
+      await waitFor(() => release);
+      input(core, 'Still typing');
+      release();
+      await waitFor(() => h.apiCalls.some(c => c.body.target === 'core'));
+      assert.equal(core.value, 'Still typing');
+      assert.equal(shared.value, 'Shared draft');
+      assert.match(h.elements.get('mem-core-status').textContent, /unsaved/i);
+    } finally {
+      release?.();
+      h.cleanup();
+    }
+  });
+
+  it('refreshes journal entries written outside the pane without replacing an open memory draft', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({ dataDir, token: 'reload-tok' });
+    const pair = { characterId: 'example-character', userId: 'example-user' };
+    await studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': 'reload-tok' },
+      body: { scope: 'global', patch: pair },
+    });
+    const h = createReloadFrontendHarness(studio);
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/memory/get'));
+    const core = h.elements.get('mem-core-input');
+    core.value = 'Work in progress';
+    core.dispatchEvent({ type: 'input', target: core });
+    addJournalEntry(pair.characterId, pair.userId, { content: 'From the memory CLI' }, { dataDir });
+    h.triggerWindowEvent('focus');
+    await waitFor(() => h.elements.get('journal-entry-list').innerHTML.includes('From the memory CLI'), 1200);
+    assert.equal(core.value, 'Work in progress');
+    const reads = () => h.apiCalls.filter(c => c.route === '/api/memory/get').length;
+    const settled = reads();
+    const polls = () => h.apiCalls.filter(c => c.route === '/api/sync/status').length;
+    const initial = polls();
+    h.triggerWindowEvent('focus');
+    await waitFor(() => polls() > initial);
+    assert.equal(reads(), settled, 'unchanged files need no additional bundle read');
+  });
+
+  it('keeps notes and journal drafts with their original pair across a Pill switch and confirms manual discard', async () => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    saveCard('character', { id: 'second', meta: { name: 'Second' }, body: 'Second' }, { dataDir });
+    const studio = createStudioServer({ dataDir, token: 'reload-tok' });
+    const bind = characterId => studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': 'reload-tok' },
+      body: { scope: 'conversation', conversationId: 'conv-reload', patch: { characterId, userId: 'example-user' } },
+    });
+    await bind('example-character');
+    const h = createReloadFrontendHarness(studio);
+    const get = id => h.elements.get(id);
+    const click = id => get(id).dispatchEvent({ type: 'click' });
+    try {
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+      const notes = get('pair-body-input');
+      notes.value = 'Keep with first character';
+      notes.dispatchEvent({ type: 'input', target: notes });
+      h.clickTab('journal');
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/memory/get'));
+      click('btn-journal-new-toggle');
+      get('journal-add-content').value = 'Original journal entry';
+      await bind('second');
+      h.triggerWindowEvent('focus');
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' && c.json?.resolved?.characterId === 'second'));
+      assert.equal(notes.value, 'Keep with first character');
+      assert.equal(get('mem-select-char').value, 'example-character');
+      assert.equal(get('btn-mem-follow-active').hidden, false);
+      click('btn-mem-follow-active');
+      assert.equal(get('journal-switch-confirm').hidden, false);
+      click('btn-journal-switch-cancel');
+      assert.equal(get('journal-add-content').value, 'Original journal entry');
+      click('btn-journal-add-save');
+      await waitFor(() => h.apiCalls.some(c => c.body.target === 'journal_add'));
+      assert.equal(h.apiCalls.find(c => c.body.target === 'journal_add').body.characterId, 'example-character');
+      click('btn-save-pair');
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/pair/save'));
+      assert.equal(h.apiCalls.find(c => c.route === '/api/pair/save').body.characterId, 'example-character');
+      await waitFor(() => notes.value === '');
+      click('btn-journal-new-toggle');
+      get('journal-add-content').value = 'Do not carry into another journal';
+      click('btn-mem-follow-active');
+      click('btn-journal-switch-discard');
+      await waitFor(() => get('mem-select-char').value === 'second');
+      assert.equal(get('journal-add-content').value, '');
+      assert.equal(get('journal-add-form').hidden, true);
+      assert.doesNotMatch(get('journal-entry-list').innerHTML, /Original journal entry/);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('defers an in-panel update reconnect until the user saves their draft', async () => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({
+      dataDir, token: 'reload-tok', serverBuildId: 'old',
+      updater: { getCachedStatus: () => ({
+        currentVersion: '1.0.0', latestVersion: '1.0.1', updateAvailable: true, canAutoUpdate: true,
+      }) },
+    });
+    const h = createReloadFrontendHarness(studio, {
+      fetchOverride: async (route) => {
+        if (route === '/api/update/apply') return { ok: true, json: async () => ({ ok: true, willRestart: true }) };
+        if (route === '/api/sync/status') return { ok: true, json: async () => ({ ok: true, serverBuildId: 'new' }) };
+      },
+    });
+    try {
+      await waitFor(() => h.elements.get('update-banner').hidden === false);
+      h.clickTab('library');
+      h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-character' });
+      const body = h.elements.get('field-card-body');
+      body.value = 'Saved after update';
+      body.dispatchEvent({ type: 'input', target: body });
+      h.elements.get('btn-banner-apply-update').dispatchEvent({ type: 'click' });
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/sync/status'));
+      assert.equal(h.reloadCalls, 0);
+      assert.match(h.elements.get('studio-toast').textContent, /updated in the background/i);
+      h.elements.get('btn-save-card').dispatchEvent({ type: 'click' });
+      await waitFor(() => h.reloadCalls === 1);
+      assert.equal(h.apiCalls.find(c => c.route === '/api/cards/save').body.body, 'Saved after update');
+    } finally {
+      h.cleanup();
     }
   });
 

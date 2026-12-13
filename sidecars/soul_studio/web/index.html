@@ -441,6 +441,9 @@
                   ></textarea>
                   <div class="editor-footer">
                     <span class="status-text" id="pair-save-status"></span>
+                    <button type="button" class="btn-ghost btn-xs" id="btn-discard-pair" data-i18n="editor.discardChanges" hidden>
+                      Discard
+                    </button>
                     <button type="button" class="btn-primary btn-sm" id="btn-save-pair" data-i18n="pair.saveBtn">
                       Save Relationship Notes
                     </button>
@@ -978,6 +981,16 @@
             </div>
 
             <div class="mem-stats-line" id="mem-stats-line" data-i18n="journal.loadingStats">Loading soul memory…</div>
+          </div>
+
+          <div class="inline-confirm is-warn" id="journal-switch-confirm" role="alert" hidden>
+            <span class="inline-confirm-text" data-i18n="journal.switchConfirm">
+              Switching will discard unsaved memory edits. Keep editing or discard and switch?
+            </span>
+            <div class="inline-confirm-actions">
+              <button type="button" class="btn-ghost btn-xs" id="btn-journal-switch-cancel" data-i18n="common.cancel">Cancel</button>
+              <button type="button" class="btn-danger btn-xs" id="btn-journal-switch-discard" data-i18n="editor.discardChanges">Discard</button>
+            </div>
           </div>
 
           <!-- Editorial Underlined Sub-Nav + Right Contextual Action -->

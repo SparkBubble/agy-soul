@@ -387,6 +387,7 @@ const UI_I18N = {
     'pair.placeholder': 'Free-form Markdown: e.g., mutual nicknames, projects built together, unique dynamics…',
     'pair.saveBtn': 'Save Relationship Notes',
     'pair.statusUnsaved': 'Unsaved changes',
+    'pair.previousDraft': 'These notes belong to {pair}. Save or discard them to show the active pair.',
     'pair.statusSaved': 'Saved',
     'pair.statusNotCreated': 'No relationship notes yet',
 
@@ -540,6 +541,7 @@ const UI_I18N = {
     'journal.dismissReflectionBtn': 'Later',
     'journal.contextTitle': 'Journal Perspective',
     'journal.followActive': 'Follow Active Chat',
+    'journal.switchConfirm': 'Switching will discard unsaved memory edits. Keep editing or discard and switch?',
     'journal.selectCharAria': 'Select Character Card',
     'journal.selectUserAria': 'Select User Card',
     'journal.noCharOption': '(No character selected)',
@@ -918,6 +920,7 @@ const UI_I18N = {
     'pair.placeholder': '纯自由 Markdown：例如彼此的专属称呼、一起做过的项目、独特相处约定……',
     'pair.saveBtn': '保存关系备注',
     'pair.statusUnsaved': '有未保存更改',
+    'pair.previousDraft': '这份备注属于 {pair}。保存或放弃后将显示当前组合。',
     'pair.statusSaved': '已保存',
     'pair.statusNotCreated': '尚未创建关系备注',
 
@@ -1071,6 +1074,7 @@ const UI_I18N = {
     'journal.dismissReflectionBtn': '稍后再说',
     'journal.contextTitle': '手账视角',
     'journal.followActive': '跟随当前对话',
+    'journal.switchConfirm': '切换会丢弃尚未保存的记忆草稿。要放弃改动并切换吗？',
     'journal.selectCharAria': '选择模型人格卡',
     'journal.selectUserAria': '选择用户人格卡',
     'journal.noCharOption': '（未选角色）',
@@ -1448,6 +1452,7 @@ const UI_I18N = {
     'pair.placeholder': '自由記述 Markdown：お互いのあだ名、一緒に作ったプロジェクト、独自の約束など…',
     'pair.saveBtn': '関係メモを保存',
     'pair.statusUnsaved': '未保存の変更あり',
+    'pair.previousDraft': 'このメモは {pair} のものです。保存または破棄すると現在のペアが表示されます。',
     'pair.statusSaved': '保存済み',
     'pair.statusNotCreated': '関係メモはまだありません',
 
@@ -1601,6 +1606,7 @@ const UI_I18N = {
     'journal.dismissReflectionBtn': 'あとで',
     'journal.contextTitle': '思い出手帳の視点',
     'journal.followActive': '現在のチャットに追従',
+    'journal.switchConfirm': '切り替えると未保存の記憶の下書きが失われます。変更を破棄して切り替えますか？',
     'journal.selectCharAria': 'キャラクターカードを選択',
     'journal.selectUserAria': 'ユーザーカードを選択',
     'journal.noCharOption': '（キャラクター未選択）',
@@ -1930,7 +1936,7 @@ const state = {
   bootstrap: null,
   pairDraft: '',
   pairDirty: false,
-  pairKey: '',
+  pairTarget: null,
   libKind: 'character',
   libView: 'list', // 'list' | 'editor'
   libSearch: '',
@@ -2003,6 +2009,7 @@ const state = {
   journal: {
     subview: 'journal',
     manualTarget: false,
+    pendingTarget: null,
     characterId: '',
     userId: '',
     bundle: null,
@@ -2013,6 +2020,9 @@ const state = {
     coreDirty: false,
     tagFilter: 'all',
     showAddForm: false,
+    adding: false,
+    composerId: '',
+    composerSeq: 0,
     editingId: '',
     editDraft: null,
     confirmDeleteId: '',
@@ -2188,13 +2198,7 @@ function hasActiveJournalEdit() {
   if (!j) return false;
   if (j.editingId) return true;
   if (j.sharedDirty || j.coreDirty) return true;
-  if (j.showAddForm) {
-    const addEl = $('journal-add-content');
-    if (addEl && typeof addEl.value === 'string' && addEl.value.trim()) {
-      return true;
-    }
-  }
-  return false;
+  return Boolean($('journal-add-content')?.value || $('journal-add-tags')?.value || $('journal-add-pinned')?.checked);
 }
 
 function hasUnsavedDrafts() {
@@ -2279,7 +2283,7 @@ function waitForRestartedSidecarAndReload({
       const nextBuildId = typeof sync?.serverBuildId === 'string' ? sync.serverBuildId.trim() : '';
       if (nextBuildId && nextBuildId !== previousBuildId) {
         stopReconnect();
-        performUiReload();
+        scheduleUiReloadForUpdate();
         return;
       }
     } catch {
@@ -2292,8 +2296,9 @@ function waitForRestartedSidecarAndReload({
     }
     const remaining = deadline - Date.now();
     if (remaining <= 0) {
+      // Resume normal polling. Reloading while the sidecar is down loses the
+      // mounted editor and can strand the panel on a connection error page.
       stopReconnect();
-      performUiReload();
       return;
     }
     state.reconnectTimer = setTimeout(() => {
@@ -2860,33 +2865,20 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
     state.scope = 'conversation';
   }
 
-  // Sync pair draft only when active pair changes or user hasn't edited
-  const nextPairKey =
-    data.resolved?.characterId && data.resolved?.userId
-      ? `${data.resolved.characterId}__${data.resolved.userId}`
-      : '';
-  if (nextPairKey !== state.pairKey || !preservePairDraft || !state.pairDirty) {
-    state.pairKey = nextPairKey;
-    state.pairDraft = data.pair?.body || '';
-    state.pairDirty = false;
-  }
+  // A background conversation or Pill switch must never reassign an open draft.
+  if (!preservePairDraft || !state.pairDirty) resetPairDraft();
 
   // Sync journal target & pendingReflection dot
   const j = state.journal;
-  const prevTargetKey = `${j.characterId}__${j.userId}`;
   j.pendingReflection = Boolean(data.memorySummary?.pendingReflection);
-  if (!j.manualTarget) {
-    j.characterId = data.resolved?.characterId || '';
-    j.userId = data.resolved?.userId || '';
+  if (!j.manualTarget && !sameMemoryTarget(j, data.resolved)) {
+    if (hasActiveJournalEdit()) {
+      j.manualTarget = true;
+    } else {
+      setJournalTarget(data.resolved, false);
+    }
   }
-  const nextTargetKey = `${j.characterId}__${j.userId}`;
-  if (nextTargetKey !== prevTargetKey) {
-    j.editingId = '';
-    j.editDraft = null;
-    j.confirmDeleteId = '';
-  } else if (langChanged) {
-    syncInlineJournalDraftFromDom();
-  }
+  if (langChanged) syncInlineJournalDraftFromDom();
 
   applyStaticI18n();
   renderHeaderAndHero();
@@ -2902,8 +2894,8 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   renderJournalTab({ preserveInlineEdit: !langChanged });
   renderSettingsTab();
 
-  if (state.activeTab === 'journal' && (nextTargetKey !== prevTargetKey || !j.bundle)) {
-    void fetchMemoryBundle({ silent: true, preserveDrafts: nextTargetKey === prevTargetKey });
+  if (state.activeTab === 'journal' && !j.bundle && !j.loading) {
+    void fetchMemoryBundle({ silent: true });
   }
 
   // Populate editor backing state cleanly without forcing away from List View
@@ -3125,9 +3117,13 @@ async function checkConversationSync() {
     return;
   }
   try {
+    const inJournal = state.activeTab === 'journal';
+    const { characterId, userId } = (inJournal ? state.journal : state.bootstrap.resolved) || {};
+    const memoryTarget = { characterId, userId };
     const sync = await postApi('/api/sync/status', {
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
+      memoryTarget,
     });
     const nextBuildId = typeof sync?.serverBuildId === 'string' ? sync.serverBuildId.trim() : '';
     if (nextBuildId && state.initialServerBuildId && nextBuildId !== state.initialServerBuildId) {
@@ -3149,12 +3145,21 @@ async function checkConversationSync() {
         renderUpdateControls();
       }
     }
+    const memoryChanged = typeof sync.memoryFingerprint === 'string' &&
+      sameMemoryTarget(memoryTarget, state.bootstrap.resolved) &&
+      sync.memoryFingerprint !== state.bootstrap.memoryFingerprint;
     if (
+      memoryChanged ||
       (Number.isInteger(sync?.stateRevision) && sync.stateRevision !== state.lastStateRevision) ||
       (typeof sync?.deliveryFingerprint === 'string' &&
         sync.deliveryFingerprint !== state.lastDeliveryFingerprint)
     ) {
       await fetchBootstrap({ silent: true, preservePairDraft: true });
+    }
+    const j = state.journal;
+    if (inJournal && state.activeTab === 'journal' && !j.loading && sameMemoryTarget(memoryTarget, j) &&
+        typeof sync.memoryFingerprint === 'string' && j.fileFingerprint !== sync.memoryFingerprint) {
+      await fetchMemoryBundle({ silent: true });
     }
     if (sync?.hasPendingIntent) {
       await consumePendingIntent();
@@ -3725,6 +3730,18 @@ function renderStageGrid(kind, containerId) {
     .join('');
 }
 
+function sameMemoryTarget(a, b) {
+  return (a?.characterId || '') === (b?.characterId || '') && (a?.userId || '') === (b?.userId || '');
+}
+
+function resetPairDraft() {
+  const data = state.bootstrap;
+  const { characterId, userId } = data?.resolved || {};
+  state.pairTarget = characterId && userId ? { characterId, userId } : null;
+  state.pairDraft = data?.pair?.body || '';
+  state.pairDirty = false;
+}
+
 function renderStageTab() {
   if (!state.bootstrap) return;
 
@@ -3821,19 +3838,23 @@ function renderStageTab() {
 
   // Pair relationship notes section
   const resolved = state.bootstrap.resolved || {};
-  const hasPair = Boolean(resolved.character && resolved.user);
+  const hasPair = Boolean(state.pairTarget);
   const pairEmpty = $('pair-empty-hint');
   const pairActive = $('pair-editor-active');
   if (pairEmpty) pairEmpty.hidden = hasPair;
   if (pairActive) pairActive.hidden = !hasPair;
   if (hasPair) {
-    const label = `${resolved.character.name} × ${resolved.user.name}`;
+    const { characterId, userId } = state.pairTarget;
+    const label = `${getCardName('character', characterId)} × ${getCardName('user', userId)}`;
+    const detached = !sameMemoryTarget(state.pairTarget, resolved);
     const badgeEl = $('pair-summary-badge');
-    if (badgeEl) badgeEl.textContent = state.pairDraft.trim() ? uiT('pair.written') : uiT('pair.blank');
+    if (badgeEl) badgeEl.textContent = state.pairDirty ? uiT('pair.statusUnsaved') : state.pairDraft.trim() ? uiT('pair.written') : uiT('pair.blank');
     const actLabel = $('pair-active-label');
-    if (actLabel) actLabel.textContent = label;
+    if (actLabel) actLabel.textContent = detached ? uiT('pair.previousDraft', { pair: label }) : label;
+    const discardBtn = $('btn-discard-pair');
+    if (discardBtn) discardBtn.hidden = !state.pairDirty;
     const input = $('pair-body-input');
-    if (input && document.activeElement !== input && input.value !== state.pairDraft) {
+    if (input && input.value !== state.pairDraft) {
       input.value = state.pairDraft;
     }
     const saveStatus = $('pair-save-status');
@@ -5204,6 +5225,14 @@ function getCardName(kind, id) {
 function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit = preserveDrafts } = {}) {
   const j = state.journal;
   if (res.bundle) {
+    if (!sameMemoryTarget(j, res.bundle)) return;
+    if (res.target) {
+      // A write has already returned a newer bundle than any read still in flight.
+      j.fetchSeq += 1;
+      j.loading = false;
+    }
+    if (preserveDrafts && !preserveInlineEdit) syncInlineJournalDraftFromDom();
+    j.fileFingerprint = res.memoryFingerprint;
     j.bundle = res.bundle;
     if (!preserveDrafts || !j.sharedDirty) {
       j.sharedDraft = res.bundle.shared?.content || '';
@@ -5462,42 +5491,69 @@ function renderJournalEmptyHero(mode) {
   `;
 }
 
-function selectJournalCharacter(nextCharId, { autoPickUser = false } = {}) {
+function clearJournalComposer() {
   const j = state.journal;
-  j.manualTarget = true;
-  j.characterId = nextCharId || '';
-  if (autoPickUser && j.characterId && !j.userId) {
-    const resolvedUserId = state.bootstrap?.resolved?.userId || '';
-    const users = getCardsByKind('user');
-    if (resolvedUserId) {
-      j.userId = resolvedUserId;
-    } else if (users.length > 0) {
-      j.userId = users[0].id;
-    }
+  j.showAddForm = false;
+  j.composerId = '';
+  j.composerSeq += 1;
+  for (const id of ['journal-add-content', 'journal-add-tags', 'journal-add-date']) {
+    const el = $(id);
+    if (el) el.value = '';
   }
+  const pin = $('journal-add-pinned');
+  if (pin) pin.checked = false;
+}
+
+function setJournalTarget(target, manual) {
+  const j = state.journal;
+  j.manualTarget = manual;
+  j.pendingTarget = null;
+  if (sameMemoryTarget(j, target)) return;
+  // Invalidate any older read and clear the previous pair before the next read
+  // starts. A failed or slow response must not leave editable text under new IDs.
+  j.fetchSeq += 1;
+  j.loading = false;
+  j.characterId = target?.characterId || '';
+  j.userId = target?.userId || '';
+  j.bundle = null;
+  j.fileFingerprint = '';
+  j.sharedDraft = '';
+  j.coreDraft = '';
+  j.sharedDirty = false;
+  j.coreDirty = false;
   j.editingId = '';
   j.editDraft = null;
   j.confirmDeleteId = '';
-  j.coreDirty = false;
+  j.tagFilter = 'all';
+  clearJournalComposer();
+}
+
+function requestJournalTarget(target, { manual = true, discard = false } = {}) {
+  const j = state.journal;
   setMemCharPopoverOpen(false);
+  setMemUserPopoverOpen(false);
+  if (!discard && !sameMemoryTarget(j, target) && hasActiveJournalEdit()) {
+    j.pendingTarget = { characterId: target?.characterId, userId: target?.userId, manual };
+    renderJournalTab();
+    $('journal-switch-confirm')?.scrollIntoView?.({ block: 'nearest' });
+    return;
+  }
+  setJournalTarget(target, manual);
+  renderJournalTab();
   maybeFlushPendingHotReload();
-  if (state.hotReloadInFlight) return;
-  void fetchMemoryBundle({ silent: false, preserveDrafts: false });
+  if (!state.hotReloadInFlight) void fetchMemoryBundle({ silent: false });
+}
+
+function selectJournalCharacter(nextCharId, { autoPickUser = false } = {}) {
+  let userId = state.journal.userId;
+  if (autoPickUser && nextCharId && !userId) {
+    userId = state.bootstrap?.resolved?.userId || getCardsByKind('user')[0]?.id || '';
+  }
+  requestJournalTarget({ characterId: nextCharId, userId });
 }
 
 function selectJournalUser(nextUserId) {
-  const j = state.journal;
-  j.manualTarget = true;
-  j.userId = nextUserId || '';
-  j.editingId = '';
-  j.editDraft = null;
-  j.confirmDeleteId = '';
-  j.sharedDirty = false;
-  j.coreDirty = false;
-  setMemUserPopoverOpen(false);
-  maybeFlushPendingHotReload();
-  if (state.hotReloadInFlight) return;
-  void fetchMemoryBundle({ silent: false, preserveDrafts: false });
+  requestJournalTarget({ characterId: state.journal.characterId, userId: nextUserId });
 }
 
 function syncInlineJournalDraftFromDom(cardEl) {
@@ -5716,7 +5772,10 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   const j = state.journal;
 
   const reflBanner = $('journal-reflection-banner');
-  if (reflBanner) reflBanner.hidden = !j.pendingReflection;
+  if (reflBanner) reflBanner.hidden = !j.pendingReflection || !sameMemoryTarget(j, state.bootstrap.resolved);
+  if (j.pendingTarget && !hasActiveJournalEdit()) j.pendingTarget = null;
+  const switchConfirm = $('journal-switch-confirm');
+  if (switchConfirm) switchConfirm.hidden = !j.pendingTarget;
 
   renderJournalSelectors();
 
@@ -5791,7 +5850,7 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
     const coreLabel = $('mem-core-pair-label');
     if (coreLabel) coreLabel.textContent = uiT('journal.corePairLabel', { char: charName, user: userName });
     const coreInput = $('mem-core-input');
-    if (coreInput && document.activeElement !== coreInput && coreInput.value !== j.coreDraft) {
+    if (coreInput && coreInput.value !== j.coreDraft) {
       coreInput.value = j.coreDraft;
     }
   }
@@ -5807,7 +5866,7 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
     const sharedLabel = $('mem-shared-user-label');
     if (sharedLabel) sharedLabel.textContent = uiT('journal.sharedUserLabel', { user: userName });
     const sharedInput = $('mem-shared-input');
-    if (sharedInput && document.activeElement !== sharedInput && sharedInput.value !== j.sharedDraft) {
+    if (sharedInput && sharedInput.value !== j.sharedDraft) {
       sharedInput.value = j.sharedDraft;
     }
   }
@@ -6396,16 +6455,16 @@ function closePreviewModal() {
 }
 
 async function handleSavePair() {
-  const resolved = state.bootstrap?.resolved;
-  if (!resolved?.characterId || !resolved?.userId) return;
+  const target = state.pairTarget;
+  if (!target) return;
+  const body = state.pairDraft;
   try {
-    const res = await postApi('/api/pair/save', {
-      characterId: resolved.characterId,
-      userId: resolved.userId,
-      body: state.pairDraft,
-    });
-    state.pairDirty = false;
-    state.bootstrap.pair = res.pair;
+    const res = await postApi('/api/pair/save', { ...target, body });
+    if (sameMemoryTarget(target, state.bootstrap.resolved)) state.bootstrap.pair = res.pair;
+    if (state.pairTarget === target && state.pairDraft === body) {
+      resetPairDraft();
+      renderStageTab();
+    }
     await fetchBootstrap({ silent: true });
     showToast(uiT('toast.pairSaved'));
     maybeFlushPendingHotReload();
@@ -6746,6 +6805,7 @@ function switchTab(rawTabName) {
 async function handleSaveSharedMemory() {
   const j = state.journal;
   if (!j.userId) return;
+  const content = j.sharedDraft;
   try {
     const res = await postApi('/api/memory/save', {
       target: 'shared',
@@ -6753,10 +6813,11 @@ async function handleSaveSharedMemory() {
       workspacePath: state.workspacePath,
       characterId: j.characterId || null,
       userId: j.userId,
-      content: j.sharedDraft,
+      content,
     });
-    j.sharedDirty = false;
-    applyMemoryResponse(res, { preserveDrafts: false });
+    if (!sameMemoryTarget(j, res.bundle)) return;
+    if (j.sharedDraft === content) j.sharedDirty = false;
+    applyMemoryResponse(res, { preserveDrafts: true });
     showToast(uiT('toast.sharedSaved'));
     maybeFlushPendingHotReload();
   } catch (err) {
@@ -6767,6 +6828,7 @@ async function handleSaveSharedMemory() {
 async function handleSaveCoreMemory() {
   const j = state.journal;
   if (!j.characterId || !j.userId) return;
+  const content = j.coreDraft;
   try {
     const res = await postApi('/api/memory/save', {
       target: 'core',
@@ -6774,10 +6836,11 @@ async function handleSaveCoreMemory() {
       workspacePath: state.workspacePath,
       characterId: j.characterId,
       userId: j.userId,
-      content: j.coreDraft,
+      content,
     });
-    j.coreDirty = false;
-    applyMemoryResponse(res, { preserveDrafts: false });
+    if (!sameMemoryTarget(j, res.bundle)) return;
+    if (j.coreDraft === content) j.coreDirty = false;
+    applyMemoryResponse(res, { preserveDrafts: true });
     showToast(uiT('toast.coreSaved'));
     maybeFlushPendingHotReload();
   } catch (err) {
@@ -6787,7 +6850,7 @@ async function handleSaveCoreMemory() {
 
 async function handleAddJournalEntry() {
   const j = state.journal;
-  if (!j.characterId || !j.userId) return;
+  if (!j.characterId || !j.userId || j.adding) return;
   const content = $('journal-add-content').value.trim();
   if (!content) {
     showToast(uiT('toast.journalContentRequired'), true);
@@ -6795,11 +6858,16 @@ async function handleAddJournalEntry() {
     return;
   }
   const date = $('journal-add-date').value || todayIsoDate();
-  const tags = parseTagsCsv($('journal-add-tags').value);
+  const tagsText = $('journal-add-tags').value;
+  const tags = parseTagsCsv(tagsText);
   const pinned = Boolean($('journal-add-pinned').checked);
+  const { composerId, composerSeq } = j;
+  j.adding = true;
+  $('btn-journal-add-save').disabled = true;
   try {
     const res = await postApi('/api/memory/save', {
-      target: 'journal_add',
+      target: composerId ? 'journal_update' : 'journal_add',
+      ...(composerId ? { id: composerId } : {}),
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
       characterId: j.characterId,
@@ -6809,16 +6877,24 @@ async function handleAddJournalEntry() {
       tags,
       pinned,
     });
-    j.showAddForm = false;
-    $('journal-add-content').value = '';
-    $('journal-add-tags').value = '';
-    $('journal-add-pinned').checked = false;
-    syncInlineJournalDraftFromDom();
+    if (!sameMemoryTarget(j, res.bundle)) return;
+    if (j.composerSeq === composerSeq) {
+      if ($('journal-add-content').value.trim() === content && $('journal-add-tags').value === tagsText &&
+          ($('journal-add-date').value || todayIsoDate()) === date && Boolean($('journal-add-pinned').checked) === pinned) {
+        clearJournalComposer();
+      } else {
+        // The next Save finishes the same entry if the author kept typing.
+        j.composerId = res.entry?.id || composerId;
+      }
+    }
     applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
-    showToast(uiT('toast.journalAdded'));
+    showToast(uiT(composerId ? 'toast.journalUpdated' : 'toast.journalAdded'));
     maybeFlushPendingHotReload();
   } catch (err) {
     showToast(err.message, true);
+  } finally {
+    j.adding = false;
+    $('btn-journal-add-save').disabled = false;
   }
 }
 
@@ -6854,8 +6930,15 @@ async function saveInlineJournalEdit(id, cardEl = null) {
       id: targetId,
       patch: { content, date, tags, pinned },
     });
-    j.editingId = '';
-    j.editDraft = null;
+    if (!sameMemoryTarget(j, res.bundle)) return false;
+    syncInlineJournalDraftFromDom();
+    const latest = j.editDraft;
+    if (j.editingId === targetId && (!latest ||
+        (latest.content.trim() === content && latest.date === date && latest.pinned === pinned &&
+         JSON.stringify(parseTagsCsv(latest.tagsText)) === JSON.stringify(tags)))) {
+      j.editingId = '';
+      j.editDraft = null;
+    }
     applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
     showToast(uiT('toast.journalUpdated'));
     maybeFlushPendingHotReload();
@@ -7139,10 +7222,19 @@ function bindEvents() {
   $('pair-body-input')?.addEventListener('input', (e) => {
     state.pairDraft = e.target.value;
     state.pairDirty = true;
+    const discardBtn = $('btn-discard-pair');
+    if (discardBtn) discardBtn.hidden = false;
+    const badge = $('pair-summary-badge');
+    if (badge) badge.textContent = uiT('pair.statusUnsaved');
     const st = $('pair-save-status');
     if (st) st.textContent = uiT('pair.statusUnsaved');
   });
   $('btn-save-pair')?.addEventListener('click', () => void handleSavePair());
+  $('btn-discard-pair')?.addEventListener('click', () => {
+    resetPairDraft();
+    renderStageTab();
+    maybeFlushPendingHotReload();
+  });
 
   // Macro Insert Buttons
   document.addEventListener('click', (e) => {
@@ -7577,18 +7669,16 @@ function bindEvents() {
   $('mem-core-empty-pair')?.addEventListener('click', handleJournalEmptyClick);
   $('mem-shared-empty-user')?.addEventListener('click', handleJournalEmptyClick);
   $('btn-mem-follow-active')?.addEventListener('click', () => {
-    const resolved = state.bootstrap?.resolved || {};
-    state.journal.manualTarget = false;
-    state.journal.characterId = resolved.characterId || '';
-    state.journal.userId = resolved.userId || '';
-    state.journal.editingId = '';
-    state.journal.editDraft = null;
-    state.journal.confirmDeleteId = '';
-    state.journal.sharedDirty = false;
-    state.journal.coreDirty = false;
-    maybeFlushPendingHotReload();
-    if (state.hotReloadInFlight) return;
-    void fetchMemoryBundle({ silent: false, preserveDrafts: false });
+    requestJournalTarget(state.bootstrap?.resolved, { manual: false });
+  });
+  $('btn-journal-switch-cancel')?.addEventListener('click', () => {
+    state.journal.pendingTarget = null;
+    renderJournalTab();
+  });
+  $('btn-journal-switch-discard')?.addEventListener('click', () => {
+    const pending = state.journal.pendingTarget;
+    if (!pending) return;
+    requestJournalTarget(pending.manual ? pending : state.bootstrap?.resolved, { manual: pending.manual, discard: true });
   });
 
   $('journal-subview-bar')?.addEventListener('click', (e) => {
@@ -7611,7 +7701,7 @@ function bindEvents() {
     }
   });
   $('btn-journal-add-cancel')?.addEventListener('click', () => {
-    state.journal.showAddForm = false;
+    clearJournalComposer();
     renderJournalTab();
     maybeFlushPendingHotReload();
   });
@@ -7720,6 +7810,7 @@ function bindEvents() {
           userId: j.userId,
           id: confirmDelBtn.dataset.journalDelConfirm,
         });
+        if (!sameMemoryTarget(j, res.bundle)) return;
         j.confirmDeleteId = '';
         applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
         showToast(uiT('toast.journalDeleted'));

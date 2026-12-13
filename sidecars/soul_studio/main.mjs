@@ -37,6 +37,7 @@ import {
   buildMemorySnapshot,
   deleteJournalEntry,
   getMemoryBundle,
+  getMemoryFileFingerprint,
   isPendingReflectionEffective,
   savePairCoreMemory,
   saveSharedMemory,
@@ -828,6 +829,7 @@ export function createStudioController(opts = {}) {
       serverBuildId,
       stateRevision: currentRevision,
       deliveryFingerprint,
+      memoryFingerprint: getMemoryFileFingerprint(resolved, storeOpts),
       conversationId: convId,
       workspacePath: effWorkspacePath,
       resolved: decoratedResolved,
@@ -1088,6 +1090,7 @@ export function createStudioController(opts = {}) {
           serverBuildId,
           stateRevision: getStateRevision(),
           deliveryFingerprint: computeConversationDeliveryFingerprint(convId, runtime),
+          memoryFingerprint: body.memoryTarget ? getMemoryFileFingerprint(body.memoryTarget, storeOpts) : '',
           hasPendingIntent,
           hasPendingDraft,
           updateStatus,
@@ -1610,13 +1613,14 @@ export function createStudioController(opts = {}) {
         const pendingReflection = isPendingReflectionEffective({
           runtime: ctx.runtime,
           bindings: ctx.bindings,
-          characterId: ctx.characterId,
-          userId: ctx.userId,
+          characterId: ctx.resolved.characterId,
+          userId: ctx.resolved.userId,
           opts: storeOpts,
         });
         return {
           ok: true,
           bundle,
+          memoryFingerprint: getMemoryFileFingerprint(ctx, storeOpts),
           pendingReflection: Boolean(pendingReflection),
         };
       },
@@ -1733,8 +1737,10 @@ export function createStudioController(opts = {}) {
           );
         }
 
-        // Single-writer invariant: record reflectionAckAt in bindings.json (NEVER write runtime/)
-        const updatedBindings = ctx.convId ? recordReflectionAck(ctx.convId) : ctx.bindings;
+        // Browsing a different pair must not dismiss the active conversation's reminder.
+        const activeTarget = ctx.userId === ctx.resolved.userId &&
+          (target === 'shared' || ctx.characterId === ctx.resolved.characterId);
+        const updatedBindings = ctx.convId && activeTarget ? recordReflectionAck(ctx.convId) : ctx.bindings;
 
         const bundle = getMemoryBundle(
           { characterId: ctx.characterId, userId: ctx.userId },
@@ -1743,8 +1749,8 @@ export function createStudioController(opts = {}) {
         const pendingReflection = isPendingReflectionEffective({
           runtime: ctx.runtime,
           bindings: updatedBindings,
-          characterId: ctx.characterId,
-          userId: ctx.userId,
+          characterId: ctx.resolved.characterId,
+          userId: ctx.resolved.userId,
           opts: storeOpts,
         });
         const preview = buildPreview({
@@ -1761,6 +1767,7 @@ export function createStudioController(opts = {}) {
           ...(actionResult?.entry ? { entry: actionResult.entry } : {}),
           ...(typeof actionResult?.deleted === 'boolean' ? { deleted: actionResult.deleted } : {}),
           bundle,
+          memoryFingerprint: getMemoryFileFingerprint(ctx, storeOpts),
           pendingReflection: Boolean(pendingReflection),
           previewMeta: {
             charCount: preview.charCount,
