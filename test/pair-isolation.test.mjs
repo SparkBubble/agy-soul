@@ -153,6 +153,28 @@ describe('pair storage compatibility', () => {
     assert.equal(fs.readFileSync(oldJournal, 'utf8'), original);
   });
 
+  it('reports only relative paths of unresolved files and excludes assigned relationship notes', async (t) => {
+    const { cli, oldNote, oldDir, paths } = fixture(t);
+    assert.equal((await cli('resolve', '--conv', 'one')).legacyPair, undefined);
+    fs.mkdirSync(paths.pairsDir, { recursive: true });
+    fs.mkdirSync(oldDir, { recursive: true });
+    fs.writeFileSync(oldNote, 'Unclaimed note');
+    fs.writeFileSync(path.join(oldDir, 'journal.md'), 'Unclaimed journal');
+    const journal = path.join('memories', 'pairs', legacyKey, 'journal.md');
+    const listed = await cli('list', '--conv', 'two');
+    assert.deepEqual(listed.legacyPair, {
+      pairKey: 'dev@team__alpha', unassignedNote: true, files: [path.join('pairs', legacyKey + '.md'), journal],
+    });
+    assert.doesNotMatch(JSON.stringify(listed), /Unclaimed/);
+    fs.writeFileSync(oldNote, serializeYamlMd(first, 'Claimed note'));
+    for (const id of ['one', 'two']) {
+      const resolved = await cli('resolve', '--conv', id);
+      assert.deepEqual(resolved.legacyPair.files, [journal]);
+      assert.equal(resolved.legacyPair.unassignedNote, false);
+      assert.doesNotMatch(JSON.stringify(resolved), /Claimed|Unclaimed/);
+    }
+  });
+
   it('uses the same canonical key for CLI reads and writes and keeps user facts shared', async (t) => {
     const { cli, opts, paths } = fixture(t);
     for (const [conv, key] of [['one', 'dev__team@alpha'], ['two', 'dev@team__alpha']]) {

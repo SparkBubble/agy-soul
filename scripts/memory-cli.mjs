@@ -13,6 +13,7 @@ import {
   togglePinJournalEntry,
 } from '../core/memory.mjs';
 import { getPairStorageKeys, getPaths, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
+import { getLegacyPairNotice } from '../core/pairs.mjs';
 import { resolveEffectiveConfig } from '../core/resolver.mjs';
 import { getCard, listCards, readBindings, readRuntime, readSettings } from '../core/store.mjs';
 
@@ -165,7 +166,7 @@ function mergeAppendedText(existing, addition) {
  * Strictly read-only (Single-Writer safe: never writes runtime/, bindings.json, or settings.json).
  *
  * Note: `core/memory.mjs`, `hooks/inject.mjs`, and Soul Studio's Memory Journal tab all key
- * pair memories (`memories/pairs/<characterId>__<userId>/`) on raw valid `(characterId, userId)`
+ * pair memories (`memories/pairs/<pairKey>/`) on raw valid `(characterId, userId)`
  * without a character-only sentinel, so `memoryUserId` is `null` when no user card is active.
  *
  * @param {{ conversationId?: string, workspacePath?: string, opts?: object }} [params]
@@ -448,6 +449,11 @@ function resolveMemoryTarget(flags, opts, { kind = 'pair' } = {}) {
   };
 }
 
+function legacyPairLines(notice) {
+  if (!notice) return [];
+  return ['旧文件归属不明，已保留原件并暂停载入。请核对后再逐条复制到正确的组合。', ...notice.files];
+}
+
 export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
   const { command, flags } = parseCliArgs(argv);
 
@@ -466,10 +472,11 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
       workspacePath: workspaceFlag,
       opts,
     });
+    const legacyPair = getLegacyPairNotice(state.characterId, state.userId, opts);
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, command, ...state }, null, 2)}\n`,
+        stdout: `${JSON.stringify({ ok: true, command, ...state, ...(legacyPair ? { legacyPair } : {}) }, null, 2)}\n`,
       };
     }
     const statusText = state.paused
@@ -485,6 +492,7 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
       `userId: ${state.userId ?? '(none)'}${state.userName ? ` (${state.userName})` : ''}`,
       `memoryUserId: ${state.memoryUserId ?? '(none)'}`,
       `pairKey: ${state.pairKey ?? '(none)'}`,
+      ...legacyPairLines(legacyPair),
     ];
     return { exitCode: 0, stdout: `${lines.join('\n')}\n` };
   }
@@ -691,6 +699,7 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
     const lines = [
       `记忆手账：${charId ? `${charId} × ${userId}` : userId}${target.pairKey ? `（pairKey: ${target.pairKey}）` : ''}`,
       `- 目标文件：${targetFilePath || '(none)'}`,
+      ...legacyPairLines(bundle.legacyPair),
       `- 共享用户事实：${bundle.stats.sharedChars} 字`,
       `- 羁绊核心印象：${bundle.stats.coreChars} 字`,
       `- 角色日记：${filteredJournal.length}${tagFilter ? ` / ${bundle.stats.journalCount}（筛选标签：#${flags.tag.trim()}）` : ''} 条（置顶 ${bundle.stats.pinnedCount} 条）`,

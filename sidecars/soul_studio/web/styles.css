@@ -442,6 +442,25 @@ a {
   color: var(--fg);
 }
 
+.legacy-files summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.legacy-files p {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+
+.legacy-files code {
+  display: block;
+  margin-bottom: 8px;
+  font: 11px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .error-strip {
   display: flex;
   align-items: center;

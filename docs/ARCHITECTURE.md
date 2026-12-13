@@ -80,7 +80,7 @@ Antigravity passes different plugin data paths to Hooks (`PLUGIN_DATA`) and Side
 └── updates/                            # Updater cache (`releases-cache.json`), crash-recovery journal, retired `.old.<ts>` list
 ```
 
-`getPairStorageKeys` in `core/paths.mjs` checks every possible split of `<characterId>__<userId>` against the ID rules. Only keys with more than one valid split switch to `<characterId>@<userId>`. The choice remains stable when cards are added or deleted. A missing canonical relationship note can fall back to the old file if both frontmatter IDs match. An empty canonical note takes precedence. Core impressions and journals have no owner metadata, so their ambiguous legacy files are excluded from all automatic reads, updates, flashbacks and reflection checks. No file is migrated by a hook.
+`getPairStorageKeys` in `core/paths.mjs` checks every possible split of `<characterId>__<userId>` against the ID rules. Only keys with more than one valid split switch to `<characterId>@<userId>`. The choice remains stable when cards are added or deleted. A missing canonical relationship note can fall back to the old file if both frontmatter IDs match. An empty canonical note takes precedence. Core impressions and journals have no owner metadata, so their ambiguous legacy files are excluded from all automatic reads, updates, flashbacks and reflection checks. No file is migrated by a hook. The Journal and CLI (resolve and list) can display relative paths for manual review through `legacyPair`. They never include unassigned file contents.
 
 ### Single-Writer Ownership
 

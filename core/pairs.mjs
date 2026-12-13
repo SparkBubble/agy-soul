@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertPathInside, atomicWriteFileSync, ensureDirSync } from './atomic-fs.mjs';
+import { assertPathInside, atomicWriteFileSync, ensureDirSync, safeReadTextSync } from './atomic-fs.mjs';
 import { getPairFilename, getPairStorageKeys, getPaths, isValidId } from './paths.mjs';
 import { parseYamlMd, serializeYamlMd } from './yaml-md.mjs';
 
@@ -29,11 +29,8 @@ export function getPair(characterId, userId, opts = {}) {
     if (err.code !== 'ENOENT' || !legacyKey) return null;
     legacy = true;
     filePath = notePath(pairsDir, `${legacyKey}.md`);
-    try {
-      rawMarkdown = fs.readFileSync(filePath, 'utf8');
-    } catch {
-      return null;
-    }
+    rawMarkdown = safeReadTextSync(filePath, null);
+    if (rawMarkdown === null) return null;
   }
   const { meta, body } = parseYamlMd(rawMarkdown);
   if (legacy && (meta.characterId !== characterId || meta.userId !== userId)) return null;
@@ -66,4 +63,35 @@ export function resolvePairMemoryDir(characterId, userId, opts = {}) {
   const { pairMemoriesDir } = getPaths(opts);
   const { pairKey } = getPairStorageKeys(characterId, userId);
   return assertPathInside(pairMemoriesDir, path.join(pairMemoriesDir, pairKey));
+}
+
+/**
+ * Sidecar and CLI only. Report paths for review without returning the contents
+ * of any unassigned files. Keep this out of hooks and prompt fingerprints.
+ */
+export function getLegacyPairNotice(characterId, userId, opts = {}) {
+  if (!isValidId(characterId) || !isValidId(userId)) return null;
+  const { pairKey, legacyKey } = getPairStorageKeys(characterId, userId);
+  if (!legacyKey) return null;
+
+  const { dataDir, pairsDir, pairMemoriesDir } = getPaths(opts);
+  const files = [];
+  const note = notePath(pairsDir, `${legacyKey}.md`);
+  const raw = safeReadTextSync(note, null);
+  if (raw !== null) {
+    const { meta } = parseYamlMd(raw);
+    const hasOwner = isValidId(meta.characterId) && isValidId(meta.userId) &&
+      getPairStorageKeys(meta.characterId, meta.userId).legacyKey === legacyKey;
+    if (!hasOwner) files.push(path.relative(dataDir, note));
+  }
+  const unassignedNote = files.length > 0;
+  for (const name of ['core.md', 'journal.md']) {
+    const file = assertPathInside(pairMemoriesDir, path.join(pairMemoriesDir, legacyKey, name));
+    try {
+      if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) files.push(path.relative(dataDir, file));
+    } catch {
+      // A legacy path may be unavailable. New notes and journals must still work.
+    }
+  }
+  return files.length ? { pairKey, files, unassignedNote } : null;
 }

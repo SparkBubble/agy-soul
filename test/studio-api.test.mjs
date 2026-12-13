@@ -6974,6 +6974,42 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
     assert.equal(reads(), settled, 'unchanged files need no additional bundle read');
   });
 
+  it('only shows unresolved legacy paths to the selected pair without loading the old contents', async (t) => {
+    const dataDir = makeTempDir();
+    const { pairsDir, pairMemoriesDir } = getPaths({ dataDir });
+    const oldKey = 'dev__team__alpha';
+    const dir = path.join(pairMemoriesDir, oldKey);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(pairsDir, { recursive: true });
+    fs.writeFileSync(path.join(pairsDir, oldKey + '.md'), 'Private old note');
+    fs.writeFileSync(path.join(dir, 'core.md'), 'Private old core');
+    for (const id of ['dev__team', 'other']) saveCard('character', { id, body: id }, { dataDir });
+    saveCard('user', { id: 'alpha', body: 'User' }, { dataDir });
+    const studio = createStudioServer({ dataDir, token: 'reload-tok' });
+    const bind = (characterId) => studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': 'reload-tok' },
+      body: { scope: 'conversation', conversationId: 'conv-reload', patch: { characterId, userId: 'alpha' } },
+    });
+    await bind('dev__team');
+    const h = createReloadFrontendHarness(studio);
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    assert.equal(el('pair-legacy-hint').hidden, false);
+    h.clickTab('journal');
+    await waitFor(() => el('journal-legacy-paths').textContent.includes('core.md'));
+    assert.equal(el('journal-legacy-files').hidden, false);
+    assert.ok(el('journal-legacy-paths').textContent.includes(path.join('pairs', oldKey + '.md')));
+    assert.equal(el('mem-core-input').value, '');
+    assert.doesNotMatch(JSON.stringify(h.apiCalls), /Private old/);
+    await bind('other');
+    h.triggerWindowEvent('focus');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/memory/get' && c.json?.bundle?.characterId === 'other'));
+    assert.equal(el('journal-legacy-files').hidden, true);
+    assert.equal(el('journal-legacy-paths').textContent, '');
+    assert.equal(el('pair-legacy-hint').hidden, true);
+  });
+
   it('keeps notes and journal drafts with their original pair across a Pill switch and confirms manual discard', async () => {
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);

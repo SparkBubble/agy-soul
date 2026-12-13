@@ -421,6 +421,7 @@
                   Activate both a Character Card and a User Card to write custom nicknames, backstory, and shared dynamics for this pair.
                 </p>
                 <div id="pair-editor-active" hidden>
+                  <p class="warning-strip" id="pair-legacy-hint" data-i18n="pair.legacyHint" hidden>An older note has no confirmed owner. Open Journal to find the original file.</p>
                   <div class="editor-mini-bar">
                     <span class="mini-label" id="pair-active-label"></span>
                     <div class="macro-btns">
@@ -983,6 +984,12 @@
             <div class="mem-stats-line" id="mem-stats-line" data-i18n="journal.loadingStats">Loading soul memory…</div>
           </div>
 
+          <details class="warning-strip legacy-files" id="journal-legacy-files" hidden>
+            <summary data-i18n="journal.legacyTitle">Review older files that may belong to this pair</summary>
+            <p data-i18n="journal.legacyHint">Several pairs could share this filename. The originals are untouched and excluded from prompts. Check each entry before copying it into the right pair.</p>
+            <code id="journal-legacy-paths"></code>
+            <button type="button" class="btn-subtle btn-xs" id="btn-legacy-copy-dir" data-i18n="journal.copyDataDir">Copy data folder path</button>
+          </details>
           <div class="inline-confirm is-warn" id="journal-switch-confirm" role="alert" hidden>
             <span class="inline-confirm-text" data-i18n="journal.switchConfirm">
               Switching will discard unsaved memory edits. Keep editing or discard and switch?

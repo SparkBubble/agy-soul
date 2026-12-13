@@ -200,7 +200,7 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 
 ### Relationship Notes (`pairs/<pairKey>.md`)
 
-Most pairs use `<char-id>__<user-id>`. If the filename can represent more than one pair of valid IDs, Studio uses `<char-id>@<user-id>` instead. Run `node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json` to check the exact `pairKey`. For an ambiguous old file, Studio reads a relationship note only when both IDs in the header match. Older impressions and journals without a clear owner stay on disk and out of prompts. Check their contents before copying individual entries into the correct pair.
+Most pairs use `<char-id>__<user-id>`. If the filename can represent more than one pair of valid IDs, Studio uses `<char-id>@<user-id>` instead. Run `node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json` to check the exact `pairKey`. For an ambiguous old file, Studio reads a relationship note only when both IDs in the header match. Older impressions and journals without a clear owner stay on disk and out of prompts. In **Journal**, expand the review notice to see their paths and copy the data folder location. Verify each entry before copying it into the correct pair.
 
 ```markdown
 ---

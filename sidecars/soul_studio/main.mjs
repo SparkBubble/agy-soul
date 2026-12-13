@@ -859,6 +859,7 @@ export function createStudioController(opts = {}) {
       },
       memorySummary: {
         enabled: Boolean(settings.memoryEnabled),
+        ...(memoryBundle.legacyPair ? { legacyPair: memoryBundle.legacyPair } : {}),
         phase2Ready: true,
         pendingReflection: Boolean(pendingReflection),
         sharedChars: memoryBundle.stats?.sharedChars ?? 0,

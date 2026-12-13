@@ -110,7 +110,7 @@ updatedAt: "2026-11-29T00:00:00.000Z"
 - **羁绊核心印象**：`memories/pairs/<pairKey>/core.md`（当前角色对用户的长期印象、重要约定与关系默契，建议 1000 字以内）
 - **角色第一人称日记**：`memories/pairs/<pairKey>/journal.md`（以角色自己的视角与口吻写下的相处瞬间；支持置顶 `pinned` 与标签 `tags`）
 
-`pairKey` 以 CLI 返回值为准。通常是 `<characterId>__<userId>`，有多种有效拆分方式时会改用 `<characterId>@<userId>`。不要自行拼接路径，也不要擅自合并归属不明的旧记忆。
+`pairKey` 以 CLI 返回值为准。通常是 `<characterId>__<userId>`，有多种有效拆分方式时会改用 `<characterId>@<userId>`。不要自行拼接路径。如果 `resolve` 或 `list` 返回 `legacyPair`，请告知用户原文件留在数据目录，可在「记忆」中查看相对路径。不要自动读取或合并归属不明的旧记忆。
 
 ### 4.1 何时记录与写作原则
 

@@ -541,6 +541,10 @@ const UI_I18N = {
     'journal.dismissReflectionBtn': 'Later',
     'journal.contextTitle': 'Journal Perspective',
     'journal.followActive': 'Follow Active Chat',
+    'pair.legacyHint': 'An older note has no confirmed owner. Open Journal to find the original file.',
+    'journal.legacyTitle': 'Review older files that may belong to this pair',
+    'journal.legacyHint': 'Several pairs could share this filename. The originals are untouched and excluded from prompts. Check each entry before copying it into the right pair.',
+    'journal.copyDataDir': 'Copy data folder path',
     'journal.switchConfirm': 'Switching will discard unsaved memory edits. Keep editing or discard and switch?',
     'journal.selectCharAria': 'Select Character Card',
     'journal.selectUserAria': 'Select User Card',
@@ -1074,6 +1078,10 @@ const UI_I18N = {
     'journal.dismissReflectionBtn': '稍后再说',
     'journal.contextTitle': '手账视角',
     'journal.followActive': '跟随当前对话',
+    'pair.legacyHint': '有一份旧备注归属不明。请到「记忆」查看原文件位置。',
+    'journal.legacyTitle': '有旧文件需要确认归属',
+    'journal.legacyHint': '多组搭档可能共用这个旧文件名。原件保留在数据目录中，不会自动载入。请核对后，只把属于这对搭档的内容复制到对应位置。',
+    'journal.copyDataDir': '复制数据目录路径',
     'journal.switchConfirm': '切换会丢弃尚未保存的记忆草稿。要放弃改动并切换吗？',
     'journal.selectCharAria': '选择模型人格卡',
     'journal.selectUserAria': '选择用户人格卡',
@@ -1606,6 +1614,10 @@ const UI_I18N = {
     'journal.dismissReflectionBtn': 'あとで',
     'journal.contextTitle': '思い出手帳の視点',
     'journal.followActive': '現在のチャットに追従',
+    'pair.legacyHint': 'どのペアのものか不明な旧メモがあります。「記憶」で元のファイルの場所を確認できます。',
+    'journal.legacyTitle': '旧ファイルの内容をご確認ください',
+    'journal.legacyHint': '複数のペアが同じ旧ファイル名を使う可能性があります。元のファイルはそのまま残し、自動では読み込みません。内容を確認し、該当する記録だけを正しいペアにコピーしてください。',
+    'journal.copyDataDir': 'データフォルダーのパスをコピー',
     'journal.switchConfirm': '切り替えると未保存の記憶の下書きが失われます。変更を破棄して切り替えますか？',
     'journal.selectCharAria': 'キャラクターカードを選択',
     'journal.selectUserAria': 'ユーザーカードを選択',
@@ -3856,6 +3868,8 @@ function renderStageTab() {
     const { characterId, userId } = state.pairTarget;
     const label = `${getCardName('character', characterId)} × ${getCardName('user', userId)}`;
     const detached = !sameMemoryTarget(state.pairTarget, resolved);
+    const legacyHint = $('pair-legacy-hint');
+    if (legacyHint) legacyHint.hidden = detached || !state.bootstrap.memorySummary?.legacyPair?.unassignedNote;
     const badgeEl = $('pair-summary-badge');
     if (badgeEl) badgeEl.textContent = state.pairDirty ? uiT('pair.statusUnsaved') : state.pairDraft.trim() ? uiT('pair.written') : uiT('pair.blank');
     const actLabel = $('pair-active-label');
@@ -5787,6 +5801,15 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   if (switchConfirm) switchConfirm.hidden = !j.pendingTarget;
 
   renderJournalSelectors();
+
+  const legacy = j.bundle?.legacyPair;
+  const notice = $('journal-legacy-files');
+  if (notice) {
+    notice.hidden = !legacy;
+    if (!legacy) notice.open = false;
+  }
+  const paths = $('journal-legacy-paths');
+  if (paths) paths.textContent = legacy?.files?.join('\n') || '';
 
   const stats = j.bundle?.stats;
   const memEnabled = state.bootstrap.settings?.memoryEnabled !== false;
@@ -7904,12 +7927,14 @@ function bindEvents() {
     e.target.value = String(n);
     void saveSettingsPatch({ reflectionSuggestTurns: n });
   });
-  $('btn-copy-datadir')?.addEventListener('click', async () => {
+  async function copyDataDir() {
     const dir = state.bootstrap?.dataDir || '';
     if (!dir) return;
     const ok = await copyText(dir);
     showToast(ok ? uiT('toast.dataDirCopied') : uiT('common.copyFailed'), !ok);
-  });
+  }
+  $('btn-copy-datadir')?.addEventListener('click', copyDataDir);
+  $('btn-legacy-copy-dir')?.addEventListener('click', copyDataDir);
 
   // Settings Update Controls
   $('btn-check-update')?.addEventListener('click', () => void handleCheckForUpdates());

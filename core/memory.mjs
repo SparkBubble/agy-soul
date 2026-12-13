@@ -7,7 +7,7 @@ import {
   ensureDirSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
-import { resolvePairMemoryDir } from './pairs.mjs';
+import { getLegacyPairNotice, resolvePairMemoryDir } from './pairs.mjs';
 import { getPaths, isValidId } from './paths.mjs';
 
 const HEADER_LINE_REGEX = /^\s*<!--\s*soul-entry\b([\s\S]*?)-->\s*$/;
@@ -687,10 +687,12 @@ export function getMemoryBundle({ characterId = null, userId = null } = {}, opts
   const coreChars = coreRes.content.length;
   const pinnedCount = journal.reduce((acc, e) => acc + (e.pinned ? 1 : 0), 0);
   const latestUpdatedAt = maxIsoTimestamp([sharedRes.updatedAt, coreRes.updatedAt, journalUpdatedAt]);
+  const legacyPair = getLegacyPairNotice(validCharId, validUserId, opts);
 
   return {
     characterId: validCharId,
     userId: validUserId,
+    ...(legacyPair ? { legacyPair } : {}),
     shared: {
       content: sharedRes.content,
       exists: sharedRes.exists,
