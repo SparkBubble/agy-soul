@@ -81,7 +81,7 @@ Browse the [community catalog](https://github.com/SparkBubble/agy-soul-cards) in
 
 - Edit Markdown in **Cards** or ask the assistant in chat to draft a card from a description or image. Avatars support PNG, JPEG, WebP and restricted SVG up to 2 MiB.
 - **History** stores up to 20 Markdown snapshots per card. Restoring one backs up the current text and keeps the current avatar. Back up images separately.
-- **Share** copies either type of card as Markdown. Character cards also have a [submission template](https://github.com/SparkBubble/agy-soul-cards#contributing). Check personal details, licensing and avatar credits before sharing. Exporting a card won’t publish it.
+- **Share** copies either type of card as Markdown. For character cards, export a template and follow the [submission guide](https://github.com/SparkBubble/agy-soul-cards/blob/main/CONTRIBUTING.md). Check personal details, licensing and avatar credits before sharing. Exporting a card won’t publish it.
 
 <details>
 <summary>Updates and editing conflicts</summary>

@@ -14,7 +14,7 @@ const MAX_FAVORITES = 12;
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const DEFAULT_DISCUSSIONS_URL = 'https://github.com/SparkBubble/agy-soul-cards/discussions';
 const DEFAULT_RELEASES_URL = 'https://github.com/SparkBubble/agy-soul/releases';
-const DEFAULT_SUBMIT_GUIDE_URL = 'https://github.com/SparkBubble/agy-soul-cards#contributing';
+const DEFAULT_SUBMIT_GUIDE_URL = 'https://github.com/SparkBubble/agy-soul-cards/blob/main/CONTRIBUTING.md';
 const MARKET_FALLBACK_ORDER = ['zh-CN', 'en', 'ja'];
 const CJK_REGEX = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/g;
 
@@ -545,9 +545,9 @@ const UI_I18N = {
     'market.importConflictHint': 'Note: a local card with ID "{id}" already exists; you will be asked to copy or overwrite on import.',
     'market.importedToast': 'Imported "{name}" into your library',
     'market.importedBoundToast': 'Imported "{name}" for this chat',
-    'market.communityTitle': 'Share your persona with the community',
-    'market.communityDesc': 'Publish pure Markdown cards to SparkBubble/agy-soul-cards via PR — zero servers, open & versioned.',
-    'market.communityCta': 'Submit a Card',
+    'market.communityTitle': 'Share a character card',
+    'market.communityDesc': 'Get the template from Cards → Share, then open a pull request on GitHub.',
+    'market.communityCta': 'Submission Guide',
 
     // Journal Tab
     'journal.pendingDotAria': 'Pending memories to organize',
@@ -1111,8 +1111,8 @@ const UI_I18N = {
     'market.importConflictHint': '提示：本地已存在「{id}」，确认导入时可选择另存副本或备份覆盖。',
     'market.importedToast': '已将「{name}」导入到卡片库',
     'market.importedBoundToast': '已导入「{name}」并为本对话选中',
-    'market.communityTitle': '想把你的角色分享给大家？',
-    'market.communityDesc': '通过 PR 向 SparkBubble/agy-soul-cards 提交纯 Markdown 人格卡，开源透明、零服务器托管。',
+    'market.communityTitle': '分享角色卡',
+    'market.communityDesc': '在「卡片 → 分享」中导出模板，再到 GitHub 提交 PR。',
     'market.communityCta': '查看投稿指南',
 
     // Journal Tab
@@ -1676,8 +1676,8 @@ const UI_I18N = {
     'market.importConflictHint': '注意：ローカルに「{id}」が存在するため、導入時にコピーまたは上書きを選択できます。',
     'market.importedToast': '「{name}」をライブラリにインポートしました',
     'market.importedBoundToast': '「{name}」をインポートしてこのチャットに選びました',
-    'market.communityTitle': 'あなたのキャラクターをコミュニティへ',
-    'market.communityDesc': 'PR で SparkBubble/agy-soul-cards に純粋な Markdown カードを投稿できます。',
+    'market.communityTitle': 'キャラクターカードを共有',
+    'market.communityDesc': '「カード → 共有」でテンプレートを作成し、GitHub でプルリクエストを送ります。',
     'market.communityCta': '投稿ガイドを見る',
 
     // Journal Tab

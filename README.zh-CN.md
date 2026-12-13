@@ -81,7 +81,7 @@ node scripts/install.mjs --copy
 
 - **写卡**　在 **卡片** 里直接编辑 Markdown，或在聊天里提供描述或图片，请助手起草。头像支持 PNG、JPEG、WebP 和受限 SVG，最大 2 MiB。
 - **恢复**　每张卡在 **历史** 中最多保留 20 份 Markdown 快照。恢复前会备份当前文字，头像不变。旧头像请单独备份。
-- **分享**　两类卡都能复制 Markdown。角色卡另有[集市投稿模板](https://github.com/SparkBubble/agy-soul-cards#contributing)。分享前请检查个人信息、许可和头像来源。导出不会自动发布。
+- **分享**　两类卡都能复制 Markdown。角色卡还可导出投稿模板，具体步骤见[投稿指南](https://github.com/SparkBubble/agy-soul-cards/blob/main/CONTRIBUTING.md)。分享前请检查个人信息、许可和头像来源。导出不会自动发布。
 
 <details>
 <summary>更新和编辑冲突</summary>

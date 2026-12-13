@@ -45,7 +45,7 @@ export const DEFAULT_MARKET_REPO = 'SparkBubble/agy-soul-cards';
 export const DEFAULT_PAGES_BASE_URL = 'https://sparkbubble.github.io/agy-soul-cards';
 export const DEFAULT_CDN_BASE_URL = 'https://cdn.jsdelivr.net/gh/SparkBubble/agy-soul-cards@main';
 export const DEFAULT_RAW_BASE_URL = 'https://raw.githubusercontent.com/SparkBubble/agy-soul-cards/main';
-export const SUBMIT_GUIDE_URL = 'https://github.com/SparkBubble/agy-soul-cards#contributing';
+export const SUBMIT_GUIDE_URL = `https://github.com/${DEFAULT_MARKET_REPO}/blob/main/CONTRIBUTING.md`;
 
 export const DEFAULT_MARKET_CHANNELS = Object.freeze([
   Object.freeze({

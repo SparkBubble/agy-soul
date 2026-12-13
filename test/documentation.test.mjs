@@ -4,9 +4,24 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { compileFullPromptDetailed } from '../core/compiler.mjs';
+import { SUBMIT_GUIDE_URL } from '../core/market.mjs';
 import { buildMemorySnapshot, listJournalEntries } from '../core/memory.mjs';
 import { resolveEffectiveConfig } from '../core/resolver.mjs';
 import { parseYamlMd } from '../core/yaml-md.mjs';
+
+test('all manuals and both Studio submission links open the card contribution guide', () => {
+  const read = file => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const guide = 'https://github.com/SparkBubble/agy-soul-cards/blob/main/CONTRIBUTING.md';
+  assert.equal(SUBMIT_GUIDE_URL, guide);
+  for (const file of ['README.md', 'README.zh-CN.md', 'README.ja.md']) {
+    assert.ok(read(file).includes('](' + guide + ')'), file);
+  }
+  const links = read('sidecars/soul_studio/web/index.html').match(/<a\b[^>]*>/g);
+  for (const id of ['link-market-community', 'link-share-submit-guide']) {
+    const link = links.find(tag => tag.includes('id="' + id + '"'));
+    assert.equal(link?.match(/\bhref="([^"]+)"/)?.[1], guide, id);
+  }
+});
 
 for (const [lang, file] of [['en', 'README.md'], ['zh-CN', 'README.zh-CN.md'], ['ja', 'README.ja.md']]) {
   test(file + ' examples work together as a character, user, relationship and journal', t => {

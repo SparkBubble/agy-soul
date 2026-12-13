@@ -9,6 +9,7 @@ import { afterEach, describe, it } from 'node:test';
 import vm from 'node:vm';
 
 import { readHostEnvCache } from '../core/host-compat.mjs';
+import { SUBMIT_GUIDE_URL } from '../core/market.mjs';
 import {
   addJournalEntry,
   deleteJournalEntry,
@@ -3932,7 +3933,7 @@ describe('Soul Studio v1.0.0 Backend APIs: Token Breakdown, Backups/Restore, Exp
     assert.equal(expRes.json.bundle.suggestedFilename, 'card.ja.md');
     assert.match(expRes.json.bundle.pureMarkdown, /Original body v1\./);
     assert.match(expRes.json.bundle.metaJson, /"schemaVersion": 1/);
-    assert.equal(expRes.json.bundle.submitGuideUrl, 'https://github.com/SparkBubble/agy-soul-cards#contributing');
+    assert.equal(expRes.json.bundle.submitGuideUrl, SUBMIT_GUIDE_URL);
 
     const expMissing = await studio.inject({
       method: 'POST',
@@ -5929,6 +5930,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       h.clickDelegated('share-mode-bar', '[data-share-tab]', { shareTab: 'submission' });
       assert.equal(h.elements.get('share-pane-markdown').hidden, true);
       assert.equal(h.elements.get('share-pane-submission').hidden, false);
+      assert.equal(h.elements.get('link-share-submit-guide').href, SUBMIT_GUIDE_URL);
       assert.match(h.elements.get('share-meta-content').textContent, /"schemaVersion": 1/);
       assert.match(h.elements.get('share-meta-content').textContent, /"id": "astra"/);
       assert.match(h.elements.get('share-submission-dir').textContent, /cards\/characters\/astra/);

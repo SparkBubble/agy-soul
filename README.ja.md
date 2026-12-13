@@ -81,7 +81,7 @@ node scripts/install.mjs --copy
 
 - **カード** で Markdown を編集できます。チャットで説明や画像を渡して下書きを頼むこともできます。アバターは PNG、JPEG、WebP、制限付き SVG に対応し、上限は 2 MiB です。
 - **履歴** にはカードごとに直近 20 件までの Markdown が残ります。復元前に現在の文章が保存されます。アバターは変わりません。画像は別途バックアップしてください。
-- **共有** からどちらのカードも Markdown でコピーできます。キャラクターカードには[投稿用テンプレート](https://github.com/SparkBubble/agy-soul-cards#contributing)もあります。共有前に個人情報、ライセンス、画像の出典を確認してください。書き出しだけで公開されることはありません。
+- **共有** からどちらのカードも Markdown でコピーできます。キャラクターカードは投稿用テンプレートも出力できます。手順は[投稿ガイド](https://github.com/SparkBubble/agy-soul-cards/blob/main/CONTRIBUTING.md)をご覧ください。共有前に個人情報、ライセンス、画像の出典を確認してください。書き出しだけで公開されることはありません。
 
 <details>
 <summary>カードの更新と編集の競合</summary>
