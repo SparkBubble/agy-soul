@@ -2,14 +2,14 @@
   "name": "agy-soul",
   "displayName": "Soul Studio · 灵魂人格",
   "version": "1.0.0",
-  "description": "Antigravity 原生灵魂人格插件：零依赖纯 Markdown 角色/用户人格卡、零 Token Soul Studio 侧栏面板、表里分层代码护盾与灵魂记忆手账。",
+  "description": "给 Antigravity 选一位熟悉的搭档。从人格集市领养角色，或用 Markdown 自己写卡。协作偏好跟着用户卡走，每对搭档都有独立的日记。",
   "author": "SparkBubble",
   "homepage": "https://github.com/SparkBubble/agy-soul",
   "repository": "https://github.com/SparkBubble/agy-soul",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "打开 Soul Studio 灵魂人格面板",
-    "根据我的想法或图片帮我生成一张角色/用户人格卡",
-    "查看并切换当前对话的灵魂人格设置"
+    "打开 Soul Studio，告诉我怎么从人格集市选一张角色卡",
+    "根据我的想法或图片，帮我写一张角色卡或用户卡",
+    "看看当前对话选了哪对搭档，帮我把今天的约定记进日记"
   ]
 }

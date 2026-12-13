@@ -3,7 +3,7 @@
   "args": ["main.mjs"],
   "restart_policy": "always",
   "display_name": "Soul Studio",
-  "description": "Zero-token persona studio and soul memory journal for Antigravity.",
+  "description": "Choose a character for this chat, edit Markdown cards and keep a journal for each character and user pair.",
   "has_web_ui": true,
   "agent_permissions": {
     "allows_user_interactions": false
