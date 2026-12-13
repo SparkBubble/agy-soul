@@ -7,22 +7,22 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Preview a character in Soul Market, then save it or use it in this chat. Updates flag local edits to the card and avatar.",
-          "Write your first card with a guide. Compare changes and restore up to 20 Markdown snapshots per card. Japanese is now available.",
-          "Ask for a journal entry in chat. Studio shows it under the active pair and keeps unfinished drafts with the original pair.",
-          "Review missed releases in Studio or the composer pill. Studio waits for you to save or discard edits before reloading."
+          "Preview cards in Soul Market. Save a character or use it in this chat.",
+          "Compare edits and restore up to 20 Markdown snapshots per card.",
+          "Fixed journal entries going to the wrong pair. Drafts stay with their original pair.",
+          "Studio and the composer pill now support Japanese and list changes across versions."
         ],
         "zh-CN": [
-          "在「人格集市」读完角色卡，可以先领养到卡片库，也可以直接用于本对话。更新前会提醒你保留本地改动，包括头像。",
-          "空白卡片有写作提示。遇到冲突可以对照修改，每张卡最多保留 20 份 Markdown 快照。界面新增日语。",
-          "在聊天里请搭档写日记，就能在「记忆」里看到。切换角色或用户时，没写完的草稿仍留在原组合。",
-          "面板和输入框下方的胶囊都能查看错过的更新。有草稿时，面板会等你保存或放弃后再重载。"
+          "在「人格集市」预览角色卡，可领养到卡片库或直接用于当前对话。",
+          "卡片支持对比修改和恢复历史，最多保留 20 份 Markdown 快照。",
+          "修复日记可能写入错误组合的问题。切换对话时，草稿留在原组合。",
+          "面板和胶囊新增日语支持，可查看跨版本更新记录。"
         ],
         "ja": [
-          "Soul Market で全文を読んでから、保存するか、このチャットで使うかを選べます。更新前にカードやアバターの変更をお知らせします。",
-          "日本語に対応しました。空のカードには執筆のヒントが表示され、変更内容を比較したり、過去 20 件までの Markdown を復元したりできます。",
-          "チャットで日記を頼むと「記憶」に反映されます。ペアを切り替えても、書きかけの下書きは元のペアに残ります。",
-          "パネルと入力欄のピルで、これまでの更新内容を確認できます。下書きの保存または破棄が済むまで、パネルの再読み込みを保留します。"
+          "Soul Market でカードを確認し、保存するか今のチャットで使えます。",
+          "カードの変更を比較し、最大 20 件の Markdown 履歴から復元できます。",
+          "日記が別のペアに保存される問題を修正しました。下書きも元のペアに残ります。",
+          "パネルとピルが日本語に対応し、複数のバージョンの変更点を表示します。"
         ]
       }
     },
@@ -32,19 +32,19 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Added two-layer live injection delivery feedback in Soul Studio header and Composer Pill",
-          "Added silent-drop transcript verification with bounded auto-retry and macOS 2.36.0 metadata shield",
-          "Added chat-native AI card CLI (card-cli.mjs) with automatic per-card backup snapshots"
+          "The header and composer pill show whether the prompt reached the chat.",
+          "Studio retries a missed prompt once and avoids a crash on macOS with Antigravity 2.36.0.",
+          "Create or edit cards from chat. The card CLI supports backups before editing."
         ],
         "zh-CN": [
-          "新增 Soul Studio 顶栏与底部胶囊双层实时注入状态反馈",
-          "新增静默丢弃回执校验与受控自动重试，自动屏蔽 macOS 2.36.0 元数据崩溃",
-          "新增对话原生造卡/修卡 CLI（card-cli.mjs）及自动单卡快照备份"
+          "面板顶栏和胶囊会显示提示词是否已送达。",
+          "确认提示词丢失后自动重试一次。避开 macOS 版 Antigravity 2.36.0 的崩溃问题。",
+          "可以在聊天里请助手创建或修改卡片。改卡前可备份原文。"
         ],
         "ja": [
-          "Soul Studio ヘッダーとコンポーザーピルに2層のリアルタイム注入状態フィードバックを追加",
-          "サイレントドロップの自動検証・リトライと macOS 2.36.0 メタデータ保護シールドを導入",
-          "チャットから直接カードを編集できる CLI（card-cli.mjs）と自動スナップショットバックアップを追加"
+          "ヘッダーとピルでプロンプトの反映状況を確認できます。",
+          "未反映を確認した場合は 1 回再試行します。macOS 版 Antigravity 2.36.0 のクラッシュも回避します。",
+          "チャットからカードの作成と編集を頼めます。編集前にバックアップも取れます。"
         ]
       }
     },
@@ -54,19 +54,19 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Hardened Windows self-updater with lock-safe in-place sync, retired file sweep, and crash-recovery journal",
-          "Refined English hook prompt protocol, memory framing, and graduated temporal reunion cues",
-          "Fixed character-only persona macro safety and added architecture and contributor documentation"
+          "On Windows, updates retry locked files and can recover after an interruption.",
+          "Shorter English prompts include memory and time since the last chat.",
+          "Fixed {{user}} with a character card alone. Added architecture and contributor guides."
         ],
         "zh-CN": [
-          "加固 Windows 锁安全原地热更新：支持被占文件延迟清理与崩溃恢复日志",
-          "优化克制英文 Hook 协议、记忆框架与分段重逢时间提示",
-          "修复单角色卡下的 {{user}} 宏安全问题并补齐架构与贡献文档"
+          "Windows 更新遇到文件占用时会重试，中断后可恢复。",
+          "精简英文提示词，调整记忆和距上次对话时长的提示。",
+          "修复只选角色卡时 {{user}} 指代错误的问题。新增架构和开发文档。"
         ],
         "ja": [
-          "Windows 向けのロック安全なインプレース更新、旧ファイル遅延回収、クラッシュ復旧ジャーナルを実装",
-          "英語フックプロトコル、記憶フレーミング、経過時間に応じた再会キューを洗練",
-          "キャラクター単体時の {{user}} マクロ安全性を修正し、設計・開発ドキュメントを整備"
+          "Windows でファイルが使用中なら更新を再試行し、中断後も復旧できます。",
+          "英語の指示を短くし、記憶と前回の会話からの経過時間の伝え方を調整しました。",
+          "キャラクターカード単独時の {{user}} の展開を修正し、設計と開発のガイドを追加しました。"
         ]
       }
     },
@@ -76,16 +76,16 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Added dynamic installed plugin name resolution for scoped AGY Market installs",
-          "Published bilingual English and Simplified Chinese READMEs with AGY Market install guide"
+          "Links and updates preserve the install prefix used by AGY Market.",
+          "Added English and Simplified Chinese guides with AGY Market instructions."
         ],
         "zh-CN": [
-          "支持动态解析已安装插件名，完整兼容 AGY Market 命名空间作用域安装",
-          "发布中英双语 README 并补充 AGY Market 安装指引"
+          "面板链接和更新会保留 AGY Market 的安装名前缀。",
+          "提供英文和简体中文手册，补充 AGY Market 安装步骤。"
         ],
         "ja": [
-          "スコープ付き AGY Market インストールに対応する動的プラグイン名解決を追加",
-          "AGY Market 導入ガイドを含む英語・中国語版 README を公開"
+          "パネルへのリンクと更新で AGY Market のインストール名の接頭辞を維持します。",
+          "英語と簡体字中国語のガイドに AGY Market からの導入手順を追加しました。"
         ]
       }
     },
@@ -95,19 +95,19 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Added Antigravity 2.37.0 host compatibility shield and automatic legacy session recovery",
-          "Added new-chat pre-selection draft (pendingDraft), per-scope mode controls, and two-way live sync",
-          "Shipped built-in zero-dependency auto-updater, pure-copy installer, and Windows cross-platform hardening"
+          "Avoided a crash in Antigravity 2.37.0 and restored card delivery in existing chats.",
+          "Select cards before the first message. Set modes by scope and sync the pane and pill.",
+          "Added in-panel updates, copy installs and Windows path fixes."
         ],
         "zh-CN": [
-          "新增 Antigravity 2.37.0 宿主兼容护盾与旧会话自动恢复",
-          "新增新对话预选草稿（pendingDraft）、分层模式切换与双端实时同步",
-          "内置零依赖一键热更新、纯拷贝安装器及 Windows 跨平台路径加固"
+          "避开 Antigravity 2.37.0 的崩溃问题，恢复旧对话中的角色设定。",
+          "支持首条消息前选卡，按对话、项目和全局设置模式。面板与胶囊同步。",
+          "新增面板内更新和复制安装，修复 Windows 路径问题。"
         ],
         "ja": [
-          "Antigravity 2.37.0 ホスト互換シールドと既存セッションの自動復旧を導入",
-          "新規チャット事前選択ドラフト（pendingDraft）、スコープ別モード切替、双方向ライブ同期を追加",
-          "ゼロ依存の自動アップデーター、純コピーインストーラー、Windows クロスプラットフォーム強化を搭載"
+          "Antigravity 2.37.0 のクラッシュを回避し、既存のチャットでカードを再適用します。",
+          "初回送信前の選択、適用範囲別のモード設定、パネルとピルの同期に対応しました。",
+          "パネルからの更新とコピーによる導入に対応し、Windows のパス処理を修正しました。"
         ]
       }
     },
@@ -117,19 +117,19 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Launched free-form Markdown persona cards with 3-tier inheritance and KV-cache differential injection",
-          "Added three-layer Markdown soul memory, first-person journal, and zero-API-key reflection loop",
-          "Shipped Soul Studio Aux Pane and optional Zero-Enable CDP Composer status-bar pill"
+          "Write Markdown cards and set defaults for each chat, project or all projects.",
+          "Save shared facts, pair impressions and diary entries. Reminders need no API key.",
+          "Manage cards in the right pane or switch them from the optional composer pill."
         ],
         "zh-CN": [
-          "发布纯自由 Markdown 人格卡引擎，支持三级继承与 KV-Cache 友好差分注入",
-          "推出三层纯 Markdown 灵魂记忆、第一人称记忆手账与零 API Key 反思闭环",
-          "提供 Soul Studio 半屏工作台与可选零启用 CDP 底部状态栏胶囊"
+          "用 Markdown 写卡，可按对话、项目和全局设置默认卡片。",
+          "支持用户基础事实、核心印象和第一人称日记。提醒无需 API 密钥。",
+          "可在右侧面板管理卡片，也可用输入框下方的胶囊切换角色。"
         ],
         "ja": [
-          "自由記述 Markdown カード、3層継承、KVキャッシュ配慮の差分注入エンジンを公開",
-          "3層 Markdown 記憶、一人称の思い出手帳、APIキー不要の振り返りループを実装",
-          "Soul Studio 補助ペインと任意の Zero-Enable CDP コンポーザーピルを提供"
+          "Markdown でカードを書き、チャット、プロジェクト、全体に設定できます。",
+          "ユーザー基本情報、コア印象、一人称日記を保存できます。通知に API キーは不要です。",
+          "右パネルでカードを管理し、入力欄の下のピルで切り替えられます。"
         ]
       }
     }
