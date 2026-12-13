@@ -1,206 +1,152 @@
-# `agy-soul` · Soul Studio ペルソナプラグイン
+<img src="./assets/logo.svg" alt="" width="72" align="right">
+
+# Soul Studio ペルソナプラグイン · agy-soul
 
 [![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
-[![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#主な機能)
+[![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
 
-**[English](./README.md)** · **[简体中文](./README.zh-CN.md)** · 日本語
+[English](./README.md) · [简体中文](./README.zh-CN.md) · 日本語
 
-**Google Antigravity に、いつもの相棒を。** 会話の口調や作業の進め方をカードに書き、一緒に取り組んだことを、いつでも読み返して編集できる Markdown の日記に残せます。
+**Google Antigravity に、いつもの相棒を。** 1 枚のカードに相棒の話し方を、もう 1 枚に自分の仕事の進め方を書いておきましょう。二人で取り組んだことは、好きなテキストエディタで読み返せる日記に残せます。
 
-Soul Studio は Node.js の標準モジュールだけで動きます。フロントエンドのビルドも常駐 MCP ツールも不要です。**相棒モード**では、会話にキャラクターの口調を残しながら、コードや差分、技術文書は作業に適した文体で出力します。
+**相棒モード** では、相談するときはキャラクターの口調で、コードやコメント、コミットメッセージ、技術文書は作業に適した文体で書くようモデルに伝えます。送信前に、どんな指示が渡るかをパネルで確認できます。
 
-### まずはひとつのチャットで試す
+[インストール](#install) · [最初の会話](#first-chat) · [カード](#cards) · [記憶](#memory) · [更新](#upgrade) · [困ったときは](#help) · [1.0 の新機能](https://github.com/SparkBubble/agy-soul/blob/main/docs/releases/v1.0.0.md)
 
-1. [インストール](#インストールアップデートアンインストール)後、チャット右上の **··· → Plugins → Soul Studio** を開きます。Antigravity 2.36 では右ペインの **+ → Soul Studio** を選びます。
-2. 「マーケット」でキャラクターを確認し、**追加してこのチャットで使用**を選びます。「カード」で自作する場合は、保存後に**このチャットで使用**を選びます。新規チャットでは**最初のメッセージから使用**を選べます。メッセージを送り、「ステージ」で反映状況を確認しましょう。
-3. 記憶を試すには**ユーザーカード**も作成して選びます。「説明の前に例を見たいことを、私たちの日記に書いて」と頼み、「記憶」でその組み合わせの日記を確認します。
+<a id="first-chat"></a>
 
-キャラクターカードだけでも会話を始められます。共有記憶はユーザーカードごとに、印象や日記はキャラクターとユーザーの組み合わせごとに保存されます。
+## ひとつのチャットで試す
 
----
+1. [インストール](#install)後、チャット右上の **··· → Plugins → Soul Studio** を開きます。Antigravity 2.36 では右ペインの **+ → Soul Studio** を選びます。初期表示は英語です。ヘッダーの **🌐 EN** から日本語や簡体字中国語に切り替えられます。
+2. **マーケット** で気になるカードの全文を読み、**追加してこのチャットで使用** を選びます。自分で書く場合は **カード** で空のエディタに表示されるヒントを参考にし、**カードを保存 → このチャットで使用** を選びます。新規チャットでは **最初のメッセージから使用** を選べます。
+3. 「この関数を小さな例で説明して」と送ってみましょう。**ステージ** でプロンプトが会話に反映されたかを確認できます。
+4. 日記を試すには **ユーザーカード** も作成し、保存してこのチャットで使います。「さっき一緒に例を読み解いたときのことを、日記に書いて」と頼んでから、**記憶** を開いてみてください。
 
-## 主な機能
+**新規インストール時のカードは 0 枚です。** キャラクターカードだけでも、ユーザーカードだけでも使えます。保存だけでは現在の選択は変わりません。あとで使いたいカードは **ライブラリに追加** を選びます。
 
-| タブ | できること |
-| :--- | :--- |
-| **ステージ** | 現在の組み合わせと反映のタイミングを確認します。最大 12 組のお気に入りを切り替えたり、一時停止したり、プロジェクトごとに既定の組み合わせを設定したりできます。 |
-| **カード** | キャラクターや自分のプロフィールを自由な Markdown で書けます。チャットで推敲を依頼したり、アバターの追加、過去の本文の復元、書き出しもできます。 |
-| **マーケット** | [コミュニティのカタログ](https://github.com/SparkBubble/agy-soul-cards)や対応する GitHub の URL から、導入前に全文を確認できます。更新時には名前やアバターを含むローカルの変更をお知らせします。 |
-| **記憶** | 同じユーザーカードなら複数のキャラクターで基本情報を共有できます。印象と日記はペアごとに保存されます。ピン留めやタグでの絞り込みができ、追加のモデル API キーは不要です。 |
-| **設定** | 記憶の文字数や通知間隔、入力欄のピルを設定し、更新情報を確認できます。ヘッダーから英語（既定）、簡体字中国語、日本語を切り替えられます。 |
+<a id="install"></a>
 
-Soul Studio は Node.js の組み込みモジュールと Antigravity の標準フックを使います。ワークスペースの Layer 0 ルールは変更しません。設定が変わらない同一ターンのツール呼び出しでは、プロンプトの再挿入もファイルへの書き込みも行いません。
+## インストール
 
----
+Soul Studio は Linux、macOS、Windows で Antigravity 標準のフックと右ペインを使います。**Node.js 22.5 以降**（24 以降を推奨）が必要です。標準モジュールのみで動作し、npm パッケージの追加、フロントエンドのビルド、常駐 MCP ツールは不要です。
 
-## 動作環境と互換性
-
-### 1. サポート環境
-
-- **ホストアプリ**: Google Antigravity（**`2.37.0`** および **`2.36.0`** に完全対応。ホストバージョン保護シールドを内蔵し、`2.37.0` と macOS `2.36.0` ではネイティブ折りたたみ表示へ自動フォールバックしてホスト側 `metadata` 不具合を回避しつつ、Linux `2.36.x` ではインラインバッジを維持します）。
-- **Node.js** `>= 22.5`。**v24+** を推奨します。Node 22.5〜22.12 では[組み込み SQLite](https://nodejs.org/api/sqlite.html#sqlite) は既定で無効です。SQLite が使えなくてもペルソナは適用できます。サブエージェントの判定にはホストのフラグ、コンテキスト圧縮の検出には会話ログとステップ数を使います。
-- **対応 OS**: Linux / macOS / Windows。
-  - **統一ユーザーデータディレクトリ**: 全プラットフォーム共通で既定は `~/.gemini/config/agy-soul/`（環境変数 `AGY_SOUL_DATA_DIR` で上書き可能）。
-  - **コンポーザーピル CDP 自動検出パス**（任意の実験的ピル機能のみ）: まず `AGY_SOUL_CDP_PORT`（または `AGY_BROWSER_ACTIVE_PORT_FILE`）を確認し、続いて各 OS の `DevToolsActivePort` を探索します。
-    - Linux: `$XDG_CONFIG_HOME/Antigravity/DevToolsActivePort` または `~/.config/Antigravity/DevToolsActivePort`
-    - macOS: `~/Library/Application Support/Antigravity/DevToolsActivePort`
-    - Windows: `%LOCALAPPDATA%\Antigravity\User Data\DevToolsActivePort`、`%LOCALAPPDATA%\Antigravity\DevToolsActivePort`、または `%APPDATA%\Antigravity\DevToolsActivePort`
-    - いずれも存在しない、またはポートが応答しない場合は `127.0.0.1:9339` を確認し、利用不可なら静かに待機します。
-
-### 2. おすすめのユースケース
-
-- **人格マーケット** からすぐ使えるキャラクターを探したり、自作の Markdown ペルソナ・ユーザーカードを Git で管理したい方。
-- 日常的にコードや設定ファイルを書くなかで、会話はキャラクターらしく楽しみつつ、コード・コメント・技術文書・コミットは完全にプロフェッショナルに保ちたい開発者（相棒モード）。
-- 外部 API キーや常駐 MCP トークン消費なしで、長期的な好み・関係性の印象・一人称の思い出日記をセッション越しに積み上げたい方。
-
-### 3. ネイティブコア機能 vs 任意コンポーザーピル
-
-| 機能階層 | 含まれる機能 | 依存・侵襲性 | 利用不可時の挙動 |
-| :--- | :--- | :--- | :--- |
-| **ネイティブコア**<br>（標準・すぐ利用可能） | `PreInvocation` 差分注入（ホスト互換シールド・ログ検証＆自動リトライ含む）、`Stop` 振り返り通知、表裏分離コードシールド、時間・再会ささやき、サブエージェント保護、右側半画面 Aux Pane（`/`：`··· → Plugins` / 2.36 の `+` / チャット内 `[Soul Studio](sidecar://agy-soul/soul_studio/)`）、**人格マーケット**、履歴ロールバック、マーケット投稿出力、ソウルボリュームメーター、思い出手帳、`card-cli.mjs` / `memory-cli.mjs`、3言語スマート更新バナー＆ワンクリック自動更新 | **DOM / CDP 侵襲 0%**。Antigravity 公式の Hooks + Sidecar API のみを使用 | インストールして有効化すれば常に利用可能 |
-| **コンポーザーピル**<br>（任意の実験的拡張） | `.agy-composer-footer` 内に Shadow DOM ペルソナピルとクイック切替ポップオーバーを描画：`[data-cascade-id]` リアルタイム追従、3言語 UI（`EN` / `中文` / `日本語`）、このチャット専用のお気に入り・キャラ・ユーザー・モード・一時停止・再固定のワンクリック切替、初回送信前の**新規チャット下書き**予約（プロジェクト／グローバル既定を汚さない）、**更新通知ランプ**＆ポップオーバー更新カード（今すぐ更新 / 詳細を見る / このバージョンを無視）、補助ペインへの直接遷移 | **Zero-Enable Ephemeral CDP + ループバック HTTP/SSE ブリッジ**を使用（`DevToolsActivePort` または `--remote-debugging-port` が必要）。**`app.asar` は一切改変せず**、**常駐 CDP WebSocket を保持せず**、**`Runtime.enable` / `Page.enable` も有効化しません** | CDP が検出できない場合は自動的に **Fail-Open で静かに待機**（エラーゼロ、ネイティブ機能への影響ゼロ）。「設定」からいつでもオフにして DOM を完全撤去可能 |
-
-### 4. スコープと非目標
-
-- **サブエージェント／Swarm ワーカーは既定で対象外**: `settings.applyToSubagents` は既定 `false` です。読み取り専用の高速な `node:sqlite` メタデータ検査により、バックグラウンドの作業用サブエージェントがグローバルペルソナを意図せず継承するのを防ぎます（必要なら「設定」で有効化、または個別チャットへ明示バインド可能）。
-- **大規模ベクトル DB / RAG の代替ではない**: 数百万文書向けのベクトル検索ではなく、人間が直接読んで編集できる純粋 Markdown の思い出手帳（予算トリミング＋キーワード／タグの単発フラッシュバック）に特化しています。
-- **Antigravity 専用**: Google Antigravity ネイティブの `PreInvocation` / `Stop` フックおよび Sidecar Web UI プロトコルに最適化しています。
-
----
-
-## インストール・アップデート・アンインストール
-
-`agy-soul` は `~/.gemini/config/plugins/agy-soul` への **純コピーインストール（Pure Copy）** を採用しています。導入後にソースリポジトリを残す必要はなく、Soul Studio やコンポーザーピルから3言語の更新ハイライトを確認してワンクリックでアップグレードできます。
-
-### 方法 1：AGY Market からインストール（推奨）
-
-[AGY Market](https://github.com/azwosile/agy-market) を導入済みの場合、AGY Market サイドバー（`[AGY Market](sidecar://agy-market/market_pane/)`）で **`agy-soul`** または **`Soul Studio`** を検索してワンクリック導入・更新できます。CLI からも導入可能です：
+**配布ファイルから導入する場合** は、[GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) から `agy-soul-v1.0.0.tar.gz` と対応する `.sha256` ファイルをダウンロードします。ハッシュ値を確認してから展開し、`plugin.json` のあるフォルダでターミナルを開きます。
 
 ```bash
-npx --yes github:azwosile/agy-market add https://github.com/SparkBubble/agy-soul
+node scripts/install.mjs --copy
+node scripts/install.mjs --status
 ```
 
-### 方法 2：Git クローンからインストール
+実行に必要なファイルが `~/.gemini/config/plugins/agy-soul/` にコピーされます。必要に応じて **Plugins Manager** で **agy-soul** を有効にします。インストール後は展開したフォルダを削除できます。
+
+<details>
+<summary>ダウンロードの確認と、プラグインマーケットや Git からの導入</summary>
+
+ダウンロード先で、環境に合うコマンドを 1 つ実行します。Windows では表示されたハッシュ値を `.sha256` ファイルの先頭の値と照合します。一致しない場合は、インストール前にダウンロードし直してください。
+
+| 環境 | コマンド |
+| --- | --- |
+| Linux | `sha256sum -c agy-soul-v1.0.0.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.0.0.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.0.tar.gz -Algorithm SHA256` |
+
+**プラグインマーケットを使う場合** は、[AGY Market](https://github.com/azwosile/agy-market) で **agy-soul** または **Soul Studio** を検索します。更新や削除にも同じマーケットを使ってください。Soul Studio 内の **マーケット** はキャラクターカードを探す場所です。
+
+**ソースから導入する場合** は、既定のブランチにリリース前の変更が含まれることがあります。
 
 ```bash
 git clone https://github.com/SparkBubble/agy-soul.git
 cd agy-soul
-
-# 1. ランタイムファイルを ~/.gemini/config/plugins/agy-soul へ純コピー（既定動作、--copy と同等）
-node scripts/install.mjs
-
-# 2. インストール状態とユーザーデータディレクトリの概要を確認
-node scripts/install.mjs --status
-```
-
-### 方法 3：リリースアーカイブからインストール
-
-1. [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) から最新の `agy-soul` アーカイブをダウンロードして展開します。
-2. 展開先ディレクトリで次を実行します：
-
-```bash
 node scripts/install.mjs --copy
 ```
 
-> オプション：`--plugins-dir <path>` でインストール先プラグインディレクトリを指定できます（既定は `~/.gemini/config/plugins`）。旧シンボリックリンク導入は再インストール時に自動で純コピーへ移行されます。同名で別用途のディレクトリ／ファイルがある場合は安全のため中断し、上書きするには `--force` の明示が必要です。
+`--plugins-dir <path>` で親フォルダを指定すると、その中に `agy-soul` が作成されます。旧版のシンボリックリンクをコピー方式に移行してもリンク先は残ります。無関係なファイルや Git リポジトリが見つかった場合は、インストール先を確認してください。
 
-### アップデートとホットリロード
+</details>
 
-- **パネルまたは入力欄のピル**で変更点を確認し、**今すぐ更新**を選びます。カードや記憶はそのまま残ります。下書きがある場合、パネルは保存または破棄するまで再読み込みを待ちます。**このバージョンを無視**を選ぶと、両方の通知が消えます。
-- **インストール名に接頭辞が付いている場合**（例 `sparkbubble--agy-soul`）は、インストールに使ったマーケットから更新してください。v0.2.0 の更新機能では接頭辞が消えます。単体のインストーラーを使うと、別に `agy-soul` がインストールされることがあります。
-- **インストール名が `agy-soul` の場合**は、新版の展開先で `node scripts/install.mjs --copy` を実行すると、カードや記憶を残したまま更新し、不足ファイルも補えます。パネルが旧版のままなら、**Plugins Manager** で `agy-soul` を一度オフにしてからオンに戻してください。
+## チャットの相棒を選ぶ
 
-> v0.2.x と v0.3.0 の更新機能では、[日本語の説明書](https://github.com/SparkBubble/agy-soul/blob/main/README.ja.md)がローカルに保存されないことがあります。v0.2.0 では中国語の説明書と `LICENSE` も対象外です。画面は 3 言語とも使えます。
+| タブ | できること |
+| --- | --- |
+| **ステージ** | チャット、プロジェクト、全体の既定値ごとにカードとモードを選択。お気に入りを最大 12 組登録できます。一時停止のほか、**魂を再固定** で次のメッセージに指示の全文をもう一度添えられます。 |
+| **カード** | キャラクターや自分のプロフィールの編集、アバターの追加、履歴の確認、Markdown のコピー。チャットでアイデアや画像を渡して、作成や推敲を頼むこともできます。 |
+| **マーケット** | [コミュニティのカタログ](https://github.com/SparkBubble/agy-soul-cards)や対応する GitHub リンクからカードを確認し、追加済みのキャラクターを更新できます。 |
+| **記憶** | ユーザー基本情報、コア印象、日記を編集できます。ピン留めやタグでの絞り込みにも対応しています。 |
+| **設定** | 記憶の文字数や通知の間隔、入力欄の下のピルを設定し、更新を確認できます。 |
 
-### アンインストール
+**適用範囲。** キャラクター、ユーザー、モードは個別に継承されます。現在のチャット、プロジェクト、全体の既定値の順に優先されます。上位の設定を使うには **上位継承**、その枠を空にするには **バニラ** を選びます。エディタやピルでの選択はこのチャットだけに反映されます。新規チャットでの事前選択は既定で 30 分間有効で、条件に合う新規チャットの最初のメッセージから適用されます。
 
-```bash
-node scripts/install.mjs --uninstall
-```
+**モード。** 技術的な作業をしながら会話するなら相棒モード、キャラクターの一人称で物語を楽しむなら **没入** モードが向いています。キャラクターカードで既定のモードを指定できます。ユーザーカードだけの場合は相棒モードになります。生成されたコードや文書は利用前に確認してください。
 
-> アンインストールはプラグイン本体（`~/.gemini/config/plugins/agy-soul`）のみを削除します。`~/.gemini/config/agy-soul/` 配下のキャラクターカード・ユーザーカード・関係性メモ・アバター・バックアップ・思い出手帳は**一切削除されません**。
+**反映の確認。** ヘッダーの推定トークン数をクリックすると、プロンプトの全文、項目ごとの推定量、反映状況を確認できます。「注入待ち」は次の送信で適用される状態です。「確認完了」は会話の記録でプロンプトが確認できたことを示します。同一ターンのツール呼び出しで設定が変わらない間は、再注入もファイルの書き込みも行いません。
 
----
+<a id="cards"></a>
 
-## クイックスタート
+## カードを自分好みにする
 
-1. **パネルを開く**
-   - チャット右上の **··· → Plugins → Soul Studio** を選びます。Antigravity 2.36 では右ペインの **+ → Soul Studio** から開きます。アシスタントに Soul Studio を開くよう頼んでリンクをクリックすることもできます。
-   - 入力欄の下にピルが表示されていれば、このチャットのお気に入りやカード、モードの切り替え、一時停止、魂の再固定ができます。表示言語と更新通知はパネルと同期します。
-2. **カードを書く**
-   - 新規インストール時のカードは 0 枚です。アップデート時は既存のカードが残ります。「ステージ」か「カード」で**最初のカードを書く**を選びます。キャラクター用とユーザー用の執筆ガイド（Ghost Guide）は、入力を始めると消えます。
-   - **カードを保存**でライブラリに追加します。次のメッセージに反映するには**このチャットで使用**を、新規チャットでは**最初のメッセージから使用**を選びます。プロジェクトとグローバルの既定値は変わりません。メッセージはご自身で送信してください。
-3. **マーケットから選ぶ場合**
-   - **マーケットを見る**を選ぶと、表示言語に対応したカードが並びます。**全言語**をオンにすると他のカードも表示されます。翻訳がない場合は `zh-CN → en → ja` の順で利用できる言語を選びます。
-   - **おすすめ順**、**いいね順**、**新着順**、**軽量トークン順**で並べ替え、本文を読んでから**ライブラリに追加**か**追加してこのチャットで使用**を選びます。
-   - GitHub のカードファイルやフォルダーもプレビューできます。保存前に内容が変わった場合は、もう一度確認してください。編集済みのカードを更新するときは**新しいコピーとして保存**か**元をバックアップして上書き**を選べます。
-4. **反映される内容を確認する**
-   - 「ステージ」では**このチャット**、**プロジェクト**、**グローバル既定**の順で設定が優先されます。上位の設定を継承したり、カードを指定したり、選択を解除したりできます。上部に現在の組み合わせと反映状況が表示されます。
-   - ヘッダーのトークン数を押すと、プロトコル・キャラクター・ユーザー・関係性・記憶ごとの**推定トークン数**と、プロンプトが会話に届いたかどうかを確認できます。
-   - 「カード」の**履歴**からカードごとに直近 20 件の Markdown を確認、復元できます。編集内容の保存、マーケットからの更新、復元の前に元のテキストをバックアップします。復元時も現在のアバターは変わりません。画像の履歴は保存されません。
-   - 別のエディターや CLI からもカードが変更された場合は、下書きと保存済みの内容を比較できます。両方残すには**コピーを保存**を、同じ ID を使うには**バックアップして本文を上書き**を選びます。元のカードが削除された場合は、新しい ID でコピーを保存できます。
-   - **共有**からどちらのカードも Markdown で書き出せます。キャラクターカードでは `agy-soul-cards` 投稿用テンプレートも利用できます。投稿前に言語・作者・ライセンスを、ユーザーカードの共有前には個人情報をご確認ください。
-5. **日記を書く**
-   - カードの作成や推敲、日記の記入はチャットから依頼できます。付属のスキルは編集前に元のカードをバックアップします。`memory-cli.mjs` に `--conv <conversationId>` を渡すと、現在の会話からペアを特定できます。事前に ID を確認するには `resolve --conv <conversationId> --json` を使います。CLI からの書き込みは開いている「記憶」に反映されます。編集中にペアを切り替えても、下書きは元のペアに残ります。
-   - 既定では 10 ターンごとに「記憶」にお知らせが表示されます。何を記録するかは自分で決められます。共有情報や印象を編集したり、日記のピン留め、タグ付け、個別の削除ができます。
-   - 編集中の日記が別の場所で変更または削除された場合は、**新しい日記として保存**で下書きを残せます。関係メモ、ユーザーの基本情報、コア印象が別の場所で変更されると、下書きの下に最新版が表示されます。この 3 種類のメモには自動履歴がないため、残したい内容を下書きに取り込んでから**下書きで上書き**を選んでください。
+- **探す。** 最初は画面の言語に対応するカードが表示されます。**全言語** を選ぶと、該当する翻訳がない場合は `zh-CN → en → ja` の順に探し、最後に利用できる最初の版を表示します。おすすめ、いいね数、新着、推定トークン数で並べ替えられます。
+- **読んでから追加する。** GitHub の Markdown ファイルや、`meta.json` と `card.<lang>.md` を含むカードフォルダをプレビューできます。本文はモデルへの指示として使われるので、事前に確認してください。プレビュー後に配布元が変わった場合は再確認が必要です。
+- **自分の編集を残す。** 新しい導入記録では本文、編集可能なヘッダー項目、アバターの変更を検出します。古い記録では本文だけが対象になることがあります。競合時は別のコピーを作るか、元のカードをバックアップして上書きできます。編集中に別の場所で変更された場合は、両方を比較して **コピーを保存** または **バックアップして本文を上書き** を選びます。元のカードが削除されても、開いている下書きを新しい ID で保存できます。
+- **以前の文章に戻す。** **履歴** にはカードごとに直近 20 件の Markdown を保存します。復元前に現在のテキストをバックアップし、現在のアバターはそのまま使います。以前の画像が必要なら別途保存してください。
+- **共有する。** どちらの種類も **共有** から Markdown をコピーできます。キャラクターカードには[投稿用テンプレート](https://github.com/SparkBubble/agy-soul-cards#contributing)もあります。作者、言語、ライセンス、画像のクレジットを確認してください。ユーザーカードは個人情報に注意しましょう。書き出しても自動で公開されることはありません。
 
----
+<a id="memory"></a>
 
-## ファイル形式リファレンス
+## どの記憶を誰と共有するか
 
-すべてのカードと記憶ファイルは `~/.gemini/config/agy-soul/` に保存され、Soul Studio でもお好みのテキストエディタでも編集できます。YAML Frontmatter の文字列スカラーは JSON ダブルクォートエスケープを採用し、日本語の記号や引用符も安全に扱えます。本文は完全自由記述の Markdown で、`---` 水平線もそのまま保持されます。*（以下はフォーマット例です。新規インストール時はカード作成または導入まで 0 ファイルのままです。）*
+| 覚えておきたいこと | 保存先 | 使える範囲 |
+| --- | --- | --- |
+| 「説明の前に例を見たい」 | **ユーザー基本情報** | 同じユーザーカードを使うすべてのキャラクター |
+| 「レビューでは最小の失敗例から確認しよう」 | **コア印象** またはステージの関係性メモ | このキャラクターとユーザーのペア |
+| 「今日はようやく 1 つずれる原因が分かった」 | **一人称日記** | 新しいチャットでも同じペアで読める |
 
-### キャラクターカード（`characters/<id>.md`）
+記憶を有効にすると、既定では会話が 10 ターン完了するごとに振り返りを提案します。通知だけでモデルを呼び出すことはありません。チャットで日記を頼むか、**記憶** で自分で書けます。一度に読み込む記憶は既定で最大 3,200 文字です。日記はピン留めしたものを優先し、その後に未固定の直近 5 件を候補にします。キーワードやタグで昔の日記を思い出すこともあります。
+
+**パネルを閉じる前に保存してください。** パネルを開いたままチャットを切り替えたり、バックグラウンドで表示が更新されたりしても、下書きは元のペアに残ります。破棄の確認が出たら、残したい内容を先に保存してください。同じ日記がほかの場所で変更されていたら **新しい日記として保存** を選べます。関係性メモ、ユーザー基本情報、コア印象には自動履歴がありません。最新の文章と見比べて必要な部分をまとめてから **下書きで上書き** を選んでください。
+
+### データとバックアップ
+
+どの OS でも既定の保存先は `~/.gemini/config/agy-soul/` です。変更する場合は Antigravity、フック、ターミナルの `AGY_SOUL_DATA_DIR` を同じ場所に設定してください。`avatars/`、`backups/cards/`、`bindings.json`、`settings.json` を含むフォルダ全体をバックアップし、非公開で保管してください。
+
+カードと記憶はローカルに Markdown で保存されます。選択した文章はモデルのコンテキストに含まれることがあります。マーケットと更新確認はネットワークを使います。パネルから勝手にチャットが送信されることはありません。
+
+<details>
+<summary>Markdown の例と読み取り専用の確認コマンド</summary>
+
+1 行目からフロントマターを記述し、文字列は JSON 形式の二重引用符で囲みます。ID は拡張子を除いたファイル名と一致させ、作成後は変更しません。形式は `^[a-z0-9][a-z0-9_-]{0,63}$` です。本文の Markdown には見出し、区切り線、`{{char}}` と `{{user}}` のマクロを自由に使えます。
+
+`characters/example-character.md`
 
 ```markdown
 ---
 schemaVersion: 1
 id: "example-character"
 kind: "character"
-name: "サンプル相棒"
-tagline: "明快で温かく、効率を大切にする協働パートナー"
-avatar: ""
+name: "ペア作業の相棒"
 defaultMode: "companion"
-anchor: "{{char}}：{{user}} と温かく明快に協働し、要点を整理して提案する。"
-tags:
-  - "companion"
-  - "coding"
-createdAt: "2026-12-13T00:00:00.000Z"
-updatedAt: "2026-12-13T00:00:00.000Z"
+---
+私は {{char}}。まず {{user}} と一緒に小さな例を試してから、仕組みを説明します。
+
 ---
 
-ここには自由な Markdown で性格・話し方・2〜3個のセリフ例を記述できます。
-
-- 口調：自然で簡潔、論理的。ユーザーを {{user}} と呼ぶ。
-- 進め方：結論を先に伝えてから詳細を展開し、不確かな境界は丁寧に確認する。
+説明の後は、次にどの部分を自分で試してみたいか尋ねます。
 ```
 
-### ユーザーカード（`users/<id>.md`）
+`users/example-user.md`
 
 ```markdown
 ---
 schemaVersion: 1
 id: "example-user"
 kind: "user"
-name: "サンプルユーザー"
-tagline: "個人プロフィール"
-avatar: ""
-tags:
-  - "profile"
-createdAt: "2026-12-13T00:00:00.000Z"
-updatedAt: "2026-12-13T00:00:00.000Z"
+name: "開発者"
 ---
-
-- 主な使用言語：日本語。
-- 好みのやり取り：要点が整理された簡潔な回答と、必要に応じた実行可能なサンプル。
+入力を一つずつ変えて、結果の違いを確かめるのが好きです。
 ```
 
-### 関係性メモ（`pairs/<pairKey>.md`）
-
-通常のペア名は `<キャラクターID>__<ユーザーID>` です。複数の有効な組み合わせに分解できる場合は `<キャラクターID>@<ユーザーID>` を使います。`node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json` で実際の `pairKey` を確認できます。旧ファイルの名前が重複する場合、ヘッダーの両方の ID が一致する関係メモだけを読み込みます。どのペアのものか分からない印象と日記は元の場所に残し、プロンプトには含めません。「記憶」でお知らせを開くと、旧ファイルの場所を確認し、データフォルダーのパスをコピーできます。内容を確認し、該当する記録だけを正しいペアにコピーしてください。
+`pairs/example-character__example-user.md`
 
 ```markdown
 ---
@@ -209,209 +155,78 @@ characterId: "example-character"
 userId: "example-user"
 updatedAt: "2026-12-13T00:00:00.000Z"
 ---
-
-普段の開発ではテンポよく要点を共有し、大きな設計変更の前には選択肢とトレードオフを並べてから決める約束。
+一緒にデバッグするときは、不具合を再現できる最小の例から始めます。
 ```
 
-### 一人称の日記エントリ（`memories/pairs/<pairKey>/journal.md`）
-
-各エントリは標準の HTML コメントヘッダーで区切られます（Markdown プレビュー上では見えず、プレーンテキストでも曖昧さがありません）：
+`memories/pairs/example-character__example-user/journal.md`
 
 ```markdown
-<!-- soul-entry id="m_20261213_1030_a1b2" date="2026-12-13" pinned="true" tags="設計,約束" conv="example01" -->
-今日はサンプルユーザーと一緒にモジュールの境界を整理した。外部依存を増やさず保守性を保つことをすごく大事にしているから、次に新機能を考えるときも本当に新しい抽象化が必要か最初に確認しよう。
+<!-- soul-entry id="m_20261213_1030_a1b2" date="2026-12-13" pinned="true" tags="デバッグ" conv="example01" -->
+今日は入力を一つだけ変えてみた。二人ですぐに境界条件の問題に気づけた。
 ```
 
----
+共有情報は `memories/shared/<userId>.md`、コア印象は `memories/pairs/<pairKey>/core.md` に保存されます。ローカルのアバターは 2 MiB までの PNG、JPEG、WebP、制限付き SVG に対応しています。
 
-## ディレクトリ構成とアーキテクチャ
-
-### ユーザーデータディレクトリ（`~/.gemini/config/agy-soul/`）
-
-環境変数 `AGY_SOUL_DATA_DIR` で上書きでき、Hook と Sidecar が常に単一のデータソースを共有します：
-
-```text
-~/.gemini/config/agy-soul/
-├── characters/                          # キャラクターカード（<id>.md）
-├── users/                               # ユーザーカード（<id>.md）
-├── pairs/                               # キャラ × ユーザー関係性メモ（<pairKey>.md）
-├── avatars/                             # ローカルアバター（png/jpg/jpeg/webp/svg、<= 2MB）
-├── backups/cards/                       # 編集・復元前のタイムスタンプ付きスナップショット（1枚につき最新20件保持）
-├── market-cache/                        # 人格マーケット用キャッシュ（Sidecar/CLI 専用、Hook は参照しない）
-│   ├── index.json                       # SparkBubble/agy-soul-cards のキャッシュ済みカタログ
-│   ├── index.meta.json                  # 条件付き ETag / Last-Modified キャッシュメタデータ
-│   ├── cards/<key>/<lang>.md            # キャッシュ済みリモート Markdown カード
-│   └── avatars/<slug>.<ext>             # 検証済みリモートアバターキャッシュ
-├── market-receipts.json                 # 導入元・元 SHA-256 記録（Sidecar/CLI 専用、Hook は参照しない）
-├── memories/                            # 3層純粋 Markdown 記憶
-│   ├── shared/<user-id>.md              # キャラ横断のユーザー基本事実
-│   └── pairs/<pairKey>/
-│       ├── core.md                      # キャラ × ユーザー独立のコア印象と約束
-│       └── journal.md                   # キャラ一人称の日記ストリーム
-├── runtime/<convId>.json                # 会話ごとの Hook 専用ランタイム状態（最新 200 件保持）
-├── updates/                             # 更新キャッシュ（releases-cache.json）・復旧ジャーナル・旧ファイル管理
-├── host-env.json                        # Sidecar が検出・保存するホスト互換キャッシュ（Hook は読み取り専用）
-├── bindings.json                        # 3層バインド・新規チャット下書き・お気に入り（UI/CLI のみ書き込み）
-└── settings.json                        # プラグイン設定（言語・dismissedUpdateVersion・カスタムフィード含む）
-```
-
-### プラグインリポジトリ構成
-
-```text
-agy-soul/
-├── plugin.json                          # プラグインマニフェスト＆メタデータ
-├── hooks.json                           # ルート Hook 定義（PreInvocation + Stop）
-├── releases.json                        # ソースリポジトリ専用の3言語更新ハイライト（RUNTIME_ENTRIES 対象外）
-├── README.md / README.zh-CN.md / README.ja.md  # 3言語ドキュメント
-├── assets/logo.svg                      # プラグインロゴ
-├── core/                                # 依存ゼロの共有コアモジュール
-│   ├── paths.mjs                        # データ・マーケットパス、ID/パス許可リスト、OS 差分＆SQLite 解決
-│   ├── atomic-fs.mjs                    # 同一ディレクトリ一時ファイルによる原子書き込み・Windows リトライ・境界検査
-│   ├── yaml-md.mjs                      # 安全な YAML Frontmatter＋自由 Markdown パーサー
-│   ├── host-compat.mjs                  # ホストバージョン検出・メタデータ保護シールド・キャッシュ
-│   ├── updater.mjs                      # GitHub Release 確認・releases.json 複数版集約・ロック安全自動更新
-│   ├── market.mjs                       # サーバーレス人格マーケット（多経路取得・ETag/304・SHA-256・URL 導入）
-│   ├── store.mjs                        # ゼロシードカード・ペア・アバター・バインド・履歴復元・設定・ランタイム管理
-│   ├── pairs.mjs                        # ペアの関係メモ、記憶の保存先、旧ファイルとの互換性
-│   ├── resolver.mjs                     # 3層3値継承（新規下書き含む）＆SHA-256 指紋算出
-│   ├── temporal.mjs                     # ローカル時間帯＆段階的な再会ささやき生成
-│   ├── compiler.mjs                     # 魂パック編集・表裏分離シールド・マクロ展開・内訳別トークン推定
-│   ├── delivery.mjs                     # 会話ログ照合による注入到達検証と確定ステータス判定
-│   ├── memory.mjs                       # 3層記憶ストア・予算トリミング・単発キーワードフラッシュバック
-│   └── i18n.mjs                         # 3言語コア辞書（既定 en / zh-CN / ja）
-├── hooks/
-│   ├── inject.mjs                       # PreInvocation 差分注入ステートマシン（ホストシールド＆自動リトライ付き）
-│   └── reflect-signal.mjs               # Stop 超高速ノンブロッキング振り返りカウンター
-├── sidecars/soul_studio/
-│   ├── sidecar.json                     # 右側補助ペイン (/) ビュー宣言
-│   ├── main.mjs                         # Sidecar サーバー・トークン認証・stateRevision 同期・/api/* ルート
-│   ├── host_bridge.mjs                  # 非同期 /_sidecar/* ブリッジ＆EPIPE ガード
-│   ├── cdp_pill_bridge.mjs              # 任意 Zero-Enable Ephemeral CDP + ループバック HTTP/SSE ブリッジ
-│   ├── host_pill_script.mjs             # .agy-composer-footer 用 Shadow DOM ピル（3言語＋更新カード）
-│   └── web/                             # ビルド不要バニラフロントエンド（index.html / styles.css / app.mjs）
-├── skills/soul/SKILL.md                 # 軽量スキル（パネル入口 / 人格マーケット / カード作成 / 記憶 CLI）
-├── scripts/
-│   ├── install.mjs                      # 純コピー導入・状態確認・アンインストール CLI
-│   ├── card-cli.mjs                     # ゼロ依存カード取得・保存・バックアップ・復元・バインド CLI
-│   └── memory-cli.mjs                   # ゼロ依存記憶 CLI（resolve・--conv 自動解決・不一致ガード）
-├── test/                                # node:test 自動テストスイート
-└── docs/                                # 設計書・開発リリース手順・プラットフォーム検証ノート
-    ├── ARCHITECTURE.md
-    ├── WORKFLOW.md
-    ├── SPIKE_NOTES.md
-    └── PLAN.md
-```
-
-### 主なアーキテクチャ保証
-
-- **Single-Writer 並行分離**: `bindings.json`・`settings.json`・`host-env.json` は Sidecar/CLI のみが書き込み Hook は読み取り専用。`market-receipts.json`・`market-cache/`・`backups/cards/`・`updates/` は Sidecar/CLI 専用で Hook は一切触れません。`runtime/<convId>.json` は会話単位で分割され、その会話の Hook のみが書き込み Sidecar は読み取り専用です。「魂を再固定」は `bindings.json` の `reanchorToken` を単調増加させて通知し、競合を根絶します。
-- **KV-Cache 保全**: Layer 0 を改変せず常駐 MCP ツールも登録しません。設定指紋ハッシュからタイムスタンプ・再会ささやき・アンカー回数を除外し、同一ターン内の連続ツール呼び出し（`invocationNum > 0`）では注入ゼロ・ディスク書き込みゼロを維持。フラッシュバックも同一会話内でエントリ ID ごとに重複排除します。
-- **セキュリティ＆Fail-Open ガードレール**:
-  - `PreInvocation` と `Stop` フックは最上位を `try/catch` で包み、異常時は常に `{}` と終了コード `0` で Fail-Open して会話を止めません。
-  - すべての Sidecar 業務 API は `POST` + `X-Sidecar-Token` を強制。ローカルアバター（`<= 2MB`）およびマーケット資産（アバター `<= 300KB`・Markdown `<= 64KB`）はマジックバイト検査・許可 HTTPS ホスト限定・プライベート／ループバック IP 遮断・SHA-256 検証・安全 SVG 検査・サンドボックスヘッダー（`X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`）を実施します。
-  - コンポーザーピル用ブリッジはループバック専用で `Host` / `Origin` を厳格検証し、常駐 CDP 接続を一切保持しません。
-
----
-
-## 開発・テスト・厳格検証
-
-以下はソースリポジトリのルートで実行します。リリース用アーカイブには実行に必要なファイルのみが含まれます。
+プラグインのフォルダで `<conversationId>` を実際の会話 ID に置き換えて実行すると、`active`、`characterId`、`userId`、`pairKey` を確認できます。プロジェクトのパスが取得されない場合は、`resolve` に `--workspace "<path>"` を追加して指定します。出力には個人情報が含まれる場合があります。
 
 ```bash
-# 一時データと空の会話データベース用ディレクトリを使います。
+node scripts/card-cli.mjs list --json
+node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
+```
+
+</details>
+
+<a id="upgrade"></a>
+
+## 更新とアンインストール
+
+- **マーケットから導入した場合** は、`sparkbubble--agy-soul` のように接頭辞が付いていれば、元のマーケットから更新してください。v0.2.0 の更新機能では接頭辞が失われる場合があります。単体インストーラは常に `agy-soul` を作るため、二重にインストールされることがあります。
+- **通常のインストール** ではパネルかピルの **今すぐ更新** を選びます。v0.1.0 からの更新や不足ファイルの補完には[新しい配布ファイルを使います](#install)。v0.2.x と v0.3.0 の更新機能では日本語ガイドが、v0.2.0 ではさらに中国語ガイドとライセンスが欠けることがあります。画面は引き続き 3 言語で使えます。
+- **再読み込み。** **このバージョンを無視** を選ぶと両方の通知が消えます。バックグラウンドのサービスが再起動したときは、下書きの保存または破棄を待ってパネルが再読み込みされます。古い画面のままなら、編集内容を保存してから **Plugins Manager** でプラグインを無効にし、再び有効にします。
+- **アンインストール。** 通常のコピーは展開したフォルダまたはソースのルートで `node scripts/install.mjs --uninstall` を実行して削除します。ユーザーデータは残ります。`--plugins-dir` を使った場合は同じパスを指定してください。
+
+<a id="legacy-pairs"></a>
+
+### 「記憶」に古いファイルの案内が表示されたら
+
+通常のキーは `<characterId>__<userId>` のままです。旧版では、`dev__team` と `alpha` のペアも、`dev` と `team__alpha` のペアも `dev__team__alpha` になりました。現在はそれぞれ `dev__team@alpha` と `dev@team__alpha` を使います。
+
+1. データフォルダ全体をバックアップし、**記憶** の案内を開いて古いパスを確認します。
+2. **ステージ** または `resolve` で対象のペアを確認します。以前の関係性メモは、ヘッダーの両方の ID が一致し、新しいメモがまだない場合に読み込まれます。
+3. どのペアのものか確認できた印象や日記だけを該当のペアにコピーします。対応が不明なファイルは元の場所に残り、自動的には注入されません。後から確認できます。
+
+<a id="help"></a>
+
+## 困ったときは
+
+**キャラクターが反映されない。** ステージで現在のカードと一時停止の状態を確認します。メッセージを送っても未検出なら、設定で **ネイティブ折りたたみ** を選び、**魂を再固定** を試してください。Antigravity 2.37.0 と macOS の 2.36.0 では自動で折りたたみ表示を使います。サブエージェントは既定でペルソナの継承をスキップします。SQLite が使えない初期の Node 22 では、サブエージェントの識別にホストのフラグを、コンテキスト圧縮の検出に会話の記録を使います。
+
+**入力欄の下にピルがない。** ピルはホストとのローカル接続を利用する任意の機能です。設定のスイッチを確認してください。接続できなくても、右ペインでカード、記憶、更新を管理できます。
+
+<a id="windows"></a>
+
+**Windows で `'ELECTRON_RUN_AS_NODE' is not recognized` と表示される。** ユーザー名に非 ASCII 文字が含まれる一部の環境では、ホストの起動スクリプト `%APPDATA%\Antigravity\bin\agy-node.cmd` が動かない場合があります。PowerShell で `node --version` と `& "$env:APPDATA\Antigravity\bin\agy-node.cmd" -v` を順に実行してください。後者だけが失敗する場合は、[@RasakiSSS さんの調査と暫定対処法](https://github.com/SparkBubble/agy-soul/issues/2)を参照してください。`%LOCALAPPDATA%`、ASCII、CRLF を使う方法です。手動で変更する前にスクリプトをバックアップしてください。ホストの更新で再生成されることがあります。
+
+[不具合を報告する際](https://github.com/SparkBubble/agy-soul/issues)は、OS、Antigravity、プラグイン、Node のバージョン、再現手順、表示された状態をお知らせください。カードの本文、会話 ID、個人のパスは伏せてください。
+
+<details>
+<summary>開発への参加とソースの検証</summary>
+
+`agy` CLI が利用できる環境で、リポジトリのルートから Bash で実行します。一時データを使い、インストールしたコピーを検証します。期待する結果は `"findings": []` です。
+
+```bash
 (
   set -e
   QA_DIR=$(mktemp -d)
   export AGY_SOUL_DATA_DIR="$QA_DIR/data" AGY_SOUL_DB_DIR="$QA_DIR/db"
-  mkdir -p "$AGY_SOUL_DB_DIR"
-
-  # 組み込みテストとインストール先の厳格な検証を実行します。findings が空であることを確認してください。
+  export AGY_SOUL_BRAIN_DIR="$QA_DIR/brain"
+  mkdir -p "$AGY_SOUL_DB_DIR" "$AGY_SOUL_BRAIN_DIR"
   node --test
   node scripts/install.mjs --copy --plugins-dir "$QA_DIR/plugins"
   agy plugin validate "$QA_DIR/plugins/agy-soul" --strict --json
-
-  # Antigravity を起動せずに Soul Studio をプレビューできます。Ctrl+C で停止します。
-  node sidecars/soul_studio/main.mjs --dev
 )
 ```
 
-設計詳細・開発／リリース手順・プラットフォーム仕様については [docs/ARCHITECTURE.md](https://github.com/SparkBubble/agy-soul/blob/main/docs/ARCHITECTURE.md)・[docs/WORKFLOW.md](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md)・[docs/SPIKE_NOTES.md](https://github.com/SparkBubble/agy-soul/blob/main/docs/SPIKE_NOTES.md) を、変更履歴は [CHANGELOG.md](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md) をご参照ください。
-
----
-
-## よくある質問・トラブルシューティング（FAQ）
-
-<details>
-<summary><strong>Q1: v1.0.0 を新規インストールしたのにサンプルカードが入っていないのはなぜですか？</strong></summary>
-
-`v1.0.0` からは不要なテンプレートでライブラリが散らからないよう、新規インストール時はカード 0 枚のクリーンな状態で開始します。空の **ステージ** または **カード庫** から **人格マーケット** へ進んでワンクリック導入するか、新規エディタの **ゴースト執筆ガイド（Ghost Guide）** に沿って自分のカードを作成できます。旧バージョンからの更新時に既存カードが削除されることはありません。
 </details>
 
-<details>
-<summary><strong>Q2: 人格マーケットから導入したカードをカスタマイズした場合、新版への更新で上書きされますか？</strong></summary>
-
-新たに導入したカードでは、本文・編集可能なヘッダー項目・アバターのハッシュを `market-receipts.json` に記録します。変更があれば、更新時に**新しいコピーとして保存**または**元をバックアップして上書き**を選べます。未編集でも更新前に Markdown をバックアップします。本文のハッシュしかない旧形式では本文の変更だけを検出できます。カスタムアバターは別途保管してください。
-</details>
-
-<details>
-<summary><strong>Q3: チャット入力欄の下にコンポーザー・ステータスバーピルが表示されません。</strong></summary>
-
-コンポーザーピルは任意の実験的機能で、Antigravity 側で `DevToolsActivePort` または `--remote-debugging-port` が有効（あるいは `AGY_SOUL_CDP_PORT` を指定）になっている必要があります。CDP ポートが検出されない場合は静かに待機し、**ネイティブ機能への影響は一切ありません**。`··· → Plugins → Soul Studio`（2.36 では `+`）やチャット内 `[Soul Studio](sidecar://agy-soul/soul_studio/)` ピルから全機能を利用できます。CDP が有効な場合は、Soul Studio の「設定」でステータスバーピルがオンになっているかもご確認ください。
-</details>
-
-<details>
-<summary><strong>Q4: コードやコメント、Git コミットにキャラクターの口癖が入らないのはなぜですか？</strong></summary>
-
-既定の `companion`（相棒）モードには**表裏分離コードシールド**があります。会話ではキャラクターの口調を使い、技術的な成果物は業務に適した文体で書くようモデルに指示します。出力はモデルが生成するため、通常どおりご確認ください。ロールプレイを楽しむ場合はパネルやピルから `immersive`（没入）モードを選べます。
-</details>
-
-<details>
-<summary><strong>Q5: プラグインを更新したのに Soul Studio の画面や API がすぐ反映されません。</strong></summary>
-
-プラグイン有効化中は Antigravity が Sidecar プロセスを常駐させます。パネルやピルのワンクリック更新を使った場合は自動でスムーズに再起動されます。CLI から `node scripts/install.mjs --copy` で手動更新した場合は、**Plugins Manager** で `agy-soul` を**一度オフにしてから再度オン**にすれば Antigravity 本体を再起動せずホットリロードできます。フックは次の発言ターンから自動的に新コードを読み込みます。
-</details>
-
-<details>
-<summary><strong>Q6: サブエージェントや Swarm ワーカーがグローバル設定のキャラクターカードを継承しないのはなぜですか？</strong></summary>
-
-開発作業の安全性を守るため、`settings.applyToSubagents` は既定で `false` になっており、バックグラウンドでビルド・テスト・調査を行うサブエージェントへ意図せずペルソナが適用されるのを防いでいます。サブエージェントにも適用したい場合は、「設定」から有効化するか該当会話へ明示的にバインドしてください。
-</details>
-
-<details>
-<summary><strong>Q7: アップデートやアンインストールでカード・アバター・バックアップ・思い出日記は消えますか？</strong></summary>
-
-絶対に消えません。ユーザーデータはすべてプラグイン本体とは別の `~/.gemini/config/agy-soul/`（または `AGY_SOUL_DATA_DIR`）に保存されているため、更新の上書きでも `node scripts/install.mjs --uninstall` でも個人データには一切触れません。
-</details>
-
-<details>
-<summary><strong>Q8（Windows トラブルシューティング）: 非 ASCII ユーザー名環境で Sidecar が <code>'ELECTRON_RUN_AS_NODE' is not recognized</code> で起動失敗する</strong></summary>
-
-これはユーザーフォルダ名に日本語・中国語などの非 ASCII 文字を含む Windows 環境で発生する Google Antigravity 本体の既知の不具合です（詳細は [Issue #2](https://github.com/SparkBubble/agy-soul/issues/2)、`@RasakiSSS` 氏に感謝）。Antigravity が生成する `%APPDATA%\Antigravity\bin\agy-node.cmd` に Unix 改行（LF）と UTF-8 の非 ASCII 絶対パスが書き込まれるため、Windows `cmd.exe` のマルチバイト `.cmd` 解析時のオフセットずれが発生します。
-
-**回避策（PowerShell）**：`agy-node.cmd` を純 ASCII 環境変数（`%LOCALAPPDATA%`）と **ASCII + CRLF** 改行で書き直し、次回起動時の上書きを防ぐために読み取り専用属性を付与します：
-
-```powershell
-$cmdPath = "$env:APPDATA\Antigravity\bin\agy-node.cmd"
-$exePath = if (Test-Path "$env:LOCALAPPDATA\Programs\antigravity\Antigravity.exe") {
-    '%LOCALAPPDATA%\Programs\antigravity\Antigravity.exe'
-} else {
-    '%ProgramFiles%\Antigravity\Antigravity.exe'
-}
-
-if (Test-Path $cmdPath) { attrib -R $cmdPath }
-$content = "@echo off`r`nset ELECTRON_RUN_AS_NODE=1`r`n`"$exePath`" %*`r`n"
-[System.IO.File]::WriteAllText($cmdPath, $content, [System.Text.Encoding]::ASCII)
-attrib +R $cmdPath
-
-# 確認：Node.js のバージョン番号が表示されれば成功
-& $cmdPath -v
-```
-
-`& $cmdPath -v` でバージョン番号が出力されたら、Antigravity を再起動（または `agy-soul` を一度オフ→オン）してください。将来 Antigravity のインストール先が変更された場合は、`attrib -R "$env:APPDATA\Antigravity\bin\agy-node.cmd"` で読み取り専用を解除してから再適用してください。
-</details>
-
----
-
-## ライセンス
-
-[MIT License](./LICENSE) のもとで公開されています。Copyright © 2026 SparkBubble.
+[アーキテクチャ](https://github.com/SparkBubble/agy-soul/blob/main/docs/ARCHITECTURE.md) · [開発とリリース](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md) · [ホストの調査記録](https://github.com/SparkBubble/agy-soul/blob/main/docs/SPIKE_NOTES.md) · [変更履歴](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md) · [MIT](./LICENSE)
