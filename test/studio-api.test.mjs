@@ -1796,13 +1796,14 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       };
     }
 
-    // Case A: forever-hanging getWorkspaceUris() must NOT block /api/bootstrap!
+    // Case A: a stalled getWorkspaceUris() must not block the initial bootstrap.
     const dataDirA = makeTempDir();
     createFixtureCards(dataDirA);
     const studioA = createStudioServer({ dataDir: dataDirA, token: 'tok-ui' });
     const callsA = [];
+    let finishProbe;
     const harnessA = createBrowserHarness({
-      getWorkspaceUris: () => new Promise(() => {}), // Never resolves (reproduces real preload.js hang!)
+      getWorkspaceUris: () => new Promise(resolve => { finishProbe = resolve; }),
       sidecarFetch: async (route, init) => {
         const body = init?.body ? JSON.parse(init.body) : {};
         callsA.push({ route, body });
@@ -1840,6 +1841,9 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
       await new Promise((r) => setTimeout(r, 40));
       assert.equal(callsA.length, 2);
       assert.equal(callsA[1].body.workspacePath, '/tmp/late-workspace-proj');
+      finishProbe(['file:///tmp/old-workspace-proj']);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(callsA.length, 2, 'a late startup probe must not overwrite a newer host event');
     } finally {
       harnessA.cleanup();
     }
@@ -5133,7 +5137,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
 
   function createV1FrontendHarness(
     studio,
-    { token = 'vm-v1-tok', conversationId = 'conv-v1-vm', onBeforeFetch = null } = {},
+    { token = 'vm-v1-tok', conversationId = 'conv-v1-vm', onBeforeFetch = null, onAfterFetch = null } = {},
   ) {
     const focusedIds = [];
     const apiCalls = [];
@@ -5249,6 +5253,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
         headers: init?.headers || {},
         body,
       });
+      if (onAfterFetch) await onAfterFetch(route, body, res);
       apiCalls.push({ route, body, status: res.status, json: res.json });
       return {
         ok: res.status >= 200 && res.status < 300,
@@ -5362,6 +5367,10 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       clickTab,
       clickDelegated,
       triggerWindowEvent,
+      selectConversation(id) {
+        // The host may reuse the iframe, leaving its original query intact.
+        windowObj.sidecar.conversationId = id;
+      },
       cleanup() {
         for (const t of timers) {
           if (t.kind === 'interval') clearInterval(t.handle);
@@ -5370,6 +5379,110 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       },
     };
   }
+
+  for (const destination of ['chat-b', 'chat-a']) {
+    it(`ignores a delayed Stage response after a newer selection in ${destination}`, async (t) => {
+      const dataDir = makeTempDir();
+      createFixtureCards(dataDir);
+      saveCard('character', { id: 'second', meta: { name: 'Second' }, body: 'Second' }, { dataDir });
+      const token = 'stage-sync-tok';
+      const studio = createStudioServer({ dataDir, token });
+      const switchedChats = destination !== 'chat-a';
+      if (switchedChats) {
+        await studio.inject({
+          method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': token },
+          body: { scope: 'conversation', conversationId: destination, patch: { characterId: 'second' } },
+        });
+      }
+      let release;
+      const h = createV1FrontendHarness(studio, {
+        token, conversationId: 'chat-a',
+        onAfterFetch: async (route, body) => {
+          if (route === '/api/binding/set' && body.patch.characterId === 'example-character') {
+            await new Promise(resolve => { release = resolve; });
+          }
+        },
+      });
+      t.after(() => { release?.(); h.cleanup(); });
+      const pick = bindValue => h.clickDelegated('stage-character-grid', '[data-bind-kind]', { bindKind: 'character', bindValue });
+      const current = () => h.elements.get('header-pair-name').title;
+      const writes = () => h.apiCalls.filter(c => c.route === '/api/binding/set');
+      await waitFor(() => current() === 'Vanilla AGY');
+      pick('example-character');
+      await waitFor(() => Boolean(release));
+      if (switchedChats) {
+        h.selectConversation(destination);
+        h.triggerWindowEvent('focus');
+      } else {
+        pick('second');
+      }
+      await waitFor(() => current() === 'Second');
+      release();
+      await waitFor(() => writes().some(c => c.body.patch.characterId === 'example-character'));
+      assert.equal(current(), 'Second');
+      pick('__none__');
+      await waitFor(() => writes().some(c => c.body.patch.characterId === null));
+      assert.equal(writes().at(-1).body.conversationId, destination);
+    });
+  }
+
+  it('refreshes a new blank chat before a Stage click can change the previous conversation', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'stage-stale-tok';
+    const h = createV1FrontendHarness(createStudioServer({ dataDir, token }), { token, conversationId: 'previous' });
+    t.after(() => h.cleanup());
+    const pick = () => h.clickDelegated('stage-character-grid', '[data-bind-kind]', {
+      bindKind: 'character', bindValue: 'example-character',
+    });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.selectConversation('');
+    pick();
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/binding/set' || c.body.conversationId === ''));
+    assert.equal(h.apiCalls.some(c => c.route === '/api/binding/set' || c.route === '/api/draft/set'), false);
+    pick();
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/draft/set'));
+    assert.equal(h.apiCalls.find(c => c.route === '/api/draft/set').body.conversationId, '');
+  });
+
+  it('clears the old prompt and ignores a late preview while the next chat opens', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const token = 'preview-switch-tok';
+    const studio = createStudioServer({ dataDir, token });
+    await studio.inject({
+      method: 'POST', url: '/api/binding/set', headers: { 'X-Sidecar-Token': token },
+      body: { scope: 'conversation', conversationId: 'chat-a', patch: { characterId: 'example-character' } },
+    });
+    let release, reads = 0;
+    const h = createV1FrontendHarness(studio, {
+      token, conversationId: 'chat-a',
+      onAfterFetch: async (route) => {
+        if (route === '/api/preview' && ++reads === 2) {
+          await new Promise(resolve => { release = resolve; });
+        }
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    click('btn-open-preview');
+    await waitFor(() => /<agy_soul/.test(el('preview-prompt-text').textContent));
+    click('btn-close-preview');
+    click('btn-open-preview');
+    await waitFor(() => Boolean(release));
+    assert.equal(el('preview-prompt-text').textContent, '');
+    assert.equal(el('btn-copy-preview').disabled, true);
+    h.selectConversation('chat-b');
+    h.triggerWindowEvent('focus');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' && c.body.conversationId === 'chat-b'));
+    assert.equal(el('preview-modal').hidden, true);
+    release();
+    await waitFor(() => h.apiCalls.filter(c => c.route === '/api/preview').length === 2);
+    assert.equal(el('preview-prompt-text').textContent, '');
+    assert.equal(el('btn-copy-preview').disabled, true);
+  });
 
   it('shows zero-state welcome card when 0 cards exist and routes Market & Create CTAs', async () => {
     const dataDir = makeTempDir();

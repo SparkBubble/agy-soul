@@ -309,6 +309,7 @@ const UI_I18N = {
     // API errors
     'error.requestTimeout': 'Request timed out; please retry',
     'error.requestFailed': 'Request failed ({status})',
+    'error.chatChanged': 'The chat or project changed. Check the current selection and try again.',
 
     // Budget levels
     'budget.green': 'Light',
@@ -856,6 +857,7 @@ const UI_I18N = {
     // API errors
     'error.requestTimeout': '请求超时，请点击重试',
     'error.requestFailed': '请求失败 ({status})',
+    'error.chatChanged': '对话或项目已切换，请确认当前选择后再试。',
 
     // Budget levels
     'budget.green': '清爽',
@@ -1402,6 +1404,7 @@ const UI_I18N = {
     // API errors
     'error.requestTimeout': 'リクエストがタイムアウトしました。再試行してください',
     'error.requestFailed': 'リクエスト失敗 ({status})',
+    'error.chatChanged': 'チャットまたはプロジェクトが変わりました。現在の選択を確認してからもう一度お試しください。',
 
     // Budget levels
     'budget.green': '軽量',
@@ -2081,6 +2084,7 @@ const state = {
   forceShowUpdateBanner: false,
   lastUpdateFingerprint: '',
   lastPreviewPrompt: '',
+  previewRequest: 0,
   initialServerBuildId: '',
   pendingHotReload: false,
   pendingHotReloadNotified: false,
@@ -2719,9 +2723,17 @@ function readUiToken() {
   return params.get('token') || window.sidecar?.token || window.__SIDECAR_BOOT__?.token || '';
 }
 
+let hasLiveConversationId = false;
+
 function readActiveConversationId() {
-  const params = new URLSearchParams(window.location.search);
-  return String(window.sidecar?.conversationId || params.get('conversationId') || '').trim();
+  const hostId = window.sidecar?.conversationId;
+  if (typeof hostId === 'string') {
+    // The initial URL is a fallback for hosts without a live id. Once the
+    // host has given us an id, an explicit empty string means a blank chat.
+    if (hostId.trim()) hasLiveConversationId = true;
+    if (hasLiveConversationId) return hostId.trim();
+  }
+  return (new URLSearchParams(window.location.search).get('conversationId') || '').trim();
 }
 
 let workspaceProbePromise = null;
@@ -2752,7 +2764,9 @@ function startWorkspaceProbe() {
   }
   workspaceProbePromise = Promise.resolve()
     .then(() => window.sidecar.getWorkspaceUris())
-    .then((uris) => applyWorkspaceUris(uris, { refreshIfChanged: Boolean(state.bootstrap) }))
+    .then((uris) => state.workspaceReady
+      ? state.workspacePath
+      : applyWorkspaceUris(uris, { refreshIfChanged: Boolean(state.bootstrap) }))
     .catch(() => {
       state.workspaceReady = true;
       return '';
@@ -2761,11 +2775,13 @@ function startWorkspaceProbe() {
 }
 
 async function readActiveWorkspacePath({ timeoutMs = WORKSPACE_URI_TIMEOUT_MS } = {}) {
-  const params = new URLSearchParams(window.location.search);
-  const fromQuery = params.get('workspacePath');
-  if (fromQuery && fromQuery.trim()) return fromQuery.trim();
   if (state.workspaceReady) {
     return state.workspacePath || state.bootstrap?.workspacePath || '';
+  }
+  const fromQuery = new URLSearchParams(window.location.search).get('workspacePath');
+  if (fromQuery?.trim()) {
+    state.workspaceReady = true;
+    return fromQuery.trim();
   }
   if (timeoutMs <= 0) {
     void startWorkspaceProbe();
@@ -2873,7 +2889,41 @@ function updateFingerprint(status) {
 }
 
 // ---------------- Data Loading & Synchronization ----------------
+// The host may change chats between polls, including the transition to a
+// blank chat. Never turn a click on the previous view into a new binding.
+function isCurrentChat(target) {
+  return target?.conversationId === readActiveConversationId() &&
+    (target.workspacePath || '') === state.workspacePath;
+}
+
+async function postChatAction(route, payload = {}, options) {
+  const target = { conversationId: state.conversationId, workspacePath: state.workspacePath };
+  if (!isCurrentChat(state.bootstrap) || !isCurrentChat(target)) {
+    void fetchBootstrap({ silent: true });
+    showToast(uiT('error.chatChanged'), true);
+    return null;
+  }
+  const data = await postApi(route, { ...payload, ...target }, options);
+  if (!isCurrentChat(target)) {
+    void fetchBootstrap({ silent: true });
+    return null;
+  }
+  return data;
+}
+
 function applyBootstrapData(data, { preservePairDraft = true } = {}) {
+  if (!data) return false;
+  // Revisions are monotonic only within one sidecar process.
+  if (data.serverBuildId && data.serverBuildId === state.bootstrap?.serverBuildId &&
+      Number.isInteger(data.stateRevision) && data.stateRevision < state.bootstrap.stateRevision) {
+    return false;
+  }
+  if (state.bootstrap && (data.conversationId !== state.bootstrap.conversationId ||
+      data.workspacePath !== state.bootstrap.workspacePath)) {
+    state.scope = 'conversation';
+    closePreviewModal();
+    closeConflictModal();
+  }
   const prevLang = state.lastRenderedLang;
   state.bootstrapError = '';
   renderBootstrapError();
@@ -2966,6 +3016,7 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   if (data.hasPendingIntent) {
     void consumePendingIntent();
   }
+  return true;
 }
 
 async function fetchBootstrap({ silent = false, preservePairDraft = true } = {}) {
@@ -2987,11 +3038,13 @@ async function fetchBootstrap({ silent = false, preservePairDraft = true } = {})
     });
     state.conversationId = convId;
     if (wsPath) state.workspacePath = wsPath;
-    const data = await postApi('/api/bootstrap', {
-      conversationId: convId,
-      workspacePath: state.workspacePath,
-    });
-    applyBootstrapData(data, { preservePairDraft });
+    const target = { conversationId: convId, workspacePath: state.workspacePath };
+    const data = await postApi('/api/bootstrap', target);
+    if (isCurrentChat(target)) {
+      applyBootstrapData(data, { preservePairDraft });
+    } else {
+      state.pendingResync = true;
+    }
   } catch (err) {
     const message = err?.message || uiT('header.syncFailedFallback');
     state.bootstrapError = message;
@@ -3154,12 +3207,9 @@ async function checkConversationSync() {
   const currentWs = await readActiveWorkspacePath({
     timeoutMs: state.workspaceReady ? 100 : 0,
   });
-  if (currentConv !== state.conversationId || (currentWs && currentWs !== state.workspacePath)) {
+  if (currentConv !== state.conversationId || (currentWs && currentWs !== state.workspacePath) || !isCurrentChat(state.bootstrap)) {
     state.conversationId = currentConv;
     if (currentWs) state.workspacePath = currentWs;
-    if (currentConv && state.scope !== 'conversation') {
-      state.scope = 'conversation';
-    }
     await fetchBootstrap({ silent: true, preservePairDraft: true });
     return;
   }
@@ -4372,7 +4422,7 @@ async function handleRestoreBackup() {
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
     });
-    if (res.bootstrap && res.bootstrap.conversationId === state.conversationId) {
+    if (isCurrentChat(res.bootstrap)) {
       applyBootstrapData(res.bootstrap, { preservePairDraft: true });
     } else {
       await fetchBootstrap({ silent: true });
@@ -5008,7 +5058,7 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
   m.adopting = true;
   renderMarketDetailView();
   try {
-    const res = await postApi(
+    const res = await postChatAction(
       '/api/market/adopt',
       {
         key,
@@ -5016,11 +5066,10 @@ async function executeMarketAdopt({ key, lang, bindNow = false, conflictStrategy
         bindNow: Boolean(bindNow),
         ...(conflictStrategy ? { conflictStrategy } : {}),
         ...(copyId ? { copyId } : {}),
-        conversationId: state.conversationId,
-        workspacePath: state.workspacePath,
       },
       { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
     );
+    if (!res) return;
 
     if (res.conflict) {
       m.adopting = false;
@@ -5230,7 +5279,7 @@ async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', 
   im.error = '';
   renderImportModal();
   try {
-    const res = await postApi(
+    const res = await postChatAction(
       '/api/market/import-url',
       {
         url: im.url,
@@ -5239,11 +5288,10 @@ async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', 
         ...(conflictStrategy ? { conflictStrategy } : {}),
         ...(copyId ? { copyId } : {}),
         bindNow: Boolean(bindNow),
-        conversationId: state.conversationId,
-        workspacePath: state.workspacePath,
       },
       { timeoutMs: MARKET_API_TIMEOUT_MS, allowSoftFail: true },
     );
+    if (!res) return;
     if (res.conflict) {
       im.importing = false;
       renderImportModal();
@@ -6326,32 +6374,19 @@ async function handleApplyUpdate() {
 }
 
 // ---------------- User Actions ----------------
-async function setBinding(scope, patch) {
-  const data = await postApi('/api/binding/set', {
-    scope,
-    conversationId: state.conversationId,
-    workspacePath: state.workspacePath,
-    patch,
-  });
-  applyBootstrapData(data, { preservePairDraft: true });
+async function updateChat(route, payload) {
+  return applyBootstrapData(await postChatAction(route, payload));
 }
 
-async function setDraft(patch) {
-  const data = await postApi('/api/draft/set', {
-    conversationId: state.conversationId,
-    workspacePath: state.workspacePath,
-    patch,
-  });
-  applyBootstrapData(data, { preservePairDraft: true });
+function setBinding(scope, patch) {
+  return isDraftScope(scope)
+    ? updateChat('/api/draft/set', { patch })
+    : updateChat('/api/binding/set', { scope, patch });
 }
 
 async function handleClearDraft() {
   try {
-    const data = await postApi('/api/draft/clear', {
-      conversationId: state.conversationId,
-      workspacePath: state.workspacePath,
-    });
-    applyBootstrapData(data, { preservePairDraft: true });
+    if (!await updateChat('/api/draft/clear')) return;
     showToast(uiT('toast.draftCleared'));
   } catch (err) {
     showToast(err.message, true);
@@ -6401,10 +6436,11 @@ function describeBindingFeedback(scope, kind, rawVal, chosenName) {
 }
 
 async function handleScopeModeClick(rawMode) {
+  const scope = state.scope;
   try {
-    if (state.scope === 'global') {
+    if (scope === 'global') {
       const val = rawMode === '__default__' || rawMode === INHERIT_SENTINEL ? null : rawMode;
-      await setBinding('global', { mode: val });
+      if (!await setBinding(scope, { mode: val })) return;
       const base =
         val === null
           ? uiT('toast.globalModeDefault')
@@ -6416,17 +6452,16 @@ async function handleScopeModeClick(rawMode) {
     }
     const val = rawMode === INHERIT_SENTINEL ? INHERIT_SENTINEL : rawMode;
     const modeLabel = val === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort');
-    if (isDraftScope()) {
-      await setDraft({ mode: val });
+    if (!await setBinding(scope, { mode: val })) return;
+    if (isDraftScope(scope)) {
       const base =
         val === INHERIT_SENTINEL
           ? uiT('toast.scopeModeInherit', { scope: uiT('scope.newChatDraft') })
           : uiT('toast.draftModeSet', { mode: modeLabel });
       showToast(`${base}${getDeliveryTimingSuffix()}`);
     } else {
-      await setBinding(state.scope, { mode: val });
       const scopeLabel =
-        state.scope === 'workspace' ? uiT('scopeLabel.workspace') : uiT('scopeLabel.conversation');
+        scope === 'workspace' ? uiT('scopeLabel.workspace') : uiT('scopeLabel.conversation');
       const base =
         val === INHERIT_SENTINEL
           ? uiT('toast.scopeModeInherit', { scope: scopeLabel })
@@ -6442,7 +6477,7 @@ async function handlePauseToggle() {
   if (!state.conversationId) return;
   const nextPaused = !state.bootstrap?.resolved?.paused;
   try {
-    await setBinding('conversation', { paused: nextPaused });
+    if (!await setBinding('conversation', { paused: nextPaused })) return;
     const base = nextPaused ? uiT('toast.paused') : uiT('toast.resumed');
     showToast(`${base}${getDeliveryTimingSuffix({ reinject: !nextPaused })}`);
   } catch (err) {
@@ -6453,11 +6488,7 @@ async function handlePauseToggle() {
 async function handleReanchor() {
   if (!state.conversationId) return;
   try {
-    const data = await postApi('/api/conversation/reanchor', {
-      conversationId: state.conversationId,
-      workspacePath: state.workspacePath,
-    });
-    applyBootstrapData(data, { preservePairDraft: true });
+    if (!await updateChat('/api/conversation/reanchor')) return;
     showToast(uiT('toast.reanchored'));
   } catch (err) {
     showToast(err.message, true);
@@ -6534,20 +6565,34 @@ function renderVolumeMeter(breakdown, deliveryStatus, active) {
   }
 }
 
+function resetPromptPreview() {
+  state.previewRequest += 1;
+  state.lastPreviewPrompt = '';
+  const copy = $('btn-copy-preview');
+  if (copy) copy.disabled = true;
+  for (const id of ['preview-badge-text', 'preview-prompt-text']) {
+    const el = $(id);
+    if (el) el.textContent = '';
+  }
+}
+
 async function openPreviewModal() {
   const modal = $('preview-modal');
   if (!modal) return;
+  resetPromptPreview();
+  const request = state.previewRequest;
   modal.hidden = false;
   const metricsEl = $('preview-modal-metrics');
   if (metricsEl) metricsEl.textContent = uiT('preview.compiling');
   renderVolumeMeter(state.bootstrap?.previewMetrics?.tokenBreakdown || null, state.bootstrap?.deliveryStatus || null, Boolean(state.bootstrap?.resolved?.active));
 
   try {
-    const res = await postApi('/api/preview', {
-      conversationId: state.conversationId,
-      workspacePath: state.workspacePath,
-    });
+    const res = await postChatAction('/api/preview');
+    if (request !== state.previewRequest) return;
+    if (!res) return closePreviewModal();
     state.lastPreviewPrompt = res.promptText || '';
+    const copy = $('btn-copy-preview');
+    if (copy) copy.disabled = !state.lastPreviewPrompt;
     const levelLabel = getBudgetLabel(res.tokenLevel);
     if (metricsEl) {
       metricsEl.textContent = uiT('preview.metrics', {
@@ -6562,6 +6607,7 @@ async function openPreviewModal() {
     if (badgeText) badgeText.textContent = res.badgeMarkdown || '—';
     if (promptText) promptText.textContent = res.promptText || uiT('preview.emptyPrompt');
   } catch (err) {
+    if (request !== state.previewRequest) return;
     if (metricsEl) metricsEl.textContent = uiT('preview.failed');
     const promptText = $('preview-prompt-text');
     if (promptText) promptText.textContent = err.message;
@@ -6569,6 +6615,7 @@ async function openPreviewModal() {
 }
 
 function closePreviewModal() {
+  resetPromptPreview();
   const modal = $('preview-modal');
   if (modal) modal.hidden = true;
 }
@@ -7220,10 +7267,8 @@ function bindEvents() {
       return;
     }
     try {
-      const data = await postApi('/api/favorites/save', {
+      const saved = await updateChat('/api/favorites/save', {
         action: 'add',
-        conversationId: state.conversationId,
-        workspacePath: state.workspacePath,
         favorite: {
           label,
           characterId: resolved.characterId ?? null,
@@ -7231,9 +7276,9 @@ function bindEvents() {
           mode: resolved.characterId ? resolved.mode : null,
         },
       });
+      if (!saved) return;
       const bar = $('favorite-add-bar');
       if (bar) bar.hidden = true;
-      applyBootstrapData(data, { preservePairDraft: true });
       showToast(uiT('toast.favAdded', { label }));
     } catch (err) {
       showToast(err.message, true);
@@ -7255,14 +7300,12 @@ function bindEvents() {
     if (applyBtn) {
       try {
         const targetScope = isDraftScope() ? 'draft' : state.scope;
-        const data = await postApi('/api/favorites/save', {
+        const applied = await updateChat('/api/favorites/save', {
           action: 'apply',
           id: applyBtn.dataset.favApply,
           scope: targetScope,
-          conversationId: state.conversationId,
-          workspacePath: state.workspacePath,
         });
-        applyBootstrapData(data, { preservePairDraft: true });
+        if (!applied) return;
         const favBase = targetScope === 'draft' ? uiT('toast.draftFavApplied') : uiT('toast.favApplied');
         showToast(`${favBase}${getDeliveryTimingSuffix()}`);
       } catch (err) {
@@ -7273,13 +7316,11 @@ function bindEvents() {
     const delBtn = e.target?.closest?.('[data-fav-delete]');
     if (delBtn) {
       try {
-        const data = await postApi('/api/favorites/save', {
+        const deleted = await updateChat('/api/favorites/save', {
           action: 'delete',
           id: delBtn.dataset.favDelete,
-          conversationId: state.conversationId,
-          workspacePath: state.workspacePath,
         });
-        applyBootstrapData(data, { preservePairDraft: true });
+        if (!deleted) return;
         showToast(uiT('toast.favRemoved'));
       } catch (err) {
         showToast(err.message, true);
@@ -7320,14 +7361,10 @@ function bindEvents() {
     const field = kind === 'character' ? 'characterId' : 'userId';
     const val = rawVal === '__none__' ? null : rawVal;
     const chosenName = target.querySelector?.('.tile-name')?.textContent || '';
+    const scope = state.scope;
     try {
-      if (isDraftScope()) {
-        await setDraft({ [field]: val });
-        showToast(describeBindingFeedback('conversation', kind, rawVal, chosenName));
-      } else {
-        await setBinding(state.scope, { [field]: val });
-        showToast(describeBindingFeedback(state.scope, kind, rawVal, chosenName));
-      }
+      if (!await setBinding(scope, { [field]: val })) return;
+      showToast(describeBindingFeedback(scope, kind, rawVal, chosenName));
     } catch (err) {
       showToast(err.message, true);
     }
