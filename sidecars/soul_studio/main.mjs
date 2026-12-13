@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -80,8 +80,10 @@ import {
 import { createUpdater } from '../../core/updater.mjs';
 import { createPillBridge } from './cdp_pill_bridge.mjs';
 import { installAsyncHostRoutes, installEpipeGuard } from './host_bridge.mjs';
+import { computeRuntimeBuildId, startSelfReloadWatcher } from './reload.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_PLUGIN_ROOT = path.resolve(__dirname, '../..');
 const DEFAULT_WEB_DIR = path.join(__dirname, 'web');
 const MAX_JSON_BODY_BYTES = 6 * 1024 * 1024; // Accommodates 2MB base64 avatars + JSON envelope
 
@@ -292,6 +294,11 @@ export function createStudioController(opts = {}) {
     env,
   };
   const webDir = opts.webDir ? path.resolve(opts.webDir) : DEFAULT_WEB_DIR;
+  const resolvedPluginRoot = opts.pluginRoot ? path.resolve(String(opts.pluginRoot)) : DEFAULT_PLUGIN_ROOT;
+  const serverBuildId =
+    typeof opts.serverBuildId === 'string' && opts.serverBuildId.trim()
+      ? opts.serverBuildId.trim()
+      : `${computeRuntimeBuildId(resolvedPluginRoot)}-${randomBytes(4).toString('hex')}`;
   const requiredToken =
     opts.token !== undefined ? String(opts.token || '') : String(env?.ANTIGRAVITY_SIDECAR_UI_TOKEN || '');
   const defaultConversationId = String(opts.defaultConversationId || '');
@@ -817,6 +824,7 @@ export function createStudioController(opts = {}) {
 
     return {
       ok: true,
+      serverBuildId,
       stateRevision: currentRevision,
       deliveryFingerprint,
       conversationId: convId,
@@ -1076,6 +1084,7 @@ export function createStudioController(opts = {}) {
         const updateStatus = getCurrentUpdateStatus(settings);
         return {
           ok: true,
+          serverBuildId,
           stateRevision: getStateRevision(),
           deliveryFingerprint: computeConversationDeliveryFingerprint(convId, runtime),
           hasPendingIntent,
@@ -2457,6 +2466,7 @@ export function createStudioController(opts = {}) {
     handleRequest,
     buildBootstrapSnapshot,
     getUpdateStatus: () => getCurrentUpdateStatus(),
+    serverBuildId,
     getStateRevision,
     getHostCompat,
     refreshHostEnvCache,
@@ -2636,6 +2646,7 @@ export async function startManagedSidecar({
   loadSdk = () => import('sidecar_sdk'),
   env = process.env,
   dataDir,
+  pluginRoot = DEFAULT_PLUGIN_ROOT,
   webDir = DEFAULT_WEB_DIR,
   execFileImpl,
   pillBridge,
@@ -2645,6 +2656,11 @@ export async function startManagedSidecar({
   marketImpl,
   onSelfRestart,
   selfRestartDelayMs = 350,
+  disableSelfReload = false,
+  selfReloadPollMs,
+  selfReloadSettleMs,
+  startSelfReloadWatcherImpl = startSelfReloadWatcher,
+  serverBuildId,
   processRef = process,
 } = {}) {
   const uiToken = String(env?.ANTIGRAVITY_SIDECAR_UI_TOKEN || '').trim();
@@ -2660,18 +2676,36 @@ export async function startManagedSidecar({
   const { SidecarApp, Response } = sdk;
   const app = new SidecarApp();
 
+  const resolvedPluginRoot = path.resolve(String(pluginRoot || DEFAULT_PLUGIN_ROOT));
   let activePillBridge = null;
+  let stopSelfReloadWatcher = null;
+  let detachSignals = null;
   let restartScheduled = false;
+
+  const stopReloadWatcher = () => {
+    if (typeof stopSelfReloadWatcher !== 'function') return;
+    const stopFn = stopSelfReloadWatcher;
+    stopSelfReloadWatcher = null;
+    try {
+      stopFn();
+    } catch {
+      // Ignore reload watcher shutdown errors
+    }
+  };
+
   const triggerManagedSelfRestart = (result) => {
     if (restartScheduled) return;
     restartScheduled = true;
+    stopReloadWatcher();
+    detachSignals?.();
+    detachSignals = null;
     if (typeof onSelfRestart === 'function') {
       onSelfRestart(result);
       return;
     }
     const finishExit = () => {
       try {
-        processRef?.exit?.(42);
+        processRef?.exit?.(0);
       } catch {
         // Ignore exit errors in test harnesses
       }
@@ -2690,10 +2724,12 @@ export async function startManagedSidecar({
 
   const controller = createStudioController({
     dataDir,
+    pluginRoot: resolvedPluginRoot,
     env,
     token: uiToken,
     webDir,
     serveDevPreload: false,
+    ...(serverBuildId !== undefined ? { serverBuildId } : {}),
     ...(updater !== undefined ? { updater } : {}),
     ...(marketFetchImpl !== undefined ? { marketFetchImpl } : {}),
     ...(marketImpl !== undefined ? { marketImpl } : {}),
@@ -2766,9 +2802,30 @@ export async function startManagedSidecar({
   const ready = app.run();
   installAsyncHostRoutes(app, { env, ...(execFileImpl ? { execFileImpl } : {}) });
 
-  let detachSignals = null;
-  if (activePillBridge) {
-    const stopBridge = () => {
+  const isDevGitCheckout = fs.existsSync(path.join(resolvedPluginRoot, '.git'));
+  if (!disableSelfReload && !isDevGitCheckout && typeof startSelfReloadWatcherImpl === 'function') {
+    try {
+      stopSelfReloadWatcher = startSelfReloadWatcherImpl(
+        resolvedPluginRoot,
+        (changeInfo) => {
+          triggerManagedSelfRestart({
+            reason: changeInfo?.reason || 'plugin_files_changed',
+            ...(changeInfo && typeof changeInfo === 'object' ? changeInfo : {}),
+          });
+        },
+        {
+          ...(selfReloadPollMs !== undefined ? { pollMs: selfReloadPollMs } : {}),
+          ...(selfReloadSettleMs !== undefined ? { settleMs: selfReloadSettleMs } : {}),
+        },
+      );
+    } catch {
+      stopSelfReloadWatcher = null;
+    }
+  }
+
+  const stopManagedResources = () => {
+    stopReloadWatcher();
+    if (activePillBridge) {
       try {
         const stopRes = activePillBridge.stop?.();
         if (stopRes && typeof stopRes.catch === 'function') {
@@ -2777,15 +2834,19 @@ export async function startManagedSidecar({
       } catch {
         // Ignore shutdown errors
       }
-    };
-    if (processRef && typeof processRef.once === 'function') {
-      processRef.once('SIGINT', stopBridge);
-      processRef.once('SIGTERM', stopBridge);
-      detachSignals = () => {
-        processRef.off?.('SIGINT', stopBridge);
-        processRef.off?.('SIGTERM', stopBridge);
-      };
     }
+  };
+
+  if (processRef && typeof processRef.once === 'function') {
+    processRef.once('SIGINT', stopManagedResources);
+    processRef.once('SIGTERM', stopManagedResources);
+    detachSignals = () => {
+      processRef.off?.('SIGINT', stopManagedResources);
+      processRef.off?.('SIGTERM', stopManagedResources);
+    };
+  }
+
+  if (activePillBridge) {
     try {
       const startRes = activePillBridge.start?.();
       if (startRes && typeof startRes.catch === 'function') {
@@ -2796,10 +2857,28 @@ export async function startManagedSidecar({
     }
   }
 
+  const origClose = typeof app.close === 'function' ? app.close.bind(app) : null;
+  app.close = async () => {
+    stopReloadWatcher();
+    detachSignals?.();
+    detachSignals = null;
+    try {
+      await activePillBridge?.stop?.();
+    } catch {
+      // Ignore cleanup errors
+    }
+    if (origClose) {
+      return origClose();
+    }
+  };
+  app.triggerManagedSelfRestart = triggerManagedSelfRestart;
+
   try {
     await ready;
   } catch (err) {
+    stopReloadWatcher();
     detachSignals?.();
+    detachSignals = null;
     try {
       await activePillBridge?.stop?.();
     } catch {

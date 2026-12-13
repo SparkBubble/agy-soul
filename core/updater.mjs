@@ -36,6 +36,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PLUGIN_ROOT = path.resolve(__dirname, '..');
 
 export const PLUGIN_NAME = 'agy-soul';
+export const UPDATE_IN_PROGRESS_MARKER = '.update-in-progress';
 export const DEFAULT_REPO = 'SparkBubble/agy-soul';
 export const DEFAULT_REPO_URL = `https://github.com/${DEFAULT_REPO}`;
 export const DEFAULT_API_BASE = 'https://api.github.com';
@@ -1364,6 +1365,7 @@ export function syncDirectoryLockSafe({
   let removedStale = 0;
   for (const rel of existingFiles) {
     if (incomingSet.has(rel)) continue;
+    if (rel === UPDATE_IN_PROGRESS_MARKER) continue;
     if (RETIRED_FILE_RE.test(rel)) continue;
     const staleFile = path.join(absDst, rel);
     if (removeFileLockSafe(staleFile, { nowMs, retiredFiles })) {
@@ -1447,6 +1449,49 @@ function rmDirSafe(dirPath) {
     fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   } catch {
     /* ignore */
+  }
+}
+
+/**
+ * Write `.update-in-progress` inside `pluginRoot` to pause the sidecar
+ * self-reload watcher while a batch file replacement is underway.
+ *
+ * @param {string} pluginRoot
+ * @param {Record<string, unknown>} [meta]
+ * @returns {boolean}
+ */
+export function writeUpdateInProgressMarker(pluginRoot, meta = {}) {
+  if (!pluginRoot) return false;
+  const markerPath = path.join(path.resolve(String(pluginRoot)), UPDATE_IN_PROGRESS_MARKER);
+  try {
+    fs.writeFileSync(
+      markerPath,
+      `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), ...meta })}\n`,
+      'utf8',
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Remove `.update-in-progress` inside `pluginRoot`. Never throws if absent (ENOENT).
+ *
+ * @param {string} pluginRoot
+ */
+export function removeUpdateInProgressMarker(pluginRoot) {
+  if (!pluginRoot) return;
+  const markerPath = path.join(path.resolve(String(pluginRoot)), UPDATE_IN_PROGRESS_MARKER);
+  try {
+    fs.unlinkSync(markerPath);
+  } catch (err) {
+    if (err?.code === 'ENOENT') return;
+    try {
+      fs.rmSync(markerPath, { force: true, maxRetries: 3, retryDelay: 50 });
+    } catch {
+      /* never fail update if marker cleanup fails */
+    }
   }
 }
 
@@ -2466,6 +2511,8 @@ export function createUpdater({
     let stageDir = '';
     let backupDir = '';
     let swapStarted = false;
+    let markerWritten = false;
+    let rollbackFailed = false;
     let journalWritten = false;
     let swappedEntries = [];
     const retiredFiles = [];
@@ -2675,6 +2722,11 @@ export function createUpdater({
 
       // 6. Windows lock-safe in-place sync of runtime entries into pluginRoot
       //    (never renames or deletes live directories such as `sidecars/soul_studio` CWD)
+      markerWritten = writeUpdateInProgressMarker(absPluginRoot, {
+        opId,
+        fromVersion,
+        toVersion: validated.version,
+      });
       swapStarted = true;
       swappedEntries = [];
       const syncNowMs = nowFn();
@@ -2778,6 +2830,9 @@ export function createUpdater({
           }
         }
         recordRetiredFiles(absUpdatesDir, retiredFiles);
+        if (!rolledBack) {
+          rollbackFailed = true;
+        }
         if (typeof onRollback === 'function') {
           try {
             await onRollback(err, { rolledBack });
@@ -2805,6 +2860,9 @@ export function createUpdater({
       }
       throw err;
     } finally {
+      if (markerWritten && !rollbackFailed) {
+        removeUpdateInProgressMarker(absPluginRoot);
+      }
       updateInProgress = false;
     }
   }
@@ -2867,6 +2925,7 @@ export function createUpdater({
         recordRetiredFiles(absUpdatesDir, recoveredRetired);
         if (journal.workDir) rmDirSafe(journal.workDir);
         rmDirSafe(journalPath);
+        removeUpdateInProgressMarker(targetDir);
         return { recovered: true, action: 'completed-forward', toVersion: journal.toVersion || null, swept };
       }
 
@@ -2885,6 +2944,7 @@ export function createUpdater({
         if (journal.workDir) rmDirSafe(journal.workDir);
         else rmDirSafe(journal.backupDir);
         rmDirSafe(journalPath);
+        removeUpdateInProgressMarker(targetDir);
         return { recovered: true, action: 'rolled-back', fromVersion: journal.fromVersion || null, swept };
       }
     } catch (err) {

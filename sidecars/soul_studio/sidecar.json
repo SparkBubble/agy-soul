@@ -1,7 +1,7 @@
 {
   "command": "node",
   "args": ["main.mjs"],
-  "restart_policy": "on-failure",
+  "restart_policy": "always",
   "display_name": "Soul Studio",
   "description": "Zero-token persona studio and soul memory journal for Antigravity.",
   "has_web_ui": true,

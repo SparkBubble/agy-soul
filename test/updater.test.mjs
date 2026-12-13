@@ -24,6 +24,7 @@ import {
   parseSemver,
   RELEASES_FETCH_TIMEOUT_MS,
   RUNTIME_ENTRIES,
+  UPDATE_IN_PROGRESS_MARKER,
   summarizeVersionSpan,
 } from '../core/updater.mjs';
 import {
@@ -1104,6 +1105,11 @@ test('applyUpdate updates sidecars/soul_studio in-place without renaming/removin
     assert.equal(fs.existsSync(path.join(studioDir, 'stale-old.mjs')), false);
     assert.equal(fs.readFileSync(path.join(pluginRoot, '.agy-market-receipt.json'), 'utf8'), '{"id":"agy-soul"}\n');
 
+    assert.equal(
+      fs.existsSync(path.join(pluginRoot, UPDATE_IN_PROGRESS_MARKER)),
+      false,
+      '.update-in-progress marker must be removed after applyUpdate succeeds',
+    );
     // pluginsDir must NEVER contain leftover .agy-soul.update-* temp directories
     assert.deepEqual(fs.readdirSync(pluginsDir), ['agy-soul']);
     assert.equal(fs.existsSync(path.join(dataDir, 'updates', 'pending-journal.json')), false);
@@ -1236,6 +1242,11 @@ test('applyUpdate lock-safe rollback restores sidecars/soul_studio in-place with
     assert.equal(fs.readFileSync(path.join(studioDir, 'sidecar.json'), 'utf8'), '{"command":"node"}\n');
     assert.equal(fs.existsSync(path.join(studioDir, 'a-new-file.mjs')), false);
     assert.equal(JSON.parse(fs.readFileSync(path.join(pluginRoot, 'plugin.json'), 'utf8')).version, '0.2.0');
+    assert.equal(
+      fs.existsSync(path.join(pluginRoot, UPDATE_IN_PROGRESS_MARKER)),
+      false,
+      '.update-in-progress marker must be removed after clean rollback',
+    );
     assert.deepEqual(fs.readdirSync(pluginsDir), ['agy-soul']);
     assert.equal(fs.existsSync(path.join(dataDir, 'updates', 'pending-journal.json')), false);
   } finally {
@@ -1956,6 +1967,109 @@ test('checkForUpdates falls back from jsDelivr to GitHub Raw, and to Release bod
         'Smart Update Alerts: Pill indicator and trilingual banner',
       ],
     );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ============================================================================
+// 7. Hot-Reload Batch Marker (.update-in-progress) Coordination
+// ============================================================================
+
+test('applyUpdate holds .update-in-progress during swap, cleans up on success/rollback, and tolerates ENOENT cleanup', async () => {
+  const tmp = makeTempDir('agy-soul-marker-update-');
+  try {
+    const pluginRoot = path.join(tmp, 'plugins', 'agy-soul');
+    const dataDir = path.join(tmp, 'user-data');
+    const buildParent = path.join(tmp, 'release-build');
+    const releaseTree = path.join(buildParent, 'agy-soul-1.0.1');
+
+    createFakePluginTree(pluginRoot, { version: '1.0.0', extraMarker: 'v1.0.0' });
+    createFakePluginTree(releaseTree, { version: '1.0.1', extraMarker: 'v1.0.1' });
+    const tarballBuf = createTarGzBuffer(buildParent, 'agy-soul-1.0.1');
+
+    const mockFetch = async (url) => {
+      if (url.endsWith('/releases/latest')) {
+        return mockJsonResponse({
+          tag_name: 'v1.0.1',
+          tarball_url: 'https://api.github.com/repos/SparkBubble/agy-soul/tarball/v1.0.1',
+        });
+      }
+      return mockBinaryResponse(tarballBuf);
+    };
+
+    const markerPath = path.join(pluginRoot, UPDATE_IN_PROGRESS_MARKER);
+    let sawMarkerDuringSwap = false;
+    let sawMarkerDuringRollbackSwap = false;
+
+    // 1. Failed swap with clean rollback -> marker exists during swap AND is removed in finally after rollback
+    const rollbackUpdater = createUpdater({
+      pluginRoot,
+      dataDir,
+      fetchImpl: mockFetch,
+      _writeOverride: (srcFile, dstFile, rel) => {
+        if (fs.existsSync(markerPath)) sawMarkerDuringRollbackSwap = true;
+        if (rel === 'core/marker.txt') {
+          const err = new Error('Simulated mid-swap write failure');
+          err.code = 'ENOSPC';
+          throw err;
+        }
+        fs.copyFileSync(srcFile, dstFile);
+      },
+    });
+
+    await assert.rejects(
+      () => rollbackUpdater.applyUpdate(),
+      (err) => err.code === 'ENOSPC' && err.rolledBack === true,
+    );
+    assert.equal(sawMarkerDuringRollbackSwap, true, '.update-in-progress must exist during swap');
+    assert.equal(fs.existsSync(markerPath), false, '.update-in-progress must be removed after clean rollback');
+
+    // 2. Successful swap -> marker exists during swap AND is removed cleanly in finally (even if already absent)
+    const okUpdater = createUpdater({
+      pluginRoot,
+      dataDir,
+      fetchImpl: mockFetch,
+      _writeOverride: (srcFile, dstFile, rel) => {
+        if (fs.existsSync(markerPath)) sawMarkerDuringSwap = true;
+        fs.copyFileSync(srcFile, dstFile);
+        if (rel === 'plugin.json' && fs.existsSync(markerPath)) {
+          // Simulate external marker removal -> finally cleanup must tolerate ENOENT without failing update
+          fs.unlinkSync(markerPath);
+        }
+      },
+    });
+
+    const res = await okUpdater.applyUpdate();
+    assert.equal(res.ok, true);
+    assert.equal(res.toVersion, '1.0.1');
+    assert.equal(sawMarkerDuringSwap, true, '.update-in-progress must exist during file replacement');
+    assert.equal(fs.existsSync(markerPath), false, '.update-in-progress must be removed after update finishes');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('installCopy cleans .update-in-progress marker after in-place update and copies sidecars/soul_studio/reload.mjs', () => {
+  const tmp = makeTempDir('agy-soul-marker-install-');
+  try {
+    const pluginsDir = path.join(tmp, 'plugins');
+    const userDataDir = path.join(tmp, 'user-data');
+    const targetPath = path.join(pluginsDir, 'agy-soul');
+    const markerPath = path.join(targetPath, UPDATE_IN_PROGRESS_MARKER);
+
+    // Initial install copies sidecars/soul_studio/reload.mjs via RUNTIME_ENTRIES ('sidecars')
+    const first = installCopy({ pluginsDir, dataDir: userDataDir, logger: null });
+    assert.equal(first.ok, true);
+    assert.equal(fs.existsSync(path.join(targetPath, 'sidecars', 'soul_studio', 'reload.mjs')), true);
+    assert.equal(fs.existsSync(markerPath), false);
+
+    // In-place re-install onto existing copy directory cleans up .update-in-progress in finally
+    fs.writeFileSync(markerPath, '{"stale":true}\n', 'utf8');
+    const second = installCopy({ pluginsDir, dataDir: userDataDir, logger: null });
+    assert.equal(second.ok, true);
+    assert.equal(fs.existsSync(path.join(targetPath, 'sidecars', 'soul_studio', 'reload.mjs')), true);
+    assert.equal(fs.existsSync(markerPath), false, '.update-in-progress must be removed after installCopy completes');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

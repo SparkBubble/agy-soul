@@ -19,6 +19,11 @@ import {
   handleStudioRequest,
   startManagedSidecar,
 } from '../sidecars/soul_studio/main.mjs';
+import {
+  UPDATE_IN_PROGRESS_MARKER,
+  computeRuntimeBuildId,
+  startSelfReloadWatcher,
+} from '../sidecars/soul_studio/reload.mjs';
 
 const tempDirs = [];
 
@@ -5902,6 +5907,758 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       assert.equal(h.elements.get('mem-journal-active').hidden, false);
       assert.equal(h.elements.get('btn-journal-new-toggle').hidden, false);
       assert.match(h.elements.get('journal-entry-list').innerHTML, /data-journal-quick-new="1"/);
+    } finally {
+      h.cleanup();
+    }
+  });
+});
+
+describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', () => {
+  const studioHtml = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
+  const studioJs = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
+
+  async function waitFor(predicate, timeoutMs = 4000, stepMs = 15) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      if (predicate()) return;
+      await new Promise((r) => setTimeout(r, stepMs));
+    }
+    throw new Error(`Condition not met within ${timeoutMs}ms`);
+  }
+
+  function createFakeInstalledPluginRoot(version = '1.0.0') {
+    const pluginRoot = makeTempDir('agy-soul-reload-root-');
+    fs.mkdirSync(path.join(pluginRoot, 'core'), { recursive: true });
+    fs.mkdirSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'web'), { recursive: true });
+    fs.writeFileSync(
+      path.join(pluginRoot, 'plugin.json'),
+      JSON.stringify({ name: 'agy-soul', version }, null, 2),
+      'utf8',
+    );
+    fs.writeFileSync(path.join(pluginRoot, 'core', 'updater.mjs'), '// updater v1\n', 'utf8');
+    fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'main.mjs'), '// main v1\n', 'utf8');
+    fs.writeFileSync(
+      path.join(pluginRoot, 'sidecars', 'soul_studio', 'sidecar.json'),
+      JSON.stringify({ command: 'node', args: ['main.mjs'], restart_policy: 'always' }),
+      'utf8',
+    );
+    fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'web', 'app.mjs'), '// app v1\n', 'utf8');
+    fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'web', 'index.html'), '<!doctype html>', 'utf8');
+    fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'web', 'styles.css'), 'body{}', 'utf8');
+    return pluginRoot;
+  }
+
+  function createReloadFrontendHarness(studio, { token = 'reload-tok', conversationId = 'conv-reload', fetchOverride = null } = {}) {
+    const timers = [];
+    const windowListeners = new Map();
+    const apiCalls = [];
+    let reloadCalls = 0;
+
+    function makeMockElement(id = '', dataset = {}, initialHidden = false) {
+      const classes = new Set();
+      const listeners = new Map();
+      const attrs = new Map();
+      return {
+        id,
+        hidden: initialHidden,
+        disabled: false,
+        checked: false,
+        value: '',
+        title: '',
+        href: '',
+        placeholder: '',
+        textContent: '',
+        innerHTML: '',
+        scrollTop: 0,
+        dataset: { ...dataset },
+        style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => '' },
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+            } else if (force) classes.add(c);
+            else classes.delete(c);
+          },
+          contains: (c) => classes.has(c),
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent(evt) {
+          for (const fn of listeners.get(evt.type) || []) fn(evt);
+        },
+        setAttribute(k, v) {
+          attrs.set(k, String(v));
+        },
+        getAttribute(k) {
+          return attrs.get(k) ?? null;
+        },
+        focus() {},
+        select() {},
+        scrollIntoView() {},
+        setSelectionRange() {},
+        closest: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+      };
+    }
+
+    const elements = new Map();
+    for (const m of studioHtml.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
+      const [, , before, id, after] = m;
+      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
+      elements.set(id, makeMockElement(id, {}, isHidden));
+    }
+
+    const tabs = ['stage', 'library', 'market', 'journal', 'settings'];
+    const tabPanels = tabs.map((tab) => {
+      const el = elements.get(`panel-${tab}`);
+      el.dataset.panel = tab;
+      el.hidden = tab !== 'stage';
+      return el;
+    });
+    const tabBtns = tabs.map((tab) => {
+      const el = elements.get(`tab-btn-${tab}`);
+      el.dataset.tab = tab;
+      if (tab === 'stage') el.classList.add('is-active');
+      return el;
+    });
+    const tabBarEl = makeMockElement('tab-bar');
+    elements.get('btn-scope-conversation').dataset.scope = 'conversation';
+    elements.get('btn-scope-workspace').dataset.scope = 'workspace';
+    elements.get('btn-scope-global').dataset.scope = 'global';
+
+    const defaultSidecarFetch = async (route, init) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      const res = await studio.inject({
+        method: init?.method || 'POST',
+        url: route,
+        headers: init?.headers || {},
+        body,
+      });
+      apiCalls.push({ route, body, status: res.status, json: res.json });
+      return {
+        ok: res.status >= 200 && res.status < 300,
+        status: res.status,
+        json: async () => res.json,
+      };
+    };
+
+    const sidecarFetch = async (route, init) => {
+      if (typeof fetchOverride === 'function') {
+        const body = init?.body ? JSON.parse(init.body) : {};
+        const custom = await fetchOverride(route, body, init, defaultSidecarFetch);
+        if (custom !== undefined) {
+          apiCalls.push({ route, body, status: custom.status ?? 200, custom: true });
+          return custom;
+        }
+      }
+      return defaultSidecarFetch(route, init);
+    };
+
+    const docEl = makeMockElement('html');
+    docEl.lang = 'en';
+    const documentObj = {
+      hidden: false,
+      activeElement: null,
+      documentElement: docEl,
+      body: { appendChild() {}, removeChild() {} },
+      getElementById: (id) => elements.get(id) || null,
+      querySelector: (sel) => (sel === '.tab-bar' ? tabBarEl : null),
+      querySelectorAll: (sel) => {
+        if (sel === '.tab-panel') return tabPanels;
+        if (sel === '.tab-btn') return tabBtns;
+        if (sel === '#scope-selector .seg-btn') {
+          return [
+            elements.get('btn-scope-conversation'),
+            elements.get('btn-scope-workspace'),
+            elements.get('btn-scope-global'),
+          ];
+        }
+        return [];
+      },
+      createElement: () => makeMockElement('tmp'),
+      addEventListener() {},
+    };
+
+    const windowObj = {
+      innerWidth: 520,
+      innerHeight: 860,
+      location: {
+        search: `?token=${token}&conversationId=${conversationId}`,
+        reload() {
+          reloadCalls += 1;
+        },
+      },
+      addEventListener(type, fn) {
+        if (!windowListeners.has(type)) windowListeners.set(type, []);
+        windowListeners.get(type).push(fn);
+      },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      sidecar: {
+        conversationId,
+        fetch: sidecarFetch,
+        getWorkspaceUris: () => Promise.resolve([]),
+        onWorkspaceChange: () => () => {},
+      },
+      fetch: sidecarFetch,
+    };
+
+    const ctx = vm.createContext({
+      window: windowObj,
+      document: documentObj,
+      navigator: {},
+      URL,
+      URLSearchParams,
+      Headers,
+      AbortController,
+      Event: class {
+        constructor(type) {
+          this.type = type;
+        }
+      },
+      MutationObserver: class {
+        observe() {}
+      },
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      setTimeout: (fn, ms) => {
+        const t = setTimeout(fn, ms);
+        timers.push({ kind: 'timeout', handle: t });
+        return t;
+      },
+      clearTimeout,
+      setInterval: (fn, ms) => {
+        const t = setInterval(fn, ms);
+        timers.push({ kind: 'interval', handle: t });
+        return t;
+      },
+      clearInterval,
+      console,
+    });
+
+    vm.runInContext(studioJs, ctx, { filename: 'app.mjs' });
+
+    function clickDelegated(containerId, selector, dataset = {}) {
+      const targetNode = {
+        dataset,
+        disabled: false,
+        closest: (sel) => (sel === selector ? targetNode : null),
+      };
+      elements.get(containerId).dispatchEvent({ type: 'click', target: targetNode });
+    }
+
+    function clickTab(tabName) {
+      const btn = elements.get(`tab-btn-${tabName}`);
+      tabBarEl.dispatchEvent({
+        type: 'click',
+        target: { closest: (sel) => (sel === '.tab-btn' ? btn : null) },
+      });
+    }
+
+    function triggerWindowEvent(type) {
+      for (const fn of windowListeners.get(type) || []) fn({ type });
+    }
+
+    return {
+      elements,
+      apiCalls,
+      get reloadCalls() {
+        return reloadCalls;
+      },
+      clickTab,
+      clickDelegated,
+      triggerWindowEvent,
+      cleanup() {
+        for (const t of timers) {
+          if (t.kind === 'interval') clearInterval(t.handle);
+          else clearTimeout(t.handle);
+        }
+      },
+    };
+  }
+
+  it('reload.mjs computes deterministic build IDs, settles after file change, pauses on .update-in-progress, ignores *.old.*, and stops cleanly', async () => {
+    assert.equal(UPDATE_IN_PROGRESS_MARKER, '.update-in-progress');
+
+    // Fail-open on missing path
+    const missingId = computeRuntimeBuildId(path.join(os.tmpdir(), `does-not-exist-${Date.now()}`));
+    assert.match(missingId, /^0\.0\.0-[a-f0-9]{12}$/);
+
+    const pluginRoot = createFakeInstalledPluginRoot('1.0.0');
+    const idA = computeRuntimeBuildId(pluginRoot);
+    const idB = computeRuntimeBuildId(pluginRoot);
+    assert.equal(idA, idB, 'computeRuntimeBuildId must be deterministic');
+    assert.match(idA, /^1\.0\.0-[a-f0-9]{12}$/);
+
+    // Writing a retired *.old.* file must NOT alter buildId or trigger watcher
+    const retiredPath = path.join(pluginRoot, 'sidecars', 'soul_studio', 'main.mjs.old.1796200000000');
+    fs.writeFileSync(retiredPath, '// retired locked copy\n', 'utf8');
+    assert.equal(computeRuntimeBuildId(pluginRoot), idA);
+
+    // 1. Disabled watcher returns a safe no-op stop function
+    let disabledFired = 0;
+    const stopDisabled = startSelfReloadWatcher(pluginRoot, () => {
+      disabledFired += 1;
+    }, { pollMs: 15, settleMs: 25, enabled: false });
+    stopDisabled();
+    assert.equal(disabledFired, 0);
+
+    // 2. Watcher ignores *.old.*, pauses while .update-in-progress exists, and fires ONCE after marker removal & settleMs
+    const events = [];
+    const stop1 = startSelfReloadWatcher(
+      pluginRoot,
+      (info) => {
+        events.push(info);
+      },
+      { pollMs: 20, settleMs: 60 },
+    );
+
+    try {
+      // Creating/modifying retired *.old.* file must NOT trigger
+      fs.writeFileSync(path.join(pluginRoot, 'core', 'updater.old.mjs'), '// retired\n', 'utf8');
+      await new Promise((r) => setTimeout(r, 120));
+      assert.equal(events.length, 0, '*.old.* changes must never trigger self-reload');
+
+      // Hold .update-in-progress marker while modifying runtime files -> must pause and wait
+      const markerPath = path.join(pluginRoot, UPDATE_IN_PROGRESS_MARKER);
+      fs.writeFileSync(markerPath, '{"inProgress":true}\n', 'utf8');
+      fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'web', 'app.mjs'), '// app v2 updated!\n', 'utf8');
+      await new Promise((r) => setTimeout(r, 140));
+      assert.equal(events.length, 0, 'watcher must pause while .update-in-progress marker exists');
+
+      // Remove marker -> watcher detects settled change and fires ONCE
+      fs.unlinkSync(markerPath);
+      await waitFor(() => events.length === 1, 1500);
+      assert.equal(events.length, 1);
+      assert.equal(events[0].reason, 'plugin_files_changed');
+      assert.ok(events[0].previous && events[0].current && events[0].previous !== events[0].current);
+
+      // Build ID also updated deterministically after file change
+      const idAfter = computeRuntimeBuildId(pluginRoot);
+      assert.notEqual(idAfter, idA);
+
+      // Subsequent edits must NOT fire again because watcher auto-stopped after triggering
+      fs.writeFileSync(path.join(pluginRoot, 'core', 'updater.mjs'), '// updater v3\n', 'utf8');
+      await new Promise((r) => setTimeout(r, 120));
+      assert.equal(events.length, 1);
+    } finally {
+      stop1();
+    }
+
+    // 3. Explicit stop() prevents future callbacks cleanly
+    let stoppedEvents = 0;
+    const stop2 = startSelfReloadWatcher(
+      pluginRoot,
+      () => {
+        stoppedEvents += 1;
+      },
+      { pollMs: 20, settleMs: 40 },
+    );
+    stop2();
+    fs.writeFileSync(path.join(pluginRoot, 'sidecars', 'soul_studio', 'main.mjs'), '// main v4 after stop\n', 'utf8');
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(stoppedEvents, 0);
+  });
+
+  it('exposes constant per-process serverBuildId in /api/bootstrap and /api/sync/status, and sidecar.json uses restart_policy always', async () => {
+    const manifest = JSON.parse(fs.readFileSync(path.resolve('sidecars/soul_studio/sidecar.json'), 'utf8'));
+    assert.equal(manifest.restart_policy, 'always');
+
+    const dataDir = makeTempDir();
+    const studioA = createStudioServer({ dataDir, token: 'b-tok' });
+    const studioB = createStudioServer({ dataDir, token: 'b-tok' });
+    const studioOverride = createStudioServer({ dataDir, token: 'b-tok', serverBuildId: 'custom-build-42' });
+    const headers = { 'X-Sidecar-Token': 'b-tok' };
+
+    const bootA = await studioA.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    const syncA = await studioA.inject({ method: 'POST', url: '/api/sync/status', headers, body: {} });
+    assert.equal(bootA.status, 200);
+    assert.equal(syncA.status, 200);
+    assert.ok(typeof bootA.json.serverBuildId === 'string' && bootA.json.serverBuildId.length > 0);
+    assert.equal(syncA.json.serverBuildId, bootA.json.serverBuildId);
+    assert.equal(studioA.controller.serverBuildId, bootA.json.serverBuildId);
+
+    // Separate controller instances get distinct boot nonces even on identical files
+    const bootB = await studioB.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    assert.ok(bootB.json.serverBuildId && bootB.json.serverBuildId !== bootA.json.serverBuildId);
+
+    // Explicit opts.serverBuildId override is honored in both routes
+    const bootO = await studioOverride.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+    const syncO = await studioOverride.inject({ method: 'POST', url: '/api/sync/status', headers, body: {} });
+    assert.equal(bootO.json.serverBuildId, 'custom-build-42');
+    assert.equal(syncO.json.serverBuildId, 'custom-build-42');
+  });
+
+  it('startManagedSidecar cleanly exits 0 via triggerManagedSelfRestart, auto-restarts on installed file changes, skips .git, and cleans up on close()', async () => {
+    class MockResponse {
+      constructor(body, opts = {}) {
+        this.body = body;
+        this.contentType = opts.contentType || 'text/plain';
+        this.status = opts.status || 200;
+        this.headers = opts.headers || {};
+      }
+    }
+    class MockSidecarApp {
+      constructor() {
+        this.config = { conversationId: 'conv-managed-hot' };
+        this.pages = new Map();
+        this.routes = new Map();
+      }
+      page(p, h) {
+        this.pages.set(p, h);
+      }
+      api(p, h, m = 'GET') {
+        this.routes.set(`${m.toUpperCase()} ${p}`, h);
+      }
+      run() {
+        return Promise.resolve();
+      }
+    }
+
+    // Case A: Installed pure-copy pluginRoot -> file change triggers clean exit(0) after stopping pillBridge
+    const pluginRootA = createFakeInstalledPluginRoot('1.0.0');
+    const dataDirA = makeTempDir();
+    const fakeProcA = new EventEmitter();
+    const exitCodesA = [];
+    let bridgeStopCountA = 0;
+    fakeProcA.exit = (code) => {
+      exitCodesA.push(code);
+    };
+
+    const appA = await startManagedSidecar({
+      dataDir: dataDirA,
+      pluginRoot: pluginRootA,
+      env: {
+        ANTIGRAVITY_SIDECAR_WEB_PORT: '19910',
+        ANTIGRAVITY_SIDECAR_UI_TOKEN: 'hot-secret-a',
+      },
+      loadSdk: async () => ({ SidecarApp: MockSidecarApp, Response: MockResponse }),
+      processRef: fakeProcA,
+      selfReloadPollMs: 20,
+      selfReloadSettleMs: 50,
+      pillBridge: {
+        start: () => Promise.resolve(),
+        stop: async () => {
+          bridgeStopCountA += 1;
+        },
+        getStatus: () => ({ enabled: true, state: 'standby' }),
+        notifyStateChanged() {},
+        peekIntent: () => null,
+        consumeIntent: () => null,
+      },
+    });
+
+    try {
+      // Modify an installed runtime file -> watcher triggers triggerManagedSelfRestart -> stops bridge + exits 0
+      fs.writeFileSync(path.join(pluginRootA, 'core', 'updater.mjs'), '// updater hot-reloaded!\n', 'utf8');
+      await waitFor(() => exitCodesA.length === 1, 2000);
+      assert.deepEqual(exitCodesA, [0]);
+      assert.equal(bridgeStopCountA, 1);
+    } finally {
+      await appA.close();
+    }
+
+    // Case B: close() cleanly stops watcher so subsequent file changes never trigger exit
+    const pluginRootB = createFakeInstalledPluginRoot('1.0.0');
+    const dataDirB = makeTempDir();
+    const fakeProcB = new EventEmitter();
+    const exitCodesB = [];
+    let bridgeStopCountB = 0;
+    fakeProcB.exit = (code) => {
+      exitCodesB.push(code);
+    };
+
+    const appB = await startManagedSidecar({
+      dataDir: dataDirB,
+      pluginRoot: pluginRootB,
+      env: {
+        ANTIGRAVITY_SIDECAR_WEB_PORT: '19911',
+        ANTIGRAVITY_SIDECAR_UI_TOKEN: 'hot-secret-b',
+      },
+      loadSdk: async () => ({ SidecarApp: MockSidecarApp, Response: MockResponse }),
+      processRef: fakeProcB,
+      selfReloadPollMs: 20,
+      selfReloadSettleMs: 40,
+      pillBridge: {
+        start: () => Promise.resolve(),
+        stop: async () => {
+          bridgeStopCountB += 1;
+        },
+        getStatus: () => ({ enabled: true, state: 'standby' }),
+        notifyStateChanged() {},
+        peekIntent: () => null,
+        consumeIntent: () => null,
+      },
+    });
+
+    await appB.close();
+    assert.equal(bridgeStopCountB, 1);
+    fs.writeFileSync(path.join(pluginRootB, 'core', 'updater.mjs'), '// changed after close\n', 'utf8');
+    await new Promise((r) => setTimeout(r, 130));
+    assert.deepEqual(exitCodesB, []);
+
+    // Case C: .git dev checkout skips self-reload watcher completely
+    const pluginRootGit = createFakeInstalledPluginRoot('1.0.0');
+    fs.mkdirSync(path.join(pluginRootGit, '.git'), { recursive: true });
+    let watcherStartedOnGit = false;
+    const appGit = await startManagedSidecar({
+      dataDir: makeTempDir(),
+      pluginRoot: pluginRootGit,
+      env: {
+        ANTIGRAVITY_SIDECAR_WEB_PORT: '19912',
+        ANTIGRAVITY_SIDECAR_UI_TOKEN: 'hot-secret-git',
+      },
+      loadSdk: async () => ({ SidecarApp: MockSidecarApp, Response: MockResponse }),
+      pillBridge: null,
+      startSelfReloadWatcherImpl: () => {
+        watcherStartedOnGit = true;
+        return () => {};
+      },
+    });
+    await appGit.close();
+    assert.equal(watcherStartedOnGit, false, 'Must skip self-reload watcher inside a .git dev checkout');
+  });
+
+  it('frontend reloads immediately on new serverBuildId when clean, and defers reload without losing draft when card editor or inline journal is dirty', async () => {
+    // Sub-case 1: Clean UI reloads immediately when /api/sync/status returns a new serverBuildId
+    const dataDirClean = makeTempDir();
+    createFixtureCards(dataDirClean);
+    const studioClean = createStudioServer({ dataDir: dataDirClean, token: 'clean-tok', serverBuildId: '1.0.0-aaa-1111' });
+    let syncBuildClean = '1.0.0-aaa-1111';
+    const hClean = createReloadFrontendHarness(studioClean, {
+      token: 'clean-tok',
+      conversationId: 'conv-clean-reload',
+      fetchOverride: async (route, body, init, fallback) => {
+        if (route === '/api/sync/status') {
+          const res = await fallback(route, init);
+          const data = await res.json();
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ...data, serverBuildId: syncBuildClean }),
+          };
+        }
+        return undefined;
+      },
+    });
+
+    try {
+      await waitFor(() => hClean.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      assert.equal(hClean.reloadCalls, 0);
+
+      // Same buildId -> no reload
+      hClean.triggerWindowEvent('focus');
+      await waitFor(() => hClean.apiCalls.some((c) => c.route === '/api/sync/status'));
+      assert.equal(hClean.reloadCalls, 0);
+
+      // New buildId -> reloads immediately!
+      syncBuildClean = '1.0.1-bbb-2222';
+      hClean.triggerWindowEvent('focus');
+      await waitFor(() => hClean.reloadCalls === 1);
+      assert.equal(hClean.reloadCalls, 1);
+    } finally {
+      hClean.cleanup();
+    }
+
+    // Sub-case 2: Dirty card editor defers reload, displays toast notice, preserves unsaved text, and reloads once saved!
+    const dataDirDirty = makeTempDir();
+    createFixtureCards(dataDirDirty);
+    const studioDirty = createStudioServer({ dataDir: dataDirDirty, token: 'dirty-tok', serverBuildId: '1.0.0-aaa-1111' });
+    let syncBuildDirty = '1.0.0-aaa-1111';
+    const hDirty = createReloadFrontendHarness(studioDirty, {
+      token: 'dirty-tok',
+      conversationId: 'conv-dirty-reload',
+      fetchOverride: async (route, body, init, fallback) => {
+        if (route === '/api/sync/status' || route === '/api/bootstrap') {
+          const res = await fallback(route, init);
+          const data = await res.json();
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ...data, serverBuildId: syncBuildDirty }),
+          };
+        }
+        return undefined;
+      },
+    });
+
+    try {
+      await waitFor(() => hDirty.apiCalls.some((c) => c.route === '/api/bootstrap'));
+
+      // Open Cards editor and make unsaved edit
+      hDirty.clickTab('library');
+      hDirty.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-character' });
+      const bodyInput = hDirty.elements.get('field-card-body');
+      bodyInput.value = 'My precious unsaved character draft!';
+      bodyInput.dispatchEvent({ type: 'input', target: bodyInput });
+
+      // Server restarts with a new buildId -> must NOT clobber draft!
+      syncBuildDirty = '1.0.1-ccc-3333';
+      const syncBefore = hDirty.apiCalls.filter((c) => c.route === '/api/sync/status').length;
+      hDirty.triggerWindowEvent('focus');
+      await waitFor(() => hDirty.apiCalls.filter((c) => c.route === '/api/sync/status').length > syncBefore);
+      await new Promise((r) => setTimeout(r, 40));
+
+      assert.equal(hDirty.reloadCalls, 0, 'Dirty card draft must defer auto-reload');
+      assert.equal(hDirty.elements.get('field-card-body').value, 'My precious unsaved character draft!');
+      assert.equal(hDirty.elements.get('studio-toast').hidden, false);
+      assert.match(hDirty.elements.get('studio-toast').textContent, /updated in the background/i);
+
+      // Saving the card persists the draft AND triggers the deferred reload cleanly!
+      hDirty.elements.get('btn-save-card').dispatchEvent({ type: 'click' });
+      await waitFor(() => hDirty.apiCalls.some((c) => c.route === '/api/cards/save'));
+      await waitFor(() => hDirty.reloadCalls === 1);
+      assert.equal(hDirty.reloadCalls, 1);
+
+      // Confirm saved draft landed on disk before reload
+      const bootCheck = await studioDirty.inject({
+        method: 'POST',
+        url: '/api/cards/get',
+        headers: { 'X-Sidecar-Token': 'dirty-tok' },
+        body: { kind: 'character', id: 'example-character' },
+      });
+      assert.equal(bootCheck.json.card.body, 'My precious unsaved character draft!');
+    } finally {
+      hDirty.cleanup();
+    }
+
+    // Sub-case 3: Dirty card draft also reloads immediately when user clicks Discard
+    const dataDirDiscard = makeTempDir();
+    createFixtureCards(dataDirDiscard);
+    const studioDiscard = createStudioServer({ dataDir: dataDirDiscard, token: 'disc-tok', serverBuildId: '1.0.0-aaa-1111' });
+    let syncBuildDiscard = '1.0.0-aaa-1111';
+    const hDiscard = createReloadFrontendHarness(studioDiscard, {
+      token: 'disc-tok',
+      conversationId: 'conv-discard-reload',
+      fetchOverride: async (route, body, init, fallback) => {
+        if (route === '/api/sync/status') {
+          const res = await fallback(route, init);
+          const data = await res.json();
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ...data, serverBuildId: syncBuildDiscard }),
+          };
+        }
+        return undefined;
+      },
+    });
+
+    try {
+      await waitFor(() => hDiscard.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      hDiscard.clickTab('library');
+      hDiscard.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'example-character' });
+      const bodyInput = hDiscard.elements.get('field-card-body');
+      bodyInput.value = 'Draft to discard';
+      bodyInput.dispatchEvent({ type: 'input', target: bodyInput });
+
+      syncBuildDiscard = '1.0.1-ddd-4444';
+      hDiscard.triggerWindowEvent('focus');
+      await waitFor(() => !hDiscard.elements.get('studio-toast').hidden);
+      assert.equal(hDiscard.reloadCalls, 0);
+
+      // Click Back -> opens unsaved confirm banner -> Click Discard -> triggers reload immediately!
+      hDiscard.elements.get('btn-editor-back').dispatchEvent({ type: 'click' });
+      assert.equal(hDiscard.elements.get('editor-unsaved-confirm').hidden, false);
+      hDiscard.elements.get('btn-unsaved-discard').dispatchEvent({ type: 'click' });
+      assert.equal(hDiscard.reloadCalls, 1);
+    } finally {
+      hDiscard.cleanup();
+    }
+  });
+
+  it('handleApplyUpdate with willRestart=true tolerates transient restart network failures and reloads once new serverBuildId responds', async () => {
+    const dataDir = makeTempDir();
+    const updater = {
+      getCachedStatus: ({ lang = 'en' } = {}) => ({
+        currentVersion: '1.0.0',
+        latestVersion: '1.0.1',
+        latestTag: 'v1.0.1',
+        updateAvailable: true,
+        canAutoUpdate: true,
+        installMode: 'copy',
+        releaseUrl: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.1',
+        summary: {
+          lang,
+          versionsSkipped: 1,
+          hasBreaking: false,
+          headlineHighlights: [{ version: '1.0.1', text: 'Seamless hot-restart reconnect', breaking: false }],
+          groupedDetails: [],
+          source: 'releases.json',
+        },
+      }),
+      async applyUpdate() {
+        return {
+          ok: true,
+          updated: true,
+          alreadyUpToDate: false,
+          fromVersion: '1.0.0',
+          toVersion: '1.0.1',
+          targetTag: 'v1.0.1',
+          willRestart: true,
+          message: 'Updated agy-soul from v1.0.0 to v1.0.1; restarting sidecar.',
+        };
+      },
+    };
+
+    const studio = createStudioServer({
+      dataDir,
+      token: 'apply-restart-tok',
+      serverBuildId: '1.0.0-old-aaaa',
+      updater,
+    });
+
+    let applyCompleted = false;
+    let reconnectProbes = 0;
+    const h = createReloadFrontendHarness(studio, {
+      token: 'apply-restart-tok',
+      conversationId: 'conv-apply-restart',
+      fetchOverride: async (route, body, init, fallback) => {
+        if (route === '/api/update/apply') {
+          const res = await fallback(route, init);
+          applyCompleted = true;
+          return res;
+        }
+        if (route === '/api/sync/status' && applyCompleted) {
+          reconnectProbes += 1;
+          if (reconnectProbes === 1) {
+            // Probe 1: old sidecar still shutting down (same serverBuildId) -> must keep polling
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({ ok: true, serverBuildId: '1.0.0-old-aaaa', stateRevision: 1 }),
+            };
+          }
+          if (reconnectProbes === 2) {
+            // Probe 2: sidecar exited mid-restart -> transient network error must be ignored
+            throw new TypeError('fetch failed: ECONNREFUSED');
+          }
+          // Probe 3: new sidecar booted with fresh serverBuildId -> reload immediately!
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ ok: true, serverBuildId: '1.0.1-new-bbbb', stateRevision: 1 }),
+          };
+        }
+        return undefined;
+      },
+    });
+
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      await waitFor(() => h.elements.get('update-banner').hidden === false);
+
+      h.elements.get('btn-banner-apply-update').dispatchEvent({ type: 'click' });
+      await waitFor(() => applyCompleted);
+      assert.equal(h.reloadCalls, 0, 'Must not reload before new sidecar buildId is confirmed');
+
+      await waitFor(() => h.reloadCalls === 1, 5000);
+      assert.equal(reconnectProbes, 3, 'Must tolerate old buildId and transient fetch failure before reloading on new buildId');
+      assert.equal(h.reloadCalls, 1);
     } finally {
       h.cleanup();
     }

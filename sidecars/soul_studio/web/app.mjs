@@ -5,6 +5,8 @@ window.__AGY_SOUL_STUDIO_BOOTED__ = true;
 
 const INHERIT_SENTINEL = '__inherit__';
 const POLL_INTERVAL_MS = 1500;
+const RESTART_RECONNECT_POLL_MS = 500;
+const RESTART_RECONNECT_TIMEOUT_MS = 20000;
 const WORKSPACE_URI_TIMEOUT_MS = 250;
 const API_TIMEOUT_MS = 12000;
 const MARKET_API_TIMEOUT_MS = 18000;
@@ -759,6 +761,8 @@ const UI_I18N = {
     'update.toastCheckFailed': 'Update check failed',
     'update.toastRestarting': 'Updated to v{version}; restarting Soul Studio…',
     'update.toastUpdatedReload': 'Updated to v{version}; reload plugin to apply',
+    'update.toastReloadWhenReady':
+      'Soul Studio updated in the background — UI will refresh automatically once you save or discard your draft.',
     'update.toastAlreadyLatest': 'Already on the latest version',
     'update.toastApplyFailed': 'Auto-update failed',
   },
@@ -1285,6 +1289,7 @@ const UI_I18N = {
     'update.toastCheckFailed': '检查更新失败',
     'update.toastRestarting': '已更新至 v{version}，正在重启 Soul Studio…',
     'update.toastUpdatedReload': '已更新至 v{version}，重载插件后生效',
+    'update.toastReloadWhenReady': 'Soul Studio 已在后台完成更新，保存或放弃当前草稿后将自动刷新界面。',
     'update.toastAlreadyLatest': '当前已是最新版本',
     'update.toastApplyFailed': '自动更新失败',
   },
@@ -1811,6 +1816,8 @@ const UI_I18N = {
     'update.toastCheckFailed': '更新確認に失敗しました',
     'update.toastRestarting': 'v{version} に更新しました。Soul Studio を再起動中…',
     'update.toastUpdatedReload': 'v{version} に更新しました。プラグイン再読み込みで反映されます',
+    'update.toastReloadWhenReady':
+      'Soul Studio がバックグラウンドで更新されました。下書きを保存または破棄すると自動的に再読み込みされます。',
     'update.toastAlreadyLatest': 'すでに最新バージョンです',
     'update.toastApplyFailed': '自動更新に失敗しました',
   },
@@ -2010,6 +2017,12 @@ const state = {
   forceShowUpdateBanner: false,
   lastUpdateFingerprint: '',
   lastPreviewPrompt: '',
+  initialServerBuildId: '',
+  pendingHotReload: false,
+  pendingHotReloadNotified: false,
+  hotReloadInFlight: false,
+  reconnectActive: false,
+  reconnectTimer: null,
   lastStateRevision: 0,
   lastDeliveryFingerprint: '',
   toastTimer: null,
@@ -2142,6 +2155,147 @@ function showToast(message, isError = false) {
   state.toastTimer = setTimeout(() => {
     el.hidden = true;
   }, isError ? 3400 : 2200);
+}
+
+function showPersistentToast(message, isError = false) {
+  const el = $('studio-toast');
+  if (!el) return;
+  el.textContent = String(message || '');
+  el.classList.toggle('is-error', Boolean(isError));
+  el.hidden = false;
+  if (state.toastTimer) {
+    clearTimeout(state.toastTimer);
+    state.toastTimer = null;
+  }
+}
+
+function hasUnsavedCardChanges() {
+  return Boolean(state.editor?.dirty);
+}
+
+function hasActiveJournalEdit() {
+  const j = state.journal;
+  if (!j) return false;
+  if (j.editingId) return true;
+  if (j.sharedDirty || j.coreDirty) return true;
+  if (j.showAddForm) {
+    const addEl = $('journal-add-content');
+    if (addEl && typeof addEl.value === 'string' && addEl.value.trim()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasUnsavedDrafts() {
+  return hasUnsavedCardChanges() || hasActiveJournalEdit() || Boolean(state.pairDirty);
+}
+
+function performUiReload() {
+  if (state.hotReloadInFlight) return;
+  state.hotReloadInFlight = true;
+  state.pendingHotReload = false;
+  state.reconnectActive = false;
+  if (state.reconnectTimer) {
+    clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = null;
+  }
+  if (state.syncTimer) {
+    clearInterval(state.syncTimer);
+    state.syncTimer = null;
+  }
+  try {
+    window.location.reload();
+  } catch {
+    state.hotReloadInFlight = false;
+    void fetchBootstrap({ silent: true, preservePairDraft: true });
+  }
+}
+
+function scheduleUiReloadForUpdate({ reason = 'server_restarted', targetVersion = '' } = {}) {
+  void reason;
+  void targetVersion;
+  if (state.hotReloadInFlight) return;
+  if (hasUnsavedDrafts()) {
+    state.pendingHotReload = true;
+    if (!state.pendingHotReloadNotified) {
+      state.pendingHotReloadNotified = true;
+      showPersistentToast(uiT('update.toastReloadWhenReady'));
+    }
+    return;
+  }
+  performUiReload();
+}
+
+function maybeFlushPendingHotReload() {
+  if (!state.pendingHotReload || state.hotReloadInFlight) return;
+  if (hasUnsavedDrafts()) return;
+  performUiReload();
+}
+
+function waitForRestartedSidecarAndReload({
+  previousBuildId = state.initialServerBuildId,
+  pollMs = RESTART_RECONNECT_POLL_MS,
+  timeoutMs = RESTART_RECONNECT_TIMEOUT_MS,
+} = {}) {
+  if (state.hotReloadInFlight || state.reconnectActive) return;
+  state.reconnectActive = true;
+  const effectivePollMs = Math.max(50, Number(pollMs) || RESTART_RECONNECT_POLL_MS);
+  const effectiveTimeoutMs = Math.max(effectivePollMs, Number(timeoutMs) || RESTART_RECONNECT_TIMEOUT_MS);
+  const deadline = Date.now() + effectiveTimeoutMs;
+
+  const stopReconnect = () => {
+    state.reconnectActive = false;
+    if (state.reconnectTimer) {
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+  };
+
+  const probe = async () => {
+    if (!state.reconnectActive || state.hotReloadInFlight) {
+      stopReconnect();
+      return;
+    }
+    try {
+      const sync = await postApi(
+        '/api/sync/status',
+        {
+          conversationId: state.conversationId,
+          workspacePath: state.workspacePath,
+        },
+        { timeoutMs: Math.min(2500, Math.max(500, effectiveTimeoutMs)) },
+      );
+      const nextBuildId = typeof sync?.serverBuildId === 'string' ? sync.serverBuildId.trim() : '';
+      if (nextBuildId && nextBuildId !== previousBuildId) {
+        stopReconnect();
+        performUiReload();
+        return;
+      }
+    } catch {
+      // Expected transient network error while the old sidecar exits and the new sidecar boots
+    }
+
+    if (!state.reconnectActive || state.hotReloadInFlight) {
+      stopReconnect();
+      return;
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      stopReconnect();
+      performUiReload();
+      return;
+    }
+    state.reconnectTimer = setTimeout(() => {
+      state.reconnectTimer = null;
+      void probe();
+    }, Math.min(effectivePollMs, remaining));
+  };
+
+  state.reconnectTimer = setTimeout(() => {
+    state.reconnectTimer = null;
+    void probe();
+  }, effectivePollMs);
 }
 
 async function copyText(text) {
@@ -2666,6 +2820,14 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   const langChanged = prevLang !== nextLang;
   state.lastRenderedLang = nextLang;
 
+  if (typeof data?.serverBuildId === 'string' && data.serverBuildId.trim()) {
+    const nextBuildId = data.serverBuildId.trim();
+    if (!state.initialServerBuildId) {
+      state.initialServerBuildId = nextBuildId;
+    } else if (nextBuildId !== state.initialServerBuildId) {
+      scheduleUiReloadForUpdate({ reason: 'server_restarted' });
+    }
+  }
   if (Number.isInteger(data?.stateRevision)) {
     state.lastStateRevision = data.stateRevision;
   }
@@ -2920,7 +3082,12 @@ async function consumePendingIntent() {
 }
 
 async function checkConversationSync() {
+  if (state.reconnectActive || state.hotReloadInFlight) return;
   if (!isPaneVisible()) return;
+  if (state.pendingHotReload && !hasUnsavedDrafts()) {
+    performUiReload();
+    return;
+  }
   if (!state.bootstrap) {
     await fetchBootstrap({ silent: true, preservePairDraft: true });
     return;
@@ -2943,6 +3110,11 @@ async function checkConversationSync() {
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
     });
+    const nextBuildId = typeof sync?.serverBuildId === 'string' ? sync.serverBuildId.trim() : '';
+    if (nextBuildId && state.initialServerBuildId && nextBuildId !== state.initialServerBuildId) {
+      scheduleUiReloadForUpdate({ reason: 'server_restarted' });
+      if (state.hotReloadInFlight) return;
+    }
     const nextUpdFp = updateFingerprint(sync?.updateStatus);
     if (sync?.updateStatus) {
       const shouldResetForceShow =
@@ -5263,6 +5435,8 @@ function selectJournalCharacter(nextCharId, { autoPickUser = false } = {}) {
   j.confirmDeleteId = '';
   j.coreDirty = false;
   setMemCharPopoverOpen(false);
+  maybeFlushPendingHotReload();
+  if (state.hotReloadInFlight) return;
   void fetchMemoryBundle({ silent: false, preserveDrafts: false });
 }
 
@@ -5276,6 +5450,8 @@ function selectJournalUser(nextUserId) {
   j.sharedDirty = false;
   j.coreDirty = false;
   setMemUserPopoverOpen(false);
+  maybeFlushPendingHotReload();
+  if (state.hotReloadInFlight) return;
   void fetchMemoryBundle({ silent: false, preserveDrafts: false });
 }
 
@@ -5914,13 +6090,9 @@ async function handleApplyUpdate() {
     state.forceShowUpdateBanner = false;
     if (res.willRestart) {
       showToast(uiT('update.toastRestarting', { version: res.toVersion || status.latestVersion }));
-      setTimeout(() => {
-        try {
-          window.location.reload();
-        } catch {
-          void fetchBootstrap({ silent: true, preservePairDraft: true });
-        }
-      }, 1800);
+      waitForRestartedSidecarAndReload({
+        previousBuildId: state.initialServerBuildId,
+      });
     } else if (res.updated) {
       showToast(uiT('update.toastUpdatedReload', { version: res.toVersion || status.latestVersion }));
     } else {
@@ -6191,6 +6363,7 @@ async function handleSavePair() {
     state.bootstrap.pair = res.pair;
     await fetchBootstrap({ silent: true });
     showToast(uiT('toast.pairSaved'));
+    maybeFlushPendingHotReload();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -6264,6 +6437,7 @@ async function handleSaveCard() {
     loadCardIntoEditor(ed.kind, res.card, { enterEditor: state.libView === 'editor' });
     await fetchBootstrap({ silent: true });
     showToast(uiT('toast.cardSaved'));
+    maybeFlushPendingHotReload();
     return true;
   } catch (err) {
     showToast(err.message, true);
@@ -6332,6 +6506,7 @@ async function handleConfirmDeleteCard() {
       startNewCardEditor(state.libKind, { enterEditor: false, focusName: false });
     }
     showToast(uiT('toast.cardDeleted'));
+    maybeFlushPendingHotReload();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -6500,6 +6675,7 @@ async function handleSaveSharedMemory() {
     j.sharedDirty = false;
     applyMemoryResponse(res, { preserveDrafts: false });
     showToast(uiT('toast.sharedSaved'));
+    maybeFlushPendingHotReload();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -6520,6 +6696,7 @@ async function handleSaveCoreMemory() {
     j.coreDirty = false;
     applyMemoryResponse(res, { preserveDrafts: false });
     showToast(uiT('toast.coreSaved'));
+    maybeFlushPendingHotReload();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -6556,6 +6733,7 @@ async function handleAddJournalEntry() {
     syncInlineJournalDraftFromDom();
     applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
     showToast(uiT('toast.journalAdded'));
+    maybeFlushPendingHotReload();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -6597,6 +6775,7 @@ async function saveInlineJournalEdit(id, cardEl = null) {
     j.editDraft = null;
     applyMemoryResponse(res, { preserveDrafts: true, preserveInlineEdit: false });
     showToast(uiT('toast.journalUpdated'));
+    maybeFlushPendingHotReload();
     return true;
   } catch (err) {
     showToast(err.message, true);
@@ -6951,7 +7130,8 @@ function bindEvents() {
     const nextAction = state.editor.pendingAction;
     state.editor.dirty = false;
     clearEditorPendingAction();
-    if (typeof nextAction === 'function') {
+    maybeFlushPendingHotReload();
+    if (!state.hotReloadInFlight && typeof nextAction === 'function') {
       void nextAction();
     }
   });
@@ -7320,6 +7500,8 @@ function bindEvents() {
     state.journal.confirmDeleteId = '';
     state.journal.sharedDirty = false;
     state.journal.coreDirty = false;
+    maybeFlushPendingHotReload();
+    if (state.hotReloadInFlight) return;
     void fetchMemoryBundle({ silent: false, preserveDrafts: false });
   });
 
@@ -7345,6 +7527,7 @@ function bindEvents() {
   $('btn-journal-add-cancel')?.addEventListener('click', () => {
     state.journal.showAddForm = false;
     renderJournalTab();
+    maybeFlushPendingHotReload();
   });
   $('btn-journal-add-save')?.addEventListener('click', () => void handleAddJournalEntry());
 
@@ -7410,6 +7593,7 @@ function bindEvents() {
       j.editingId = '';
       j.editDraft = null;
       renderJournalEntries({ preserveInlineEdit: false });
+      maybeFlushPendingHotReload();
       return;
     }
 

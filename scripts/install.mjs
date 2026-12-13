@@ -6,7 +6,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renameSyncWithRetry } from '../core/atomic-fs.mjs';
 import { getDataDir, getPaths, isSameWorkspacePath } from '../core/paths.mjs';
-import { PLUGIN_NAME, RUNTIME_ENTRIES, syncDirectoryLockSafe } from '../core/updater.mjs';
+import {
+  PLUGIN_NAME,
+  RUNTIME_ENTRIES,
+  UPDATE_IN_PROGRESS_MARKER,
+  removeUpdateInProgressMarker,
+  syncDirectoryLockSafe,
+  writeUpdateInProgressMarker,
+} from '../core/updater.mjs';
 
 export { PLUGIN_NAME, RUNTIME_ENTRIES };
 
@@ -307,6 +314,8 @@ export function installCopy({
     const stageDir = path.join(workDir, 'stage');
     const backupDir = path.join(workDir, 'backup');
     let syncStarted = false;
+    let markerWritten = false;
+    let rollbackFailed = false;
 
     try {
       fs.mkdirSync(stageDir, { recursive: true });
@@ -326,7 +335,18 @@ export function installCopy({
         throw new Error(`暂存目录校验失败：缺少有效的 ${PLUGIN_NAME} plugin.json`);
       }
 
-      fs.cpSync(resolvedTarget, backupDir, { recursive: true, dereference: true });
+      fs.cpSync(resolvedTarget, backupDir, {
+        recursive: true,
+        dereference: true,
+        filter: (srcPath) => {
+          const base = path.basename(srcPath);
+          return base !== UPDATE_IN_PROGRESS_MARKER && !/\.old\.\d{10,}(?:\.\d+)?$/.test(base);
+        },
+      });
+      markerWritten = writeUpdateInProgressMarker(resolvedTarget, {
+        source: 'install.mjs',
+        version: srcManifest.version || null,
+      });
       syncStarted = true;
       syncDirectoryLockSafe({
         sourceDir: stageDir,
@@ -342,11 +362,15 @@ export function installCopy({
             updatesDir,
           });
         } catch {
+          rollbackFailed = true;
           /* preserve original error */
         }
       }
       throw err;
     } finally {
+      if (markerWritten && !rollbackFailed) {
+        removeUpdateInProgressMarker(resolvedTarget);
+      }
       try {
         fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
       } catch {
