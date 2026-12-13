@@ -7,52 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0] - 2026-12-13
 
-First stable `v1.0.0` release of **`agy-soul` (Soul Studio)**, stabilizing Schema `v1`, introducing the zero-server **Soul Market**, full trilingual (`en` / `zh-CN` / `ja`) support, a Quiet-Luxury editorial redesign of the Soul Studio Aux Pane, upgraded multi-version update notifications, and safer active-pair memory CLI resolution.
+Soul Studio 1.0 brings community characters into the editor and makes it easier to keep the right memories with the right chat. Card and memory files stay on schema v1.
 
 ### Added
-- **Zero-Server Soul Market (`core/market.mjs`, `/api/market/*`, Studio Market Tab)**:
-  - Connects directly to the static [`SparkBubble/agy-soul-cards`](https://github.com/SparkBubble/agy-soul-cards) catalog via multi-channel HTTPS failover (`GitHub Pages` with conditional `ETag`/`304` caching → `jsDelivr` → `GitHub Raw` → stale offline disk cache) with zero external servers or npm dependencies.
-  - Supports trilingual filtering (defaulting to the active plugin language) plus an **All Languages** toggle with deterministic `zh-CN → en → ja` display fallback, category filters, GitHub Discussions like counts & sorting (`recommended`, `likes`, `newest`, `lightweight`), and full Markdown prompt preview with SHA-256 verification and sandboxed local avatar proxying (`GET /api/market/avatar`).
-  - Choose **Adopt to Library** or **Adopt & Use in This Chat**. Studio checks `market-receipts.json` for local changes and offers a copy or a backup before overwriting. Hooks never read these receipts. GitHub imports include a preview, host and size checks, SVG validation and content warnings.
-- **Full Trilingual Localization (`en` / `zh-CN` / `ja`) & `README.ja.md`**:
-  - Added idiomatic Japanese (`ja`) support across `core/i18n.mjs`, Soul Studio `UI_I18N`, Composer Pill (`host_pill_script.mjs`), and chat badges, keeping English (`en`) as the default language with zero CJK/kana leakage.
-  - Replaced the bilingual toggle with a compact native-style header language popover (`🌐 EN ▾` / `🌐 中文 ▾` / `🌐 日本語 ▾`) synced in real time across the Aux Pane, Composer Pill, and Soul Market filter.
-  - Added full Japanese documentation in `README.ja.md` (registered in `RUNTIME_ENTRIES`) with trilingual cross-links across `README.md`, `README.zh-CN.md`, and `README.ja.md`.
-- **Quiet-Luxury Soul Studio Aux Pane Redesign & Creator Tools (`sidecars/soul_studio/web/`, `sidecars/soul_studio/main.mjs`, `core/compiler.mjs`)**:
-  - Rebuilt all 5 Soul Studio tabs in a cohesive **Quiet-Luxury editorial aesthetic**: streamlined 2-row frosted header with 5 top-level icon tabs (`Stage`, `Cards`, `Market`, `Journal`, `Settings`), tonal elevation surfaces synced to Antigravity light/dark CSS tokens, custom Quiet-Luxury dropdown popovers (language, Market sort, Journal card pickers), grouped inset-divider Settings cards, and refined SVG iconography.
-  - **Hero Soul Card with Avatar Ambient Aura**: Consolidates active conversation status and controls (`Companion`/`Immersive`, Pause, Re-anchor) into a Stage Hero card accented by a subtle Canvas-sampled radial ambient glow from the active character's avatar (Fail-Open fallback to `--accent`).
-  - **Favorites Avatar Quick-Switch Dock**: Upgraded saved favorites (up to 12) into a horizontal avatar quick-switch strip directly below the Hero card.
-  - **Cards** now has a full-width editor. Use **History** to review and restore up to 20 Markdown snapshots. **Share** exports either card type as Markdown and offers character authors a `meta.json` and `card.<lang>.md` submission template for `agy-soul-cards`.
-  - **Visual Soul Volume Meter (`compileFullPromptDetailed`)**: Upgraded the Soul Prompt Preview modal with a color-segmented token breakdown bar (`protocol`, `character`, `user`, `pair`, `memory`), delivery verification status, and KV-Cache steady-state indicator.
-- **Upgraded Smart Update Notifications (`releases.json`, `core/updater.mjs`, Aux Pane Banner + Composer Pill)**:
-  - Added a source-only repository `releases.json` manifest (excluded from `RUNTIME_ENTRIES`, fetched via `jsDelivr` → `GitHub Raw` with Release-body fallback and cached in `updates/releases-cache.json`) and `summarizeVersionSpan()` to aggregate highlights cleanly across multi-version upgrade spans.
-  - Added a full-width trilingual update banner directly beneath the Soul Studio header, a pulsing update indicator light on the Composer Pill, and a Popover update card supporting `update.apply`, `update.dismiss`, and `studio.intent` (`open_update` / `open_tab`) RPCs with cross-surface synced **"Dismiss this version"** (`settings.dismissedUpdateVersion`, `POST /api/update/dismiss`).
-- **Seamless Post-Update & Post-Install Hot-Restart (`sidecars/soul_studio/reload.mjs`, `sidecar.json`, `core/updater.mjs`, `scripts/install.mjs`, `sidecars/soul_studio/web/app.mjs`)**: Added a zero-dependency runtime file watcher (`startSelfReloadWatcher`, disabled inside `.git` checkouts) paired with `restart_policy: "always"` and a `.update-in-progress` batch lock (held across `applyUpdate()` and `installCopy()`) so updates and local reinstalls cleanly hot-restart the Sidecar without restarting Antigravity; the Aux Pane polls `/api/sync/status` for a changed `serverBuildId` to reconnect and auto-reload seamlessly, deferring reloads with a persistent toast whenever unsaved card, pair, or journal drafts are active.
-- A theme-aware **Ghost Writing Guide** offers examples for character and user cards. It disappears as soon as you type.
-- **Use in This Chat** and **Use on First Message** select a saved card directly from the editor. Saving alone leaves chat, project and global selections unchanged.
+
+- **Soul Market** lets you read a character’s full Markdown, choose a language and adopt it from the [community catalog](https://github.com/SparkBubble/agy-soul-cards) or a supported GitHub link. Save to your library or select the character for this chat. Filter by category and sort by recommendation, likes, date or estimated size.
+- **Cards** offers writing prompts in blank editors. Save without changing a binding, then choose **Use in This Chat** or **Use on First Message**. **History** restores up to 20 Markdown snapshots per card. **Share** copies either card type as Markdown and prepares a submission template for characters.
+- **Stage** shows the active pair, a strip of up to 12 favorites and a prompt preview with estimated usage by section. Click the token estimate to check delivery.
+- **Japanese** joins English and Simplified Chinese in Studio, the optional composer pill, chat badges and the manuals. The language menu also changes the default Market filter.
+- **Updates** summarize the versions you missed. Dismissing one version syncs between Studio and the pill. On supported installs the sidecar restarts when watched files change. An open pane defers its reload while you have unsaved edits.
 
 ### Changed
-- Prompt generation and Studio startup each parse the selected journal once. The next request reads fresh entries.
-- **Clean Zero-Seed Startup (`core/store.mjs`, `sidecars/soul_studio/main.mjs`)**: Removed automatic first-run creation of `example-character` and `example-user` cards so brand-new installs start clean with 0 cards while preserving any existing user cards untouched and continuing to tolerate legacy `seededExamples` fields in `settings.json`.
+
+- Fresh installs start with an empty library. Upgrading keeps existing cards, including any examples you saved.
+- The five tabs share a narrower layout. Market actions stay visible as you scroll through a long card. The editor and Journal keep controls accessible in a narrow pane.
+- A prompt or Studio bootstrap reads each selected journal once. Later requests pick up new entries.
+- The [Windows startup guide](./README.md#windows) covers the launcher error reported by [@RasakiSSS in #2](https://github.com/SparkBubble/agy-soul/issues/2).
 
 ### Fixed
-- Distinct pairs that previously shared a filename now have separate notes, impressions and journals. Ordinary paths stay the same. Journal lists ambiguous legacy file paths for review without loading unassigned memories.
-- Hooks now finish writing large UTF-8 responses before exiting. Persona injection also works when the Node.js runtime lacks the optional SQLite module.
-- A blank chat's preselection survives unrelated tool loops, older conversations and delayed claims for a previous draft. The memory CLI no longer revives a cleared binding from the last injection.
-- Studio preserves unsaved drafts when a card changes on disk. Compare the text, save a separate copy or back up the newer version before replacing it. A deleted card can be saved under a new ID.
-- Studio preserves custom header fields when editing or cloning. The card CLI validates images before editing. Both Studio and the CLI back up the current text and keep the current avatar when restoring a snapshot.
-- Market updates detect changes to names, anchors, tags, mode and avatar bytes as well as the body. Deleting a character from Studio clears its adoption record.
-- If a Market card or GitHub import changes after preview, Studio asks you to review it again before saving. Switching languages during loading keeps the last selection.
-- Relationship and journal drafts stay with their original pair when the active selection changes. The visible Journal picks up CLI writes without discarding drafts or dismissing a different pair's reminder.
-- Journal keeps edits through filtering and detects changes to the same entry before saving, pinning or deleting. Save a conflicting draft as a new entry. For relationship notes, shared facts and core impressions, compare and merge the saved text with your draft before replacing it.
-- Switching chats clears stale prompt previews. Earlier responses can no longer replace a newer selection or apply a blank chat's choice to the previous conversation.
-- Narrow panes keep tab names, both partners' names and editor controls readable. Journal keeps the date of a draft even when only its date changed.
-- **Active Pair Auto-Resolution & Mismatch Guard for Memory CLI (`core/compiler.mjs`, `scripts/memory-cli.mjs`, `skills/soul/SKILL.md`)** (fixes #3, thanks `@XiaoYin320`):
-  - Included XML-escaped `id="..."` attributes on compiled `<character_persona>` and `<user_persona>` prompt envelopes so the active card IDs are always unambiguous in-context.
-  - Added read-only `node scripts/memory-cli.mjs resolve --conv <conversationId>` and `--conv` auto-resolution across `add-journal`, `set-core`, `set-shared`, `list`, `pin`, and `delete-journal` (with `ERR_PAIR_MISMATCH`, `ERR_CONVERSATION_INACTIVE` / `ERR_UNRESOLVED_PAIR`, and `ERR_UNKNOWN_CARD` guards, `--force` override, and explicit `characterId` / `userId` / `pairKey` / `filePath` verification outputs).
-  - Updated `skills/soul/SKILL.md` to recommend `--conv <conversationId>` without manual `--char`/`--user` guessing and to verify the resolved target pair after writing.
-- **Windows Non-ASCII Username Sidecar Troubleshooting (`README.md`, `README.zh-CN.md`, `README.ja.md`)** (thanks `@RasakiSSS`, #2): Documented the safe ASCII/CRLF `%LOCALAPPDATA%` PowerShell workaround and read-only attribute note for Antigravity's upstream `agy-node.cmd` startup error (`'ELECTRON_RUN_AS_NODE' is not recognized`) on Windows accounts with non-ASCII usernames.
-- Market details scroll separately from the adoption buttons so the actions stay visible without covering the prompt.
+
+- **Memory in the wrong pair.** Prompt tags include card IDs. The memory CLI resolves `--conv` against the current selection, detects conflicting explicit IDs and reports the target after a write. Clearing a binding no longer revives the last injection. Thanks to [@XiaoYin320 for #3](https://github.com/SparkBubble/agy-soul/issues/3).
+- **Overlapping filenames.** Pairs whose old names admit multiple splits now use distinct keys. Unassigned legacy impressions and journals stay on disk. The Journal lists their paths for review without injecting their contents. [Review older files](./README.md#legacy-pairs).
+- **Chat switches.** Old conversations, tool calls and delayed responses no longer claim a newer first-message selection or overwrite the current preview.
+- **Concurrent edits.** Studio compares cards, notes and individual journal entries before replacing them. You can keep a conflicting card or entry as a copy. Journal drafts retain their original pair and date through filtering, switching and background refreshes.
+- **Card history.** Edits and copies preserve custom header fields. Restore backs up the current text and keeps the current avatar. The CLI checks the image before changing a card.
+- **Market updates.** A changed source requires a new preview. New adoption records detect edits to names, tags, anchors, modes and images as well as the body. Older receipts can check only the body. Deleting a character in Studio clears its receipt.
+- **Hooks.** Large UTF-8 responses finish writing before exit. Persona injection also runs on early Node 22 installations without SQLite.
 
 ## [0.3.0] - 2026-12-02
 

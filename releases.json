@@ -7,22 +7,22 @@
       "breaking": false,
       "highlights": {
         "en": [
-          "Preview a character in Soul Market and use it in this chat. Updates flag local edits, including name and avatar changes.",
-          "Write a card and choose it for your first message. Compare conflicting edits and restore up to 20 Markdown versions. Japanese is now available.",
-          "See release highlights in Studio and the composer pill. Studio waits for you to save or discard drafts before reloading.",
-          "Journal entries written in chat appear in Studio. Drafts stay with the original character and user when you switch."
+          "Preview a character in Soul Market, then save it or use it in this chat. Updates flag local edits to the card and avatar.",
+          "Write your first card with a guide. Compare changes and restore up to 20 Markdown snapshots per card. Japanese is now available.",
+          "Ask for a journal entry in chat. Studio shows it under the active pair and keeps unfinished drafts with the original pair.",
+          "Review missed releases in Studio or the composer pill. Studio waits for you to save or discard edits before reloading."
         ],
         "zh-CN": [
-          "在「人格集市」预览角色，一键用于当前对话。更新时会提醒你保留本地修改，改名、换头像也能识别。",
-          "写完卡片就能为首条消息预选。遇到其他地方的修改，可以先对照再保存，也能恢复最近 20 份 Markdown 快照。界面新增日语。",
-          "面板和底部胶囊都能查看更新摘要。有草稿时，面板等你保存或放弃后再刷新。",
-          "聊天里写下的日记会同步到「记忆」。切换角色或用户时，未写完的草稿仍留在原组合。"
+          "在「人格集市」读完角色卡，可以先领养到卡片库，也可以直接用于本对话。更新前会提醒你保留本地改动，包括头像。",
+          "空白卡片有写作提示。遇到冲突可以对照修改，每张卡最多保留 20 份 Markdown 快照。界面新增日语。",
+          "在聊天里请搭档写日记，就能在「记忆」里看到。切换角色或用户时，没写完的草稿仍留在原组合。",
+          "面板和输入框下方的胶囊都能查看错过的更新。有草稿时，面板会等你保存或放弃后再重载。"
         ],
         "ja": [
-          "Soul Market でキャラクターを確認し、このチャットで使えます。更新時には名前やアバターを含むローカルの変更をお知らせします。",
-          "日本語に対応しました。書いたカードを最初のメッセージから使えます。外部の変更を比較し、直近 20 件の Markdown を復元できます。",
-          "パネルと入力欄のピルに更新内容を表示します。下書きがある場合は保存または破棄するまで再読み込みを待ちます。",
-          "チャットで書いた日記が「記憶」に反映されます。ペアを切り替えても下書きは元のペアに残ります。"
+          "Soul Market で全文を読んでから、保存するか、このチャットで使うかを選べます。更新前にカードやアバターの変更をお知らせします。",
+          "日本語に対応しました。空のカードには執筆のヒントが表示され、変更内容を比較したり、過去 20 件までの Markdown を復元したりできます。",
+          "チャットで日記を頼むと「記憶」に反映されます。ペアを切り替えても、書きかけの下書きは元のペアに残ります。",
+          "パネルと入力欄のピルで、これまでの更新内容を確認できます。下書きの保存または破棄が済むまで、パネルの再読み込みを保留します。"
         ]
       }
     },
