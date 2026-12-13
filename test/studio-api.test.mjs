@@ -2855,10 +2855,9 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(restartResult.toVersion, '0.2.0');
   });
 
-  it('frontend syncs via /api/sync/status, renders 2.37.0 badge notice, handles blank-chat draft & header update button', async () => {
+  it('frontend syncs via /api/sync/status, renders 2.37.0 badge notice, handles blank-chat draft & full-width #update-banner lifecycle', async () => {
     const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
     const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
-    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
     const dataDir = makeTempDir();
     createFixtureCards(dataDir);
 
@@ -2868,7 +2867,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       latestVersion: null,
       latestTag: null,
       updateAvailable: false,
-      releaseUrl: 'https://github.com/SparkBubble/agy-soul',
+      releaseUrl: 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.0',
       releaseNotes: '',
       publishedAt: null,
       source: 'none',
@@ -2882,23 +2881,62 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       updateInProgress: false,
       error: null,
     };
+    const buildSummary = (lang = 'en') => {
+      if (!updateStatus.updateAvailable) return null;
+      return {
+        currentVersion: updateStatus.currentVersion,
+        latestVersion: updateStatus.latestVersion,
+        lang,
+        versionsSkipped: 2,
+        isMultiVersion: true,
+        hasBreaking: false,
+        headlineHighlights: [
+          { version: '1.0.0', text: 'Zero-server Soul Market & trilingual UI', breaking: false },
+          { version: '0.2.0', text: 'Composer status-bar pill & memory journal', breaking: false },
+        ],
+        groupedDetails: [
+          {
+            version: '1.0.0',
+            date: '2026-12-12',
+            breaking: false,
+            highlights: ['Zero-server Soul Market & trilingual UI'],
+          },
+          {
+            version: '0.2.0',
+            date: '2026-11-28',
+            breaking: false,
+            highlights: ['Composer status-bar pill & memory journal'],
+          },
+        ],
+        source: 'releases.json',
+      };
+    };
     let applyCount = 0;
     const mockUpdater = {
-      getCachedStatus: () => ({ ...updateStatus }),
+      getCachedStatus: ({ lang = 'en' } = {}) => ({ ...updateStatus, summary: buildSummary(lang) }),
+      getUpdateSummary: (lang = 'en') => buildSummary(lang),
       async checkForUpdates() {
         updateStatus = {
           ...updateStatus,
-          latestVersion: '0.2.0',
-          latestTag: 'v0.2.0',
+          latestVersion: '1.0.0',
+          latestTag: 'v1.0.0',
           updateAvailable: true,
-          checkedAt: '2026-12-01T12:00:00.000Z',
+          checkedAt: '2026-12-12T12:00:00.000Z',
         };
-        return { ...updateStatus };
+        return { ...updateStatus, summary: buildSummary('en') };
       },
       async applyUpdate() {
         applyCount += 1;
-        updateStatus = { ...updateStatus, currentVersion: '0.2.0', updateAvailable: false };
-        return { ok: true, updated: true, fromVersion: '0.1.0', toVersion: '0.2.0', targetTag: 'v0.2.0', willRestart: false, message: 'ok' };
+        updateStatus = { ...updateStatus, currentVersion: '1.0.0', updateAvailable: false };
+        return {
+          ok: true,
+          updated: true,
+          fromVersion: '0.1.0',
+          toVersion: '1.0.0',
+          targetTag: 'v1.0.0',
+          willRestart: false,
+          message: 'ok',
+        };
       },
       isUpdateInProgress: () => false,
     };
@@ -2913,16 +2951,18 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     // Persist inline_badge so 2.37.0 degradation notice activates
     await studio.inject({ method: 'POST', url: '/api/settings/save', headers, body: { patch: { chatBadgeStyle: 'inline_badge' } } });
 
-    function makeMockElement(id = '', dataset = {}) {
+    function makeMockElement(id = '', dataset = {}, initialHidden = false) {
       const classes = new Set();
       const listeners = new Map();
+      const attrs = new Map();
       return {
         id,
-        hidden: false,
+        hidden: initialHidden,
         disabled: false,
         checked: false,
         value: '',
         title: '',
+        href: '',
         textContent: '',
         innerHTML: '',
         dataset: { ...dataset },
@@ -2946,7 +2986,12 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
         dispatchEvent(evt) {
           for (const fn of listeners.get(evt.type) || []) fn(evt);
         },
-        setAttribute() {},
+        setAttribute(k, v) {
+          attrs.set(k, String(v));
+        },
+        getAttribute(k) {
+          return attrs.has(k) ? attrs.get(k) : null;
+        },
         focus() {},
         select() {},
         setSelectionRange() {},
@@ -2956,7 +3001,11 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     }
 
     const elements = new Map();
-    for (const id of htmlIds) elements.set(id, makeMockElement(id));
+    for (const m of html.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
+      const [, , before, id, after] = m;
+      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
+      elements.set(id, makeMockElement(id, {}, isHidden));
+    }
     elements.get('btn-mode-immersive').dataset.mode = 'immersive';
     elements.get('btn-mode-companion').dataset.mode = 'companion';
     elements.get('btn-scope-conversation').dataset.scope = 'conversation';
@@ -3070,19 +3119,68 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-clear-draft').hidden, false);
       assert.equal(elements.get('pair-body-input').value, 'dirty-unsaved-note', 'dirty pairDraft must be preserved');
 
-      // 4. Header update button: click #1 checks for updates -> lights up dot; click #2 applies update
-      assert.equal(elements.get('header-update-dot').hidden, true);
-      elements.get('btn-header-update').dispatchEvent({ type: 'click' });
+      // 4. Full-width #update-banner lifecycle (replaces removed header update pill in v1.0.0)
+      assert.equal(elements.has('btn-header-update'), false, 'Legacy #btn-header-update pill must not exist in v1.0.0');
+      assert.equal(elements.get('update-banner').hidden, true);
+
+      // Check for updates -> reveals full-width #update-banner with multi-version highlights & skipped versions
+      elements.get('btn-check-update').dispatchEvent({ type: 'click' });
       await new Promise((r) => setTimeout(r, 60));
-      assert.equal(elements.get('header-update-dot').hidden, false);
-      assert.equal(elements.get('header-update-label').textContent, 'v0.2.0');
+
+      assert.equal(elements.get('update-banner').hidden, false);
+      assert.equal(elements.get('update-banner-title').textContent, 'Update available v0.1.0 → v1.0.0');
+      assert.equal(elements.get('update-banner-span').hidden, false);
+      assert.equal(elements.get('update-banner-span').textContent, '2 versions');
+      assert.match(elements.get('update-banner-highlights').innerHTML, /Zero-server Soul Market/);
+      assert.match(elements.get('update-banner-highlights').innerHTML, /v0\.2\.0/);
+      assert.equal(elements.get('update-banner-details-wrap').hidden, false);
+      assert.equal(elements.get('update-banner-details-summary').textContent, 'Show 2 skipped versions');
+      assert.match(elements.get('update-banner-grouped').innerHTML, /v1\.0\.0/);
+      assert.match(elements.get('update-banner-grouped').innerHTML, /v0\.2\.0/);
+      assert.equal(elements.get('btn-banner-apply-update').hidden, false);
       assert.equal(elements.get('btn-apply-update').hidden, false);
 
-      elements.get('btn-header-update').dispatchEvent({ type: 'click' });
+      // Click "Later" -> session-only snooze hides banner without calling /api/update/dismiss
+      elements.get('btn-banner-snooze').dispatchEvent({ type: 'click' });
+      assert.equal(elements.get('update-banner').hidden, true);
+      assert.equal(
+        calls.some((c) => c.route === '/api/update/dismiss'),
+        false,
+        'Later snooze must not persist /api/update/dismiss',
+      );
+
+      // Re-checking updates clears session snooze and shows banner again
+      elements.get('btn-check-update').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 60));
+      assert.equal(elements.get('update-banner').hidden, false);
+
+      // Click "Dismiss this version" -> POSTs /api/update/dismiss { version: '1.0.0' }, hides banner & shows restore control
+      elements.get('btn-banner-dismiss').dispatchEvent({ type: 'click' });
+      await new Promise((r) => setTimeout(r, 60));
+      assert.ok(
+        calls.some((c) => c.route === '/api/update/dismiss' && c.body?.version === '1.0.0'),
+        'Dismiss must POST /api/update/dismiss with version',
+      );
+      assert.equal(elements.get('update-banner').hidden, true);
+      assert.equal(elements.get('btn-clear-dismiss-update').hidden, false);
+
+      const syncDismissed = await studio.inject({ method: 'POST', url: '/api/sync/status', headers, body: {} });
+      assert.equal(syncDismissed.json.updateStatus.dismissed, true);
+      assert.equal(syncDismissed.json.updateStatus.shouldNotify, false);
+
+      // External clear of dismissal (simulating another surface) syncs via /api/sync/status on focus
+      await studio.inject({ method: 'POST', url: '/api/update/dismiss', headers, body: { clear: true } });
+      for (const fn of winListeners.get('focus') || []) fn();
+      await new Promise((r) => setTimeout(r, 80));
+      assert.equal(elements.get('update-banner').hidden, false);
+      assert.equal(elements.get('btn-clear-dismiss-update').hidden, true);
+
+      // Click "Update now" in banner -> applies update, hides banner, updates version badge
+      elements.get('btn-banner-apply-update').dispatchEvent({ type: 'click' });
       await new Promise((r) => setTimeout(r, 60));
       assert.equal(applyCount, 1);
-      assert.equal(elements.get('header-update-dot').hidden, true);
-      assert.equal(elements.get('update-version-badge').textContent, 'v0.2.0');
+      assert.equal(elements.get('update-banner').hidden, true);
+      assert.equal(elements.get('update-version-badge').textContent, 'v1.0.0');
     } finally {
       for (const t of timers) {
         if (t.kind === 'interval') clearInterval(t.handle);
@@ -3091,51 +3189,71 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     }
   });
 
-  it('defaults to "en" with zero CJK leakage, verifies UI_I18N parity, and syncs prominent 中/EN header toggle with Settings', async () => {
+  it('defaults to "en" with zero CJK/Kana leakage, verifies trilingual UI_I18N parity, and syncs #lang-popover with Settings', async () => {
     const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
     const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
 
-    // 1. index.html defaults to English and exposes prominent #btn-lang-toggle[data-testid="lang-toggle"]
+    // 1. index.html defaults to English and exposes trilingual #lang-popover + Settings buttons
     assert.match(html, /<html lang="en"/);
     assert.match(html, /id="btn-lang-toggle"/);
     assert.match(html, /data-testid="lang-toggle"/);
+    assert.match(html, /id="lang-popover"/);
+    assert.match(html, /data-lang-choice="en"/);
+    assert.match(html, /data-lang-choice="zh-CN"/);
+    assert.match(html, /data-lang-choice="ja"/);
+    assert.match(html, /id="btn-lang-en"/);
+    assert.match(html, /id="btn-lang-zh"/);
+    assert.match(html, /id="btn-lang-ja"/);
 
-    // Strip intentional 中/EN toggle & 中文 option; remaining HTML must have ZERO CJK characters
+    // Strip ONLY the exact intentional trilingual language labels; remaining HTML must have ZERO CJK or Kana
     const htmlWithoutIntentionalLangLabels = html
-      .replace(/Switch interface language \(中\/EN\)/g, 'Switch interface language (EN)')
-      .replace(/data-lang-part="zh-CN">中</g, 'data-lang-part="zh-CN">ZH<')
-      .replace(/>\s*中文\s*</g, '>ZH<');
+      .replace(/<span class="lang-option-label">简体中文<\/span>/g, '<span class="lang-option-label">ZH</span>')
+      .replace(/<span class="lang-option-label">日本語<\/span>/g, '<span class="lang-option-label">JA</span>')
+      .replace(/id="btn-lang-zh">简体中文<\/button>/g, 'id="btn-lang-zh">ZH</button>')
+      .replace(/id="btn-lang-ja">日本語<\/button>/g, 'id="btn-lang-ja">JA</button>');
     assert.equal(
-      /[\u4e00-\u9fff]/.test(htmlWithoutIntentionalLangLabels),
+      /[\u3040-\u30ff\u4e00-\u9fff]/.test(htmlWithoutIntentionalLangLabels),
       false,
-      'index.html must contain zero unintended CJK characters outside the 中/EN toggle and 中文 option',
+      'index.html must contain zero unintended CJK or Kana characters outside the trilingual language selectors',
     );
 
-    // 2. UI_I18N 100% key parity + all index.html data-i18n* keys present + zero unintended CJK in UI_I18N.en
+    // 2. UI_I18N 100% key & placeholder parity across en / zh-CN / ja + all index.html data-i18n* keys + zero CJK/Kana in en
     const i18nMatch = js.match(/const UI_I18N = (\{[\s\S]*?\n\});/);
     assert.ok(i18nMatch, 'Expected UI_I18N dictionary in web/app.mjs');
     const uiI18n = new Function(`return ${i18nMatch[1]}`)();
+    assert.deepEqual(Object.keys(uiI18n).sort(), ['en', 'ja', 'zh-CN']);
+
     const enKeys = Object.keys(uiI18n.en).sort();
     const zhKeys = Object.keys(uiI18n['zh-CN']).sort();
+    const jaKeys = Object.keys(uiI18n.ja).sort();
     assert.deepEqual(enKeys, zhKeys, 'UI_I18N.en and UI_I18N["zh-CN"] must have 100% key parity');
-    if (uiI18n.ja) {
-      const jaKeys = Object.keys(uiI18n.ja).sort();
-      assert.deepEqual(enKeys, jaKeys, 'UI_I18N.en and UI_I18N.ja must have 100% key parity');
+    assert.deepEqual(enKeys, jaKeys, 'UI_I18N.en and UI_I18N.ja must have 100% key parity');
+
+    const extractPlaceholders = (str) =>
+      [...String(str).replace(/\{\{[^}]+\}\}/g, '').matchAll(/\{([a-zA-Z0-9_]+)\}/g)]
+        .map((m) => m[1])
+        .sort();
+    const placeholderMismatches = [];
+    for (const k of enKeys) {
+      const enP = extractPlaceholders(uiI18n.en[k]);
+      const zhP = extractPlaceholders(uiI18n['zh-CN'][k]);
+      const jaP = extractPlaceholders(uiI18n.ja[k]);
+      if (JSON.stringify(enP) !== JSON.stringify(zhP) || JSON.stringify(enP) !== JSON.stringify(jaP)) {
+        placeholderMismatches.push({ key: k, en: enP, zh: zhP, ja: jaP });
+      }
     }
+    assert.deepEqual(placeholderMismatches, [], `Placeholder mismatch across UI_I18N: ${JSON.stringify(placeholderMismatches)}`);
 
     const htmlDataKeys = [...new Set([...html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)].map((m) => m[1]))];
     const missingDictKeys = htmlDataKeys.filter(
-      (k) => !uiI18n.en[k] || !uiI18n['zh-CN'][k] || (uiI18n.ja && !uiI18n.ja[k]),
+      (k) => !uiI18n.en[k] || !uiI18n['zh-CN'][k] || !uiI18n.ja[k],
     );
     assert.deepEqual(missingDictKeys, [], `Missing UI_I18N keys for index.html: ${missingDictKeys.join(', ')}`);
 
-    const intentionalEnCjkKeys = new Set(['lang.toggleTitle', 'lang.toggleAria']);
-    const leakedEnDictKeys = enKeys.filter(
-      (k) => !intentionalEnCjkKeys.has(k) && /[\u3040-\u30ff\u4e00-\u9fff]/.test(uiI18n.en[k]),
-    );
+    const leakedEnDictKeys = enKeys.filter((k) => /[\u3040-\u30ff\u4e00-\u9fff]/.test(uiI18n.en[k]));
     assert.deepEqual(leakedEnDictKeys, [], `Unexpected CJK/Kana in UI_I18N.en: ${leakedEnDictKeys.join(', ')}`);
 
-    // 3. Backend /api/bootstrap defaults to 'en', preserves saved 'zh-CN', and /api/settings/save normalizes + bumps revision + notifies Pill
+    // 3. Backend /api/bootstrap defaults to 'en', preserves saved 'zh-CN' & 'ja', and /api/settings/save normalizes + bumps revision + notifies Pill
     const dataDir = makeTempDir();
     const pillEvents = [];
     const mockBridge = {
@@ -3169,7 +3287,20 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     const bootPreservedZh = await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
     assert.equal(bootPreservedZh.json.settings.language, 'zh-CN', 'Existing saved zh-CN must be preserved');
 
-    // Reset back to 'en' to test fresh default-en frontend boot + live toggle
+    const saveJa = await studio.inject({
+      method: 'POST',
+      url: '/api/settings/save',
+      headers,
+      body: { patch: { language: 'ja-JP' } },
+    });
+    assert.equal(saveJa.status, 200);
+    assert.equal(saveJa.json.settings.language, 'ja');
+    assert.ok(
+      pillEvents.some((e) => e.route === '/api/settings/save' && e.language === 'ja'),
+      'ja language change must notify Pill bridge SSE',
+    );
+
+    // Reset back to 'en' to test fresh default-en frontend boot + live trilingual popover switching
     await studio.inject({
       method: 'POST',
       url: '/api/settings/save',
@@ -3177,38 +3308,39 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       body: { patch: { language: 'en-US' } },
     });
 
-    // 4. Frontend VM harness: boots in 'en', clicks #btn-lang-toggle -> switches to 'zh-CN' & syncs Settings -> toggles back to 'en'
-    const htmlIds = [...new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]))];
+    // 4. Frontend VM harness: boots in 'en', switches en -> zh-CN -> ja via #lang-popover & back to en via Settings
     const elements = new Map();
-    const langSegNodes = [
-      (() => {
-        const classes = new Set();
-        return {
-          dataset: { langPart: 'zh-CN' },
-          classList: {
-            toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
-            contains: (c) => classes.has(c),
-          },
-        };
-      })(),
-      (() => {
-        const classes = new Set(['is-active']);
-        return {
-          dataset: { langPart: 'en' },
-          classList: {
-            toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
-            contains: (c) => classes.has(c),
-          },
-        };
-      })(),
-    ];
+    const makeChoiceNode = (code) => {
+      const classes = new Set(code === 'en' ? ['is-active'] : []);
+      const attrs = new Map([['aria-checked', code === 'en' ? 'true' : 'false']]);
+      const node = {
+        dataset: { langChoice: code },
+        classList: {
+          toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+          contains: (c) => classes.has(c),
+        },
+        setAttribute: (k, v) => attrs.set(k, String(v)),
+        getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+        closest: (sel) => (sel === '[data-lang-choice]' ? node : null),
+      };
+      return node;
+    };
+    const langChoiceNodes = {
+      en: makeChoiceNode('en'),
+      'zh-CN': makeChoiceNode('zh-CN'),
+      ja: makeChoiceNode('ja'),
+    };
+    const langChoiceList = [langChoiceNodes.en, langChoiceNodes['zh-CN'], langChoiceNodes.ja];
 
-    for (const id of htmlIds) {
+    for (const m of html.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
+      const [, , before, id, after] = m;
+      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
       const classes = new Set();
       const listeners = new Map();
+      const attrs = new Map();
       elements.set(id, {
         id,
-        hidden: false,
+        hidden: isHidden,
         disabled: false,
         checked: false,
         value: '',
@@ -3237,12 +3369,17 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
         dispatchEvent(evt) {
           for (const fn of listeners.get(evt.type) || []) fn(evt);
         },
-        setAttribute() {},
+        setAttribute(k, v) {
+          attrs.set(k, String(v));
+        },
+        getAttribute(k) {
+          return attrs.has(k) ? attrs.get(k) : null;
+        },
         focus() {},
         select() {},
         setSelectionRange() {},
         querySelector: () => null,
-        querySelectorAll: (sel) => (id === 'btn-lang-toggle' && sel === '[data-lang-part]' ? langSegNodes : []),
+        querySelectorAll: (sel) => (id === 'lang-popover' && sel === '[data-lang-choice]' ? langChoiceList : []),
       });
     }
 
@@ -3310,13 +3447,18 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       vm.runInContext(js, ctx, { filename: 'app.mjs' });
       await new Promise((r) => setTimeout(r, 80));
 
-      // Default 'en' state: zero CJK in rendered header/stage/settings/editor labels
+      // Default 'en' state: popover closed, zero CJK/Kana in rendered UI labels
       assert.equal(docEl.lang, 'en');
       assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'en');
-      assert.equal(langSegNodes[1].classList.contains('is-active'), true);
-      assert.equal(langSegNodes[0].classList.contains('is-active'), false);
+      assert.equal(elements.get('lang-trigger-label').textContent, 'EN');
+      assert.equal(elements.get('lang-popover').hidden, true);
+      assert.equal(langChoiceNodes.en.classList.contains('is-active'), true);
+      assert.equal(langChoiceNodes.en.getAttribute('aria-checked'), 'true');
+      assert.equal(langChoiceNodes['zh-CN'].classList.contains('is-active'), false);
+      assert.equal(langChoiceNodes.ja.classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), true);
       assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), false);
+      assert.equal(elements.get('btn-lang-ja').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, 'Vanilla AGY');
       assert.equal(elements.get('btn-mode-companion').textContent, 'Companion');
       assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
@@ -3334,37 +3476,72 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
         'editor-kind-tag',
       ]) {
         assert.equal(
-          /[\u4e00-\u9fff]/.test(elements.get(id).textContent),
+          /[\u3040-\u30ff\u4e00-\u9fff]/.test(elements.get(id).textContent),
           false,
-          `Element #${id} must have zero CJK leakage in default en mode, got: ${elements.get(id).textContent}`,
+          `Element #${id} must have zero CJK/Kana leakage in default en mode, got: ${elements.get(id).textContent}`,
         );
       }
 
-      // Click #btn-lang-toggle -> persists zh-CN and re-renders immediately
-      elements.get('btn-lang-toggle').dispatchEvent({ type: 'click' });
+      // Open #lang-popover -> select zh-CN -> closes popover, persists zh-CN, syncs Settings & re-renders
+      elements.get('btn-lang-toggle').dispatchEvent({ type: 'click', stopPropagation() {} });
+      assert.equal(elements.get('lang-popover').hidden, false);
+      assert.equal(elements.get('btn-lang-toggle').getAttribute('aria-expanded'), 'true');
+
+      elements.get('lang-popover').dispatchEvent({ type: 'click', target: langChoiceNodes['zh-CN'] });
       await new Promise((r) => setTimeout(r, 80));
 
+      assert.equal(elements.get('lang-popover').hidden, true);
       assert.ok(
         apiCalls.some((c) => c.route === '/api/settings/save' && c.body?.patch?.language === 'zh-CN'),
-        'Clicking #btn-lang-toggle must POST /api/settings/save { patch: { language: "zh-CN" } }',
+        'Selecting zh-CN in #lang-popover must POST /api/settings/save { patch: { language: "zh-CN" } }',
       );
       assert.equal(docEl.lang, 'zh-CN');
       assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'zh-CN');
-      assert.equal(langSegNodes[0].classList.contains('is-active'), true);
-      assert.equal(langSegNodes[1].classList.contains('is-active'), false);
+      assert.equal(elements.get('lang-trigger-label').textContent, '中文');
+      assert.equal(langChoiceNodes['zh-CN'].classList.contains('is-active'), true);
+      assert.equal(langChoiceNodes['zh-CN'].getAttribute('aria-checked'), 'true');
+      assert.equal(langChoiceNodes.en.classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), true);
       assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), false);
+      assert.equal(elements.get('btn-lang-ja').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, '原版 AGY');
       assert.equal(elements.get('btn-mode-companion').textContent, '伴生');
       assert.equal(elements.get('pill-status-badge').textContent, '待机（未检测到 CDP）');
       assert.equal(elements.get('editor-kind-tag').textContent, '模型人格卡');
 
-      // Click #btn-lang-toggle again -> switches cleanly back to 'en'
-      elements.get('btn-lang-toggle').dispatchEvent({ type: 'click' });
+      // Open #lang-popover -> select ja -> persists ja, syncs Settings & re-renders in Japanese
+      elements.get('btn-lang-toggle').dispatchEvent({ type: 'click', stopPropagation() {} });
+      assert.equal(elements.get('lang-popover').hidden, false);
+
+      elements.get('lang-popover').dispatchEvent({ type: 'click', target: langChoiceNodes.ja });
+      await new Promise((r) => setTimeout(r, 80));
+
+      assert.equal(elements.get('lang-popover').hidden, true);
+      assert.ok(
+        apiCalls.some((c) => c.route === '/api/settings/save' && c.body?.patch?.language === 'ja'),
+        'Selecting ja in #lang-popover must POST /api/settings/save { patch: { language: "ja" } }',
+      );
+      assert.equal(docEl.lang, 'ja');
+      assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'ja');
+      assert.equal(elements.get('lang-trigger-label').textContent, '日本語');
+      assert.equal(langChoiceNodes.ja.classList.contains('is-active'), true);
+      assert.equal(langChoiceNodes.ja.getAttribute('aria-checked'), 'true');
+      assert.equal(elements.get('btn-lang-ja').classList.contains('is-active'), true);
+      assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), false);
+      assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), false);
+      assert.equal(elements.get('header-pair-name').textContent, 'バニラ AGY');
+      assert.equal(elements.get('btn-mode-companion').textContent, '相棒');
+      assert.equal(elements.get('pill-status-badge').textContent, '待機中（CDP 未検出）');
+      assert.equal(elements.get('editor-kind-tag').textContent, 'キャラクターカード');
+
+      // Click #btn-lang-en in Settings -> switches cleanly back to 'en' & syncs header popover
+      elements.get('btn-lang-en').dispatchEvent({ type: 'click' });
       await new Promise((r) => setTimeout(r, 80));
 
       assert.equal(docEl.lang, 'en');
       assert.equal(elements.get('btn-lang-toggle').dataset.lang, 'en');
+      assert.equal(elements.get('lang-trigger-label').textContent, 'EN');
+      assert.equal(langChoiceNodes.en.classList.contains('is-active'), true);
       assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), true);
       assert.equal(elements.get('header-pair-name').textContent, 'Vanilla AGY');
       assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
@@ -4627,6 +4804,795 @@ describe('Soul Studio v1.0.0 Backend APIs: Token Breakdown, Backups/Restore, Exp
       assert.equal(applyRes.json.updateStatus.updateAvailable, false);
     } finally {
       await bridge.stop();
+    }
+  });
+});
+
+describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter, Soul Market & Editor Modals', () => {
+  const studioHtml = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
+  const studioJs = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
+
+  async function waitFor(predicate, { timeoutMs = 1500, intervalMs = 10 } = {}) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      if (predicate()) return;
+      await new Promise((r) => setTimeout(r, intervalMs));
+    }
+    assert.ok(predicate(), 'Timed out waiting for expected frontend VM state');
+  }
+
+  function sha256(buf) {
+    return crypto.createHash('sha256').update(buf).digest('hex');
+  }
+
+  function makeFakeResponse(body, { status = 200, headers = {} } = {}) {
+    const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body), 'utf8');
+    const hdrMap = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), String(v)]));
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: (name) => hdrMap.get(String(name).toLowerCase()) ?? null },
+      async arrayBuffer() {
+        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+      },
+      async text() {
+        return buf.toString('utf8');
+      },
+      async json() {
+        return JSON.parse(buf.toString('utf8'));
+      },
+    };
+  }
+
+  function buildV1MarketFetchImpl() {
+    const avatarBuf = Buffer.from(TINY_PNG_BASE64, 'base64');
+    const avatarSha = sha256(avatarBuf);
+
+    const partnerEn = [
+      '---',
+      'schemaVersion: 1',
+      'id: "studio-partner"',
+      'kind: "character"',
+      'name: "Studio Partner"',
+      'tagline: "Calm zero-dependency coding partner"',
+      'avatar: "avatar.png"',
+      'defaultMode: "companion"',
+      'tags:',
+      '  - "coding"',
+      '  - "companion"',
+      '---',
+      '',
+      'I am {{char}}, working calmly alongside {{user}} on crisp code.',
+    ].join('\n');
+
+    const partnerJa = [
+      '---',
+      'schemaVersion: 1',
+      'id: "studio-partner"',
+      'kind: "character"',
+      'name: "スタジオパートナー"',
+      'tagline: "落ち着いた開発パートナー"',
+      'avatar: "avatar.png"',
+      'defaultMode: "companion"',
+      'tags:',
+      '  - "coding"',
+      '  - "companion"',
+      '---',
+      '',
+      '私は{{char}}、{{user}}と一緒にクリーンなコードを書きます。',
+    ].join('\n');
+
+    const jpOnlyCard = [
+      '---',
+      'schemaVersion: 1',
+      'id: "jp-mentor"',
+      'kind: "character"',
+      'name: "シニアメンター"',
+      'tagline: "日本語専用の設計メンター"',
+      'defaultMode: "companion"',
+      'tags:',
+      '  - "coding"',
+      '---',
+      '',
+      '私は{{char}}、{{user}}の設計レビューを支援します。',
+    ].join('\n');
+
+    const partnerEnBuf = Buffer.from(partnerEn, 'utf8');
+    const partnerJaBuf = Buffer.from(partnerJa, 'utf8');
+    const jpOnlyBuf = Buffer.from(jpOnlyCard, 'utf8');
+
+    const catalogPayload = {
+      schemaVersion: 1,
+      catalogId: 'sparkbubble/agy-soul-cards',
+      name: 'AGY Soul Cards',
+      repository: 'https://github.com/SparkBubble/agy-soul-cards',
+      pagesBaseUrl: 'https://sparkbubble.github.io/agy-soul-cards',
+      cdnBaseUrl: 'https://cdn.jsdelivr.net/gh/SparkBubble/agy-soul-cards@main',
+      rawBaseUrl: 'https://raw.githubusercontent.com/SparkBubble/agy-soul-cards/main',
+      languageFallbackOrder: ['zh-CN', 'en', 'ja'],
+      categories: ['companion', 'coding', 'creative', 'immersive', 'assistant'],
+      updatedAt: '2026-12-12T00:00:00.000Z',
+      counts: { total: 2, official: 1, community: 1 },
+      cards: [
+        {
+          key: 'characters/studio-partner',
+          id: 'studio-partner',
+          kind: 'character',
+          tier: 'official',
+          featured: true,
+          version: '1.0.0',
+          category: 'coding',
+          defaultMode: 'companion',
+          languages: ['en', 'ja'],
+          defaultLanguage: 'en',
+          author: { name: 'SparkBubble', github: 'SparkBubble', url: 'https://github.com/SparkBubble' },
+          license: 'MIT',
+          tags: ['coding', 'companion'],
+          avatar: {
+            path: 'cards/characters/studio-partner/avatar.png',
+            mime: 'image/png',
+            bytes: avatarBuf.length,
+            sha256: avatarSha,
+          },
+          variants: {
+            en: {
+              name: 'Studio Partner',
+              tagline: 'Calm zero-dependency coding partner',
+              summary: 'Crisp coding partner.',
+              path: 'cards/characters/studio-partner/card.en.md',
+              bytes: partnerEnBuf.length,
+              chars: partnerEn.length,
+              estimatedTokens: 38,
+              budgetLevel: 'green',
+              sha256: sha256(partnerEnBuf),
+            },
+            ja: {
+              name: 'スタジオパートナー',
+              tagline: '落ち着いた開発パートナー',
+              summary: '頼れる開発相棒。',
+              path: 'cards/characters/studio-partner/card.ja.md',
+              bytes: partnerJaBuf.length,
+              chars: partnerJa.length,
+              estimatedTokens: 40,
+              budgetLevel: 'green',
+              sha256: sha256(partnerJaBuf),
+            },
+          },
+          stats: { likes: 24, adopts: 60, comments: 2 },
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-12T00:00:00.000Z',
+        },
+        {
+          key: 'characters/jp-mentor',
+          id: 'jp-mentor',
+          kind: 'character',
+          tier: 'community',
+          featured: false,
+          version: '1.0.0',
+          category: 'coding',
+          defaultMode: 'companion',
+          languages: ['ja'],
+          defaultLanguage: 'ja',
+          author: { name: 'Community Author', github: 'community-dev' },
+          license: 'MIT',
+          tags: ['coding'],
+          variants: {
+            ja: {
+              name: 'シニアメンター',
+              tagline: '日本語専用の設計メンター',
+              summary: '設計レビューを支援。',
+              path: 'cards/characters/jp-mentor/card.ja.md',
+              bytes: jpOnlyBuf.length,
+              chars: jpOnlyCard.length,
+              estimatedTokens: 35,
+              budgetLevel: 'green',
+              sha256: sha256(jpOnlyBuf),
+            },
+          },
+          stats: { likes: 9, adopts: 15, comments: 1 },
+          createdAt: '2026-12-05T00:00:00.000Z',
+          updatedAt: '2026-12-11T00:00:00.000Z',
+        },
+      ],
+    };
+
+    return async (url) => {
+      const u = String(url);
+      if (u === 'https://sparkbubble.github.io/agy-soul-cards/index.json') {
+        return makeFakeResponse(JSON.stringify(catalogPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json', etag: '"v1-mkt-vm"' },
+        });
+      }
+      if (u.endsWith('/cards/characters/studio-partner/card.en.md')) {
+        return makeFakeResponse(partnerEnBuf, { status: 200, headers: { 'content-type': 'text/markdown' } });
+      }
+      if (u.endsWith('/cards/characters/studio-partner/card.ja.md')) {
+        return makeFakeResponse(partnerJaBuf, { status: 200, headers: { 'content-type': 'text/markdown' } });
+      }
+      if (u.endsWith('/cards/characters/studio-partner/avatar.png')) {
+        return makeFakeResponse(avatarBuf, { status: 200, headers: { 'content-type': 'image/png' } });
+      }
+      if (u.endsWith('/cards/characters/jp-mentor/card.ja.md')) {
+        return makeFakeResponse(jpOnlyBuf, { status: 200, headers: { 'content-type': 'text/markdown' } });
+      }
+      return makeFakeResponse('Not Found', { status: 404 });
+    };
+  }
+
+  function createV1FrontendHarness(studio, { token = 'vm-v1-tok', conversationId = 'conv-v1-vm' } = {}) {
+    const focusedIds = [];
+    const apiCalls = [];
+    const timers = [];
+
+    function makeMockElement(id = '', dataset = {}, initialHidden = false, extra = {}) {
+      const classes = new Set();
+      const listeners = new Map();
+      const attrs = new Map();
+      const el = {
+        id,
+        hidden: initialHidden,
+        disabled: false,
+        checked: false,
+        value: '',
+        title: '',
+        href: '',
+        placeholder: '',
+        textContent: '',
+        innerHTML: '',
+        scrollTop: 0,
+        dataset: { ...dataset },
+        style: { setProperty() {}, getPropertyValue: () => '' },
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+            } else if (force) classes.add(c);
+            else classes.delete(c);
+          },
+          contains: (c) => classes.has(c),
+        },
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatchEvent(evt) {
+          for (const fn of listeners.get(evt.type) || []) fn(evt);
+        },
+        setAttribute(k, v) {
+          attrs.set(k, String(v));
+        },
+        getAttribute(k) {
+          return attrs.has(k) ? attrs.get(k) : null;
+        },
+        focus() {
+          focusedIds.push(id);
+        },
+        select() {},
+        setSelectionRange() {},
+        scrollIntoView() {},
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        ...extra,
+      };
+      return el;
+    }
+
+    const elements = new Map();
+    for (const m of studioHtml.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*?)\bid="([^"]+)"([^>]*)>/gs)) {
+      const [, , before, id, after] = m;
+      const isHidden = /\bhidden\b/.test(`${before} ${after}`);
+      elements.set(id, makeMockElement(id, {}, isHidden));
+    }
+
+    const tabs = ['stage', 'library', 'market', 'journal', 'settings'];
+    const tabPanels = tabs.map((tab) => {
+      const el = elements.get(`panel-${tab}`);
+      el.dataset.panel = tab;
+      el.hidden = tab !== 'stage';
+      return el;
+    });
+    const tabBtns = tabs.map((tab) => {
+      const el = elements.get(`tab-btn-${tab}`);
+      el.dataset.tab = tab;
+      if (tab === 'stage') el.classList.add('is-active');
+      return el;
+    });
+    const tabBarEl = makeMockElement('tab-bar');
+
+    const libKindBtns = [
+      makeMockElement('lib-kind-character', { libKind: 'character' }),
+      makeMockElement('lib-kind-user', { libKind: 'user' }),
+    ];
+    libKindBtns[0].classList.add('is-active');
+
+    const shareTabBtns = [
+      makeMockElement('share-tab-markdown', { shareTab: 'markdown' }),
+      makeMockElement('share-tab-submission', { shareTab: 'submission' }),
+    ];
+    shareTabBtns[0].classList.add('is-active');
+    elements.get('share-mode-bar').querySelectorAll = (sel) => (sel === '[data-share-tab]' ? shareTabBtns : []);
+
+    const langChoiceBtns = ['en', 'zh-CN', 'ja'].map((code) => makeMockElement(`lang-choice-${code}`, { langChoice: code }));
+    elements.get('lang-popover').querySelectorAll = (sel) => (sel === '[data-lang-choice]' ? langChoiceBtns : []);
+
+    elements.get('btn-scope-conversation').dataset.scope = 'conversation';
+    elements.get('btn-scope-workspace').dataset.scope = 'workspace';
+    elements.get('btn-scope-global').dataset.scope = 'global';
+
+    const sidecarFetch = async (route, init) => {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      const res = await studio.inject({
+        method: init?.method || 'POST',
+        url: route,
+        headers: init?.headers || {},
+        body,
+      });
+      apiCalls.push({ route, body, status: res.status, json: res.json });
+      return {
+        ok: res.status >= 200 && res.status < 300,
+        status: res.status,
+        json: async () => res.json,
+      };
+    };
+
+    const docEl = makeMockElement('html');
+    docEl.lang = 'en';
+    const documentObj = {
+      hidden: false,
+      activeElement: null,
+      documentElement: docEl,
+      body: { appendChild() {}, removeChild() {} },
+      getElementById: (id) => elements.get(id) || null,
+      querySelector: (sel) => (sel === '.tab-bar' ? tabBarEl : null),
+      querySelectorAll: (sel) => {
+        if (sel === '.tab-panel') return tabPanels;
+        if (sel === '.tab-btn') return tabBtns;
+        if (sel === '[data-lib-kind]') return libKindBtns;
+        if (sel === '#scope-selector .seg-btn') {
+          return [
+            elements.get('btn-scope-conversation'),
+            elements.get('btn-scope-workspace'),
+            elements.get('btn-scope-global'),
+          ];
+        }
+        return [];
+      },
+      createElement: () => makeMockElement('tmp'),
+      addEventListener() {},
+    };
+
+    const query = conversationId ? `?token=${token}&conversationId=${conversationId}` : `?token=${token}`;
+    const windowObj = {
+      innerWidth: 520,
+      innerHeight: 860,
+      location: { search: query, reload() {} },
+      addEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      sidecar: {
+        conversationId,
+        fetch: sidecarFetch,
+        getWorkspaceUris: () => Promise.resolve([]),
+        onWorkspaceChange: () => () => {},
+      },
+      fetch: sidecarFetch,
+    };
+
+    const ctx = vm.createContext({
+      window: windowObj,
+      document: documentObj,
+      navigator: {},
+      URL,
+      URLSearchParams,
+      Headers,
+      AbortController,
+      Event: class { constructor(type) { this.type = type; } },
+      MutationObserver: class { observe() {} },
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      setTimeout: (fn, ms) => {
+        const t = setTimeout(fn, ms);
+        timers.push({ kind: 'timeout', handle: t });
+        return t;
+      },
+      clearTimeout,
+      setInterval: (fn, ms) => {
+        const t = setInterval(fn, ms);
+        timers.push({ kind: 'interval', handle: t });
+        return t;
+      },
+      clearInterval,
+      console,
+    });
+
+    vm.runInContext(studioJs, ctx, { filename: 'app.mjs' });
+
+    function clickDelegated(containerId, selector, dataset = {}) {
+      const targetNode = {
+        dataset,
+        disabled: false,
+        closest: (sel) => (sel === selector ? targetNode : null),
+      };
+      elements.get(containerId).dispatchEvent({ type: 'click', target: targetNode });
+    }
+
+    function clickTab(tabName) {
+      const btn = elements.get(`tab-btn-${tabName}`);
+      tabBarEl.dispatchEvent({
+        type: 'click',
+        target: { closest: (sel) => (sel === '.tab-btn' ? btn : null) },
+      });
+    }
+
+    return {
+      elements,
+      focusedIds,
+      apiCalls,
+      libKindBtns,
+      shareTabBtns,
+      clickTab,
+      clickDelegated,
+      cleanup() {
+        for (const t of timers) {
+          if (t.kind === 'interval') clearInterval(t.handle);
+          else clearTimeout(t.handle);
+        }
+      },
+    };
+  }
+
+  it('shows zero-state welcome card when 0 cards exist and routes Market & Create CTAs', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({
+      dataDir,
+      token: 'zero-tok',
+      marketFetchImpl: buildV1MarketFetchImpl(),
+    });
+    const h = createV1FrontendHarness(studio, { token: 'zero-tok', conversationId: 'conv-zero' });
+
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      await waitFor(() => h.elements.get('header-pair-name').textContent === 'Vanilla AGY');
+
+      // Zero-state welcome card is visible when library has 0 character & 0 user cards
+      assert.equal(h.elements.get('stage-zero-state').hidden, false);
+
+      // Clicking Market CTA switches to Market tab and fetches catalog
+      h.elements.get('btn-zero-explore-market').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('panel-market').hidden, false);
+      assert.equal(h.elements.get('panel-stage').hidden, true);
+      assert.equal(h.elements.get('tab-btn-market').classList.contains('is-active'), true);
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/market/catalog'));
+      await waitFor(() => /Studio Partner/.test(h.elements.get('market-card-list').innerHTML));
+
+      // Back to Stage -> clicking Create CTA opens Focus Editor for a new Character Card
+      h.clickTab('stage');
+      assert.equal(h.elements.get('panel-stage').hidden, false);
+      h.focusedIds.length = 0;
+      h.elements.get('btn-zero-create-card').dispatchEvent({ type: 'click' });
+
+      assert.equal(h.elements.get('panel-library').hidden, false);
+      assert.equal(h.elements.get('lib-editor-view').hidden, false);
+      assert.equal(h.elements.get('lib-list-view').hidden, true);
+      assert.equal(h.elements.get('editor-kind-tag').textContent, 'Character Card');
+      assert.equal(h.elements.get('editor-id-label').textContent, 'New (ID generated on save)');
+      assert.ok(h.focusedIds.includes('field-card-name'));
+
+      // Saving that first card hides the Stage zero-state welcome card
+      h.elements.get('field-card-name').value = 'First Partner';
+      h.elements.get('field-card-name').dispatchEvent({ type: 'input', target: h.elements.get('field-card-name') });
+      h.elements.get('field-card-body').value = 'Calm coding companion.';
+      h.elements.get('field-card-body').dispatchEvent({ type: 'input', target: h.elements.get('field-card-body') });
+      h.elements.get('btn-save-card').dispatchEvent({ type: 'click' });
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/cards/save'));
+      await waitFor(() => h.elements.get('stage-zero-state').hidden === true);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('shows empty-state Ghost Writing Guide, hides on first typed character, and distinguishes Character vs User guidance', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({ dataDir, token: 'ghost-tok' });
+    const h = createV1FrontendHarness(studio, { token: 'ghost-tok', conversationId: 'conv-ghost' });
+
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+
+      // Switch to Cards tab and start a new Character Card
+      h.clickTab('library');
+      h.elements.get('btn-lib-new').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('lib-editor-view').hidden, false);
+
+      // Character Ghost Guide is visible when body is empty
+      const guideEl = h.elements.get('editor-ghost-guide');
+      assert.equal(guideEl.classList.contains('is-hidden'), false);
+      assert.equal(h.elements.get('btn-insert-skeleton').hidden, false);
+      assert.match(guideEl.innerHTML, /Personality &amp; vibe/);
+      assert.match(guideEl.innerHTML, /2–3 sample voice lines/);
+      assert.match(guideEl.innerHTML, /Artifact Purity Shield/);
+
+      // Typing a single character immediately hides Ghost Guide
+      const bodyEl = h.elements.get('field-card-body');
+      bodyEl.value = 'A';
+      bodyEl.dispatchEvent({ type: 'input', target: bodyEl });
+      assert.equal(guideEl.classList.contains('is-hidden'), true);
+      assert.equal(h.elements.get('btn-insert-skeleton').hidden, true);
+
+      // Clearing body brings Ghost Guide back immediately
+      bodyEl.value = '';
+      bodyEl.dispatchEvent({ type: 'input', target: bodyEl });
+      assert.equal(guideEl.classList.contains('is-hidden'), false);
+      assert.equal(h.elements.get('btn-insert-skeleton').hidden, false);
+
+      // Clicking "Insert Writing Skeleton" populates body and hides Ghost Guide
+      h.elements.get('btn-insert-skeleton').dispatchEvent({ type: 'click' });
+      assert.match(bodyEl.value, /Personality & Speaking Style/);
+      assert.equal(guideEl.classList.contains('is-hidden'), true);
+
+      // Switch to User Card (discard unsaved character draft via guard) -> distinct User Card Ghost Guide
+      h.libKindBtns[1].dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('editor-unsaved-confirm').hidden, false);
+      h.elements.get('btn-unsaved-discard').dispatchEvent({ type: 'click' });
+
+      h.elements.get('btn-lib-new').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('editor-kind-tag').textContent, 'User Card');
+      assert.equal(guideEl.classList.contains('is-hidden'), false);
+      assert.match(guideEl.innerHTML, /Preferred name &amp; role/);
+      assert.match(guideEl.innerHTML, /Tech stack &amp; context/);
+      assert.doesNotMatch(guideEl.innerHTML, /2–3 sample voice lines/);
+
+      // Typing first character in User Card hides Ghost Guide immediately
+      bodyEl.value = 'I';
+      bodyEl.dispatchEvent({ type: 'input', target: bodyEl });
+      assert.equal(guideEl.classList.contains('is-hidden'), true);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('renders Visual Soul Volume Meter tokenBreakdown segments and legend in the Preview modal', async () => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({ dataDir, token: 'vol-tok' });
+    const headers = { 'X-Sidecar-Token': 'vol-tok' };
+    const convId = 'conv-vol-vm';
+
+    await studio.inject({
+      method: 'POST',
+      url: '/api/binding/set',
+      headers,
+      body: {
+        scope: 'conversation',
+        conversationId: convId,
+        patch: { characterId: 'example-character', userId: 'example-user', mode: 'companion' },
+      },
+    });
+    await studio.inject({
+      method: 'POST',
+      url: '/api/pair/save',
+      headers,
+      body: {
+        characterId: 'example-character',
+        userId: 'example-user',
+        body: '{{char}} and {{user}} collaborate on clean zero-dependency modules.',
+      },
+    });
+    await studio.inject({
+      method: 'POST',
+      url: '/api/memory/save',
+      headers,
+      body: {
+        target: 'shared',
+        conversationId: convId,
+        content: 'Prefers direct answers and thorough unit tests.',
+      },
+    });
+
+    const h = createV1FrontendHarness(studio, { token: 'vol-tok', conversationId: convId });
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      await waitFor(() => /\d+ tok/.test(h.elements.get('header-token-text').textContent) && h.elements.get('header-token-text').textContent !== '0 tok');
+
+      assert.equal(h.elements.get('preview-modal').hidden, true);
+      h.elements.get('btn-open-preview').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('preview-modal').hidden, false);
+
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/preview'));
+      await waitFor(() => /<agy_soul/.test(h.elements.get('preview-prompt-text').textContent));
+
+      const barHtml = h.elements.get('volume-meter-bar').innerHTML;
+      const legendHtml = h.elements.get('volume-meter-legend').innerHTML;
+      for (const seg of ['protocol', 'character', 'user', 'pair', 'memory']) {
+        assert.match(barHtml, new RegExp(`data-seg="${seg}"[^>]*style="width:[0-9.]+%"`), `Missing volume bar segment ${seg}`);
+      }
+      for (const label of ['Protocol', 'Character', 'User', 'Pair Notes', 'Soul Memory']) {
+        assert.match(legendHtml, new RegExp(label), `Missing volume legend label ${label}`);
+      }
+      assert.equal(h.elements.get('preview-kv-pill').dataset.kv, 'pending');
+      assert.equal(h.elements.get('preview-delivery-pill').dataset.tone, 'pending');
+
+      h.elements.get('btn-close-preview').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('preview-modal').hidden, true);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('renders Soul Market catalog, toggles All Languages fallback, opens Card Detail, and resolves adopt conflicts', async () => {
+    const dataDir = makeTempDir();
+    const studio = createStudioServer({
+      dataDir,
+      token: 'mkt-vm-tok',
+      marketFetchImpl: buildV1MarketFetchImpl(),
+    });
+    const h = createV1FrontendHarness(studio, { token: 'mkt-vm-tok', conversationId: 'conv-mkt-vm' });
+
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+
+      // 1. Open Soul Market tab -> fetches catalog and filters by active UI language ('en')
+      h.clickTab('market');
+      await waitFor(() => /Studio Partner/.test(h.elements.get('market-card-list').innerHTML));
+      assert.doesNotMatch(
+        h.elements.get('market-card-list').innerHTML,
+        /シニアメンター/,
+        'Japanese-only card must be hidden in en mode before enabling All Languages',
+      );
+
+      // 2. Toggle "All Languages" -> Japanese-only card appears via fallback
+      h.elements.get('btn-market-all-langs').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('btn-market-all-langs').getAttribute('aria-pressed'), 'true');
+      assert.match(h.elements.get('market-card-list').innerHTML, /Studio Partner/);
+      assert.match(h.elements.get('market-card-list').innerHTML, /シニアメンター/);
+
+      // Toggle off again -> back to UI language only
+      h.elements.get('btn-market-all-langs').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('btn-market-all-langs').getAttribute('aria-pressed'), 'false');
+      assert.doesNotMatch(h.elements.get('market-card-list').innerHTML, /シニアメンター/);
+
+      // 3. Open Card Detail for studio-partner & switch detail language tab en -> ja
+      h.clickDelegated('market-card-list', '[data-market-open]', {
+        marketOpen: 'characters/studio-partner',
+        marketLang: 'en',
+      });
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/market/card-detail' && c.body?.lang === 'en'));
+      await waitFor(() => /working calmly alongside/.test(h.elements.get('market-detail-content').innerHTML));
+      assert.equal(h.elements.get('market-browse-view').hidden, true);
+      assert.equal(h.elements.get('market-detail-view').hidden, false);
+
+      h.clickDelegated('market-detail-content', '[data-detail-lang]', { detailLang: 'ja' });
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/market/card-detail' && c.body?.lang === 'ja'));
+      await waitFor(() => /スタジオパートナー/.test(h.elements.get('market-detail-content').innerHTML));
+
+      // 4. First Adopt -> saves studio-partner cleanly without conflict modal
+      h.clickDelegated('market-detail-actions', '[data-market-adopt]', { marketAdopt: 'library' });
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/market/adopt' && !c.body?.conflictStrategy));
+      await waitFor(() => h.elements.get('stage-zero-state').hidden === true);
+      assert.equal(h.elements.get('market-conflict-modal').hidden, true);
+
+      // 5. Modify local card -> next Adopt opens #market-conflict-modal
+      saveCard(
+        'character',
+        { id: 'studio-partner', meta: { name: 'Customized Partner' }, body: 'My local edits.' },
+        { dataDir },
+      );
+
+      h.clickDelegated('market-detail-actions', '[data-market-adopt]', { marketAdopt: 'library' });
+      await waitFor(() => h.elements.get('market-conflict-modal').hidden === false);
+      assert.match(h.elements.get('market-conflict-desc').textContent, /studio-partner/);
+      assert.match(h.elements.get('btn-conflict-copy').textContent, /studio-partner-2/);
+
+      // 6. Choose "Save as New Copy" -> closes conflict modal & adopts as studio-partner-2
+      h.elements.get('btn-conflict-copy').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('market-conflict-modal').hidden, true);
+      await waitFor(() =>
+        h.apiCalls.some(
+          (c) =>
+            c.route === '/api/market/adopt' &&
+            c.body?.conflictStrategy === 'copy' &&
+            c.body?.copyId === 'studio-partner-2' &&
+            c.json?.ok === true,
+        ),
+      );
+
+      // Confirm both local edited card and new copy exist cleanly
+      const bootAfterCopy = await studio.inject({
+        method: 'POST',
+        url: '/api/bootstrap',
+        headers: { 'X-Sidecar-Token': 'mkt-vm-tok' },
+        body: {},
+      });
+      const ids = bootAfterCopy.json.cards.characters.map((c) => c.id).sort();
+      assert.deepEqual(ids, ['studio-partner', 'studio-partner-2']);
+
+      // 7. Re-trigger conflict and resolve via "Backup Original & Overwrite"
+      await waitFor(() => !h.elements.get('market-detail-actions').innerHTML.includes('disabled'));
+      h.clickDelegated('market-detail-actions', '[data-market-adopt]', { marketAdopt: 'library' });
+      await waitFor(() => h.elements.get('market-conflict-modal').hidden === false);
+      h.elements.get('btn-conflict-overwrite').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('market-conflict-modal').hidden, true);
+      await waitFor(() =>
+        h.apiCalls.some(
+          (c) =>
+            c.route === '/api/market/adopt' &&
+            c.body?.conflictStrategy === 'overwrite_with_backup' &&
+            c.json?.ok === true &&
+            Boolean(c.json?.backup?.fileName),
+        ),
+      );
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('opens Card Focus Editor Backup History modal (/api/cards/backups + restore) and Export/Share bundle modal', async () => {
+    const dataDir = makeTempDir();
+    saveCard(
+      'character',
+      { id: 'astra', meta: { name: 'Astra v1', tagline: 'Original version', defaultMode: 'companion', tags: ['coding'] }, body: 'Original body v1.' },
+      { dataDir },
+    );
+    const snap = backupCard('character', 'astra', { dataDir });
+    assert.ok(snap?.fileName);
+    saveCard(
+      'character',
+      { id: 'astra', meta: { name: 'Astra v2', tagline: 'Updated version', defaultMode: 'immersive', tags: ['coding'] }, body: 'Edited body v2.' },
+      { dataDir },
+    );
+
+    const studio = createStudioServer({ dataDir, token: 'modal-tok' });
+    const h = createV1FrontendHarness(studio, { token: 'modal-tok', conversationId: 'conv-modal-vm' });
+
+    try {
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/bootstrap'));
+
+      // Open Cards tab and enter Focus Editor for 'astra'
+      h.clickTab('library');
+      h.clickDelegated('lib-card-list', '[data-lib-select]', { libSelect: 'astra' });
+      assert.equal(h.elements.get('lib-editor-view').hidden, false);
+      assert.equal(h.elements.get('field-card-name').value, 'Astra v2');
+      assert.equal(h.elements.get('field-card-body').value, 'Edited body v2.');
+
+      // 1. Open Backup History modal -> loads list + auto-previews first snapshot
+      h.elements.get('btn-editor-history').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('history-modal').hidden, false);
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/cards/backups' && c.body?.previewFile === snap.fileName));
+      await waitFor(() => /Original body v1\./.test(h.elements.get('history-preview-text').textContent));
+      assert.match(h.elements.get('history-backup-list').innerHTML, new RegExp(snap.fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+      assert.equal(h.elements.get('history-preview-box').hidden, false);
+
+      // 2. Restore snapshot -> POSTs /api/cards/restore, closes modal, reloads Focus Editor with Astra v1
+      h.elements.get('btn-history-restore').dispatchEvent({ type: 'click' });
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/cards/restore' && c.body?.fileName === snap.fileName));
+      await waitFor(() => h.elements.get('history-modal').hidden === true);
+      assert.equal(h.elements.get('field-card-name').value, 'Astra v1');
+      assert.equal(h.elements.get('field-card-body').value, 'Original body v1.');
+
+      // 3. Open Export / Share Bundle modal -> POSTs /api/cards/export-bundle, renders Pure Markdown & Submission tabs
+      h.elements.get('btn-editor-share').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('share-modal').hidden, false);
+      await waitFor(() => h.apiCalls.some((c) => c.route === '/api/cards/export-bundle' && c.body?.id === 'astra'));
+      await waitFor(() => /Original body v1\./.test(h.elements.get('share-md-content').textContent));
+
+      assert.equal(h.elements.get('share-pane-markdown').hidden, false);
+      assert.equal(h.elements.get('share-pane-submission').hidden, true);
+      assert.equal(h.elements.get('share-md-filename').textContent, 'card.en.md');
+
+      // Switch to agy-soul-cards Submission tab -> displays meta.json & submission directory hint
+      h.clickDelegated('share-mode-bar', '[data-share-tab]', { shareTab: 'submission' });
+      assert.equal(h.elements.get('share-pane-markdown').hidden, true);
+      assert.equal(h.elements.get('share-pane-submission').hidden, false);
+      assert.match(h.elements.get('share-meta-content').textContent, /"schemaVersion": 1/);
+      assert.match(h.elements.get('share-meta-content').textContent, /"id": "astra"/);
+      assert.match(h.elements.get('share-submission-dir').textContent, /cards\/characters\/astra/);
+
+      h.elements.get('btn-close-share').dispatchEvent({ type: 'click' });
+      assert.equal(h.elements.get('share-modal').hidden, true);
+    } finally {
+      h.cleanup();
     }
   });
 });
