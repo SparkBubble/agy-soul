@@ -66,7 +66,7 @@ describe('core/temporal', () => {
     assert.equal(rExact.gapMinutes, 240);
     assert.equal(rExact.gapLabel, '~4 hours');
 
-    // Localized Chinese gapLabel for zh-CN badges
+    // Localized Chinese and Japanese gapLabel for UI badges
     const rExactZh = evaluateReunion({
       now: new Date(2026, 10, 29, 15, 0),
       lastInteractionAt: new Date(2026, 10, 29, 11, 0),
@@ -74,6 +74,22 @@ describe('core/temporal', () => {
       lang: 'zh-CN',
     });
     assert.equal(rExactZh.gapLabel, '约 4 小时');
+
+    const rExactJa = evaluateReunion({
+      now: new Date(2026, 10, 29, 15, 0),
+      lastInteractionAt: new Date(2026, 10, 29, 11, 0),
+      reunionGapMinutes: 240,
+      lang: 'ja',
+    });
+    assert.equal(rExactJa.gapLabel, '約 4 時間');
+
+    const rExactJaJp = evaluateReunion({
+      now: new Date(2026, 10, 29, 15, 0),
+      lastInteractionAt: new Date(2026, 10, 29, 11, 0),
+      reunionGapMinutes: 240,
+      lang: 'ja-JP',
+    });
+    assert.equal(rExactJaJp.gapLabel, '約 4 時間');
 
     // Crossed day, 119 minutes (23:01 -> 01:00 next day) -> false
     const rCrossShort = evaluateReunion({
@@ -95,13 +111,19 @@ describe('core/temporal', () => {
     assert.equal(rCrossExact.gapMinutes, 120);
   });
 
-  it('formats bilingual gap labels and generates English context_time blocks and graduated reunion whispers', () => {
+  it('formats trilingual gap labels and generates English context_time blocks and graduated reunion whispers', () => {
     assert.equal(formatGapLabel(45), '~45 min');
     assert.equal(formatGapLabel(150), '~2 hours 30 min');
     assert.equal(formatGapLabel(48 * 60), '~2 days');
     assert.equal(formatGapLabel(45, 'zh-CN'), '约 45 分钟');
     assert.equal(formatGapLabel(150, 'zh-CN'), '约 2 小时 30 分钟');
     assert.equal(formatGapLabel(48 * 60, 'zh-CN'), '约 2 天');
+    assert.equal(formatGapLabel(45, 'ja'), '約 45 分');
+    assert.equal(formatGapLabel(120, 'ja'), '約 2 時間');
+    assert.equal(formatGapLabel(150, 'ja'), '約 2 時間 30 分');
+    assert.equal(formatGapLabel(48 * 60, 'ja'), '約 2 日');
+    assert.equal(formatGapLabel(48 * 60 + 180, 'ja'), '約 2 日 3 時間');
+    assert.equal(formatGapLabel(10 * 24 * 60, 'ja'), '約 10 日');
 
     const now = new Date(2026, 10, 29, 21, 10);
     const recent = new Date(2026, 10, 29, 20, 30);
