@@ -1347,9 +1347,15 @@ describe('Soul Studio API business endpoints', () => {
     const { avatarsDir, settingsFile } = getPaths({ dataDir });
     fs.writeFileSync(settingsFile, '{"version":1}\n', 'utf8');
     const evilLink = path.join(avatarsDir, 'evil-escape.png');
-    fs.symlinkSync(settingsFile, evilLink);
-    const symlinkRes = await studio.inject({ method: 'GET', url: '/api/avatar?file=evil-escape.png' });
-    assert.equal(symlinkRes.status, 400);
+    try {
+      fs.symlinkSync(settingsFile, evilLink);
+      const symlinkRes = await studio.inject({ method: 'GET', url: '/api/avatar?file=evil-escape.png' });
+      assert.equal(symlinkRes.status, 400);
+    } catch (err) {
+      if (!(process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES'))) {
+        throw err;
+      }
+    }
 
     // Valid safe name that doesn't exist -> 404
     const missingAvatar = await studio.inject({ method: 'GET', url: '/api/avatar?file=character-ghost.png' });

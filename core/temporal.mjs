@@ -61,7 +61,7 @@ export function formatLocalTime(now = new Date()) {
 
 /**
  * Format an elapsed duration in minutes as a natural phrase.
- * Defaults to English (used inside injected prompts); pass `'zh-CN'` for Chinese UI badges.
+ * Defaults to English (used inside injected prompts); pass `'zh-CN'` or `'ja'` for localized UI badges.
  *
  * @param {number} gapMinutes
  * @param {string} [lang='en']
@@ -70,17 +70,23 @@ export function formatLocalTime(now = new Date()) {
 export function formatGapLabel(gapMinutes, lang = DEFAULT_LANGUAGE) {
   if (!Number.isFinite(gapMinutes) || gapMinutes < 1) return '';
   const minsTotal = Math.floor(gapMinutes);
-  const isZh = normalizeLanguage(lang) === 'zh-CN';
+  const normalized = normalizeLanguage(lang);
 
   if (minsTotal < 60) {
-    return isZh ? `约 ${minsTotal} 分钟` : `~${minsTotal} min`;
+    if (normalized === 'zh-CN') return `约 ${minsTotal} 分钟`;
+    if (normalized === 'ja') return `約 ${minsTotal} 分`;
+    return `~${minsTotal} min`;
   }
   if (minsTotal < 24 * 60) {
     const hours = Math.floor(minsTotal / 60);
     const remMins = minsTotal % 60;
-    if (isZh) {
+    if (normalized === 'zh-CN') {
       if (remMins < 10) return `约 ${hours} 小时`;
       return `约 ${hours} 小时 ${remMins} 分钟`;
+    }
+    if (normalized === 'ja') {
+      if (remMins < 10) return `約 ${hours} 時間`;
+      return `約 ${hours} 時間 ${remMins} 分`;
     }
     const hourUnit = hours === 1 ? 'hour' : 'hours';
     if (remMins < 10) return `~${hours} ${hourUnit}`;
@@ -89,9 +95,13 @@ export function formatGapLabel(gapMinutes, lang = DEFAULT_LANGUAGE) {
   if (minsTotal < 7 * 24 * 60) {
     const days = Math.floor(minsTotal / (24 * 60));
     const remHours = Math.floor((minsTotal % (24 * 60)) / 60);
-    if (isZh) {
+    if (normalized === 'zh-CN') {
       if (remHours === 0) return `约 ${days} 天`;
       return `约 ${days} 天 ${remHours} 小时`;
+    }
+    if (normalized === 'ja') {
+      if (remHours === 0) return `約 ${days} 日`;
+      return `約 ${days} 日 ${remHours} 時間`;
     }
     const dayUnit = days === 1 ? 'day' : 'days';
     if (remHours === 0) return `~${days} ${dayUnit}`;
@@ -99,7 +109,9 @@ export function formatGapLabel(gapMinutes, lang = DEFAULT_LANGUAGE) {
     return `~${days} ${dayUnit} ${remHours} ${hourUnit}`;
   }
   const days = Math.round(minsTotal / (24 * 60));
-  return isZh ? `约 ${days} 天` : `~${days} days`;
+  if (normalized === 'zh-CN') return `约 ${days} 天`;
+  if (normalized === 'ja') return `約 ${days} 日`;
+  return `~${days} days`;
 }
 
 /**

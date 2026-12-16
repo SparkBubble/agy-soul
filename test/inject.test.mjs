@@ -11,7 +11,7 @@ import {
   savePairCoreMemory,
   saveSharedMemory,
 } from '../core/memory.mjs';
-import { getPaths, safeConversationFilename } from '../core/paths.mjs';
+import { getPaths, normalizeWorkspacePath, safeConversationFilename } from '../core/paths.mjs';
 import {
   bumpReanchorToken,
   claimPendingDraft,
@@ -319,7 +319,7 @@ describe('hooks/inject', () => {
 
     const rt1 = readRuntime('conv-1', storeOpts);
     assert.equal(rt1.active, true);
-    assert.equal(rt1.workspacePath, '/ws/proj');
+    assert.equal(rt1.workspacePath, normalizeWorkspacePath('/ws/proj'));
     assert.equal(rt1.characterId, 'luna');
     assert.equal(rt1.userId, 'traveler');
     assert.equal(rt1.userTurnCount, 1);

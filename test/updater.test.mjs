@@ -191,7 +191,7 @@ test('inspectInstallMode differentiates copy, git, symlink, and missing roots', 
     const linkPath = path.join(tmp, 'link-plugin');
     createFakePluginTree(copyDir, { version: '0.1.0' });
     createFakePluginTree(gitDir, { version: '0.1.0', includeGit: true });
-    fs.symlinkSync(copyDir, linkPath, 'dir');
+    fs.symlinkSync(copyDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
 
     const copyInfo = inspectInstallMode(copyDir);
     assert.equal(copyInfo.installMode, 'copy');
@@ -621,7 +621,7 @@ test('applyUpdate refuses to overwrite a .git dev working tree (ERR_DEV_GIT_REPO
     const linkRoot = path.join(tmp, 'legacy-link');
     createFakePluginTree(gitRoot, { version: '0.1.0', includeGit: true });
     createFakePluginTree(copyRoot, { version: '0.1.0' });
-    fs.symlinkSync(copyRoot, linkRoot, 'dir');
+    fs.symlinkSync(copyRoot, linkRoot, process.platform === 'win32' ? 'junction' : 'dir');
 
     let fetchCalled = false;
     const failFetch = async () => {
@@ -883,7 +883,7 @@ test('scripts/install.mjs CLI: default pure copy, --copy, --link rejected, legac
     const legacyRepoDir = path.join(tmp, 'legacy-repo');
     createFakePluginTree(legacyRepoDir, { version: '0.0.9', extraMarker: 'legacy-repo-intact', includeGit: true });
     fs.mkdirSync(pluginsDir, { recursive: true });
-    fs.symlinkSync(legacyRepoDir, targetPath, 'dir');
+    fs.symlinkSync(legacyRepoDir, targetPath, process.platform === 'win32' ? 'junction' : 'dir');
 
     const statusLegacy = runInstallCli(['--status', '--plugins-dir', pluginsDir], { env: cliEnv });
     assert.equal(statusLegacy.status, 0);

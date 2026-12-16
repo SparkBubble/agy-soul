@@ -230,8 +230,8 @@ export function normalizeWorkspacePath(p, options = {}) {
     return resolved.replace(/[/\\]+$/, '');
   }
 
-  const resolved = path.resolve(trimmed);
-  const root = path.parse(resolved).root;
+  const resolved = path.posix.resolve(trimmed);
+  const root = path.posix.parse(resolved).root;
   if (resolved === root) return resolved;
   return resolved.replace(/[/\\]+$/, '');
 }

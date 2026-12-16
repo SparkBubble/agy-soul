@@ -131,8 +131,9 @@ describe('core/paths & core/atomic-fs', () => {
     assert.notEqual(slugifyId('露娜', 'char'), slugifyId('苍', 'char'));
     assert.equal(isValidId(slugifyId('x'.repeat(100), 'char')), true);
 
-    assert.equal(normalizeWorkspacePath('/tmp/foo/bar/'), '/tmp/foo/bar');
-    assert.equal(normalizeWorkspacePath('/'), '/');
+    assert.equal(normalizeWorkspacePath('/tmp/foo/bar/', { platform: 'linux' }), '/tmp/foo/bar');
+    assert.equal(normalizeWorkspacePath('/', { platform: 'linux' }), '/');
+    assert.equal(normalizeWorkspacePath(path.join(os.tmpdir(), 'foo', 'bar') + path.sep), path.join(os.tmpdir(), 'foo', 'bar'));
     assert.equal(normalizeWorkspacePath(''), '');
 
     assert.equal(safeConversationFilename('ca724f11-71b4-45a0-a847-c580136fd8a2'), 'ca724f11-71b4-45a0-a847-c580136fd8a2.json');
@@ -154,20 +155,20 @@ describe('core/paths & core/atomic-fs', () => {
       { artifactDirectoryPath: '/home/u/.gemini/antigravity/brain/conv-123' },
       { PLUGIN_DATA: '/home/u/.gemini/other/plugin_data/agy-soul' },
     );
-    assert.equal(fromArtifact, '/home/u/.gemini/antigravity');
+    assert.equal(fromArtifact, path.resolve('/home/u/.gemini/antigravity'));
 
     const fromPluginData = resolveAppDataDir(
       {},
       { PLUGIN_DATA: '/home/u/.gemini/antigravity/plugin_data/agy-soul' },
     );
-    assert.equal(fromPluginData, '/home/u/.gemini/antigravity');
+    assert.equal(fromPluginData, path.resolve('/home/u/.gemini/antigravity'));
 
     const fallback = resolveAppDataDir({}, {});
     assert.equal(fallback, path.join(os.homedir(), '.gemini', 'antigravity'));
 
     assert.equal(
       resolveConversationDbPath('conv-123', { artifactDirectoryPath: '/opt/app/brain/conv-123' }, {}),
-      '/opt/app/conversations/conv-123.db',
+      path.join(path.resolve('/opt/app'), 'conversations', 'conv-123.db'),
     );
     assert.equal(
       resolveConversationDbPath('conv-123', {}, { AGY_SOUL_DB_DIR: tmpDir }),
@@ -178,7 +179,7 @@ describe('core/paths & core/atomic-fs', () => {
     // Also supports single-object payload call form
     assert.equal(
       resolveConversationDbPath({ conversationId: 'conv-456', artifactDirectoryPath: '/opt/app/brain/conv-456' }, {}),
-      '/opt/app/conversations/conv-456.db',
+      path.join(path.resolve('/opt/app'), 'conversations', 'conv-456.db'),
     );
   });
 
@@ -328,8 +329,14 @@ describe('core/store', () => {
     assert.equal(resolveAvatarPath('sub/character-luna.svg', opts), null);
     const outsideFile = path.join(tmpDir, 'outside.png');
     fs.writeFileSync(outsideFile, Buffer.from(VALID_PNG_BASE64, 'base64'));
-    fs.symlinkSync(outsideFile, path.join(tmpDir, 'avatars', 'character-escape.png'));
-    assert.equal(resolveAvatarPath('character-escape.png', opts), null);
+    try {
+      fs.symlinkSync(outsideFile, path.join(tmpDir, 'avatars', 'character-escape.png'));
+      assert.equal(resolveAvatarPath('character-escape.png', opts), null);
+    } catch (err) {
+      if (!(process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES'))) {
+        throw err;
+      }
+    }
   });
 
   it('prunes dangling bindings, favorites, and unreferenced avatar on deleteCard', () => {
@@ -359,7 +366,8 @@ describe('core/store', () => {
     const b = readBindings(opts);
     assert.equal(b.global.characterId, null);
     assert.equal(b.global.userId, 'traveler');
-    assert.equal('characterId' in b.workspaces['/proj/a'], false);
+    const projAKey = normalizeWorkspacePath('/proj/a');
+    assert.equal('characterId' in b.workspaces[projAKey], false);
     assert.equal('characterId' in b.conversations['conv-1'], false);
     assert.equal(b.conversations['conv-1'].paused, true);
     // fav-luna-only dropped completely; fav-both retains userId: 'traveler'
@@ -385,18 +393,19 @@ describe('core/store', () => {
     assert.equal(fs.existsSync(path.join(tmpDir, 'bindings.json')), false);
 
     // Tri-state setBindingScope
+    const demoKey = normalizeWorkspacePath('/work/demo');
     setBindingScope({ scope: 'workspace', workspacePath: '/work/demo/', patch: { characterId: 'luna', mode: 'immersive' } }, opts);
-    assert.equal(readBindings(opts).workspaces['/work/demo'].characterId, 'luna');
+    assert.equal(readBindings(opts).workspaces[demoKey].characterId, 'luna');
     // Patching only mode leaves characterId untouched
     setBindingScope({ scope: 'workspace', workspacePath: '/work/demo', patch: { mode: null } }, opts);
-    assert.equal(readBindings(opts).workspaces['/work/demo'].characterId, 'luna');
-    assert.equal(readBindings(opts).workspaces['/work/demo'].mode, null);
+    assert.equal(readBindings(opts).workspaces[demoKey].characterId, 'luna');
+    assert.equal(readBindings(opts).workspaces[demoKey].mode, null);
     // Clearing with INHERIT_SENTINEL deletes key
     setBindingScope({ scope: 'workspace', workspacePath: '/work/demo', patch: { characterId: INHERIT_SENTINEL } }, opts);
-    assert.equal('characterId' in readBindings(opts).workspaces['/work/demo'], false);
+    assert.equal('characterId' in readBindings(opts).workspaces[demoKey], false);
     // Clearing with explicit undefined key deletes key
     setBindingScope({ scope: 'workspace', workspacePath: '/work/demo', patch: { mode: undefined } }, opts);
-    assert.equal('mode' in readBindings(opts).workspaces['/work/demo'], false);
+    assert.equal('mode' in readBindings(opts).workspaces[demoKey], false);
 
     // bumpReanchorToken increments monotonically in bindings.json without writing runtime/
     const r1 = bumpReanchorToken('conv-x', opts);
@@ -439,7 +448,7 @@ describe('core/store', () => {
 
     // Runtime read/write & pruning by mtime
     const defRt = createDefaultRuntime('conv-0', '/work/demo/');
-    assert.equal(defRt.workspacePath, '/work/demo');
+    assert.equal(defRt.workspacePath, normalizeWorkspacePath('/work/demo'));
     assert.equal(defRt.lastCompactMarker, '');
     assert.equal(defRt.lastUserInput, '');
     assert.deepEqual(defRt.flashedMemoryIds, []);
@@ -612,7 +621,7 @@ describe('core/store', () => {
     );
     assert.ok(r1.draft);
     assert.match(r1.draft.token, /^draft_/);
-    assert.equal(r1.draft.workspacePath, '/ws/alpha');
+    assert.equal(r1.draft.workspacePath, normalizeWorkspacePath('/ws/alpha'));
     assert.equal(r1.draft.characterId, 'luna');
     assert.equal('userId' in r1.draft, false);
     assert.equal(isPendingDraftValid(r1.draft, { workspacePath: '/ws/alpha', now: t0 + 1000 }), true);
@@ -1053,9 +1062,15 @@ describe('core/host-compat', () => {
     // Symlink escape inside backups/cards is blocked
     const outsideMd = path.join(tmpDir, 'outside.md');
     fs.writeFileSync(outsideMd, '---\nname: "Escape"\n---\nEscape body\n', 'utf8');
-    fs.symlinkSync(outsideMd, path.join(getPaths(opts).cardBackupsDir, 'character-alpha.symlink.md'));
-    assert.throws(() => readCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
-    assert.throws(() => restoreCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
+    try {
+      fs.symlinkSync(outsideMd, path.join(getPaths(opts).cardBackupsDir, 'character-alpha.symlink.md'));
+      assert.throws(() => readCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
+      assert.throws(() => restoreCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
+    } catch (err) {
+      if (!(process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES'))) {
+        throw err;
+      }
+    }
 
     // Empty and oversized backup files are rejected
     const emptyName = 'character-alpha.empty.md';
