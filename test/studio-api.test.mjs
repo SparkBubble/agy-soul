@@ -4636,7 +4636,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     };
   }
 
-  function buildV1MarketFetchImpl() {
+  function buildV1MarketFetchImpl(configureCards) {
     const avatarBuf = Buffer.from(TINY_PNG_BASE64, 'base64');
     const avatarSha = sha256(avatarBuf);
 
@@ -4788,6 +4788,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       ],
     };
 
+    configureCards?.(catalogPayload.cards);
     return async (url) => {
       const u = String(url);
       if (u === 'https://sparkbubble.github.io/agy-soul-cards/index.json') {
@@ -6229,6 +6230,31 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     }
   });
 
+  it('keeps official cards ahead of newer, lighter, more popular community cards in every Market view', async t => {
+    const token = 'market-tier-test';
+    const studio = createStudioServer({
+      dataDir: makeTempDir(), token,
+      marketFetchImpl: buildV1MarketFetchImpl(([official, community]) => {
+        official.featured = false;
+        community.stats.likes = 500;
+        community.updatedAt = '2026-12-15T00:00:00.000Z';
+      }),
+    });
+    const h = createStudioFrontend(studio, { token, conversationId: 'conv-market-tier' });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('market');
+    const list = h.elements.get('market-card-list');
+    await waitFor(() => list.innerHTML.includes('Studio Partner'));
+    h.elements.get('btn-market-all-langs').dispatchEvent({ type: 'click' });
+    const sort = h.elements.get('market-sort-select');
+    for (const mode of ['likes', 'newest', 'lightweight', 'recommended']) {
+      sort.value = mode;
+      sort.dispatchEvent({ type: 'change', target: sort });
+      assert.match(list.innerHTML, /Studio Partner[\s\S]*シニアメンター/, mode);
+    }
+  });
+
   it('aligns frontend token budget thresholds (<1500 green, <=3500 yellow, >3500 orange) and Market newest sort (updatedAt || createdAt)', async () => {
     const dataDir = makeTempDir();
     // Create a card whose body estimates to ~1000 tokens (green under <1500, would have been yellow under old <700)
@@ -6247,7 +6273,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const studio = createStudioServer({
       dataDir,
       token: 'parity-tok',
-      marketFetchImpl: buildV1MarketFetchImpl(),
+      marketFetchImpl: buildV1MarketFetchImpl(cards => { cards[0].tier = 'community'; }),
     });
     const h = createStudioFrontend(studio, { token: 'parity-tok', conversationId: 'conv-parity' });
 

@@ -4720,6 +4720,9 @@ function getFilteredSortedMarketCards() {
   };
 
   matched.sort((a, b) => {
+    const tierDiff = Number(b.card.tier === 'official') - Number(a.card.tier === 'official');
+    if (tierDiff !== 0) return tierDiff;
+
     if (m.sort === 'likes') {
       const diff = (b.card.stats?.likes || 0) - (a.card.stats?.likes || 0);
       if (diff !== 0) return diff;
@@ -4741,9 +4744,9 @@ function getFilteredSortedMarketCards() {
       if (ta !== tb) return ta - tb;
       return (b.card.stats?.likes || 0) - (a.card.stats?.likes || 0);
     }
-    // recommended: featured/official -> likes -> updatedAt
-    const featA = a.card.featured ? 2 : a.card.tier === 'official' ? 1 : 0;
-    const featB = b.card.featured ? 2 : b.card.tier === 'official' ? 1 : 0;
+    // recommended: featured within each tier -> likes -> updatedAt
+    const featA = Number(Boolean(a.card.featured));
+    const featB = Number(Boolean(b.card.featured));
     if (featB !== featA) return featB - featA;
     const likesDiff = (b.card.stats?.likes || 0) - (a.card.stats?.likes || 0);
     if (likesDiff !== 0) return likesDiff;

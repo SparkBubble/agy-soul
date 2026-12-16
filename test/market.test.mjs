@@ -644,15 +644,15 @@ test('filterAndSortMarketCards: search, category, language mode, and all 4 sort 
 
   // Sort: likes
   const byLikes = filterAndSortMarketCards(cards, { uiLang: 'en', allLanguages: true, sort: 'likes' });
-  assert.deepEqual(byLikes.map((c) => c.id), ['popular-coder', 'official-feat', 'tiny-helper']);
+  assert.deepEqual(byLikes.map((c) => c.id), ['official-feat', 'popular-coder', 'tiny-helper']);
 
   // Sort: newest
   const byNewest = filterAndSortMarketCards(cards, { uiLang: 'en', allLanguages: true, sort: 'newest' });
-  assert.deepEqual(byNewest.map((c) => c.id), ['tiny-helper', 'popular-coder', 'official-feat']);
+  assert.deepEqual(byNewest.map((c) => c.id), ['official-feat', 'tiny-helper', 'popular-coder']);
 
   // Sort: lightweight
   const byLight = filterAndSortMarketCards(cards, { uiLang: 'en', allLanguages: true, sort: 'lightweight' });
-  assert.deepEqual(byLight.map((c) => c.id), ['tiny-helper', 'popular-coder', 'official-feat']);
+  assert.deepEqual(byLight.map((c) => c.id), ['official-feat', 'tiny-helper', 'popular-coder']);
 
   // Category filter: 'featured' matches featured === true OR tier === 'official'
   const cardsWithOfficialNonFeatured = [
@@ -676,6 +676,13 @@ test('filterAndSortMarketCards: search, category, language mode, and all 4 sort 
     category: 'featured',
   });
   assert.deepEqual(featOnly.map((c) => c.id), ['official-feat', 'official-standard']);
+  for (const sort of ['recommended', 'likes', 'newest', 'lightweight']) {
+    const result = filterAndSortMarketCards(
+      [{ ...cards[1], featured: true }, cardsWithOfficialNonFeatured.at(-1)],
+      { uiLang: 'en', sort },
+    );
+    assert.deepEqual(result.map(c => c.id), ['official-standard', 'popular-coder'], sort);
+  }
   // Sort 'newest' prefers updatedAt over createdAt
   const newestWithMixedDates = filterAndSortMarketCards(cardsWithOfficialNonFeatured, {
     uiLang: 'en',
@@ -683,10 +690,10 @@ test('filterAndSortMarketCards: search, category, language mode, and all 4 sort 
     sort: 'newest',
   });
   assert.deepEqual(newestWithMixedDates.map((c) => c.id), [
-    'tiny-helper',
-    'popular-coder',
     'official-feat',
     'official-standard',
+    'tiny-helper',
+    'popular-coder',
   ]);
   const codingOnly = filterAndSortMarketCards(cards, { uiLang: 'en', allLanguages: true, category: 'coding' });
   assert.deepEqual(codingOnly.map((c) => c.id), ['popular-coder']);

@@ -1669,6 +1669,9 @@ export function filterAndSortMarketCards(
 
   const sortMode = MARKET_SORTS.includes(sort) ? sort : 'recommended';
   matched.sort((a, b) => {
+    const tierDiff = Number(b.tier === 'official') - Number(a.tier === 'official');
+    if (tierDiff !== 0) return tierDiff;
+
     if (sortMode === 'likes') {
       const likesDiff = (Number(b.stats?.likes) || 0) - (Number(a.stats?.likes) || 0);
       if (likesDiff !== 0) return likesDiff;
@@ -1701,11 +1704,9 @@ export function filterAndSortMarketCards(
       return String(a.id || '').localeCompare(String(b.id || ''));
     }
 
-    // 'recommended': featured first, official first, then likes, then updatedAt
+    // 'recommended': featured first within each tier, then likes, then updatedAt
     const featDiff = (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
     if (featDiff !== 0) return featDiff;
-    const tierDiff = (b.tier === 'official' ? 1 : 0) - (a.tier === 'official' ? 1 : 0);
-    if (tierDiff !== 0) return tierDiff;
     const likesDiff = (Number(b.stats?.likes) || 0) - (Number(a.stats?.likes) || 0);
     if (likesDiff !== 0) return likesDiff;
     const timeDiff = parseTimestampSafe(b.updatedAt) - parseTimestampSafe(a.updatedAt);
