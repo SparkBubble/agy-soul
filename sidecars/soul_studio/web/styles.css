@@ -2,29 +2,47 @@
  * Contract Lock L10: strict viewport lock + host light/dark CSS token fidelity.
  */
 
+/* Only import host colors together, on a known opaque canvas. The pane's
+ * built-in palettes also cover first paint and missing host tokens. */
+:root[data-palette="host"] {
+  --soul-background: var(--background);
+  --soul-card: var(--card);
+  --soul-secondary: var(--secondary);
+  --soul-muted: var(--muted);
+  --soul-foreground: var(--foreground);
+  --soul-secondary-foreground: var(--secondary-foreground);
+  --soul-muted-foreground: var(--muted-foreground);
+  --soul-border: var(--border);
+  --soul-card-border: var(--card-border);
+  --soul-primary: var(--primary);
+  --soul-primary-foreground: var(--primary-foreground);
+  --soul-error: var(--error);
+}
+
 :root {
-  --bg: var(--background, #13151a);
-  --surface: var(--card, #1b1e25);
+  color-scheme: dark;
+  --bg: var(--soul-background, #13151a);
+  --surface: var(--soul-card, #1b1e25);
   --surface-elevated: color-mix(in srgb, var(--surface) 88%, var(--fg) 4.5%);
   --surface-hover: color-mix(in srgb, var(--surface) 86%, var(--fg) 5.5%);
   --surface-subtle: color-mix(in srgb, var(--bg) 54%, var(--surface) 46%);
   --surface-well: color-mix(in srgb, var(--bg) 62%, var(--surface) 38%);
-  --surface-2: var(--secondary, #232732);
-  --surface-muted: var(--muted, #2b303e);
+  --surface-2: var(--soul-secondary, #232732);
+  --surface-muted: var(--soul-muted, #2b303e);
 
-  --fg: var(--foreground, #eef0f5);
-  --fg-2: var(--secondary-foreground, #b8c0cf);
-  --fg-muted: var(--muted-foreground, #848d9f);
+  --fg: var(--soul-foreground, #eef0f5);
+  --fg-2: var(--soul-secondary-foreground, #b8c0cf);
+  --fg-muted: var(--soul-muted-foreground, #848d9f);
 
-  --line: var(--border, rgba(255, 255, 255, 0.095));
+  --line: var(--soul-border, rgba(255, 255, 255, 0.095));
   --hairline: color-mix(in srgb, var(--fg) 7.5%, transparent);
   --hairline-strong: color-mix(in srgb, var(--fg) 13%, transparent);
   --line-subtle: var(--hairline);
-  --card-line: var(--card-border, var(--hairline));
+  --card-line: var(--soul-card-border, var(--hairline));
 
-  --accent: var(--primary, #669df6);
-  --accent-fg: var(--primary-foreground, #ffffff);
-  --danger: var(--error, #ef4444);
+  --accent: var(--soul-primary, #669df6);
+  --accent-fg: var(--soul-primary-foreground, #101b30);
+  --danger: var(--soul-error, #ef4444);
 
   --font-sans: var(
     --font-family,
@@ -89,28 +107,29 @@
 }
 
 html[data-theme="light"] {
-  --bg: var(--background, #f6f7fa);
-  --surface: var(--card, #ffffff);
+  color-scheme: light;
+  --bg: var(--soul-background, #f6f7fa);
+  --surface: var(--soul-card, #ffffff);
   --surface-elevated: color-mix(in srgb, var(--surface) 96%, var(--bg) 4%);
   --surface-hover: color-mix(in srgb, var(--surface) 95%, var(--fg) 2.5%);
   --surface-subtle: color-mix(in srgb, var(--bg) 65%, var(--surface) 35%);
   --surface-well: color-mix(in srgb, var(--bg) 72%, var(--surface) 28%);
-  --surface-2: var(--secondary, #edf0f6);
-  --surface-muted: var(--muted, #e2e6ef);
+  --surface-2: var(--soul-secondary, #edf0f6);
+  --surface-muted: var(--soul-muted, #e2e6ef);
 
-  --fg: var(--foreground, #151821);
-  --fg-2: var(--secondary-foreground, #424a59);
-  --fg-muted: var(--muted-foreground, #687387);
+  --fg: var(--soul-foreground, #151821);
+  --fg-2: var(--soul-secondary-foreground, #424a59);
+  --fg-muted: var(--soul-muted-foreground, #606b7f);
 
-  --line: var(--border, rgba(15, 23, 42, 0.1));
+  --line: var(--soul-border, rgba(15, 23, 42, 0.1));
   --hairline: rgba(15, 23, 42, 0.075);
   --hairline-strong: rgba(15, 23, 42, 0.13);
   --line-subtle: var(--hairline);
-  --card-line: var(--card-border, var(--hairline));
+  --card-line: var(--soul-card-border, var(--hairline));
 
-  --accent: var(--primary, #2563eb);
-  --accent-fg: var(--primary-foreground, #ffffff);
-  --danger: var(--error, #dc2626);
+  --accent: var(--soul-primary, #2563eb);
+  --accent-fg: var(--soul-primary-foreground, #ffffff);
+  --danger: var(--soul-error, #dc2626);
   --ok: #16a34a;
   --warn: #ca8a04;
   --high: #ea580c;

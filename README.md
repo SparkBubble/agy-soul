@@ -67,6 +67,8 @@ Use `--plugins-dir <path>` to set the parent directory. The installer can replac
 
 Either card works on its own. Select both a character and a user to keep a journal.
 
+Under **Settings → Panel Theme**, **Follow host** uses a solid background when the host theme is transparent or translucent. Choose **Dark** or **Light** to keep the pane in that mode. The chat and composer pill keep their host colors.
+
 ### Scope and modes
 
 - **Stage** resolves the character, user and mode separately, checking the chat, project and global defaults in that order. **Inherit** follows the parent setting. **Vanilla** clears a card slot. Save up to 12 favorite combinations.

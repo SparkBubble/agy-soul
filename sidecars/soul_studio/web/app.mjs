@@ -640,6 +640,11 @@ const UI_I18N = {
     'settings.groupStorage': 'Storage & Updates',
     'settings.languageTitle': 'Interface Language',
     'settings.languageDesc': 'Switch display language for Soul Studio, Soul Market filter, composer pill, and chat badges',
+    'settings.themeTitle': 'Panel Theme',
+    'settings.themeDesc': 'Only affects Soul Studio. Transparent backgrounds use a solid color for readability.',
+    'settings.themeHost': 'Follow host',
+    'settings.themeDark': 'Dark',
+    'settings.themeLight': 'Light',
     'settings.badgeStyleTitle': 'Chat Badge Style',
     'settings.badgeStyleDesc': 'Control how injected system notifications appear in the chat canvas',
     'settings.badgeInline': 'Inline Badge',
@@ -1206,6 +1211,11 @@ const UI_I18N = {
     'settings.groupStorage': '存储与更新',
     'settings.languageTitle': '界面语言',
     'settings.languageDesc': '同步切换 Soul Studio 面板、集市默认筛选、底部胶囊与聊天徽章的显示语言',
+    'settings.themeTitle': '面板配色',
+    'settings.themeDesc': '仅影响 Soul Studio 面板。宿主背景透明或半透明时，自动使用实色背景。',
+    'settings.themeHost': '跟随宿主',
+    'settings.themeDark': '深色',
+    'settings.themeLight': '浅色',
     'settings.badgeStyleTitle': '聊天区徽章样式',
     'settings.badgeStyleDesc': '控制注入系统消息在聊天画布中的提示展示方式',
     'settings.badgeInline': '行内轻徽章',
@@ -1771,6 +1781,11 @@ const UI_I18N = {
     'settings.groupStorage': 'ストレージと更新',
     'settings.languageTitle': '表示言語',
     'settings.languageDesc': 'Soul Studio・マーケット既定フィルタ・ステータスバーピル・チャットバッジの言語を切り替え',
+    'settings.themeTitle': 'パネルの配色',
+    'settings.themeDesc': 'Soul Studio パネルにのみ適用されます。ホストの背景が透明または半透明の場合は、不透明な背景を使います。',
+    'settings.themeHost': 'ホストに合わせる',
+    'settings.themeDark': 'ダーク',
+    'settings.themeLight': 'ライト',
     'settings.badgeStyleTitle': 'チャットバッジ形式',
     'settings.badgeStyleDesc': 'チャット画面に表示されるシステム注入通知のスタイルを選択',
     'settings.badgeInline': 'インラインバッジ',
@@ -2605,56 +2620,86 @@ function applyStaticI18n() {
 }
 
 // ---------------- Host Theme Synchronization ----------------
-function parseColorToRgb(colorStr) {
-  if (!colorStr) return null;
-  const s = colorStr.trim();
-  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
-  if (hexMatch) {
-    let hex = hexMatch[1];
-    if (hex.length === 3) {
-      hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-    }
-    return [
-      parseInt(hex.slice(0, 2), 16),
-      parseInt(hex.slice(2, 4), 16),
-      parseInt(hex.slice(4, 6), 16),
-    ];
+const PANEL_THEME_KEY = 'agy-soul.panelTheme';
+const PANEL_THEMES = ['host', 'dark', 'light'];
+let panelTheme = 'host';
+
+// Let the browser resolve CSS colors (including alpha hex, slash syntax and
+// wide-gamut colors) to the same sRGB bytes before measuring brightness.
+function readThemeColor(value) {
+  if (!value) return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = 'transparent'; // Invalid CSS leaves fillStyle unchanged.
+    ctx.fillStyle = value;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, alpha] = ctx.getImageData(0, 0, 1, 1).data;
+    if (!alpha) return null;
+    return {
+      light: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.45,
+      opaque: alpha === 255,
+    };
+  } catch {
+    // A restricted webview may disallow reading pixels.
+    return null;
   }
-  const rgbMatch = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)/i.exec(s);
-  if (rgbMatch) {
-    return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
-  }
-  return null;
 }
 
 function syncThemeFromHost() {
   const root = document.documentElement;
-  const computed = getComputedStyle(root).getPropertyValue('--background').trim();
-  const rgb = parseColorToRgb(computed);
-  if (rgb) {
-    const [r, g, b] = rgb.map((v) => v / 255);
-    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    root.dataset.theme = luminance > 0.45 ? 'light' : 'dark';
-    return;
+  let theme = panelTheme;
+  let palette = 'builtin';
+  if (panelTheme === 'host') {
+    const style = getComputedStyle(root);
+    const bg = readThemeColor(style.getPropertyValue('--background').trim());
+    if (bg?.opaque) {
+      palette = 'host';
+      theme = bg.light ? 'light' : 'dark';
+    } else {
+      // Wallpaper is outside the iframe. The host text gives a better hint
+      // about the intended theme than the RGB of a transparent background.
+      const fg = readThemeColor(style.getPropertyValue('--foreground').trim());
+      const light = fg ? !fg.light : (bg?.light ?? window.matchMedia?.('(prefers-color-scheme: light)').matches);
+      theme = light ? 'light' : 'dark';
+    }
   }
-  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-    root.dataset.theme = 'light';
-  } else {
-    root.dataset.theme = 'dark';
+  root.dataset.theme = theme;
+  root.dataset.palette = palette;
+  for (const mode of PANEL_THEMES) {
+    const button = $('btn-theme-' + mode);
+    button.classList.toggle('is-active', mode === panelTheme);
+    button.setAttribute('aria-pressed', String(mode === panelTheme));
   }
 }
 
 function installThemeObserver() {
+  try {
+    const saved = window.localStorage.getItem(PANEL_THEME_KEY);
+    if (PANEL_THEMES.includes(saved)) panelTheme = saved;
+  } catch {
+    // Some embedded panes block storage. Keep the preference in memory.
+  }
+  for (const mode of PANEL_THEMES) {
+    $('btn-theme-' + mode).addEventListener('click', () => {
+      panelTheme = mode;
+      syncThemeFromHost();
+      try {
+        window.localStorage.setItem(PANEL_THEME_KEY, mode);
+      } catch {
+        // The selection still applies until the pane is closed.
+      }
+    });
+  }
   syncThemeFromHost();
-  const observer = new MutationObserver(() => syncThemeFromHost());
+  const observer = new MutationObserver(syncThemeFromHost);
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['style'],
   });
-  if (window.matchMedia) {
-    const mq = window.matchMedia('(prefers-color-scheme: light)');
-    mq.addEventListener?.('change', syncThemeFromHost);
-  }
+  window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', syncThemeFromHost);
 }
 
 // ---------------- Avatar Ambient Aura (Creative 1) ----------------

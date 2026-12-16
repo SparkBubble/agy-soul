@@ -2,6 +2,8 @@
 // Zero npm dependencies. Emits a self-contained classic-JS IIFE safe for `new vm.Script(...)`
 // and Antigravity Hub main-frame injection via ephemeral CDP micro-loader.
 
+import { t } from '../../core/i18n.mjs';
+
 function safeJsonLiteral(value) {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
@@ -62,7 +64,7 @@ export const PILL_I18N = Object.freeze({
     btnNewCard: '➕ New Card',
     tipNewCard: 'Create a new character card in the side panel',
     btnSidePanel: '⚙ Side Panel',
-    tipSidePanel: 'Open Soul Studio side panel (workspace/global defaults & memory)',
+    tipSidePanel: t('action.openStudio', {}, 'en'),
     tipLangToggle: 'Switch interface language (EN / ZH / JA)',
     deliveryVanilla: 'Vanilla',
     deliveryPending: 'Pending',
@@ -147,7 +149,7 @@ export const PILL_I18N = Object.freeze({
     btnNewCard: '➕ 新建卡片',
     tipNewCard: '在右侧半屏面板中新建空白角色卡',
     btnSidePanel: '⚙ 半屏面板',
-    tipSidePanel: '打开右侧半屏 Soul Studio（管理项目默认、全局默认与完整记忆）',
+    tipSidePanel: t('action.openStudio', {}, 'zh-CN'),
     tipLangToggle: '切换界面语言 (EN / 中 / 日)',
     deliveryVanilla: '原版',
     deliveryPending: '待注入',
@@ -232,7 +234,7 @@ export const PILL_I18N = Object.freeze({
     btnNewCard: '➕ 新規作成',
     tipNewCard: 'サイドパネルで新しいキャラクターカードを作成',
     btnSidePanel: '⚙ サイドパネル',
-    tipSidePanel: '右側の Soul Studio パネルを開く（プロジェクト既定・思い出管理）',
+    tipSidePanel: t('action.openStudio', {}, 'ja'),
     tipLangToggle: '表示言語を切り替え (EN / 中 / 日)',
     deliveryVanilla: '標準',
     deliveryPending: '注入待ち',

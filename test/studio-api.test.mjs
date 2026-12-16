@@ -133,6 +133,7 @@ function createStudioFrontend(studio, {
   token = 'reload-tok',
   conversationId = 'conv-reload',
   getWorkspaceUris = () => Promise.resolve([]),
+  beforeBoot,
   onBeforeFetch,
   onAfterFetch,
 } = {}) {
@@ -312,6 +313,7 @@ function createStudioFrontend(studio, {
     console,
   });
 
+  beforeBoot?.(ctx);
   studioScript.runInContext(ctx);
 
   function clickDelegated(containerId, selector, dataset = {}) {
@@ -458,6 +460,120 @@ describe('Soul Studio static assets, dev preload, and HTTP auth', () => {
       assert.equal(valid.status, 200, `${route} with valid token should return 200`);
       assert.equal(valid.json.ok, true);
     }
+  });
+});
+
+describe('Soul Studio panel theme', () => {
+  function openPane(t, { localStorage, prefersLight = false } = {}) {
+    const studio = createStudioServer({ dataDir: makeTempDir('agy-soul-'), token: 'reload-tok' });
+    const style = { '--background': 'transparent', '--foreground': '#fff' };
+    const pixels = {
+      transparent: [0, 0, 0, 0],
+      'rgba(0,0,0,0)': [0, 0, 0, 0],
+      'rgb(255 255 255 / 20%)': [255, 255, 255, 51],
+      '#fff': [255, 255, 255, 255],
+      '#111': [17, 17, 17, 255],
+    };
+    const settingsWrites = [];
+    let onStyleChange;
+    const pane = createStudioFrontend(studio, {
+      onBeforeFetch(route, body) {
+        if (route === '/api/settings/save') settingsWrites.push(body);
+      },
+      beforeBoot(ctx) {
+        ctx.window.localStorage = localStorage;
+        ctx.window.matchMedia = () => ({ matches: prefersLight });
+        ctx.getComputedStyle = () => ({ getPropertyValue: key => style[key] || '' });
+        ctx.MutationObserver = class {
+          constructor(callback) { this.callback = callback; }
+          observe(el, opts) {
+            if (el === ctx.document.documentElement && opts.attributeFilter.includes('style')) {
+              onStyleChange = this.callback;
+            }
+          }
+        };
+        const createElement = ctx.document.createElement;
+        ctx.document.createElement = tag => tag === 'canvas' ? {
+          getContext: () => ({
+            fillRect() {},
+            getImageData() { return { data: pixels[this.fillStyle] }; },
+          }),
+        } : createElement(tag);
+      },
+    });
+    t.after(() => {
+      pane.cleanup();
+      assert.deepEqual(settingsWrites, [], 'A panel theme must not change shared settings');
+    });
+    return {
+      host(bg, fg) {
+        style['--background'] = bg;
+        style['--foreground'] = fg;
+        onStyleChange();
+      },
+      choose: mode => pane.elements.get('btn-theme-' + mode).dispatchEvent({ type: 'click' }),
+      check(mode, theme, palette) {
+        assert.equal(pane.docEl.dataset.theme, theme);
+        assert.equal(pane.docEl.dataset.palette, palette);
+        for (const choice of ['host', 'dark', 'light']) {
+          const button = pane.elements.get('btn-theme-' + choice);
+          assert.equal(button.getAttribute('aria-pressed'), String(choice === mode));
+          assert.equal(button.classList.contains('is-active'), choice === mode);
+        }
+      },
+    };
+  }
+
+  it('only uses raw host colors inside the host palette', () => {
+    const css = fs.readFileSync(new URL('../sidecars/soul_studio/web/styles.css', import.meta.url), 'utf8');
+    const host = css.match(/:root\[data-palette="host"\]\s*\{[^}]+\}/)?.[0];
+    assert.ok(host);
+    for (const token of ['background', 'card', 'foreground', 'muted-foreground', 'primary', 'primary-foreground']) {
+      const reference = new RegExp('var\\(--' + token + '[,)]');
+      assert.match(host, reference);
+      assert.doesNotMatch(css.replace(host, ''), reference);
+    }
+  });
+
+  it('pairs transparent host backgrounds with a solid palette and resumes following opaque themes', t => {
+    const pane = openPane(t, { prefersLight: true });
+    pane.check('host', 'dark', 'builtin');
+    pane.host('transparent', '');
+    pane.check('host', 'light', 'builtin');
+    pane.host('rgba(0,0,0,0)', '#111');
+    pane.check('host', 'light', 'builtin');
+    pane.host('rgb(255 255 255 / 20%)', '#fff');
+    pane.check('host', 'dark', 'builtin');
+    pane.host('#fff', '#111');
+    pane.check('host', 'light', 'host');
+    pane.host('#111', '#fff');
+    pane.check('host', 'dark', 'host');
+  });
+
+  it('keeps manual choices local across host changes and reloads, and rejects unknown preferences', t => {
+    const saved = new Map([['agy-soul.panelTheme', 'unknown']]);
+    const localStorage = { getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value) };
+    const pane = openPane(t, { localStorage });
+    pane.check('host', 'dark', 'builtin');
+    pane.choose('light');
+    pane.host('#111', '#fff');
+    pane.check('light', 'light', 'builtin');
+    const reopened = openPane(t, { localStorage });
+    reopened.check('light', 'light', 'builtin');
+    reopened.choose('dark');
+    reopened.host('#fff', '#111');
+    reopened.check('dark', 'dark', 'builtin');
+    reopened.choose('host');
+    reopened.check('host', 'light', 'host');
+    assert.equal(saved.get('agy-soul.panelTheme'), 'host');
+  });
+
+  it('still lets the user choose a theme when iframe storage is blocked', t => {
+    const denied = () => { throw new Error('Storage unavailable'); };
+    const pane = openPane(t, { localStorage: { getItem: denied, setItem: denied } });
+    pane.choose('light');
+    pane.host('#111', '#fff');
+    pane.check('light', 'light', 'builtin');
   });
 });
 
