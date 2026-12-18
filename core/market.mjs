@@ -2596,7 +2596,7 @@ const SECURITY_SCAN_RULES = Object.freeze([
   {
     code: 'remote_code_execution',
     severity: 'high',
-    message: 'Card contains a shell pipe-to-execute or reverse-shell command pattern (e.g. curl ... | sh).',
+    message: 'Card contains a shell pipe-to-execute or reverse-shell command pattern (e.g. piping a downloaded script into a shell).',
     pattern:
       /(?:curl|wget)\b[^\n|]{1,200}\|\s*(?:ba|z|da|k)?sh\b|\/dev\/tcp\/|\bnc\s+-e\b|bash\s+-i\s+>&|\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+(?:\/|~|\$HOME)\b/i,
   },
