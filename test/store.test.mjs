@@ -133,7 +133,9 @@ describe('core/paths & core/atomic-fs', () => {
 
     assert.equal(normalizeWorkspacePath('/tmp/foo/bar/', { platform: 'linux' }), '/tmp/foo/bar');
     assert.equal(normalizeWorkspacePath('/', { platform: 'linux' }), '/');
-    assert.equal(normalizeWorkspacePath(path.join(os.tmpdir(), 'foo', 'bar') + path.sep), path.join(os.tmpdir(), 'foo', 'bar'));
+    const root = process.platform === 'win32' ? 'C:' + path.sep : path.sep;
+    const dir = path.join(root, 'foo', 'bar');
+    assert.equal(normalizeWorkspacePath(dir + path.sep), dir);
     assert.equal(normalizeWorkspacePath(''), '');
 
     assert.equal(safeConversationFilename('ca724f11-71b4-45a0-a847-c580136fd8a2'), 'ca724f11-71b4-45a0-a847-c580136fd8a2.json');
@@ -324,19 +326,25 @@ describe('core/store', () => {
     const tooBig = Buffer.alloc(2 * 1024 * 1024 + 16, 0x41).toString('base64');
     assert.throws(() => saveAvatar({ kind: 'character', id: 'luna', base64: tooBig }, opts));
 
-    // resolveAvatarPath blocks path traversal & symlink escape
+    // resolveAvatarPath blocks path traversal
     assert.equal(resolveAvatarPath('../bindings.json', opts), null);
     assert.equal(resolveAvatarPath('sub/character-luna.svg', opts), null);
+  });
+
+  it('blocks avatar symlink escape in resolveAvatarPath', (t) => {
+    ensureDataStore(opts);
     const outsideFile = path.join(tmpDir, 'outside.png');
     fs.writeFileSync(outsideFile, Buffer.from(VALID_PNG_BASE64, 'base64'));
+    const escapeLink = path.join(tmpDir, 'avatars', 'character-escape.png');
     try {
-      fs.symlinkSync(outsideFile, path.join(tmpDir, 'avatars', 'character-escape.png'));
-      assert.equal(resolveAvatarPath('character-escape.png', opts), null);
+      fs.symlinkSync(outsideFile, escapeLink);
     } catch (err) {
-      if (!(process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES'))) {
-        throw err;
+      if (process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES')) {
+        return t.skip(`Symlink creation not permitted on Windows (${err.code})`);
       }
+      throw err;
     }
+    assert.equal(resolveAvatarPath('character-escape.png', opts), null);
   });
 
   it('prunes dangling bindings, favorites, and unreferenced avatar on deleteCard', () => {
@@ -1059,19 +1067,6 @@ describe('core/host-compat', () => {
     assert.throws(() => restoreCardBackup('invalid', 'alpha', snap1.fileName, opts), /Invalid card kind/);
     assert.throws(() => restoreCardBackup('character', '../bad', snap1.fileName, opts), /Invalid card id/);
 
-    // Symlink escape inside backups/cards is blocked
-    const outsideMd = path.join(tmpDir, 'outside.md');
-    fs.writeFileSync(outsideMd, '---\nname: "Escape"\n---\nEscape body\n', 'utf8');
-    try {
-      fs.symlinkSync(outsideMd, path.join(getPaths(opts).cardBackupsDir, 'character-alpha.symlink.md'));
-      assert.throws(() => readCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
-      assert.throws(() => restoreCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
-    } catch (err) {
-      if (!(process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES'))) {
-        throw err;
-      }
-    }
-
     // Empty and oversized backup files are rejected
     const emptyName = 'character-alpha.empty.md';
     fs.writeFileSync(path.join(getPaths(opts).cardBackupsDir, emptyName), '', 'utf8');
@@ -1083,5 +1078,24 @@ describe('core/host-compat', () => {
       Buffer.alloc(MAX_CARD_BACKUP_BYTES + 16, 0x61),
     );
     assert.throws(() => readCardBackup('character', 'alpha', hugeName, opts), /exceeds maximum size/);
+  });
+
+  it('blocks backup symlink escape inside backups/cards', (t) => {
+    ensureDataStore(opts);
+    saveCard('character', { id: 'alpha', createNew: true, meta: { name: 'Alpha' }, body: 'Body' }, opts);
+    assert.ok(backupCard('character', 'alpha', opts));
+    const outsideMd = path.join(tmpDir, 'outside.md');
+    fs.writeFileSync(outsideMd, '---\nname: "Escape"\n---\nEscape body\n', 'utf8');
+    const escapeLink = path.join(getPaths(opts).cardBackupsDir, 'character-alpha.symlink.md');
+    try {
+      fs.symlinkSync(outsideMd, escapeLink);
+    } catch (err) {
+      if (process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES')) {
+        return t.skip(`Symlink creation not permitted on Windows (${err.code})`);
+      }
+      throw err;
+    }
+    assert.throws(() => readCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
+    assert.throws(() => restoreCardBackup('character', 'alpha', 'character-alpha.symlink.md', opts));
   });
 });

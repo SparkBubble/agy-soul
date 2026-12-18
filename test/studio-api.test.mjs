@@ -1343,21 +1343,8 @@ describe('Soul Studio API business endpoints', () => {
       assert.equal(res.status, 400, `${url} should be blocked with 400`);
     }
 
-    // Symlink escape inside avatarsDir must also be blocked with 400
-    const { avatarsDir, settingsFile } = getPaths({ dataDir });
-    fs.writeFileSync(settingsFile, '{"version":1}\n', 'utf8');
-    const evilLink = path.join(avatarsDir, 'evil-escape.png');
-    try {
-      fs.symlinkSync(settingsFile, evilLink);
-      const symlinkRes = await studio.inject({ method: 'GET', url: '/api/avatar?file=evil-escape.png' });
-      assert.equal(symlinkRes.status, 400);
-    } catch (err) {
-      if (!(process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES'))) {
-        throw err;
-      }
-    }
-
     // Valid safe name that doesn't exist -> 404
+    const { avatarsDir } = getPaths({ dataDir });
     const missingAvatar = await studio.inject({ method: 'GET', url: '/api/avatar?file=character-ghost.png' });
     assert.equal(missingAvatar.status, 404);
 
@@ -1365,6 +1352,29 @@ describe('Soul Studio API business endpoints', () => {
     fs.mkdirSync(path.join(avatarsDir, 'character-isdir.png'));
     const dirAvatar = await studio.inject({ method: 'GET', url: '/api/avatar?file=character-isdir.png' });
     assert.equal(dirAvatar.status, 404);
+  });
+
+  it('blocks avatar symlink escape with 400 on GET /api/avatar', async (t) => {
+    const dataDir = makeTempDir();
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({ dataDir, token: 't5-sym' });
+    const headers = { 'X-Sidecar-Token': 't5-sym' };
+    await studio.inject({ method: 'POST', url: '/api/bootstrap', headers, body: {} });
+
+    const { avatarsDir, settingsFile } = getPaths({ dataDir });
+    fs.mkdirSync(avatarsDir, { recursive: true });
+    fs.writeFileSync(settingsFile, '{"version":1}\n', 'utf8');
+    const evilLink = path.join(avatarsDir, 'evil-escape.png');
+    try {
+      fs.symlinkSync(settingsFile, evilLink);
+    } catch (err) {
+      if (process.platform === 'win32' && (err?.code === 'EPERM' || err?.code === 'EACCES')) {
+        return t.skip(`Symlink creation not permitted on Windows (${err.code})`);
+      }
+      throw err;
+    }
+    const symlinkRes = await studio.inject({ method: 'GET', url: '/api/avatar?file=evil-escape.png' });
+    assert.equal(symlinkRes.status, 400);
   });
 
   it('saves and persists settings via POST /api/settings/save', async () => {
