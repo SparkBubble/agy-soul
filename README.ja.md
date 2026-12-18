@@ -2,7 +2,7 @@
 
 # Soul Studio ペルソナプラグイン · agy-soul
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v1.0.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
@@ -21,7 +21,7 @@
 
 Linux、macOS、Windows に対応しています。**Node.js 22.5 以降** が必要です。推奨は Node 24 以降です。npm パッケージのインストールやビルドは不要です。
 
-[GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) から `agy-soul-v1.0.0.tar.gz` と対応する `.sha256` ファイルをダウンロードします。検証してから展開し、`plugin.json` のあるフォルダで次のコマンドを実行します。
+[GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) から `agy-soul-v1.0.1.tar.gz` と対応する `.sha256` ファイルをダウンロードします。検証してから展開し、`plugin.json` のあるフォルダで次のコマンドを実行します。
 
 ```bash
 node scripts/install.mjs --copy
@@ -37,9 +37,9 @@ node scripts/install.mjs --status
 
 | OS | コマンド |
 | --- | --- |
-| Linux | `sha256sum -c agy-soul-v1.0.0.tar.gz.sha256` |
-| macOS | `shasum -a 256 -c agy-soul-v1.0.0.tar.gz.sha256` |
-| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.0.tar.gz -Algorithm SHA256` |
+| Linux | `sha256sum -c agy-soul-v1.0.1.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.0.1.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.1.tar.gz -Algorithm SHA256` |
 
 [AGY Market](https://github.com/azwosile/agy-market) をお使いの方は **agy-soul** を検索してインストールできます。更新や削除も同じマーケットで行います。
 

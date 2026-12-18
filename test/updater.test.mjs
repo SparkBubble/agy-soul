@@ -1495,7 +1495,7 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   assert.equal(raw.schemaVersion, 1);
   assert.ok(Array.isArray(raw.releases) && raw.releases.length >= 6);
 
-  const expectedVersions = ['1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
+  const expectedVersions = ['1.0.1', '1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
   const byVersion = new Map(raw.releases.map((r) => [r.version, r]));
   for (const ver of expectedVersions) {
     const entry = byVersion.get(ver);
@@ -1514,6 +1514,13 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
     }
   }
 
+  const v101 = byVersion.get('1.0.1');
+  assert.equal(v101.date, '2026-12-19');
+  assert.equal(v101.breaking, false);
+  assert.equal(v101.highlights.en.length, 3);
+  assert.equal(v101.highlights['zh-CN'].length, 3);
+  assert.equal(v101.highlights.ja.length, 3);
+
   const v1 = byVersion.get('1.0.0');
   assert.equal(v1.date, '2026-12-13');
   assert.equal(v1.breaking, false);
@@ -1524,7 +1531,7 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   const normalized = normalizeReleasesManifest(raw);
   assert.ok(normalized);
   assert.equal(normalized.schemaVersion, 1);
-  assert.equal(normalized.releases[0].version, '1.0.0');
+  assert.equal(normalized.releases[0].version, '1.0.1');
 });
 
 test('extractFallbackHighlightsFromBody strips markdown noise and caps cleanly', () => {
@@ -1822,7 +1829,7 @@ test('checkForUpdates fetches releases.json via jsDelivr, caches in updates/rele
     const cachedDisk = JSON.parse(fs.readFileSync(releasesCachePath, 'utf8'));
     assert.equal(cachedDisk.schemaVersion, 1);
     assert.equal(cachedDisk.channel, 'jsdelivr');
-    assert.equal(cachedDisk.releases[0].version, '1.0.0');
+    assert.equal(cachedDisk.releases[0].version, realManifest.releases[0].version);
 
     // Instant language switching via getUpdateSummary & getStatus requires ZERO additional fetches
     const zhSummary = updater.getUpdateSummary('zh-CN');

@@ -4,6 +4,19 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-19
+
+### Added
+
+- Added **Panel Theme** preferences (**Follow host**, **Dark** or **Light**) under **Settings**. **Follow host** now falls back to a solid background when the host theme is transparent or translucent.
+
+### Fixed
+
+- Kept official Soul Market cards ahead of community cards across every sort mode.
+- Localized reunion gap labels into Japanese and resolved POSIX workspace paths consistently across platforms.
+- Reworded a Market safety-scan warning message so it no longer triggers false-positive `curl_pipe_shell` flags from external plugin catalog scanners.
+- Improved Windows portability in path and symlink tests (thanks to [#5](https://github.com/SparkBubble/agy-soul/pull/5)): trailing-separator checks no longer depend on `TMPDIR`, and symlink escape checks report a skipped subtest on Windows `EPERM`/`EACCES` instead of passing silently.
+
 ## [1.0.0] - 2026-12-13
 
 New installs start with an empty library. Upgrades keep existing cards and memories, including any example cards. The file format stays at schema v1.

@@ -2,7 +2,7 @@
 
 # Soul Studio · agy-soul
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v1.0.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
@@ -21,7 +21,7 @@ A character card tells the AI how to respond. A user card holds your preferences
 
 Requires **Node.js 22.5 or later** on Linux, macOS or Windows. We recommend Node 24 or newer. No npm dependencies or build step.
 
-Download `agy-soul-v1.0.0.tar.gz` and its `.sha256` file from [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases). Verify the archive, extract it and run these commands in the folder containing `plugin.json`.
+Download `agy-soul-v1.0.1.tar.gz` and its `.sha256` file from [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases). Verify the archive, extract it and run these commands in the folder containing `plugin.json`.
 
 ```bash
 node scripts/install.mjs --copy
@@ -37,9 +37,9 @@ Run the check in the download folder. On Windows, compare the output with the ha
 
 | System | Command |
 | --- | --- |
-| Linux | `sha256sum -c agy-soul-v1.0.0.tar.gz.sha256` |
-| macOS | `shasum -a 256 -c agy-soul-v1.0.0.tar.gz.sha256` |
-| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.0.tar.gz -Algorithm SHA256` |
+| Linux | `sha256sum -c agy-soul-v1.0.1.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.0.1.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.1.tar.gz -Algorithm SHA256` |
 
 If you use [AGY Market](https://github.com/azwosile/agy-market), search for **agy-soul** there. Use the same marketplace for updates and removal.
 

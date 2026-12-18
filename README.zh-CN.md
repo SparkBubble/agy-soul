@@ -2,7 +2,7 @@
 
 # Soul Studio 灵魂人格 · agy-soul
 
-[![Release](https://img.shields.io/badge/release-v1.0.0-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v1.0.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
@@ -21,7 +21,7 @@
 
 支持 Linux、macOS 和 Windows。需要 **Node.js 22.5 或更高版本**，推荐 Node 24 及以上。无需安装 npm 依赖或构建前端。
 
-从 [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) 下载 `agy-soul-v1.0.0.tar.gz` 和对应的 `.sha256` 文件。校验并解压后，在 `plugin.json` 所在目录运行以下命令。
+从 [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) 下载 `agy-soul-v1.0.1.tar.gz` 和对应的 `.sha256` 文件。校验并解压后，在 `plugin.json` 所在目录运行以下命令。
 
 ```bash
 node scripts/install.mjs --copy
@@ -37,9 +37,9 @@ node scripts/install.mjs --status
 
 | 平台 | 校验命令 |
 | --- | --- |
-| Linux | `sha256sum -c agy-soul-v1.0.0.tar.gz.sha256` |
-| macOS | `shasum -a 256 -c agy-soul-v1.0.0.tar.gz.sha256` |
-| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.0.tar.gz -Algorithm SHA256` |
+| Linux | `sha256sum -c agy-soul-v1.0.1.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.0.1.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.1.tar.gz -Algorithm SHA256` |
 
 使用 [AGY Market](https://github.com/azwosile/agy-market) 的用户可以搜索 **agy-soul** 安装。更新和卸载请用同一市场。
 

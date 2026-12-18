@@ -2,6 +2,28 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.0.1",
+      "date": "2026-12-19",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Added Panel Theme choices (Follow host, Dark, Light) and protected transparent host themes with a solid panel background.",
+          "Kept official Soul Market cards first across every sort mode.",
+          "Added Japanese reunion gap labels, fixed cross-platform path normalization and cleared a Market scanner false positive."
+        ],
+        "zh-CN": [
+          "新增「面板配色」设置（跟随宿主、深色、浅色），在透明或半透明宿主主题下自动回退为不透明底色。",
+          "在所有排序方式下，Soul Market 官方角色卡均保持置顶。",
+          "补齐日语重逢间隔文案，修复跨平台路径归一化，并消除集市安全提示触发的扫描误报。"
+        ],
+        "ja": [
+          "設定にパネルテーマ（ホストに合わせる・ダーク・ライト）を追加し、透過テーマ時は不透明の背景で表示します。",
+          "Soul Market のすべての並び替えで公式カードを先頭に表示します。",
+          "再会間隔の日本語表記に対応し、クロスプラットフォームのパス正規化とスキャナー誤検知を修正しました。"
+        ]
+      }
+    },
+    {
       "version": "1.0.0",
       "date": "2026-12-13",
       "breaking": false,
