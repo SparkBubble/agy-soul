@@ -1495,7 +1495,7 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   assert.equal(raw.schemaVersion, 1);
   assert.ok(Array.isArray(raw.releases) && raw.releases.length >= 6);
 
-  const expectedVersions = ['1.0.1', '1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
+  const expectedVersions = ['1.0.2', '1.0.1', '1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
   const byVersion = new Map(raw.releases.map((r) => [r.version, r]));
   for (const ver of expectedVersions) {
     const entry = byVersion.get(ver);
@@ -1514,6 +1514,13 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
     }
   }
 
+  const v102 = byVersion.get('1.0.2');
+  assert.equal(v102.date, '2026-12-20');
+  assert.equal(v102.breaking, false);
+  assert.equal(v102.highlights.en.length, 3);
+  assert.equal(v102.highlights['zh-CN'].length, 3);
+  assert.equal(v102.highlights.ja.length, 3);
+
   const v101 = byVersion.get('1.0.1');
   assert.equal(v101.date, '2026-12-19');
   assert.equal(v101.breaking, false);
@@ -1531,7 +1538,7 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   const normalized = normalizeReleasesManifest(raw);
   assert.ok(normalized);
   assert.equal(normalized.schemaVersion, 1);
-  assert.equal(normalized.releases[0].version, '1.0.1');
+  assert.equal(normalized.releases[0].version, '1.0.2');
 });
 
 test('extractFallbackHighlightsFromBody strips markdown noise and caps cleanly', () => {

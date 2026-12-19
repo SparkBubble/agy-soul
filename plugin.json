@@ -1,7 +1,7 @@
 {
   "name": "agy-soul",
   "displayName": "Soul Studio · 灵魂人格",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "在 Antigravity 中管理角色卡、用户偏好和日记。可以从人格集市领养角色，也可以用 Markdown 自己写卡。",
   "author": "SparkBubble",
   "homepage": "https://github.com/SparkBubble/agy-soul",

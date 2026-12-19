@@ -4,6 +4,20 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-20
+
+### Added
+
+- Upgraded inline chat badges (`metadata.user_markdown`) into a compact pill/card layout featuring 20px circular card avatars (with dual overlapping pair avatars and circular initial fallbacks), a mode chip, a clickable `Soul Studio` link, and an optional second-line card tagline description.
+- Synced Soul Studio’s **Prompt Preview** modal to visually render the upgraded inline badge using live card avatars and taglines.
+
+### Fixed
+
+- Expanded the host metadata compatibility shield in `core/host-compat.mjs` from `2.37.0` to the full affected Antigravity App range (`2.37.0`–`2.40.1`, plus `macOS 2.36.0`) and marked verified fixed hosts (`2.41.1+`, corresponding to Antigravity CLI `1.5.29+`) safe for inline badges.
+- Hid the inline badge compatibility advisory in **Settings** on verified safe hosts (`2.41.1+` and non-macOS `2.36.x`) while keeping warnings on affected and unknown versions.
+- Scheduled automatic background update checks in the managed Soul Studio sidecar (a delayed check after startup and periodic TTL-gated checks respecting the 6-hour cache and dismissal state) so both the in-panel update banner and composer pill notify automatically without manual checks.
+- Updated trilingual compatibility notices and host incident documentation to reflect the verified `2.37.0`–`2.40.1` affected range and `2.41.1+` upstream fix.
+
 ## [1.0.1] - 2026-12-19
 
 ### Added

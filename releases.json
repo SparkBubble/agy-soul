@@ -2,6 +2,28 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.0.2",
+      "date": "2026-12-20",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Upgraded inline chat badges with circular card avatars, mode chips, optional tagline descriptions, and matching Soul Studio previews.",
+          "Expanded the host metadata shield to cover all affected Antigravity 2.37.0–2.40.1 builds, marked 2.41.1+ verified safe, and hid the badge notice on safe hosts.",
+          "Enabled automatic background update checks (startup and periodic TTL-gated polls) so the update banner and composer pill notify without manual clicks."
+        ],
+        "zh-CN": [
+          "升级行内轻徽章为圆形头像胶囊卡片，支持双卡叠放头像、模式标签、可选简介行，并在 Soul Studio 预览中同步展示。",
+          "将宿主 metadata 兼容护盾扩展至完整受影响区间（Antigravity 2.37.0–2.40.1 及 macOS 2.36.0），正式标记 2.41.1+ 安全并在安全版本隐藏兼容提醒。",
+          "接入后台自动更新检查（启动延迟与周期性按 6 小时缓存巡检），面板横幅与底部胶囊均可自动弹出新版本提醒。"
+        ],
+        "ja": [
+          "インラインチャットバッジを円形アバター付きのピル／カード形式に刷新し、モードラベルや任意のタグライン表示、Soul Studio 側のプレビュー同期に対応しました。",
+          "ホスト metadata 保護の対象を影響を受ける Antigravity 2.37.0–2.40.1 全体（および macOS 2.36.0）へ広げ、2.41.1+ を安全版として認定し安全な環境では互換性注意を非表示にしました。",
+          "バックグラウンド自動更新チェック（起動後の遅延確認と 6 時間キャッシュ準拠の定期巡回）を有効化し、手動確認なしでもバナーとピルで更新を通知します。"
+        ]
+      }
+    },
+    {
       "version": "1.0.1",
       "date": "2026-12-19",
       "breaking": false,
