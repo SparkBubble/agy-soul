@@ -3301,6 +3301,46 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     }
   });
 
+  it('hides #badge-compat-notice on verified safe hosts (2.41.1+/2.42.0) while keeping it on unknown hosts', async () => {
+    const headers = { 'X-Sidecar-Token': 'compat-ui-tok' };
+
+    // 1. Verified safe host (2.42.0) with inline_badge -> notice stays hidden
+    const safeDir = makeTempDir();
+    const safeStudio = createStudioServer({
+      dataDir: safeDir,
+      token: 'compat-ui-tok',
+      env: { ANTIGRAVITY_LS_VERSION: 'hub-2.42.0' },
+      platform: 'linux',
+    });
+    await safeStudio.inject({ method: 'POST', url: '/api/settings/save', headers, body: { patch: { chatBadgeStyle: 'inline_badge' } } });
+    const hSafe = createStudioFrontend(safeStudio, { token: 'compat-ui-tok', conversationId: '' });
+    try {
+      await waitFor(() => hSafe.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      assert.equal(hSafe.elements.get('badge-compat-notice').hidden, true);
+      assert.equal(hSafe.elements.get('badge-compat-notice').textContent, '');
+    } finally {
+      hSafe.cleanup();
+    }
+
+    // 2. Unknown host version with inline_badge -> advisory notice stays visible
+    const unknownDir = makeTempDir();
+    const unknownStudio = createStudioServer({
+      dataDir: unknownDir,
+      token: 'compat-ui-tok',
+      env: { ANTIGRAVITY_APP_DATA_DIR: path.join(unknownDir, 'empty-appdata') },
+      platform: 'linux',
+    });
+    await unknownStudio.inject({ method: 'POST', url: '/api/settings/save', headers, body: { patch: { chatBadgeStyle: 'inline_badge' } } });
+    const hUnknown = createStudioFrontend(unknownStudio, { token: 'compat-ui-tok', conversationId: '' });
+    try {
+      await waitFor(() => hUnknown.apiCalls.some((c) => c.route === '/api/bootstrap'));
+      assert.equal(hUnknown.elements.get('badge-compat-notice').hidden, false);
+      assert.match(hUnknown.elements.get('badge-compat-notice').textContent, /ScrubInternalFields/);
+    } finally {
+      hUnknown.cleanup();
+    }
+  });
+
   it('defaults to "en" with zero CJK/Kana leakage, verifies trilingual UI_I18N parity, and syncs #lang-popover with Settings', async () => {
     const html = fs.readFileSync(path.resolve('sidecars/soul_studio/web/index.html'), 'utf8');
     const js = fs.readFileSync(path.resolve('sidecars/soul_studio/web/app.mjs'), 'utf8');
@@ -6706,6 +6746,122 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
     });
     await appGit.close();
     assert.equal(watcherStartedOnGit, false, 'Must skip self-reload watcher inside a .git dev checkout');
+  });
+
+  it('startManagedSidecar runs delayed and periodic background update checks (force=false), notifies pill on change, and stops cleanly on close()', async () => {
+    class MockResponse {
+      constructor(body, init = {}) {
+        this.body = body;
+        this.status = init.status ?? 200;
+        this.headers = init.headers ?? {};
+      }
+    }
+    class MockSidecarApp {
+      constructor() {
+        this.config = {};
+      }
+      page() {}
+      api() {}
+      run() {
+        return Promise.resolve();
+      }
+      async close() {}
+    }
+
+    const checkCalls = [];
+    const pillEvents = [];
+    let cached = {
+      currentVersion: '1.0.1',
+      latestVersion: '1.0.1',
+      updateAvailable: false,
+      canAutoUpdate: true,
+      fromCache: true,
+      offline: false,
+    };
+    const mockUpdater = {
+      getCachedStatus: () => cached,
+      getUpdateSummary: () => null,
+      async checkForUpdates(args) {
+        checkCalls.push(args);
+        if (checkCalls.length === 1) {
+          cached = {
+            currentVersion: '1.0.1',
+            latestVersion: '1.0.2',
+            latestTag: 'v1.0.2',
+            updateAvailable: true,
+            canAutoUpdate: true,
+            fromCache: false,
+            offline: false,
+          };
+          return cached;
+        }
+        return { ...cached, fromCache: true };
+      },
+      isUpdateInProgress: () => false,
+    };
+
+    const app = await startManagedSidecar({
+      dataDir: makeTempDir(),
+      env: {
+        ANTIGRAVITY_SIDECAR_WEB_PORT: '19913',
+        ANTIGRAVITY_SIDECAR_UI_TOKEN: 'auto-upd-tok',
+      },
+      loadSdk: async () => ({ SidecarApp: MockSidecarApp, Response: MockResponse }),
+      updater: mockUpdater,
+      disableSelfReload: true,
+      autoUpdateCheckDelayMs: 15,
+      autoUpdateCheckIntervalMs: 35,
+      pillBridge: {
+        start: () => Promise.resolve(),
+        stop: () => Promise.resolve(),
+        getStatus: () => ({ enabled: true, state: 'connected' }),
+        notifyStateChanged(evt) {
+          pillEvents.push(evt);
+        },
+        peekIntent: () => null,
+        consumeIntent: () => null,
+      },
+    });
+
+    await waitFor(() => checkCalls.length >= 2, 1000);
+    await app.close();
+
+    const countAtClose = checkCalls.length;
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(checkCalls.length, countAtClose, 'Background update timers must stop cleanly on close()');
+    assert.ok(checkCalls.every((c) => c.force === false), 'Background update checks must never force-bypass TTL');
+    assert.equal(pillEvents.length, 1, 'Pill bridge should be notified once when update status changes (not on unchanged cache hits)');
+    assert.equal(pillEvents[0].route, '/api/update/check');
+    assert.equal(pillEvents[0].updateAvailable, true);
+    assert.equal(pillEvents[0].latestVersion, '1.0.2');
+
+    // disableAutoUpdateCheck suppresses scheduling
+    const disabledCalls = [];
+    const appDisabled = await startManagedSidecar({
+      dataDir: makeTempDir(),
+      env: {
+        ANTIGRAVITY_SIDECAR_WEB_PORT: '19914',
+        ANTIGRAVITY_SIDECAR_UI_TOKEN: 'auto-upd-off',
+      },
+      loadSdk: async () => ({ SidecarApp: MockSidecarApp, Response: MockResponse }),
+      updater: {
+        getCachedStatus: () => cached,
+        getUpdateSummary: () => null,
+        async checkForUpdates(args) {
+          disabledCalls.push(args);
+          return cached;
+        },
+        isUpdateInProgress: () => false,
+      },
+      disableSelfReload: true,
+      disableAutoUpdateCheck: true,
+      autoUpdateCheckDelayMs: 10,
+      autoUpdateCheckIntervalMs: 20,
+      pillBridge: null,
+    });
+    await new Promise((r) => setTimeout(r, 60));
+    await appDisabled.close();
+    assert.equal(disabledCalls.length, 0);
   });
 
   it('frontend reloads immediately on new serverBuildId when clean, and defers reload without losing draft when card editor or inline journal is dirty', async () => {

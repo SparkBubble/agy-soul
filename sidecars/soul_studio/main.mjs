@@ -467,6 +467,37 @@ export function createStudioController(opts = {}) {
     return null;
   }
 
+  async function runBackgroundUpdateCheck() {
+    if (!activeUpdater || typeof activeUpdater.checkForUpdates !== 'function') {
+      return null;
+    }
+    try {
+      const rawSettings = readSettings(storeOpts);
+      const settings = {
+        ...rawSettings,
+        language: normalizeLanguage(rawSettings?.language),
+      };
+      const prevStatus = getCurrentUpdateStatus(settings);
+      const rawStatus = await activeUpdater.checkForUpdates({ force: false, lang: settings.language });
+      const nextStatus = enrichUpdateStatus(rawStatus, settings);
+      const changed =
+        Boolean(nextStatus?.updateAvailable) !== Boolean(prevStatus?.updateAvailable) ||
+        (nextStatus?.latestVersion || '') !== (prevStatus?.latestVersion || '') ||
+        Boolean(nextStatus?.shouldNotify) !== Boolean(prevStatus?.shouldNotify) ||
+        nextStatus?.fromCache === false;
+      if (changed && nextStatus && !nextStatus.offline) {
+        bumpStateRevision();
+        notifyPillBridge('/api/update/check', {
+          updateAvailable: Boolean(nextStatus.updateAvailable),
+          latestVersion: nextStatus.latestVersion || null,
+        });
+      }
+      return nextStatus;
+    } catch {
+      return null;
+    }
+  }
+
   let stateRevision = 1;
   let lastDiskFingerprint = '';
 
@@ -2576,6 +2607,7 @@ export function createStudioController(opts = {}) {
     handleRequest,
     buildBootstrapSnapshot,
     getUpdateStatus: () => getCurrentUpdateStatus(),
+    runBackgroundUpdateCheck,
     serverBuildId,
     getStateRevision,
     getHostCompat,
@@ -2770,6 +2802,9 @@ export async function startManagedSidecar({
   selfReloadPollMs,
   selfReloadSettleMs,
   startSelfReloadWatcherImpl = startSelfReloadWatcher,
+  disableAutoUpdateCheck = false,
+  autoUpdateCheckDelayMs = 10_000,
+  autoUpdateCheckIntervalMs = 30 * 60 * 1000,
   serverBuildId,
   processRef = process,
 } = {}) {
@@ -2789,6 +2824,8 @@ export async function startManagedSidecar({
   const resolvedPluginRoot = path.resolve(String(pluginRoot || DEFAULT_PLUGIN_ROOT));
   let activePillBridge = null;
   let stopSelfReloadWatcher = null;
+  let autoUpdateStartupTimer = null;
+  let autoUpdateIntervalTimer = null;
   let detachSignals = null;
   let restartScheduled = false;
 
@@ -2803,10 +2840,22 @@ export async function startManagedSidecar({
     }
   };
 
+  const stopAutoUpdateTimers = () => {
+    if (autoUpdateStartupTimer) {
+      clearTimeout(autoUpdateStartupTimer);
+      autoUpdateStartupTimer = null;
+    }
+    if (autoUpdateIntervalTimer) {
+      clearInterval(autoUpdateIntervalTimer);
+      autoUpdateIntervalTimer = null;
+    }
+  };
+
   const triggerManagedSelfRestart = (result) => {
     if (restartScheduled) return;
     restartScheduled = true;
     stopReloadWatcher();
+    stopAutoUpdateTimers();
     detachSignals?.();
     detachSignals = null;
     if (typeof onSelfRestart === 'function') {
@@ -2935,6 +2984,7 @@ export async function startManagedSidecar({
 
   const stopManagedResources = () => {
     stopReloadWatcher();
+    stopAutoUpdateTimers();
     if (activePillBridge) {
       try {
         const stopRes = activePillBridge.stop?.();
@@ -2967,9 +3017,26 @@ export async function startManagedSidecar({
     }
   }
 
+  if (!disableAutoUpdateCheck && typeof controller.runBackgroundUpdateCheck === 'function') {
+    if (Number.isFinite(autoUpdateCheckDelayMs) && autoUpdateCheckDelayMs >= 0) {
+      autoUpdateStartupTimer = setTimeout(() => {
+        autoUpdateStartupTimer = null;
+        void controller.runBackgroundUpdateCheck();
+      }, autoUpdateCheckDelayMs);
+      autoUpdateStartupTimer.unref?.();
+    }
+    if (Number.isFinite(autoUpdateCheckIntervalMs) && autoUpdateCheckIntervalMs > 0) {
+      autoUpdateIntervalTimer = setInterval(() => {
+        void controller.runBackgroundUpdateCheck();
+      }, autoUpdateCheckIntervalMs);
+      autoUpdateIntervalTimer.unref?.();
+    }
+  }
+
   const origClose = typeof app.close === 'function' ? app.close.bind(app) : null;
   app.close = async () => {
     stopReloadWatcher();
+    stopAutoUpdateTimers();
     detachSignals?.();
     detachSignals = null;
     try {
@@ -2987,6 +3054,7 @@ export async function startManagedSidecar({
     await ready;
   } catch (err) {
     stopReloadWatcher();
+    stopAutoUpdateTimers();
     detachSignals?.();
     detachSignals = null;
     try {

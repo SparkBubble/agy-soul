@@ -6289,7 +6289,7 @@ function renderSettingsTab() {
       const verLabel = compat.version ? `Antigravity ${compat.version}` : uiT('compat.currentHost');
       noticeEl.textContent = uiT('compat.badgeDegraded', { version: verLabel });
       noticeEl.hidden = false;
-    } else if (settings.chatBadgeStyle === 'inline_badge') {
+    } else if (settings.chatBadgeStyle === 'inline_badge' && compat?.metadataSafe !== true) {
       noticeEl.textContent = uiT('compat.badgeInlineAdvisory');
       noticeEl.hidden = false;
     } else {
