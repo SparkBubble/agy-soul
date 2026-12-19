@@ -6728,15 +6728,63 @@ function renderVolumeMeter(breakdown, deliveryStatus, active) {
   }
 }
 
+function renderPreviewBadge(el, res) {
+  if (!el) return;
+  const view = res?.badgeView;
+  if (!view || typeof view !== 'object') {
+    el.textContent = res?.badgeMarkdown || '—';
+    return;
+  }
+
+  const avatars = Array.isArray(view.avatars) ? view.avatars.filter((a) => a && a.avatarUrl) : [];
+  let avatarHtml = '';
+  if (avatars.length > 0) {
+    const items = avatars.map((a, idx) => {
+      const cls = idx > 0 ? 'preview-badge-avatar preview-badge-avatar--overlap' : 'preview-badge-avatar';
+      return `<img class="${cls}" src="${escapeHtml(a.avatarUrl)}" width="20" height="20" alt="${escapeHtml(a.name || '')}" />`;
+    });
+    avatarHtml =
+      items.length > 1
+        ? `<span class="preview-badge-avatars">${items.join('')}</span>`
+        : items[0];
+  } else {
+    const glyph = view.showPair && view.initial ? view.initial : view.icon || '✨';
+    avatarHtml = `<span class="preview-badge-initial">${escapeHtml(glyph)}</span>`;
+  }
+
+  const rowParts = [avatarHtml];
+  if (view.showPair && view.pair) {
+    rowParts.push(`<span class="preview-badge-name">${escapeHtml(view.pair)}</span>`);
+  }
+  if (view.modeLabel) {
+    rowParts.push(`<span class="preview-badge-mode">${escapeHtml(view.modeLabel)}</span>`);
+  }
+  const isMidTurn =
+    view.type === 'anchor' || view.type === 'reunion' || view.type === 'flashback';
+  const statusLabel = `${isMidTurn && view.icon ? `${view.icon} ` : ''}${view.statusText || ''}`;
+  rowParts.push(`<span class="preview-badge-status">${escapeHtml(statusLabel)}</span>`);
+  if (view.studioLink) {
+    rowParts.push(`<span class="preview-badge-sep">·</span><span class="preview-badge-link">Soul Studio</span>`);
+  }
+
+  const desc = typeof view.description === 'string' ? view.description.trim() : '';
+  if (desc) {
+    const cardCls = avatars.length > 1 ? 'preview-badge-pill preview-badge-pill--card preview-badge-pill--dual' : 'preview-badge-pill preview-badge-pill--card';
+    el.innerHTML = `<span class="${cardCls}"><span class="preview-badge-row">${rowParts.join('')}</span><span class="preview-badge-desc">${escapeHtml(desc)}</span></span>`;
+    return;
+  }
+  el.innerHTML = `<span class="preview-badge-pill"><span class="preview-badge-row">${rowParts.join('')}</span></span>`;
+}
+
 function resetPromptPreview() {
   state.previewRequest += 1;
   state.lastPreviewPrompt = '';
   const copy = $('btn-copy-preview');
   if (copy) copy.disabled = true;
-  for (const id of ['preview-badge-text', 'preview-prompt-text']) {
-    const el = $(id);
-    if (el) el.textContent = '';
-  }
+  const badgeEl = $('preview-badge-text');
+  if (badgeEl) badgeEl.innerHTML = '';
+  const promptEl = $('preview-prompt-text');
+  if (promptEl) promptEl.textContent = '';
 }
 
 async function openPreviewModal() {
@@ -6767,7 +6815,7 @@ async function openPreviewModal() {
     renderVolumeMeter(res.tokenBreakdown || null, res.deliveryStatus || state.bootstrap?.deliveryStatus || null, Boolean(res.active));
     const badgeText = $('preview-badge-text');
     const promptText = $('preview-prompt-text');
-    if (badgeText) badgeText.textContent = res.badgeMarkdown || '—';
+    renderPreviewBadge(badgeText, res);
     if (promptText) promptText.textContent = res.promptText || uiT('preview.emptyPrompt');
   } catch (err) {
     if (request !== state.previewRequest) return;

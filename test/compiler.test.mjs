@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import {
   applyMacros,
+  buildBadgeViewModel,
   buildSoulStudioBadgeLink,
   classifyTokenBudget,
   compileAnchorPrompt,
@@ -311,20 +313,28 @@ describe('core/compiler & core/i18n', () => {
   });
 
   it('compiles user_markdown badges for all 5 types and resolves bilingual i18n keys (en default + zh-CN)', () => {
-    // English default badges
-    assert.ok(
-      compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'init' }).includes(
-        '露娜 × 旅人 (Companion) · Active',
-      ),
-    );
-    assert.ok(
-      compileBadgeMarkdown({
-        type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
-        reason: 'compact',
-        extra: { memoryIncluded: true },
-      }).includes('Re-injected after compact · with Soul Memory'),
-    );
+    const assertSingleLine = (badge) => {
+      assert.equal(badge.includes('\n'), false, 'badge markdown must stay single-line');
+      assert.equal(badge.includes('\r'), false, 'badge markdown must stay single-line');
+    };
+
+    // English default badges (A+B Fusion pill markup)
+    const enInit = compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'init' });
+    assertSingleLine(enInit);
+    assert.ok(enInit.includes('露娜 × 旅人'));
+    assert.ok(enInit.includes('>Companion<'));
+    assert.ok(enInit.includes('>Active<'));
+    assert.ok(enInit.includes('[Soul Studio](sidecar://agy-soul/soul_studio/)'));
+
+    const enCompact = compileBadgeMarkdown({
+      type: 'full',
+      resolved: SAMPLE_COMPANION_RESOLVED,
+      reason: 'compact',
+      extra: { memoryIncluded: true },
+    });
+    assertSingleLine(enCompact);
+    assert.ok(enCompact.includes('Re-injected after compact · with Soul Memory'));
+
     assert.ok(
       compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'reanchor' }).includes(
         'Re-anchored',
@@ -339,29 +349,32 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(compileBadgeMarkdown({ type: 'clear' }).includes('Switched to vanilla assistant'));
     assert.ok(
       compileBadgeMarkdown({ type: 'anchor', resolved: SAMPLE_COMPANION_RESOLVED, extra: { withReunion: true } }).includes(
-        'Anchor reinforced · Reunion',
+        '⚓ Anchor reinforced · Reunion',
       ),
     );
     assert.ok(
       compileBadgeMarkdown({ type: 'reunion', resolved: SAMPLE_COMPANION_RESOLVED, extra: { gapLabel: '5 hours' } }).includes(
-        'Reunion (5 hours)',
+        '🕰️ Reunion (5 hours)',
       ),
     );
     assert.ok(
       compileBadgeMarkdown({ type: 'flashback', resolved: SAMPLE_COMPANION_RESOLVED, extra: { count: 2 } }).includes(
-        'Memory flashback (2)',
+        '💭 Memory flashback (2)',
       ),
     );
 
     // Chinese ('zh-CN') badges
-    assert.ok(
-      compileBadgeMarkdown({
-        type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
-        reason: 'init',
-        lang: 'zh-CN',
-      }).includes('露娜 × 旅人（伴生）· 已激活'),
-    );
+    const zhInit = compileBadgeMarkdown({
+      type: 'full',
+      resolved: SAMPLE_COMPANION_RESOLVED,
+      reason: 'init',
+      lang: 'zh-CN',
+    });
+    assertSingleLine(zhInit);
+    assert.ok(zhInit.includes('露娜 × 旅人'));
+    assert.ok(zhInit.includes('>伴生<'));
+    assert.ok(zhInit.includes('>已激活<'));
+
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
@@ -395,7 +408,7 @@ describe('core/compiler & core/i18n', () => {
         resolved: SAMPLE_COMPANION_RESOLVED,
         extra: { withReunion: true },
         lang: 'zh-CN',
-      }).includes('已补注轻锚点 · 久别重逢'),
+      }).includes('⚓ 已补注轻锚点 · 久别重逢'),
     );
     assert.ok(
       compileBadgeMarkdown({
@@ -403,7 +416,7 @@ describe('core/compiler & core/i18n', () => {
         resolved: SAMPLE_COMPANION_RESOLVED,
         extra: { gapLabel: '约 5 小时' },
         lang: 'zh-CN',
-      }).includes('久别重逢（约 5 小时）'),
+      }).includes('🕰️ 久别重逢（约 5 小时）'),
     );
     assert.ok(
       compileBadgeMarkdown({
@@ -411,26 +424,30 @@ describe('core/compiler & core/i18n', () => {
         resolved: SAMPLE_COMPANION_RESOLVED,
         extra: { count: 2 },
         lang: 'zh-CN',
-      }).includes('闪回一段旧回忆（2 条）'),
+      }).includes('💭 闪回一段旧回忆（2 条）'),
     );
 
     // Japanese ('ja') badges
-    assert.ok(
-      compileBadgeMarkdown({
-        type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
-        reason: 'init',
-        lang: 'ja',
-      }).includes('露娜 × 旅人（相棒）· 有効化'),
-    );
-    assert.ok(
-      compileBadgeMarkdown({
-        type: 'full',
-        resolved: { ...SAMPLE_COMPANION_RESOLVED, mode: 'immersive' },
-        reason: 'switch',
-        lang: 'ja-JP',
-      }).includes('露娜 × 旅人（没入）· 切り替え完了'),
-    );
+    const jaInit = compileBadgeMarkdown({
+      type: 'full',
+      resolved: SAMPLE_COMPANION_RESOLVED,
+      reason: 'init',
+      lang: 'ja',
+    });
+    assertSingleLine(jaInit);
+    assert.ok(jaInit.includes('露娜 × 旅人'));
+    assert.ok(jaInit.includes('>相棒<'));
+    assert.ok(jaInit.includes('>有効化<'));
+
+    const jaSwitch = compileBadgeMarkdown({
+      type: 'full',
+      resolved: { ...SAMPLE_COMPANION_RESOLVED, mode: 'immersive' },
+      reason: 'switch',
+      lang: 'ja-JP',
+    });
+    assert.ok(jaSwitch.includes('>没入<'));
+    assert.ok(jaSwitch.includes('>切り替え完了<'));
+
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
@@ -472,7 +489,7 @@ describe('core/compiler & core/i18n', () => {
         resolved: SAMPLE_COMPANION_RESOLVED,
         extra: { withReunion: true },
         lang: 'ja',
-      }).includes('アンカー補強済み · 久しぶりの再会'),
+      }).includes('⚓ アンカー補強済み · 久しぶりの再会'),
     );
     assert.ok(
       compileBadgeMarkdown({
@@ -480,7 +497,7 @@ describe('core/compiler & core/i18n', () => {
         resolved: SAMPLE_COMPANION_RESOLVED,
         extra: { gapLabel: '約 5 時間' },
         lang: 'ja',
-      }).includes('久しぶりの再会（約 5 時間）'),
+      }).includes('🕰️ 久しぶりの再会（約 5 時間）'),
     );
     assert.ok(
       compileBadgeMarkdown({
@@ -488,7 +505,7 @@ describe('core/compiler & core/i18n', () => {
         resolved: SAMPLE_COMPANION_RESOLVED,
         extra: { count: 2 },
         lang: 'ja',
-      }).includes('記憶フラッシュバック（2 件）'),
+      }).includes('💭 記憶フラッシュバック（2 件）'),
     );
 
     // normalizeLanguage, dictionary parity, and default 'en' behavior
@@ -653,6 +670,125 @@ describe('core/compiler & core/i18n', () => {
       assert.equal(resolveInstalledPluginName({ pluginRoot: path.join(tmpRoot, 'missing') }), 'agy-soul');
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('renders A+B fusion avatars, dual overlap, tagline row with truncation, initial fallback, and HTML/MD escaping', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-badge-'));
+    const avatarsDir = path.join(tmpDir, 'avatars');
+    fs.mkdirSync(avatarsDir, { recursive: true });
+    const charAvatarPath = path.join(avatarsDir, 'character-star.png');
+    const userAvatarPath = path.join(avatarsDir, 'user-pilot.webp');
+    fs.writeFileSync(charAvatarPath, Buffer.from([137, 80, 78, 71]));
+    fs.writeFileSync(userAvatarPath, Buffer.from([82, 73, 70, 70]));
+    const opts = { dataDir: tmpDir };
+
+    try {
+      // 1. Single character avatar + tagline -> 2-line pill-card (border-radius:14px, padding-left:26px)
+      const single = compileBadgeMarkdown({
+        type: 'full',
+        resolved: {
+          active: true,
+          mode: 'companion',
+          character: {
+            id: 'star',
+            name: 'Star',
+            avatar: 'character-star.png',
+            tagline: 'Cheerful coding partner',
+          },
+          user: null,
+        },
+        lang: 'en',
+        opts,
+      });
+      assert.ok(single.includes(pathToFileURL(charAvatarPath).href));
+      assert.ok(single.includes('border-radius:14px'));
+      assert.ok(single.includes('padding-left:26px'));
+      assert.ok(single.includes('Cheerful coding partner'));
+      assert.equal(single.includes('margin-left:-6px'), false);
+
+      // 2. Dual character + user avatars -> overlapping avatars + padding-left:40px
+      const dual = compileBadgeMarkdown({
+        type: 'full',
+        resolved: {
+          active: true,
+          mode: 'immersive',
+          character: {
+            id: 'star',
+            name: 'Star',
+            avatar: 'character-star.png',
+            tagline: 'Dual partner line',
+          },
+          user: {
+            id: 'pilot',
+            name: 'Pilot',
+            avatar: 'user-pilot.webp',
+          },
+        },
+        lang: 'en',
+        opts,
+      });
+      assert.ok(dual.includes(pathToFileURL(charAvatarPath).href));
+      assert.ok(dual.includes(pathToFileURL(userAvatarPath).href));
+      assert.ok(dual.includes('margin-left:-6px'));
+      assert.ok(dual.includes('padding-left:40px'));
+
+      // 3. Missing avatar file on disk -> circular initial fallback (uppercase ASCII)
+      const fallback = compileBadgeMarkdown({
+        type: 'full',
+        resolved: {
+          active: true,
+          mode: 'companion',
+          character: { id: 'missing', name: 'nova', avatar: 'character-missing.png', tagline: '' },
+          user: null,
+        },
+        lang: 'en',
+        opts,
+      });
+      assert.equal(fallback.includes('<img'), false);
+      assert.ok(fallback.includes('border-radius:9999px'));
+      assert.ok(fallback.includes('>N<'));
+
+      // 4. User-only tagline fallback & truncation past 96 code points
+      const longTagline = `A${'🌟'.repeat(110)}`;
+      const vmUserOnly = buildBadgeViewModel({
+        type: 'full',
+        resolved: {
+          active: true,
+          mode: 'companion',
+          character: null,
+          user: { id: 'pilot', name: 'Pilot', tagline: longTagline },
+        },
+        lang: 'en',
+        opts,
+      });
+      assert.equal([...vmUserOnly.description].length, 97); // 96 code points + '…'
+      assert.ok(vmUserOnly.description.endsWith('…'));
+
+      // 5. HTML & Markdown escaping in card name and tagline
+      const escaped = compileBadgeMarkdown({
+        type: 'full',
+        resolved: {
+          active: true,
+          mode: 'companion',
+          character: {
+            id: 'safe',
+            name: '<script>alert("x")</script> & *Hero*',
+            tagline: 'Line1\nLine2 _italic_ [link](https://example.com) `code` ~strike~',
+          },
+          user: null,
+        },
+        lang: 'en',
+        opts,
+      });
+      assert.equal(escaped.includes('\n'), false);
+      assert.equal(escaped.includes('<script>'), false);
+      assert.ok(escaped.includes('&lt;script&gt;'));
+      assert.ok(escaped.includes('&amp;'));
+      assert.ok(escaped.includes('\\*Hero\\*'));
+      assert.ok(escaped.includes('Line1 Line2 \\_italic\\_ \\[link\\](https://example.com) \\`code\\` \\~strike\\~'));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });

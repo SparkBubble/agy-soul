@@ -715,6 +715,7 @@ export function runPreInvocation(payload, options = {}) {
         reason,
         extra: { memoryIncluded },
         lang,
+        opts: storeOpts,
       });
       const emitAllowMetadata = forceSafeBadge ? false : effectiveAllowMetadata;
       const usedMetadata = willUseMetadata(badge, emitAllowMetadata);
@@ -760,6 +761,7 @@ export function runPreInvocation(payload, options = {}) {
         resolved,
         reason: clearReason,
         lang,
+        opts: storeOpts,
       });
       const usedMetadata = willUseMetadata(badge, effectiveAllowMetadata);
       writeAndPrune({
@@ -965,6 +967,7 @@ export function runPreInvocation(payload, options = {}) {
         resolved,
         extra: { withReunion: Boolean(reunionWhisper) },
         lang,
+        opts: storeOpts,
       });
       finalTurnsSinceAnchor = 0;
     } else if (reunionWhisper) {
@@ -974,6 +977,7 @@ export function runPreInvocation(payload, options = {}) {
         resolved,
         extra: { gapLabel: reunionInfo.gapLabel },
         lang,
+        opts: storeOpts,
       });
     } else if (flashbackText) {
       prompt = flashbackText;
@@ -982,6 +986,7 @@ export function runPreInvocation(payload, options = {}) {
         resolved,
         extra: { count: flashbackCount },
         lang,
+        opts: storeOpts,
       });
     }
 

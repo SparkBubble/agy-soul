@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  buildBadgeViewModel,
   classifyTokenBudget,
   compileBadgeMarkdown,
   compileFullPrompt,
@@ -837,20 +838,23 @@ export function createStudioController(opts = {}) {
     const estimatedTokens = compiled.estimatedTokens;
     const tokenLevel = compiled.tokenLevel;
     const tokenBreakdown = compiled.tokenBreakdown;
-    const badgeMarkdown = resolved.active
-      ? compileBadgeMarkdown({
+    const badgeParams = resolved.active
+      ? {
           type: 'full',
           resolved,
           reason: 'init',
           extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
           lang: settings.language,
-        })
-      : compileBadgeMarkdown({
+          opts: storeOpts,
+        }
+      : {
           type: 'clear',
           resolved,
           reason: resolved.paused ? 'paused' : 'default',
           lang: settings.language,
-        });
+          opts: storeOpts,
+        };
+    const badgeMarkdown = compileBadgeMarkdown(badgeParams);
 
     const memoryBundle = getMemoryBundle(
       { characterId: resolved.characterId, userId: resolved.userId },
@@ -1064,20 +1068,32 @@ export function createStudioController(opts = {}) {
       transcriptPath: convId ? resolveTranscriptPath(convId, {}, env) : '',
       lang: settings.language,
     });
-    const badgeMarkdown = resolved.active
-      ? compileBadgeMarkdown({
+    const badgeParams = resolved.active
+      ? {
           type: 'full',
           resolved,
           reason: 'init',
           extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
           lang: settings.language,
-        })
-      : compileBadgeMarkdown({
+          opts: storeOpts,
+        }
+      : {
           type: 'clear',
           resolved,
           reason: resolved.paused ? 'paused' : 'default',
           lang: settings.language,
-        });
+          opts: storeOpts,
+        };
+    const badgeMarkdown = compileBadgeMarkdown(badgeParams);
+    const rawBadgeView = buildBadgeViewModel(badgeParams);
+    const badgeView = {
+      ...rawBadgeView,
+      avatars: rawBadgeView.avatars.map((item) => ({
+        kind: item.kind,
+        name: item.name,
+        avatarUrl: item.avatar ? `/api/avatar?file=${encodeURIComponent(item.avatar)}` : '',
+      })),
+    };
     const marketReceipts = getMarketReceiptsMap();
 
     return {
@@ -1091,6 +1107,7 @@ export function createStudioController(opts = {}) {
       tokenBreakdown,
       deliveryStatus,
       badgeMarkdown,
+      badgeView,
       memorySnapshot: {
         enabled: memorySnapshot.enabled,
         charCount: memorySnapshot.charCount,

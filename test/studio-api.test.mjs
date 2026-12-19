@@ -1173,6 +1173,11 @@ describe('Soul Studio API business endpoints', () => {
     assert.match(preview.json.promptText, /Artifact Purity Shield/);
     assert.match(preview.json.promptText, /星野·改和示例用户在冷杉山天文台共事三年/);
     assert.match(preview.json.badgeMarkdown, /星野·改 × 示例用户/);
+    assert.ok(preview.json.badgeView);
+    assert.equal(preview.json.badgeView.pair, '星野·改 × 示例用户');
+    assert.equal(preview.json.badgeView.modeLabel, 'Companion');
+    assert.equal(preview.json.badgeView.description, '观测星空的工程师');
+    assert.ok(Array.isArray(preview.json.badgeView.avatars));
     assert.ok(preview.json.charCount > 0);
     assert.ok(preview.json.estimatedTokens > 0);
     assert.ok(['green', 'yellow', 'orange'].includes(preview.json.tokenLevel));
@@ -1184,6 +1189,23 @@ describe('Soul Studio API business endpoints', () => {
       headers,
       body: { kind: 'character', id: charId, mimeType: 'image/png', base64: TINY_PNG_BASE64 },
     });
+    const previewWithAvatar = await studio.inject({
+      method: 'POST',
+      url: '/api/preview',
+      headers,
+      body: {
+        characterId: charId,
+        userId: 'example-user',
+        mode: 'companion',
+      },
+    });
+    assert.equal(previewWithAvatar.status, 200);
+    assert.equal(previewWithAvatar.json.badgeView.avatars.length, 1);
+    assert.equal(
+      previewWithAvatar.json.badgeView.avatars[0].avatarUrl,
+      `/api/avatar?file=${encodeURIComponent(`character-${charId}.png`)}`,
+    );
+    assert.match(previewWithAvatar.json.badgeMarkdown, /file:\/\//);
     await studio.inject({
       method: 'POST',
       url: '/api/binding/set',

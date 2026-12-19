@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { DEFAULT_LANGUAGE, normalizeLanguage, t } from './i18n.mjs';
 import { resolveInstalledPluginName } from './paths.mjs';
+import { resolveAvatarPath } from './store.mjs';
 import { buildContextTimeBlock, buildReunionWhisper } from './temporal.mjs';
 
 const CJK_REGEX = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/g;
@@ -509,30 +512,122 @@ export function buildSoulStudioBadgeLink(pluginName = '') {
   return `[Soul Studio](sidecar://${effectiveName}/soul_studio/)`;
 }
 
+const BADGE_DESC_MAX_CHARS = 96;
+const BADGE_TYPES = new Set(['full', 'clear', 'anchor', 'reunion', 'flashback']);
+
+function normalizeSingleLine(str) {
+  return String(str ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function truncateCodePoints(str, maxChars = BADGE_DESC_MAX_CHARS) {
+  const chars = [...String(str ?? '')];
+  if (chars.length <= maxChars) return chars.join('');
+  return `${chars.slice(0, maxChars).join('')}…`;
+}
+
+function escapeHtmlAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeBadgeText(str) {
+  return normalizeSingleLine(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[\\`*_\[\]~]/g, '\\$&');
+}
+
+function extractInitial(name) {
+  const trimmed = normalizeSingleLine(name);
+  if (!trimmed) return '';
+  const first = [...trimmed][0] || '';
+  return /^[a-z]$/.test(first) ? first.toUpperCase() : first;
+}
+
+function resolveCardAvatarFileUrl(card, opts) {
+  if (!card || typeof card.avatar !== 'string' || !card.avatar.trim()) {
+    return '';
+  }
+  try {
+    const avatarPath = resolveAvatarPath(card.avatar.trim(), opts);
+    if (!avatarPath) return '';
+    if (!fs.statSync(avatarPath).isFile()) return '';
+    return pathToFileURL(avatarPath).href;
+  } catch {
+    return '';
+  }
+}
+
 /**
- * Compile compact user-facing inline badge markdown for `metadata.user_markdown`.
+ * Build the structured view model for an inline lightweight badge (`metadata.user_markdown`)
+ * and Soul Studio's visual preview.
  *
- * @param {{ type: 'full' | 'clear' | 'anchor' | 'reunion' | 'flashback', resolved?: object | null, reason?: string, extra?: Record<string, any>, lang?: string, pluginName?: string }} params
- * @returns {string}
+ * @param {{ type?: 'full' | 'clear' | 'anchor' | 'reunion' | 'flashback', resolved?: object | null, reason?: string, extra?: Record<string, any>, lang?: string, pluginName?: string, opts?: object }} [params]
  */
-export function compileBadgeMarkdown({
-  type,
+export function buildBadgeViewModel({
+  type = 'full',
   resolved = null,
   reason = '',
   extra = {},
   lang = DEFAULT_LANGUAGE,
   pluginName = '',
+  opts = {},
 } = {}) {
   const effectiveLang = normalizeLanguage(lang);
-  const studioBadgeLink = buildSoulStudioBadgeLink(pluginName);
+  const effectiveType = BADGE_TYPES.has(type) ? type : 'full';
+  const showPair = effectiveType !== 'clear';
   const names = [resolved?.character?.name, resolved?.user?.name].filter(Boolean);
   const pair = names.length > 0 ? names.join(' × ') : t('app.vanilla', {}, effectiveLang);
-  const mode =
-    resolved?.mode === 'immersive'
-      ? t('mode.immersive', {}, effectiveLang)
-      : t('mode.companion', {}, effectiveLang);
+  const modeLabel =
+    effectiveType === 'full'
+      ? resolved?.mode === 'immersive'
+        ? t('mode.immersive', {}, effectiveLang)
+        : t('mode.companion', {}, effectiveLang)
+      : '';
 
-  if (type === 'full') {
+  const avatars = [];
+  if (showPair) {
+    for (const [kind, card] of [
+      ['character', resolved?.character],
+      ['user', resolved?.user],
+    ]) {
+      if (!card) continue;
+      const fileUrl = resolveCardAvatarFileUrl(card, opts);
+      if (fileUrl) {
+        avatars.push({
+          kind,
+          name: typeof card.name === 'string' ? card.name : '',
+          avatar: card.avatar.trim(),
+          fileUrl,
+        });
+      }
+    }
+  }
+
+  const initial = extractInitial(resolved?.character?.name || resolved?.user?.name || '');
+  const icon =
+    effectiveType === 'clear'
+      ? '🫧'
+      : effectiveType === 'anchor'
+        ? '⚓'
+        : effectiveType === 'reunion'
+          ? '🕰️'
+          : effectiveType === 'flashback'
+            ? '💭'
+            : reason === 'retry'
+              ? '♻️'
+              : '✨';
+
+  let statusText = '';
+  if (effectiveType === 'full') {
     const reasonKey =
       reason === 'compact'
         ? 'badge.full.compact'
@@ -546,31 +641,106 @@ export function compileBadgeMarkdown({
                 ? 'badge.full.switch'
                 : 'badge.full.init';
     const memSuffix = extra?.memoryIncluded ? t('badge.full.memorySuffix', {}, effectiveLang) : '';
-    return `${t(reasonKey, { pair, mode, extra: memSuffix }, effectiveLang)} · ${studioBadgeLink}`;
-  }
-
-  if (type === 'clear') {
+    statusText = t(reasonKey, { extra: memSuffix }, effectiveLang);
+  } else if (effectiveType === 'clear') {
     const key = reason === 'paused' ? 'badge.clear.paused' : 'badge.clear.default';
-    return `${t(key, {}, effectiveLang)} · ${studioBadgeLink}`;
-  }
-
-  if (type === 'anchor') {
+    statusText = t(key, {}, effectiveLang);
+  } else if (effectiveType === 'anchor') {
     const reunionSuffix = extra?.withReunion ? t('badge.anchor.reunionSuffix', {}, effectiveLang) : '';
-    return t('badge.anchor', { pair, extra: reunionSuffix }, effectiveLang);
-  }
-
-  if (type === 'reunion') {
+    statusText = t('badge.anchor', { extra: reunionSuffix }, effectiveLang);
+  } else if (effectiveType === 'reunion') {
     const gap = extra?.gapLabel ? t('badge.reunion.gap', { gap: extra.gapLabel }, effectiveLang) : '';
-    return t('badge.reunion', { pair, gap }, effectiveLang);
-  }
-
-  if (type === 'flashback') {
+    statusText = t('badge.reunion', { gap }, effectiveLang);
+  } else if (effectiveType === 'flashback') {
     const count =
       Number.isInteger(extra?.count) && extra.count > 0
         ? t('badge.flashback.count', { count: extra.count }, effectiveLang)
         : '';
-    return t('badge.flashback', { pair, count }, effectiveLang);
+    statusText = t('badge.flashback', { count }, effectiveLang);
   }
 
-  return `${t('badge.full.init', { pair, mode, extra: '' }, effectiveLang)} · ${studioBadgeLink}`;
+  let description = '';
+  if (effectiveType === 'full') {
+    const rawDesc =
+      resolved?.character?.tagline ||
+      (!resolved?.character ? resolved?.user?.tagline : '') ||
+      '';
+    const normalized = normalizeSingleLine(rawDesc);
+    if (normalized) {
+      description = truncateCodePoints(normalized, BADGE_DESC_MAX_CHARS);
+    }
+  }
+
+  const studioLink =
+    effectiveType === 'full' || effectiveType === 'clear'
+      ? buildSoulStudioBadgeLink(pluginName)
+      : '';
+
+  return {
+    type: effectiveType,
+    reason,
+    avatars,
+    initial,
+    icon,
+    pair,
+    modeLabel,
+    statusText,
+    description,
+    studioLink,
+    showPair,
+  };
+}
+
+/**
+ * Compile compact user-facing inline badge markdown (A+B Fusion pill/card) for `metadata.user_markdown`.
+ *
+ * @param {{ type: 'full' | 'clear' | 'anchor' | 'reunion' | 'flashback', resolved?: object | null, reason?: string, extra?: Record<string, any>, lang?: string, pluginName?: string, opts?: object }} params
+ * @returns {string}
+ */
+export function compileBadgeMarkdown(params = {}) {
+  const view = buildBadgeViewModel(params);
+
+  let avatarHtml = '';
+  if (view.avatars.length > 0) {
+    const items = view.avatars.map((a, idx) => {
+      const overlap = idx > 0 ? ';margin-left:-6px' : '';
+      return `<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;overflow:hidden;border:1px solid var(--border);flex-shrink:0${overlap}"><img src="${escapeHtmlAttr(a.fileUrl)}" width="20" height="20" alt="${escapeHtmlAttr(a.name)}" /></span>`;
+    });
+    avatarHtml =
+      items.length > 1
+        ? `<span style="display:inline-flex;align-items:center;flex-shrink:0">${items.join('')}</span>`
+        : items[0];
+  } else {
+    const glyph = view.showPair && view.initial ? view.initial : view.icon;
+    avatarHtml = `<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;background:var(--secondary);color:var(--foreground);font-size:11px;font-weight:600;border:1px solid var(--border);flex-shrink:0">${escapeBadgeText(glyph)}</span>`;
+  }
+
+  const row1Parts = [avatarHtml];
+  if (view.showPair) {
+    row1Parts.push(`<span style="font-weight:600;color:var(--foreground)">${escapeBadgeText(view.pair)}</span>`);
+  }
+  if (view.modeLabel) {
+    row1Parts.push(
+      `<span style="padding:0 6px;border-radius:9999px;background:var(--secondary);color:var(--muted-foreground);font-size:11px">${escapeBadgeText(view.modeLabel)}</span>`,
+    );
+  }
+
+  const isMidTurn =
+    view.type === 'anchor' || view.type === 'reunion' || view.type === 'flashback';
+  const statusPrefix = isMidTurn ? `${view.icon} ` : '';
+  row1Parts.push(
+    `<span style="color:var(--muted-foreground)">${statusPrefix}${escapeBadgeText(view.statusText)}</span>`,
+  );
+
+  if (view.studioLink) {
+    row1Parts.push(`<span style="opacity:0.4">·</span>${view.studioLink}`);
+  }
+
+  const row1 = row1Parts.join('');
+  if (view.description) {
+    const descIndent = view.avatars.length > 1 ? 40 : 26;
+    return `<span style="display:inline-flex;flex-direction:column;gap:3px;padding:5px 11px 6px 6px;border-radius:14px;border:1px solid var(--border);background:var(--card);font-size:12px;line-height:1.4;vertical-align:middle;max-width:100%"><span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">${row1}</span><span style="font-size:11px;color:var(--muted-foreground);padding-left:${descIndent}px;line-height:1.35">${escapeBadgeText(view.description)}</span></span>`;
+  }
+
+  return `<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 10px 3px 4px;border-radius:9999px;border:1px solid var(--border);background:var(--card);font-size:12px;line-height:1.4;vertical-align:middle">${row1}</span>`;
 }
