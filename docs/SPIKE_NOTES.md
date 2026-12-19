@@ -1,13 +1,14 @@
 # Antigravity host observations
 
-These notes record tests on two host builds. For current behavior, use [Architecture](./ARCHITECTURE.md) and the [development workflow](./WORKFLOW.md). The [original plan](./PLAN.md) predates the 2.37.0 tests.
+These notes record tests on Antigravity host builds. For current behavior, use [Architecture](./ARCHITECTURE.md) and the [development workflow](./WORKFLOW.md). The [original plan](./PLAN.md) predates the 2.37.0 tests.
 
 | Date | Host | Environment |
 | --- | --- | --- |
 | 2026-11-29 | `hub-2.36.0` | Linux, `agy` 1.5.17, Node.js 26.13.1 |
 | 2026-12-01 | `hub-2.37.0` | Electron 44.9.1, Chrome 152.0.7977.167 |
+| 2026-12-20 | `hub-2.42.0` | Linux, `agy` 1.6.0, Node.js 26.15.0 (plus binary checks on `2.38.0`–`2.41.1`) |
 
-The initial 2.36.0 test accepted inline badges. The same metadata failed on macOS 2.36.0 and on 2.37.0. Soul Studio now defaults to native collapsible messages. See the [incident report](./BUGFIX_PREINVOCATION_METADATA_PANIC.md).
+The initial 2.36.0 test accepted inline badges. The same metadata failed on macOS 2.36.0 and on 2.37.0–2.40.1, then recovered in Antigravity App 2.41.1+ (and CLI 1.5.29+). Soul Studio keeps native collapsible messages as the default and enables inline badges safely on verified hosts. See the [incident report](./BUGFIX_PREINVOCATION_METADATA_PANIC.md).
 
 ## Observations L1–L11
 
@@ -274,11 +275,15 @@ The host used `/opt/Antigravity/resources/bin/language_server`. Resources were p
 
 ### Delivery regression
 
-`systemMessage.metadata.user_markdown` triggered a panic in `utils.ScrubInternalFields`. The host discarded the entire step after the hook had already recorded an active hash. The default is now `native_collapsible`. [Host compatibility](../core/host-compat.mjs) omits metadata on all 2.37.0 hosts and on macOS 2.36.0. Other 2.36.x builds can use inline badges.
+`systemMessage.metadata.user_markdown` triggered a panic in `utils.ScrubInternalFields`. The host discarded the entire step after the hook had already recorded an active hash. The default is now `native_collapsible`. [Host compatibility](../core/host-compat.mjs) omits metadata on all `2.37.0`–`2.40.1` (`2.37.x`–`2.40.x`) hosts and on macOS `2.36.0`. Builds `2.41.1+` and non-macOS `2.36.x` can use inline badges safely.
 
 The runtime tracks `lastDeliveryMode`, `lastFullInjectStep`, `lastFullInjectVerified` and `dropRetryCount`. A legacy session can switch to plain delivery (`recover`). A confirmed missing step gets one plain retry (`retry`). An unavailable transcript leaves verification pending.
 
 The checkpoint marker and child metadata fields remained unchanged. The injector’s `--no-warnings=ExperimentalWarning` flag only quiets the Node 22 SQLite warning.
+
+## Antigravity 2.41.1 and 2.42.0
+
+Binary inspection of published Linux `language_server` builds confirmed that `utils.scrubMessage` lacked a map-value type check across `2.37.0`, `2.38.0`, `2.39.0`, `2.40.0` and `2.40.1`. Starting in Antigravity App `2.41.1` (released 2026-12-15; CLI fix recorded in `1.5.29` on 2026-12-11), `utils.scrubMessage` guards map traversal with `fd.MapValue().Kind() == protoreflect.MessageKind` before calling `Value.Message()`. Live testing on `hub-2.42.0` (`agy` `1.6.0`) verified that `inline_badge` renders `metadata.user_markdown` inline while persisting both the metadata and the `<agy_soul>` system message in step 1 with zero host panics.
 
 ### UI selectors
 

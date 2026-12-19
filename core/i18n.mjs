@@ -91,7 +91,7 @@ export const MESSAGES = {
 
     // Host compatibility & Updates
     'compat.hostVersion': 'Host Version',
-    'compat.shieldActive': '2.37.0 metadata shield active',
+    'compat.shieldActive': 'Host metadata shield active',
     'compat.safe': 'Compatible',
     'update.title': 'Plugin Updates',
     'update.check': 'Check for updates',
@@ -223,7 +223,7 @@ export const MESSAGES = {
 
     // Host compatibility & Updates
     'compat.hostVersion': '宿主版本',
-    'compat.shieldActive': '已启用 2.37.0 兼容护盾',
+    'compat.shieldActive': '已启用宿主元数据兼容护盾',
     'compat.safe': '兼容正常',
     'update.title': '插件更新',
     'update.check': '检查更新',
@@ -355,7 +355,7 @@ export const MESSAGES = {
 
     // Host compatibility & Updates
     'compat.hostVersion': 'ホストバージョン',
-    'compat.shieldActive': '2.37.0 メタデータ保護が有効',
+    'compat.shieldActive': 'ホストメタデータ保護が有効',
     'compat.safe': '互換性OK',
     'update.title': 'プラグイン更新',
     'update.check': '更新を確認',

@@ -12,7 +12,7 @@ Soul Studio is a native Google Antigravity plugin for character cards and memory
 - Keep two synchronized surfaces. The right Aux Pane at `/` has Stage, Cards, Market, Journal and Settings. The optional composer pill handles only the current chat, `pendingDraft` before the first message and update notifications. Keep workspace defaults, global defaults and Market in the pane. The old `/studio` sidebar is retired.
 - The pane manages configuration, state and journals. Never trigger chat messages from it. Use `scripts/*-cli.mjs` and `skills/soul/SKILL.md` for user-initiated work in chat. Back up cards before edits and check satisfaction afterward.
 - Keep hook instructions short and in English. Users and cards control language and voice. Preserve the Artifact Purity Shield in `companion` mode. Keep character voice in chat and technical artifacts professional. Support either card alone without dangling tags or reversed pronouns.
-- Never patch `app.asar` or rely on host hacks. Handle version-specific failures such as Antigravity 2.37.0 badge metadata in `core/host-compat.mjs`. Fail open and preserve working behavior elsewhere.
+- Never patch `app.asar` or rely on host hacks. Handle version-specific failures such as Antigravity 2.37.0–2.40.1 badge metadata in `core/host-compat.mjs`. Fail open and preserve working behavior elsewhere.
 
 ## Engineering
 
@@ -72,5 +72,5 @@ Read the relevant guide for the task.
 - [Workflow](./docs/WORKFLOW.md) covers testing, previews, review and packaging.
 - [v1.0.0 release notes](./docs/releases/v1.0.0.md) contain the public text in three languages.
 - [Metadata incident](./docs/BUGFIX_PREINVOCATION_METADATA_PANIC.md) covers delivery failures.
-- [Host observations](./docs/SPIKE_NOTES.md) record Antigravity 2.36.0 and 2.37.0 behavior.
+- [Host observations](./docs/SPIKE_NOTES.md) record Antigravity 2.36.0, 2.37.0 and 2.41.1/2.42.0 behavior.
 - [v0.1.0 plan](./docs/PLAN.md) is historical. Use the architecture and host notes for current behavior.

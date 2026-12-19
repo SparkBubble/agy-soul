@@ -533,7 +533,7 @@ export function runPreInvocation(payload, options = {}) {
       payload.cwd || firstWorkspacePath || runtime.workspacePath || '',
     );
 
-    // Host version compatibility shield (Antigravity 2.37.0 & macOS 2.36.0 ScrubInternalFields panic protection)
+    // Host version compatibility shield (Antigravity 2.37.0–2.40.1 & macOS 2.36.0 ScrubInternalFields panic protection)
     const appDataDir =
       typeof options?.appDataDir === 'string' && options.appDataDir.trim()
         ? options.appDataDir.trim()

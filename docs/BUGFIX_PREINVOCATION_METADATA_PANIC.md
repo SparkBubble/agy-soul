@@ -1,10 +1,12 @@
 # Antigravity drops a persona prompt when badge metadata is present
 
-**Affected hosts** — Antigravity 2.36.0 on macOS and 2.37.0 on all platforms. The hook can finish successfully even when the host discards its output.
+**Affected hosts** — Antigravity App `2.36.0` on macOS and `2.37.0`–`2.40.1` (`2.37.0`, `2.38.0`, `2.39.0`, `2.40.0`, `2.40.1`) on all platforms. The hook can finish successfully even when the host discards its output.
+
+**Fixed in** — Antigravity App `2.41.1+` (released 2026-12-15; no `2.41.0` build was published) and Antigravity CLI `1.5.29+` (released 2026-12-11).
 
 ## Check delivery
 
-1. In Soul Studio, choose **Settings → Native Collapsible**.
+1. On affected hosts (`macOS 2.36.0` or `2.37.0`–`2.40.1`), upgrade Antigravity to `2.41.1+` or choose **Settings → Native Collapsible** in Soul Studio.
 2. On **Stage**, click **Re-anchor** and send a message.
 3. Check the delivery status in the prompt preview. If it remains unverified, see [troubleshooting](../README.md#help). Remove private prompts and conversation IDs from reports.
 
@@ -14,10 +16,11 @@
 
 | Host | Treatment of `metadata.user_markdown` |
 | --- | --- |
-| macOS 2.36.0 | Omit metadata even if the user selected inline badges. |
-| 2.37.0, all platforms | Omit metadata. Refresh affected sessions with a plain prompt. |
-| Other 2.36.x builds | Allow inline badges. Native collapsible is the default. |
-| Unknown version | Keep the configured preference. |
+| macOS `2.36.0` | Omit metadata even if the user selected inline badges. |
+| `2.37.0`–`2.40.1` (`2.37.x`–`2.40.x`), all platforms | Omit metadata. Refresh affected sessions with a plain prompt. |
+| `2.41.1+` (and `> 2.x`), all platforms | Allow inline badges (verified fixed). Native collapsible remains the default. |
+| Other `2.36.x` builds (non-macOS `2.36.0`, `2.36.1+`) | Allow inline badges. Native collapsible remains the default. |
+| Unknown or unverified version (e.g. `< 2.36.0`, unpublished `2.41.0`) | Keep the configured preference. |
 
 [PreInvocation](../hooks/inject.mjs) records the step, delivery mode, verification flag and retry count in `runtime/<convId>.json`. On a later user turn, [delivery verification](../core/delivery.mjs) checks the transcript.
 
@@ -27,9 +30,25 @@
 
 The SQLite warning setting in [hooks.json](../hooks.json) only affects logging.
 
+## Upstream resolution
+
+Antigravity CLI `1.5.29` (2026-12-11) recorded the upstream fix in the official changelog (`PreInvocation` hooks returning string map metadata such as `systemMessage.metadata.user_markdown` no longer panic during response processing). Binary inspection of the published Linux `language_server` builds confirms how the fix reached the desktop app:
+
+| Release | Date | `utils.scrubMessage` `MapValue().Kind()` guard | Inline badge status |
+| --- | --- | --- | --- |
+| App `2.37.0` | 2026-11-30 | Missing (live panic confirmed) | Affected |
+| App `2.38.0` | 2026-12-03 | Missing | Affected |
+| App `2.39.0` | 2026-12-08 | Missing | Affected |
+| App `2.40.0` | 2026-12-11 | Missing (branch cut before fix merged) | Affected |
+| App `2.40.1` | 2026-12-14 | Missing (disk I/O hotfix on `2.40.0`) | Affected |
+| App `2.41.1` | 2026-12-15 | Present (`fd.MapValue().Kind() == MessageKind`) | Fixed |
+| App `2.42.0` | 2026-12-17 | Present (verified live end-to-end) | Fixed |
+
+In `2.41.1+`, `utils.scrubMessage` checks `fd.MapValue().Kind() == protoreflect.MessageKind` before calling `Value.Map().Range(...)` and `Value.Message()`, so `map<string, string>` fields like `systemMessage.metadata` are skipped cleanly instead of panicking. Live verification on `hub-2.42.0` (`agy` `1.6.0`) confirmed `metadata.user_markdown` renders inline, persists in step 1 alongside the full `<agy_soul>` system prompt, and emits no `ScrubInternalFields` errors in `language_server.log`.
+
 ## Original report
 
-Reported on 2026-11-30 against v0.1.0 (`bcc363d`). Updated on 2026-12-02 after syncing v0.2.2 (`02a996e`). The original system ran macOS arm64, `hub-2.36.0`, `agy` 1.5.9 and Node.js 22.20.0. See also the [2.37.0 observations](./SPIKE_NOTES.md).
+Reported on 2026-11-30 against v0.1.0 (`bcc363d`). Updated on 2026-12-02 after syncing v0.2.2 (`02a996e`) and on 2026-12-20 after verifying the upstream fix boundary across `2.37.0`–`2.42.0`. The original system ran macOS arm64, `hub-2.36.0`, `agy` 1.5.9 and Node.js 22.20.0. See also the [host observations](./SPIKE_NOTES.md).
 
 Card selections persisted in `bindings.json`. Both hooks updated the runtime each turn, yet `transcript.jsonl` contained no `<agy_soul>` system message. The old `emitFull()` stored `resolved.hash` before returning `injectSteps`. Later turns saw the same hash and returned `{}` until a manual re-anchor.
 

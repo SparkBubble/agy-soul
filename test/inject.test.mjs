@@ -1245,6 +1245,29 @@ describe('hooks/inject', () => {
     assert.equal(out236Mac.injectSteps.length, 1);
     assert.equal('metadata' in out236Mac.injectSteps[0].systemMessage, false);
     assert.equal(readRuntime('conv-236-mac', storeOpts).lastDeliveryMode, 'plain');
+
+    // 6. Affected range upper bound (2.40.1) still activates shield and omits metadata
+    const out2401 = invoke(
+      { conversationId: 'conv-2401-shield', cwd: '/ws/p', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'hi' },
+      { now: t1, hostVersion: '2.40.1' },
+    );
+    assert.equal(out2401.injectSteps.length, 1);
+    assert.equal('metadata' in out2401.injectSteps[0].systemMessage, false);
+    assert.equal(readRuntime('conv-2401-shield', storeOpts).lastDeliveryMode, 'plain');
+
+    // 7. Fixed hosts (2.41.1+ / 2.42.0) allow inline_badge metadata on all platforms
+    for (const [convId, hostVersion, platform] of [
+      ['conv-2411-ok', '2.41.1', 'darwin'],
+      ['conv-2420-ok', 'hub-2.42.0', 'linux'],
+    ]) {
+      const outFixed = invoke(
+        { conversationId: convId, cwd: '/ws/p', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'hi' },
+        { now: t1, hostVersion, platform },
+      );
+      assert.equal(outFixed.injectSteps.length, 1);
+      assert.match(outFixed.injectSteps[0].systemMessage.metadata.user_markdown, /露娜 × 旅人/);
+      assert.equal(readRuntime(convId, storeOpts).lastDeliveryMode, 'metadata');
+    }
   });
 
   it('self-heals stuck legacy sessions on 2.37.0 without double-triggering on subsequent turns', () => {

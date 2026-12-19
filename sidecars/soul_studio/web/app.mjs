@@ -749,9 +749,9 @@ const UI_I18N = {
 
     // Compat & Updater
     'compat.badgeDegraded':
-      'Detected {version} host metadata issue; automatically degraded to Native Collapsible so persona injection succeeds (inline badge auto-enables on Linux 2.36.x or fixed hosts).',
+      'Detected {version} host metadata issue (affects macOS 2.36.0 and all platforms on 2.37.0–2.40.1); automatically degraded to Native Collapsible so persona injection succeeds (inline badge auto-enables on Antigravity 2.41.1+ or Linux 2.36.x).',
     'compat.badgeInlineAdvisory':
-      'Compatibility note: Inline Badge attaches non-empty metadata.user_markdown, which triggers host ScrubInternalFields panic on Antigravity 2.37.0 or macOS 2.36.0. Switch back to Native Collapsible if injection is dropped (the plugin also auto-retries once).',
+      'Compatibility note: Inline Badge attaches metadata.user_markdown, which triggers a host ScrubInternalFields panic on Antigravity 2.37.0–2.40.1 and macOS 2.36.0 (fixed in Antigravity 2.41.1+ / CLI 1.5.29+). Affected hosts are shielded automatically; switch back to Native Collapsible if injection is dropped.',
     'compat.currentHost': 'current Antigravity version',
     'feedback.savedToOverridden': 'Saved to {scope} (current chat is overridden by a narrower scope)',
     'feedback.revertedInherit': 'Reverted to inherit parent',
@@ -1320,9 +1320,9 @@ const UI_I18N = {
 
     // Compat & Updater
     'compat.badgeDegraded':
-      '检测到 {version} 宿主 metadata 缺陷，已自动降级为原生折叠块以确保人格正常注入（2.36.x Linux 或后续宿主修复后将自动生效）。',
+      '检测到 {version} 宿主 metadata 缺陷（影响 macOS 2.36.0 与全平台 2.37.0–2.40.1），已自动降级为原生折叠块以确保人格正常注入（升级至 Antigravity 2.41.1+ 后将自动生效）。',
     'compat.badgeInlineAdvisory':
-      '兼容性提示：行内轻徽章会附带非空 metadata.user_markdown，在 Antigravity 2.37.0 或 macOS 2.36.0 上会触发宿主 ScrubInternalFields panic。如遇未注入请切回「原生折叠块」（插件检测到丢弃时亦会自动降级重试一次）。',
+      '兼容性提示：行内轻徽章会附带 metadata.user_markdown，在 Antigravity 2.37.0–2.40.1 与 macOS 2.36.0 上会触发宿主 ScrubInternalFields panic（Antigravity 2.41.1+ / CLI 1.5.29+ 已修复）。受影响版本会自动启用兼容护盾；若遇未注入可切回「原生折叠块」。',
     'compat.currentHost': '当前 Antigravity 版本',
     'feedback.savedToOverridden': '已保存至{scope}（当前对话已被更高作用域覆盖，暂未影响本对话）',
     'feedback.revertedInherit': '已恢复继承上级',
@@ -1890,9 +1890,9 @@ const UI_I18N = {
 
     // Compat & Updater
     'compat.badgeDegraded':
-      '{version} ホストの metadata 制約を検出したため、正常注入を保つようネイティブ折りたたみへ自動フォールバックしました。',
+      '{version} ホストの metadata 制約（macOS 2.36.0 および全環境 2.37.0–2.40.1 が対象）を検出したため、正常注入を保つようネイティブ折りたたみへ自動フォールバックしました（Antigravity 2.41.1+ で自動有効化されます）。',
     'compat.badgeInlineAdvisory':
-      '互換性の注意：インラインバッジは metadata.user_markdown を添付するため、Antigravity 2.37.0 や macOS 2.36.0 では注入が落ちる場合があります。問題があればネイティブ折りたたみをご利用ください。',
+      '互換性の注意：インラインバッジは metadata.user_markdown を添付するため、Antigravity 2.37.0–2.40.1 および macOS 2.36.0 ではホストの ScrubInternalFields パニックが発生します（Antigravity 2.41.1+ / CLI 1.5.29+ で修正済み）。対象バージョンは自動で保護されますが、未注入が続く場合はネイティブ折りたたみをご利用ください。',
     'compat.currentHost': '現在の Antigravity バージョン',
     'feedback.savedToOverridden': '{scope}に保存しました（現在のチャットはより狭いスコープで上書きされています）',
     'feedback.revertedInherit': '上位継承に戻しました',

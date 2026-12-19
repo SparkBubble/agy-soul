@@ -753,10 +753,20 @@ describe('core/host-compat', () => {
 
     assert.equal(isMetadataUserMarkdownSafe('2.37.0'), false);
     assert.equal(isMetadataUserMarkdownSafe('hub-2.37.0'), false);
+    assert.equal(isMetadataUserMarkdownSafe('2.38.0'), false);
+    assert.equal(isMetadataUserMarkdownSafe('2.39.0'), false);
+    assert.equal(isMetadataUserMarkdownSafe('2.40.0'), false);
+    assert.equal(isMetadataUserMarkdownSafe('hub-2.40.1'), false);
     assert.equal(isMetadataUserMarkdownSafe('2.36.0', { platform: 'linux' }), true);
     assert.equal(isMetadataUserMarkdownSafe('2.36.0', { platform: 'darwin' }), false);
     assert.equal(isMetadataUserMarkdownSafe('hub-2.36.5'), true);
-    assert.equal(isMetadataUserMarkdownSafe('2.38.0'), null);
+    assert.equal(isMetadataUserMarkdownSafe('2.41.1'), true);
+    assert.equal(isMetadataUserMarkdownSafe('2.41.3'), true);
+    assert.equal(isMetadataUserMarkdownSafe('hub-2.42.0'), true);
+    assert.equal(isMetadataUserMarkdownSafe('3.0.0'), true);
+    assert.equal(isMetadataUserMarkdownSafe('2.41.0'), null);
+    assert.equal(isMetadataUserMarkdownSafe('2.35.2'), null);
+    assert.equal(isMetadataUserMarkdownSafe('1.5.29'), null);
     assert.equal(isMetadataUserMarkdownSafe(''), null);
   });
 

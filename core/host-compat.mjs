@@ -21,10 +21,11 @@ export function normalizeHostVersion(raw) {
 /**
  * Determine whether `PreInvocation` `metadata.user_markdown` is safe on the given Antigravity host version.
  *
- * - Returns `false` for known affected versions (`2.37.0` on all platforms, and `2.36.0` on macOS/`darwin`,
- *   affected by `utils.ScrubInternalFields` panic on `map<string, string>`).
- * - Returns `true` for known safe versions (`2.36.x` on non-darwin platforms, and `2.36.1+` on darwin).
- * - Returns `null` when the version is unknown or unverified.
+ * - Returns `false` for known affected versions (`2.37.0`–`2.40.1` / `2.37.x`–`2.40.x` on all platforms,
+ *   and `2.36.0` on macOS/`darwin`, affected by `utils.ScrubInternalFields` panic on `map<string, string>`).
+ * - Returns `true` for known safe versions (`2.41.1+` / `> 2.x` on all platforms, `2.36.x` on non-darwin
+ *   platforms, and `2.36.1+` on darwin).
+ * - Returns `null` when the version is unknown or unverified (e.g. `< 2.36.0` or unpublished `2.41.0`).
  *
  * @param {unknown} version
  * @param {{ platform?: string }} [options]
@@ -38,13 +39,22 @@ export function isMetadataUserMarkdownSafe(version, { platform = process.platfor
     return null;
   }
   const [major, minor, patch] = parts;
-  if (major === 2 && minor === 37 && patch === 0) {
-    return false;
+  if (major > 2) {
+    return true;
   }
-  if (major === 2 && minor === 36) {
+  if (major !== 2) {
+    return null;
+  }
+  if (minor === 36) {
     if (patch === 0 && platform === 'darwin') {
       return false;
     }
+    return true;
+  }
+  if (minor >= 37 && minor <= 40) {
+    return false;
+  }
+  if (minor > 41 || (minor === 41 && patch >= 1)) {
     return true;
   }
   return null;
