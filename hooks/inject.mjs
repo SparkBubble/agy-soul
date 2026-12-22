@@ -1,3 +1,4 @@
+import { projectContext } from '../core/project-memory.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -659,6 +660,11 @@ export function runPreInvocation(payload, options = {}) {
     const nextStepCount = Number.isFinite(initialNumSteps) ? initialNumSteps : runtime.lastStepCount;
     const nextUserTurnCount = isNewUserTurn ? runtime.userTurnCount + 1 : runtime.userTurnCount;
     const nextLastUserInput = lastUserInput || runtime.lastUserInput;
+    const project = full => settings.memoryEnabled && !isSubagent ? projectContext({
+      opts: storeOpts, resolved, conversation: convId,
+      workspace: firstWorkspacePath || payload.cwd, input: lastUserInput.trim(),
+      fresh: Boolean(lastUserInput && lastUserInput !== runtime.lastUserInput), full,
+    }) : '';
     const pairChanged =
       resolved.characterId !== runtime.characterId || resolved.userId !== runtime.userId;
 
@@ -708,7 +714,7 @@ export function runPreInvocation(payload, options = {}) {
         memoryBlock,
         reason,
         lang,
-      });
+      }) + project(true);
       const badge = compileBadgeMarkdown({
         type: 'full',
         resolved,
@@ -995,6 +1001,7 @@ export function runPreInvocation(payload, options = {}) {
         ? dedupeIds(runtime.flashedMemoryIds, flashbackIds)
         : runtime.flashedMemoryIds;
 
+    prompt += project(false);
     const usedMetadata = prompt ? willUseMetadata(badge) : false;
     const nextDeliveryMode = prompt ? (usedMetadata ? 'metadata' : 'plain') : runtime.lastDeliveryMode;
 
