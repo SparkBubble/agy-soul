@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { atomicWriteFileSync, atomicWriteJsonSync } from './atomic-fs.mjs';
 import { getPairStorageKeys, getPaths, isValidId } from './paths.mjs';
 import { journalEntryRevision, parseJournalMd } from './memory.mjs';
+import { refreshJournalPins } from './journal-pins.mjs';
 import {
   checkedPath, digest, identityEpoch, memoryError, readMemoryJson, readOptional,
   resolvePairMemoryDir, sharedMemoryFile, withMemoryLock,
@@ -157,7 +158,9 @@ export function migrateMemory(target, input, opts = {}) {
             prior.add(id);
           }
           if (additions.length) {
-            atomicWriteFileSync(file, (current ? current + '\n\n' : '') + additions.join(''));
+            const merged = (current ? current + '\n\n' : '') + additions.join('');
+            atomicWriteFileSync(file, merged);
+            refreshJournalPins(file, merged);
             result.journalCount = additions.length;
           }
           receipt.journalIds = [...prior];

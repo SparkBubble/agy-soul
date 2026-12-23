@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { isCurrent, loadContextRows, selectContext } from './memory-context.mjs';
 import { excerpt } from './memory-search.mjs';
+import { MARKDOWN_WINDOW, readLargeJournal, refreshJournalPins, repairJournalPins } from './journal-pins.mjs';
 import { formatLocalDate } from './temporal.mjs';
 import {
-  checkedPath, digest, hasMissingIdentity, isMemoryPair, memoryOwner, newestFirst, sharedMemoryFile as resolveSharedFilePath, withMemoryLock,
+  DEFAULT_MEMORY_MAX_CHARS, checkedPath, digest, hasMissingIdentity, isMemoryPair, memoryOwner, newestFirst, sharedMemoryFile as resolveSharedFilePath, withMemoryLock,
 } from './memory-storage.mjs';
 import {
   atomicWriteFileSync,
@@ -20,10 +21,8 @@ const ENGLISH_WORD_REGEX = /[a-z0-9][a-z0-9_-]{1,}/g;
 const CJK_RUN_REGEX = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]+/gu;
 const CJK_PARTICLE_SPLIT_REGEX = /[的了吗呢吧啊呀哦嘛啦哈嗯]+/;
 
-const DEFAULT_MEMORY_MAX_CHARS = 6400;
 const DEFAULT_RECENT_JOURNAL_COUNT = 5;
-const SHARED_BUDGET_RATIO = 0.35;
-const CORE_BUDGET_RATIO = 0.35;
+const NOTE_BUDGET_RATIO = 0.35;
 const MAX_FLASHBACK_ENTRIES = 2;
 const MAX_FLASHBACK_ENTRY_CHARS = 420;
 
@@ -143,16 +142,13 @@ function resolvePairJournalFilePath(characterId, userId, opts = {}) {
 // searches can still read an entire large Markdown document.
 function readMarkdown(file, opts) {
   if (opts?.boundedMarkdown) {
-    const max = 192 * 1024;
+    const max = MARKDOWN_WINDOW;
     const stat = fs.statSync(file, { throwIfNoEntry: false });
     if (stat?.size > max) {
       const fd = fs.openSync(file, 'r');
       try {
         const buf = Buffer.alloc(max);
-        const raw = buf.subarray(0, fs.readSync(fd, buf, 0, max, 0)).toString('utf8');
-        if (!file.endsWith('journal.md')) return raw;
-        const boundary = raw.lastIndexOf('\n<!-- soul-entry');
-        return boundary > 0 ? raw.slice(0, boundary) : '';
+        return buf.subarray(0, fs.readSync(fd, buf, 0, max, 0)).toString('utf8');
       } finally {
         fs.closeSync(fd);
       }
@@ -435,7 +431,11 @@ function savePairCoreMemoryLocked(characterId, userId, content, opts) {
 export function listJournalEntries(characterId, userId, opts = {}) {
   if (!isMemoryPair(characterId, userId)) return [];
   const filePath = resolvePairJournalFilePath(characterId, userId, opts);
-  const raw = readMarkdown(filePath, opts);
+  if (opts.boundedMarkdown && fs.statSync(filePath, { throwIfNoEntry: false })?.size > MARKDOWN_WINDOW) {
+    return sortJournalEntries(readLargeJournal(filePath, parseJournalMd));
+  }
+  if (opts.repairJournalIndex && !opts.boundedMarkdown) repairJournalPins(filePath, opts);
+  const raw = safeReadTextSync(filePath, null);
   if (raw === null) return [];
   return sortJournalEntries(parseJournalMd(raw));
 }
@@ -494,6 +494,7 @@ function writeJournalEntries(characterId, userId, entries, opts = {}) {
   const writeDate = new Date();
   atomicWriteFileSync(filePath, serialized);
   const updatedAt = ensureMtimeNotBehindWrite(filePath, writeDate);
+  refreshJournalPins(filePath, serialized);
   return {
     entries: sorted,
     updatedAt,
@@ -774,7 +775,7 @@ function trimTextToCap(text, maxLen) {
   if (maxLen === 1) return { text: '…', truncated: true };
 
   const sliceLimit = maxLen - 1;
-  const candidate = text.slice(0, sliceLimit);
+  const candidate = text.slice(0, sliceLimit).replace(/[\uD800-\uDBFF]$/, '');
   const minSoftBreak = Math.floor(sliceLimit * 0.7);
   let cutAt = -1;
   for (let i = candidate.length - 1; i >= minSoftBreak; i -= 1) {
@@ -802,16 +803,39 @@ function formatJournalSnapshotLine(entry) {
   return meta ? `- ${meta} ${entry.content}` : `- ${entry.content}`;
 }
 
+// Account for the two newlines before each section. The first separator
+// is free, so the caller starts with two extra characters.
+function fitAutomatic(rows, budget) {
+  const parts = [];
+  for (const { id, text } of rows) {
+    if (text.length + 2 > budget && budget < 102) break;
+    const fit = trimTextToCap(text, budget - 2);
+    parts.push({ id, text: fit.text });
+    budget -= fit.text.length + 2;
+    if (fit.truncated) return { parts, truncated: true, remaining: budget };
+  }
+  return { parts, truncated: parts.length < rows.length, remaining: budget };
+}
+
+// Divide a constrained space fairly between a user's shared facts and this
+// pair's handwritten impressions. Either may use space the other doesn't need.
+function fitNotes(notes, budget, cap) {
+  const pending = [...notes].sort((a, b) => a.wanted - b.wanted);
+  for (const [index, note] of pending.entries()) {
+    const room = Math.min(cap, Math.floor(budget / (pending.length - index))) - 2 - note.header.length;
+    const fit = trimTextToCap(note.body, room);
+    note.text = fit.text ? note.header + fit.text : '';
+    note.truncated = fit.truncated;
+    if (note.text) budget -= note.text.length + 2;
+  }
+  return budget;
+}
+
 /**
- * Build the budget-capped memory snapshot injected inside `<soul_memory>` on full prompt compilation.
- *
- * Budget policy (`settings.memoryMaxChars`, default 6400):
- * - Automatic notes, check-ins and diary excerpts target 60% of the budget.
- * - Shared user facts (`memory-v2/shared/<userId>.md`): <= 35% of budget
- * - Pair core impressions (`memory-v2/pairs/<pairKey>/core.md`): <= 35% of budget
- * - Remaining budget: pinned journal entries first, then newest non-pinned entries up to
- *   `settings.memoryRecentJournalCount` (default 5), stopping cleanly at entry boundary
- *   without ever chopping mid-sentence.
+ * Bound only the memory snapshot, before macro expansion and escaping.
+ * Target 60% for automatic context and 35% per handwritten note. Protect
+ * a complete pin when possible. Unused space returns to the other sections.
+ * Manual journal entries are always whole, pinned first.
  *
  * @param {{ resolved?: object | null, settings?: object | null, lastUserInput?: string, previousParts?: object, opts?: object, now?: Date }} [params={}]
  */
@@ -861,131 +885,67 @@ export function buildMemorySnapshot({
       ? settings.memoryRecentJournalCount
       : DEFAULT_RECENT_JOURNAL_COUNT;
 
-  const sharedCap = Math.floor(maxChars * SHARED_BUDGET_RATIO);
-  const coreCap = Math.floor(maxChars * CORE_BUDGET_RATIO);
-
-  const sections = [];
-  let usedChars = 0;
-  let truncated = false;
-  let sharedIncluded = false;
-  let coreIncluded = false;
-  let pinnedIncluded = 0;
-  let recentIncluded = 0;
-  const includedIds = [];
-  const fragments = [];
-  const addFragment = (id, text) => fragments.push({ id, text, hash: digest(text).slice(0, 16) });
-
-  const appendSection = (sectionText, key) => {
-    if (key) addFragment(key, sectionText);
-    const sep = sections.length > 0 ? 2 : 0;
-    sections.push(sectionText);
-    usedChars += sep + sectionText.length;
-  };
-
-  if (isMemoryPair(characterId, userId)) {
+  const pair = isMemoryPair(characterId, userId);
+  let rows = [];
+  if (pair) {
     const owner = memoryOwner({ ...resolved, characterId, userId }, opts);
-    const rows = selectContext(owner, settings || {}, now, readContextView(owner, opts), {
+    rows = selectContext(owner, settings || {}, now, readContextView(owner, opts), {
       score: makeTopicScore(lastUserInput), previousParts,
     });
-    const cap = Math.max(140, Math.floor(maxChars * 0.60));
-    for (const row of rows) {
-      const available = cap - usedChars - (sections.length ? 2 : 0);
-      if (available < 100) { truncated = true; break; }
-      const fit = trimTextToCap(row.text, available);
-      appendSection(fit.text, row.id);
-      includedIds.push(row.id);
-      if (fit.truncated) truncated = true;
-    }
+  }
+  const notes = [];
+  const note = (id, header, content) => {
+    const body = normalizeBody(content);
+    if (body) notes.push({ id, header, body, wanted: header.length + body.length + 2 });
+  };
+  if (isValidId(userId)) note('shared', '### Shared User Facts\n', getSharedMemory(userId, opts).content);
+  if (pair) note('core', '### Core Impressions & Agreements\n', getPairCoreMemory(characterId, userId, opts).content);
+
+  const entries = pair ? readJournalView(characterId, userId, opts) : [];
+  const journalHeader = '### First-Person Journal\n';
+  const candidates = [
+    ...entries.filter(e => e.pinned),
+    ...entries.filter(e => !e.pinned).slice(0, recentLimit),
+  ];
+  const budget = maxChars + 2;
+  const autoDemand = rows.reduce((n, r) => n + r.text.length + 2, 0);
+  const noteFloor = notes.reduce((n, r) => n + Math.min(r.wanted, Math.floor(maxChars / 10)), 0);
+  const pinRoom = budget - noteFloor - Math.min(autoDemand, Math.floor(maxChars / 4));
+  let pinReserve = 0;
+  for (const entry of candidates) {
+    if (!entry.pinned) break;
+    const cost = journalHeader.length + formatJournalSnapshotLine(entry).length + 2;
+    if (cost <= pinRoom) { pinReserve = cost; break; }
+  }
+  const autoReserve = Math.min(autoDemand, Math.max(142, Math.floor(maxChars * 0.60) + 2),
+    budget - noteFloor - pinReserve);
+  let remaining = pinReserve + fitNotes(notes, budget - autoReserve - pinReserve,
+    Math.floor(maxChars * NOTE_BUDGET_RATIO) + 2);
+  const lines = [];
+  let pinnedIncluded = 0;
+  for (const entry of candidates) {
+    const text = formatJournalSnapshotLine(entry);
+    const cost = text.length + (lines.length ? 1 : journalHeader.length + 2);
+    if (cost > remaining) continue;
+    lines.push({ id: entry.id, text });
+    if (entry.pinned) pinnedIncluded++;
+    remaining -= cost;
   }
 
-  // 1. Shared user facts (<= 35% budget)
-  if (isValidId(userId)) {
-    const shared = getSharedMemory(userId, opts);
-    const sharedClean = normalizeBody(shared.content);
-    if (sharedClean) {
-      const header = '### Shared User Facts\n';
-      const sep = sections.length > 0 ? 2 : 0;
-      const sectionCap = Math.min(sharedCap, maxChars - usedChars - sep);
-      const bodyCap = sectionCap - header.length;
-      if (bodyCap > 0) {
-        const fitted = trimTextToCap(sharedClean, bodyCap);
-        if (fitted.truncated) truncated = true;
-        if (fitted.text) {
-          appendSection(`${header}${fitted.text}`, 'shared');
-          sharedIncluded = true;
-        }
-      } else {
-        truncated = true;
-      }
-    }
+  const automatic = fitAutomatic(rows, autoReserve + remaining);
+  if (automatic.remaining && notes.some(n => n.truncated)) {
+    const used = notes.reduce((n, row) => n + (row.text ? row.text.length + 2 : 0), 0);
+    fitNotes(notes, used + automatic.remaining, budget);
   }
-
-  // 2. Pair core impressions (<= 35% budget)
-  if (isMemoryPair(characterId, userId)) {
-    const core = getPairCoreMemory(characterId, userId, opts);
-    const coreClean = normalizeBody(core.content);
-    if (coreClean) {
-      const header = '### Core Impressions & Agreements\n';
-      const sep = sections.length > 0 ? 2 : 0;
-      const sectionCap = Math.min(coreCap, maxChars - usedChars - sep);
-      const bodyCap = sectionCap - header.length;
-      if (bodyCap > 0) {
-        const fitted = trimTextToCap(coreClean, bodyCap);
-        if (fitted.truncated) truncated = true;
-        if (fitted.text) {
-          appendSection(`${header}${fitted.text}`, 'core');
-          coreIncluded = true;
-        }
-      } else {
-        truncated = true;
-      }
-    }
-  }
-
-  // 3. Journal entries: pinned first, then recent non-pinned newest-first, strict entry-boundary cutoff
-  if (isMemoryPair(characterId, userId)) {
-    const allEntries = readJournalView(characterId, userId, opts);
-    if (allEntries.length > 0) {
-      const pinnedEntries = allEntries.filter((e) => e.pinned);
-      const recentEntries = allEntries.filter((e) => !e.pinned).slice(0, recentLimit);
-      const candidates = [
-        ...pinnedEntries.map((entry) => ({ entry, isPinned: true })),
-        ...recentEntries.map((entry) => ({ entry, isPinned: false })),
-      ];
-
-      if (candidates.length > 0) {
-        const header = '### First-Person Journal\n';
-        const sep = sections.length > 0 ? 2 : 0;
-        const availableForJournal = maxChars - usedChars - sep;
-        const journalLines = [];
-        let journalChars = header.length;
-
-        for (const { entry, isPinned } of candidates) {
-          const formatted = formatJournalSnapshotLine(entry);
-          const lineSep = journalLines.length > 0 ? 1 : 0;
-          if (journalChars + lineSep + formatted.length > availableForJournal) {
-            truncated = true;
-            continue;
-          }
-          journalLines.push(formatted);
-          addFragment('journal-' + digest(entry.id).slice(0, 16), 'Journal ' + formatted);
-          journalChars += lineSep + formatted.length;
-          includedIds.push(entry.id);
-          if (isPinned) {
-            pinnedIncluded += 1;
-          } else {
-            recentIncluded += 1;
-          }
-        }
-
-        if (journalLines.length > 0) {
-          appendSection(`${header}${journalLines.join('\n')}`);
-        }
-      }
-    }
-  }
-
+  const parts = [...automatic.parts, ...notes.filter(n => n.text)];
+  const sections = parts.map(p => p.text);
+  if (lines.length) sections.push(journalHeader + lines.map(p => p.text).join('\n'));
   const memoryBlock = sections.join('\n\n');
+  const includedIds = [...automatic.parts, ...lines].map(p => p.id);
+  const fragments = [
+    ...parts, ...lines.map(p => ({ id: 'journal-' + digest(p.id).slice(0, 16), text: 'Journal ' + p.text })),
+  ].map(({ id, text }) => ({ id, text, hash: digest(text).slice(0, 16) }));
+  const truncated = automatic.truncated || notes.some(n => n.truncated) || lines.length < candidates.length;
   const memorySnapshotHash = memoryBlock
     ? crypto.createHash('sha256').update(memoryBlock, 'utf8').digest('hex')
     : '';
@@ -999,10 +959,10 @@ export function buildMemorySnapshot({
     charCount: memoryBlock.length,
     truncated,
     stats: {
-      sharedIncluded,
-      coreIncluded,
+      sharedIncluded: parts.some(r => r.id === 'shared'),
+      coreIncluded: parts.some(r => r.id === 'core'),
       pinnedIncluded,
-      recentIncluded,
+      recentIncluded: lines.length - pinnedIncluded,
     },
   };
 }
@@ -1109,6 +1069,70 @@ function singleShortPhrase(matches, input, content) {
   // the noun alone (for example, “while travelling” vs “travel”).
   if (/(?:时|时候|以来|之后|之前|の時|の後)$/.test(phrase)) return false;
   return input.includes(phrase) && content.includes(phrase);
+}
+
+// A few interchangeable everyday phrases, never an expansion of the raw
+// archive search. User-specific vocabulary belongs in the note's own tags.
+// Structural words alone (e.g. "opening") are not evidence of a shared event.
+const TOPIC_PHRASES = [
+  /日出|太阳(?:升起|出来)|日の出|日が昇|\b(?:sunrise|sun comes up)\b/i,
+  /日落|落日|太阳(?:落山|下山)|夕日|日没|日が沈|\b(?:sunset|sun goes down)\b/i,
+  /拍照片?|照相|摄影|写真を撮|\b(?:photography|taking photos)\b/i,
+  /备份|バックアップ|\b(?:backup|back up|safety copy)\b/i,
+  /暗号|合図/,
+  /\b(?:code ?word|(?:cue|signal) (?:for|to))\b/i,
+  ...[['日', '天', 'daily'], ['周', '周', 'weekly'], ['月', '月', 'monthly'],
+    ['季', '季', 'quarterly'], ['年', '年', 'annual']].map(([short, period, en]) =>
+    new RegExp(short + '报|每(?:个)?' + period + '(?:度)?(?:报告|总结|小结)|\\b' + en + ' (?:report|summary)\\b', 'i')),
+];
+const STRUCTURE_PHRASES = [
+  /开场|开头|开篇|第一段|冒頭|\b(?:opening|introduction)\b/i,
+  /收尾|结尾|末尾|最后一段|締めくくり|\b(?:ending|conclusion)\b/i,
+];
+
+// Japanese verb endings change across questions and diary narration. Two
+// different stems must agree. One shared character is too easy to guess.
+function actionStems(text) {
+  const roots = new Map();
+  const forms = /(\p{Script=Han})(?:[うくぐすつぬぶむる]|[いきぎしちにびみりっ][たてだでま]|[わかがさたなばまら]な|[わえけせてべめれ][りっるたてま])/gu;
+  for (const [word, root] of text.matchAll(forms)) {
+    if (!/[何誰私前後今時年日月方上下中一]/.test(root)) roots.set(root, word);
+  }
+  return roots;
+}
+
+function alternativeHit(input, candidates, explicitRecall) {
+  const sharedQuestion = explicitRecall
+    || /(?:我们|咱们|一起).{0,12}(?:哪|什么|几|多久)|\b(?:what|when|where|how) (?:was|were) (?:our|we)\b/i.test(input);
+  if (!sharedQuestion && !/[?？]/.test(input)) return null;
+  const topics = TOPIC_PHRASES.filter(rule => rule.test(input));
+  const structure = STRUCTURE_PHRASES.filter(rule => rule.test(input));
+  const verbs = /っけ|覚え|前回/.test(input) ? actionStems(input) : new Map();
+  const phraseQuestion = topics.length && (sharedQuestion || structure.length || topics.length >= 2);
+  if (!phraseQuestion && verbs.size < 2) return null;
+
+  let best = null;
+  let tied = false;
+  for (const [index, entry] of candidates.entries()) {
+    const body = entry.content + '\n' + (entry.tags || []).join(' ');
+    const cues = topics.map(rule => body.match(rule)?.[0]).filter(Boolean);
+    if (cues.length) {
+      for (const rule of structure) {
+        const found = body.match(rule);
+        if (found) cues.push(found[0]);
+      }
+    }
+    if (verbs.size >= 2) {
+      const matches = [...actionStems(body)].filter(([root]) => verbs.has(root));
+      if (matches.length >= 2) cues.push(...matches.map(([, word]) => word));
+    }
+    if (cues.length < (sharedQuestion ? 1 : 2)) continue;
+    if (!best || cues.length > best.score) {
+      best = { entry, index, score: cues.length, cues };
+      tied = false;
+    } else if (cues.length === best.score) tied = true;
+  }
+  return tied ? null : best;
 }
 
 function formatFlashbackBlock(entries, tokens) {
@@ -1250,6 +1274,13 @@ export function findMemoryFlashback({
   }
 
   if (!scored.length && singleHits.length === 1) scored.push(singleHits[0]);
+  if (!scored.length && !singleHits.length) {
+    const alternative = alternativeHit(inputLower, candidates, explicitRecall);
+    if (alternative) {
+      scored.push(alternative);
+      for (const cue of alternative.cues) queryTokens.add(cue);
+    }
+  }
   if (scored.length === 0) {
     return null;
   }

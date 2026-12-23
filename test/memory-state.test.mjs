@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { archiveStats, flushArchiveQueue, readEvidence } from '../core/memory-archive.mjs';
 import { selectContext } from '../core/memory-context.mjs';
+import { addJournalEntry, buildMemorySnapshot, savePairCoreMemory, saveSharedMemory } from '../core/memory.mjs';
 import { forgetHistory, listRecords, manageRecord } from '../core/memory-state.mjs';
 import { runForegroundTool } from '../core/memory-tools.mjs';
 import { saveSettings, setBindingScope, writeRuntime } from '../core/store.mjs';
@@ -215,6 +216,40 @@ describe('Foreground memory tools', () => {
     assert.ok(fs.statSync(file).size <= 320 * 1024);
     assert.ok(JSON.parse(fs.readFileSync(file)).rows.length < 205);
     assert.equal(selectContext(chat.owner, {})[0].id, important.id);
+  });
+
+  it('uses idle space for automatic notes and keeps complete pins beside long mixed notes', t => {
+    const ctx = memoryFixture(t, { pair: true });
+    const seed = ctx.chat();
+    seed.open('History');
+    const { apply } = testTools(ctx, seed);
+    apply(...Array.from({ length: 12 }, (_, i) => ({ op: 'add', kind: 'preference',
+      text: 'Item ' + i + ' ' + '🌅'.repeat(200) })));
+    const snapshot = memoryMaxChars => buildMemorySnapshot({
+      resolved: { active: true, ...ctx.cards, workspacePath: ctx.cwd },
+      opts: ctx.opts, settings: { memoryMaxChars },
+    });
+    const auto = snapshot(6400);
+    assert.ok(auto.charCount > 6400 * 0.60);
+    assert.equal(auto.fragments.length, 12);
+    assert.equal(auto.truncated, false);
+    const pinned = 'A complete entry ' + '✨'.repeat(180);
+    savePairCoreMemory('studio', 'reader', '感想🎨'.repeat(9000), ctx.opts);
+    saveSharedMemory('reader', '👩‍💻'.repeat(8000), ctx.opts);
+    addJournalEntry('studio', 'reader', { content: pinned, pinned: true }, ctx.opts);
+    addJournalEntry('studio', 'reader', { content: 'Too large ' + 'x'.repeat(34000), pinned: true }, ctx.opts);
+    for (const limit of [200, 201, 403, 600, 701, 933, 1600, 3200, 6400, 9600, 10000, 32000]) {
+      const snap = snapshot(limit);
+      assert.ok(snap.charCount <= limit);
+      assert.equal(snap.charCount, snap.memoryBlock.length);
+      assert.ok(snap.memoryBlock.isWellFormed());
+      assert.equal(new Set(snap.fragments.map(p => p.id)).size, snap.fragments.length);
+      assert.ok(!snap.memoryBlock.includes('Too large'));
+      if (limit >= 600) {
+        assert.ok(snap.memoryBlock.includes(pinned));
+        assert.equal(snap.stats.pinnedIncluded, 1);
+      }
+    }
   });
 
   it('uses atomic batches, revisions, current facts, separate fictional journal and project scopes', t => {

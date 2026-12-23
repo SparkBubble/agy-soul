@@ -4,6 +4,9 @@ import path from 'node:path';
 import { assertPathInside, atomicWriteFileSync, ensureDirSync } from './atomic-fs.mjs';
 import { getPairStorageKeys, getPaths, getWorkspaceLookupKey, isValidId, safeConversationFilename } from './paths.mjs';
 
+// Memory text only. Card bodies and relationship notes have separate paths.
+export const DEFAULT_MEMORY_MAX_CHARS = 10000;
+
 export const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
 // Fixed-width UTC timestamps and YYYY-MM-DD journal dates already sort

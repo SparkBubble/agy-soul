@@ -494,6 +494,20 @@ describe('core/store', () => {
     assert.equal(rt.claimedDraftToken, '');
   });
 
+  it('raises the old memory default on read and preserves customized limits across upgrades', () => {
+    assert.equal(readSettings(opts).memoryMaxChars, 10000);
+    const file = path.join(tmpDir, 'settings.json');
+    atomicWriteJsonSync(file, { version: 1, memoryMaxChars: 3200 });
+    assert.equal(readSettings(opts).memoryMaxChars, 10000);
+    assert.equal(JSON.parse(fs.readFileSync(file)).memoryMaxChars, 3200);
+    atomicWriteJsonSync(file, { version: 1, memoryMaxChars: 2200 });
+    assert.equal(readSettings(opts).memoryMaxChars, 2200);
+    for (const chosen of [3200, 6400, 10000, 32000]) {
+      saveSettings({ memoryMaxChars: chosen }, opts);
+      assert.equal(readSettings(opts).memoryMaxChars, chosen);
+    }
+  });
+
   it('uses inline_badge for new and legacy profiles, then respects an explicit choice', () => {
     assert.equal(DEFAULT_SETTINGS.chatBadgeStyle, 'inline_badge');
     assert.equal(DEFAULT_SETTINGS.language, 'en');

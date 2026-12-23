@@ -293,7 +293,7 @@ function decorateEntry(entry) {
 // Revisions are only needed by the editors. Keep them out of hooks and files.
 function getEditorMemory(ctx, opts) {
   const { characterId, userId } = ctx;
-  const bundle = getMemoryBundle({ characterId, userId }, opts);
+  const bundle = getMemoryBundle({ characterId, userId }, { ...opts, repairJournalIndex: true });
   for (const note of [bundle.shared, bundle.core]) {
     note.revision = noteRevision(note.exists ? note.content : null);
   }

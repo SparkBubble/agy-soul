@@ -417,6 +417,39 @@ describe('core/memory', () => {
     assert.equal(match('この本を読んだっけ？'), null);
   });
 
+  it('uses a unique paraphrase only in shared questions or with independent evidence', () => {
+    const resolved = { active: true, characterId: 'studio' };
+    const match = (lastUserInput, extra) => findMemoryFlashback({ resolved, lastUserInput, opts, ...extra });
+    const add = (content, tags) => addJournalEntry('studio', null, { content, tags }, opts).entry;
+    const early = add('约定在日出前到码头。');
+    add('月报最后一段保留读者来信。');
+    add('Our codeword for changing topics was violet.');
+    add('地図を持って歌を歌った。');
+    add('先检查旧文件。', ['蓝色抽屉']);
+    assert.equal(match('给太阳升起的场景配一张图片'), null);
+    assert.equal(match('每个月总结有哪些模板？'), null);
+    assert.equal(match('Add a signal to the transport module.'), null);
+    assert.equal(match('地図はありますか？'), null);
+    assert.equal(match('何を歌うんだっけ？'), null);
+    assert.equal(match('我们为什么没有买那把机械的？'), null);
+    assert.match(match('太阳升起时我们去哪儿？').text, /到码头/);
+    assert.equal(match('太阳升起时我们去哪儿？', { alreadyLoadedIds: [early.id] }), null);
+    assert.match(match('每月小结的收尾有哪些内容？').text, /读者来信/);
+    assert.match(match('What was our cue for a different topic?').text, /violet/);
+    assert.match(match('何を持つ、何を歌うんだっけ？').text, /地図/);
+    assert.match(match('还记得蓝色抽屉吗？').text, /旧文件/);
+    add('参加了海边的日出活动。');
+    assert.equal(match('太阳升起时我们去哪儿？'), null);
+  });
+
+  it('centers a paraphrase on evidence even late in a long handwritten journal', () => {
+    const resolved = { active: true, characterId: 'studio' };
+    addJournalEntry('studio', null, { content: '长篇。'.repeat(400) + '日落时去西桥。' }, opts);
+    const hit = findMemoryFlashback({ resolved, lastUserInput: '太阳下山后我们准备去哪儿？', opts });
+    assert.match(hit.text, /西桥/);
+    assert.ok(hit.text.length < 800);
+  });
+
   it('retrieves zero-dep flashbacks by tag (+3) and >=2 keywords (+1), excludes loaded/flashed IDs, and caps at 2', () => {
     const resolved = {
       active: true,

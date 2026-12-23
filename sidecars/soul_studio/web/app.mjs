@@ -746,8 +746,9 @@ const UI_I18N = {
     'settings.memoryEnabledTitle': "Enable memory",
     'settings.memoryEnabledDesc': "Characters can recall past events, follow up on plans and update memories in chat.",
     'settings.memoryMaxChars': "Memory context limit (characters)",
+    'settings.memoryMaxCharsHint': "Excludes character cards, user cards and relationship notes.",
     'settings.memoryRecentCount': "Recent diary entries per type",
-    'settings.memoryRecentCountHint': "Counted separately for manual and automatic entries. Up to five automatic entries.",
+    'settings.memoryRecentCountHint': "Automatic and handwritten entries are counted separately. Both share the memory limit.",
     'settings.reflectionTurns': "Review reminder (turns, 0 to disable)",
 
     // Preview Modal & Visual Soul Volume Meter
@@ -1380,8 +1381,9 @@ const UI_I18N = {
     'settings.memoryEnabledTitle': "启用记忆",
     'settings.memoryEnabledDesc': "角色可记录偏好、回顾往事并跟进近况。",
     'settings.memoryMaxChars': "单次记忆载入上限（字符）",
+    'settings.memoryMaxCharsHint': "不含角色卡、用户卡和关系备注。",
     'settings.memoryRecentCount': "近期日记载入数（篇）",
-    'settings.memoryRecentCountHint': "角色日记和手写日记分别计数，前者最多 5 篇。",
+    'settings.memoryRecentCountHint': "角色日记和手写日记分别计数，共用记忆载入上限。",
     'settings.reflectionTurns': "整理提醒间隔（轮，0 关闭）",
 
     // Preview Modal & Visual Soul Volume Meter
@@ -2013,8 +2015,9 @@ const UI_I18N = {
     'settings.memoryEnabledTitle': "記憶を有効にする",
     'settings.memoryEnabledDesc': "会話中に記憶の記録、参照、更新を行い、以前の話題の経過を確認します。",
     'settings.memoryMaxChars': "読み込む記憶の上限（文字）",
+    'settings.memoryMaxCharsHint': "キャラクターカード、ユーザーカード、関係メモは含みません。",
     'settings.memoryRecentCount': "最近の日記の読み込み件数",
-    'settings.memoryRecentCountHint': "自動と手書きの日記を別々に数えます。自動の日記は最大 5 件です。",
+    'settings.memoryRecentCountHint': "自動と手書きの日記は別々に数えます。記憶の文字数上限は共通です。",
     'settings.reflectionTurns': "記憶の整理通知（ターン、0 で無効）",
 
     // Preview Modal & Visual Soul Volume Meter
@@ -6932,7 +6935,7 @@ function renderSettingsTab() {
   }
   const maxCharsInput = $('setting-memory-max-chars');
   if (maxCharsInput && document.activeElement !== maxCharsInput) {
-    maxCharsInput.value = String(settings.memoryMaxChars ?? 6400);
+    maxCharsInput.value = String(settings.memoryMaxChars ?? 10000);
   }
   const recentInput = $('setting-memory-recent-count');
   if (recentInput && document.activeElement !== recentInput) {
@@ -8974,7 +8977,7 @@ function bindEvents() {
     void saveSettingsPatch({ archiveEnabled: Boolean(e.target.checked) }),
   );
   $('setting-memory-max-chars')?.addEventListener('change', (e) => {
-    const n = Math.max(200, Math.min(12000, parseInt(e.target.value, 10) || 6400));
+    const n = Math.max(200, Math.min(32000, parseInt(e.target.value, 10) || 10000));
     e.target.value = String(n);
     void saveSettingsPatch({ memoryMaxChars: n });
   });

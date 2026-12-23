@@ -9,7 +9,7 @@ import {
   safeReadJsonSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
-import { archiveReceipts, readMemoryJson, retireIdentity } from './memory-storage.mjs';
+import { DEFAULT_MEMORY_MAX_CHARS, archiveReceipts, readMemoryJson, retireIdentity } from './memory-storage.mjs';
 import { DEFAULT_LANGUAGE, normalizeLanguage } from './i18n.mjs';
 import {
   findWorkspaceBindingEntry,
@@ -76,7 +76,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   memoryEnabled: true,
   archiveEnabled: true,
   memoryEpoch: 0,
-  memoryMaxChars: 6400,
+  memoryMaxChars: DEFAULT_MEMORY_MAX_CHARS,
   memoryRecentJournalCount: 5,
   memoryDetailedJournals: true,
   memoryCheckinDelayHours: 6,
@@ -1674,7 +1674,10 @@ function normalizeSettings(raw) {
     memoryEnabled: boolOr(src.memoryEnabled, DEFAULT_SETTINGS.memoryEnabled),
     archiveEnabled: boolOr(src.archiveEnabled, DEFAULT_SETTINGS.archiveEnabled),
     memoryEpoch: intOr(src.memoryEpoch, 0, 0),
-    memoryMaxChars: intOr(src.memoryMaxChars, DEFAULT_SETTINGS.memoryMaxChars, 200),
+    // 1.0.x serialized its 3200 default on any settings change. Preserve
+    // other saved limits, including 3200 once the new format is in use.
+    memoryMaxChars: src.memoryEpoch === undefined && src.memoryMaxChars === 3200
+      ? DEFAULT_MEMORY_MAX_CHARS : intOr(src.memoryMaxChars, DEFAULT_MEMORY_MAX_CHARS, 200),
     memoryRecentJournalCount: intOr(src.memoryRecentJournalCount, DEFAULT_SETTINGS.memoryRecentJournalCount, 0),
     // The three old recall switches now follow memoryEnabled. Ignore stale values.
     memoryDetailedJournals: boolOr(src.memoryDetailedJournals, DEFAULT_SETTINGS.memoryDetailedJournals),

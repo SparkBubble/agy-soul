@@ -855,6 +855,25 @@ describe('hooks/inject', () => {
     assert.match(outAllowed.injectSteps[0].systemMessage.systemMessage, /露娜/);
   });
 
+  it('keeps entire character, user and pair bodies outside the memory budget on first input', () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
+    const body = tag => (tag + '正文 ').repeat(2500) + tag + '末尾';
+    saveCard('character', { id: 'luna', body: body('角色') }, storeOpts);
+    saveCard('user', { id: 'traveler', body: body('用户') }, storeOpts);
+    savePair('luna', 'traveler', body('关系'), storeOpts);
+    savePairCoreMemory('luna', 'traveler', '印象'.repeat(9000), storeOpts);
+    for (const limit of [200, 600, 10000, 32000]) {
+      saveSettings({ memoryMaxChars: limit }, storeOpts);
+      const payload = { conversationId: 'cards-' + limit, invocationNum: 0, cwd: '/ws/p', initialNumSteps: 1 };
+      const text = invoke(payload).injectSteps[0].systemMessage.systemMessage;
+      for (const tag of ['角色', '用户', '关系']) assert.ok(text.includes(body(tag)), tag);
+      const block = text.replaceAll('&amp;', '&').match(/### Core Impressions & Agreements\n[\s\S]*?(?=\n<\/soul_memory>)/)?.[0];
+      assert.ok(block?.includes('印象'));
+      assert.ok(block.length <= limit);
+      if (limit === 32000) assert.ok(block.endsWith('印象'.repeat(9000)));
+    }
+  });
+
   it('reads the journal once for snapshot and flashback, then sees new entries on the next invocation', t => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     saveSettings({ memoryEnabled: true, memoryRecentJournalCount: 1, memoryFlashbackEnabled: true }, storeOpts);

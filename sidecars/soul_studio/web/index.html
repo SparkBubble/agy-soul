@@ -1363,15 +1363,18 @@
                   </div>
                   <div class="setting-item setting-item-sub">
                     <label class="setting-row">
-                      <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory context limit (characters)</span>
-                      <input type="number" class="input-control input-num" id="setting-memory-max-chars" min="200" max="12000" step="200" />
+                      <span class="setting-info">
+                        <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory context limit (characters)</span>
+                        <span class="setting-desc" data-i18n="settings.memoryMaxCharsHint">Excludes character cards, user cards and relationship notes.</span>
+                      </span>
+                      <input type="number" class="input-control input-num" id="setting-memory-max-chars" min="200" max="32000" step="200" />
                     </label>
                   </div>
                   <div class="setting-item setting-item-sub">
                     <label class="setting-row">
                       <span class="setting-info">
                         <span class="setting-sublabel" data-i18n="settings.memoryRecentCount">Recent diary entries per type</span>
-                        <span class="setting-desc" data-i18n="settings.memoryRecentCountHint">Counted separately for manual and automatic entries. Up to five automatic entries.</span>
+                        <span class="setting-desc" data-i18n="settings.memoryRecentCountHint">Automatic and handwritten entries are counted separately. Both share the memory limit.</span>
                       </span>
                       <input type="number" class="input-control input-num" id="setting-memory-recent-count" min="0" max="30" step="1" />
                     </label>
