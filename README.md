@@ -2,7 +2,7 @@
 
 # Soul Studio · agy-soul
 
-[![Release](https://img.shields.io/badge/release-v1.0.3-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0-rc.3.4-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
@@ -21,7 +21,7 @@ A character card shapes how the AI responds. A user card holds your preferences.
 
 Requires **Node.js 22.5 or later** on Linux, macOS or Windows. We recommend Node 24 or newer. No npm dependencies or build step.
 
-Download `agy-soul-v1.0.3.tar.gz` and its `.sha256` file from [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases). Verify the archive, extract it and run these commands in the folder containing `plugin.json`.
+This local review build uses `agy-soul-v1.1.0-rc.3.4.tar.gz` and its `.sha256` file. Published builds are on [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases). Verify the archive, extract it and run these commands in the folder containing `plugin.json`.
 
 ```bash
 node scripts/install.mjs --copy
@@ -37,9 +37,9 @@ Run the check in the download folder. On Windows, compare the output with the ha
 
 | System | Command |
 | --- | --- |
-| Linux | `sha256sum -c agy-soul-v1.0.3.tar.gz.sha256` |
-| macOS | `shasum -a 256 -c agy-soul-v1.0.3.tar.gz.sha256` |
-| Windows PowerShell | `Get-FileHash .\agy-soul-v1.0.3.tar.gz -Algorithm SHA256` |
+| Linux | `sha256sum -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.1.0-rc.3.4.tar.gz -Algorithm SHA256` |
 
 If you use [AGY Market](https://github.com/azwosile/agy-market), search for **agy-soul** there. Use the same marketplace for updates and removal.
 
@@ -76,7 +76,7 @@ Under **Settings → Panel Theme**, **Follow host** uses a solid background when
 - **Conversation** follows the character card in a natural first-person voice. You decide what you say and do in a scene. Ask to leave the scene or switch to a professional tone at any time. With only a user card, the assistant adapts to your preferences.
 - **Artifact Purity Shield** asks the model to keep code, comments, technical docs, reports, configs, commit messages, commands, tool arguments and progress summaries professional by default. Creative writing and journal entries keep their intended voice.
 
-**Previous chat modes need no conversion.** The pane and pill use one chat protocol. Active chats refresh it once. Older `mode` and `defaultMode` fields no longer control chat, including on Immersive cards. Put specific roleplay preferences in the card body. Market categories, card metadata, favorites and journals are preserved. The deprecated `--mode` flag still saves legacy metadata.
+**Upgrading existing cards** — Your cards, favorites and chat selections still work. Put voice and roleplay preferences in the card body. The Market groups cards by Coding, Creative and Assistant.
 
 <a id="cards"></a>
 
@@ -105,19 +105,26 @@ Selecting cards in **Journal** changes what you browse. Choose **Follow Active C
 
 **Upgrading from an earlier version** — The new `memory-v2/` library starts empty. The earlier `memories/` folder stays intact. To bring notes over, choose **Copy request** in the pane, then paste and send it in a chat with those cards. You can also ask later to migrate the active cards’ earlier memories. Only clearly assigned shared facts, impressions and diary entries are copied. Conflicts are skipped. Dismissing the notice keeps the originals. Cards, bindings and relationship notes still work.
 
-**Just talk as usual.** Mention a Friday presentation and your character might ask how it went when you return over the weekend. During an urgent fix, the question can wait. The model in your chat decides when to save, verify, correct or mention a memory. It can revisit an earlier moment and write about it today. Soul runs no background model for memory. Your host may show tool calls or request permission to run commands.
+**How memory works** — The active chat model decides when to save, verify, correct or mention a memory. It can ask how a presentation went in a later chat or revisit a past event to write a first-person diary entry. Soul runs no background model for memory. The host may display tool calls or request command permissions.
 
 | In Journal | Who can use it |
 | --- | --- |
-| **Diary and Notes** hold personal reflections, preferences, agreements, progress and check-ins | The same character and user. Without a user card the character uses a separate “This device” identity. Adding a user card keeps the two histories separate. |
-| **Shared** holds facts you write | Any chat with the same user card, even without a character |
-| **Chats** lets you search, read and clear saved messages | The same identity and workspace. Without a reliable workspace, each conversation is separate. Project notes stay in their workspace. Relationship memories can follow you across projects. |
+| **Diary and Impressions** hold personal reflections, preferences, agreements, progress and check-ins | The same character and user. Without a user card the character uses a separate “Default user” identity. Adding a user card keeps the two histories separate. |
+| **Facts** holds background you choose to share with all characters | Any chat with the same user card, even without a character |
+| **History** lets you search, read and clear saved messages | The same identity and workspace. Without a reliable workspace, each conversation is separate. Project notes stay in their workspace. Relationship memories can follow you across projects. |
 
 **Local chat copies are on by default.** With memory and a character active, Soul tries to save verified visible user messages and final replies as plain text. Tool results, internal reasoning and system prompts are excluded. Filters can miss secrets. Saved copies survive deletion of a chat in Antigravity. The active model can retrieve excerpts. Missing, oversized or late logs can leave gaps.
 
 - In **Settings**, turn off chat copies while keeping notes and diaries, or disable memory entirely. You can also pause memory for one chat in **Journal**. Files remain on disk. Cards and relationship notes still apply. Text already in the model’s context can remain there.
-- Use **Don’t bring up** to mute an item. Deleting an automatic note leaves the chat copy searchable. Deleting the copy from **Chats** also removes automatic memories citing it. Handwritten notes, earlier files and Antigravity chats stay intact.
-- Full prompts allow 6,400 characters of memory text by default. Existing custom limits carry over. Adjust the budget, flashbacks and optional reminders in **Settings**. Reminders start off.
+- Use **Don’t bring up** to mute an item. Deleting an automatic note leaves the chat copy searchable. Deleting the copy from **History** also removes automatic memories citing it. Handwritten notes, earlier files and Antigravity chats stay intact.
+- Use **Add** at the top of **Impressions** to append a note. Use **Edit** on the card to revise it. In **Diary**, **Source** opens a linked chat or lists the available turns by date. **Details** shows dates and entry actions. Older entries retain their recorded dates.
+- **Enable memory** also enables recall, shared milestones and follow-ups during chat. No messages are scheduled.
+- **Diary detail** defaults to Detailed. Choose Brief for shorter entries. Recent automatic and handwritten entries are counted separately, with 5 of each by default and a setting of 0–30. Pinned entries and shared milestones are selected separately.
+- **Memory context limit** defaults to 10,000 characters. Settings accepts 200–32,000. Character cards, user cards and relationship notes are separate. Lasting preferences, decisions in the current project and notes related to the question get priority. Older material remains searchable.
+- Undated items can surface after six hours by default. A recorded mention defers the next follow-up by at least seven days. Temporary notes expire after 30 days and remain visible in Studio. Changes do not reschedule existing dates. Review reminders are off by default.
+- In [Turbo](https://antigravity.google/docs/permissions/), Gemini can run both scripts directly. Turbo disables the sandbox for all terminal commands. In other modes, copy the command you need from **Settings → Command approval** in Studio. In Antigravity, open **Settings → Permissions → Advanced → Tool permissions → Terminal commands**.
+- You can also ask Gemini to check access. It runs the relevant script without arguments. If the [sandbox](https://antigravity.google/docs/sandbox/) blocks access, Gemini explains the issue and waits for your consent before requesting approval. Choose **Always Allow** only if the prefix shows `node` and the full path to the intended script. A prefix can cover all operations in `card-cli.mjs` (including edits and restores) or `memory-cli.mjs` (including migration and deletion). Never allow `node` alone. Antigravity may ask again.
+- When Studio detects a failed memory read or write, the composer pill shows **!** and the pane shows **Memory access failed**. Select **Command approval** for details. A successful read clears a read warning. A successful write clears both.
 
 **Save before closing the pane.** While it stays open, drafts stay with the original pair through refreshes and chat switches. If an entry changed elsewhere, choose **Save as new entry**. Relationship notes, shared facts and core impressions have no automatic history. Merge edits before replacing text.
 
@@ -136,7 +143,6 @@ schemaVersion: 1
 id: "example-character"
 kind: "character"
 name: "Coding assistant"
-defaultMode: "companion"
 ---
 You are {{char}}. Help {{user}} debug code.
 
@@ -217,7 +223,7 @@ An old name like `dev__team__alpha` could refer to two pairs. Their new names ar
 ## Troubleshooting
 
 - **Card missing from chat** — Check the active cards and pause state on **Stage**. “Pending” means the change applies on your next message. “Verified” means the full prompt appeared in the transcript. If it’s still missing after sending, choose **Native Collapsible** in **Settings**, click **Re-anchor** and send another message.
-- **Inline badge missing** — **Native Collapsible** is the default under **Settings → Chat Badge Style**. Studio also uses it automatically on host builds with known badge issues.
+- **Inline badge missing** — New and upgraded profiles default to **Inline Badge**. Pick **Native Collapsible** under **Settings → Chat Badge Style** to keep using it. Studio falls back to the collapsible style on affected hosts.
 - **Pill missing** — Check its switch in **Settings**. The pill needs a compatible local connection to Antigravity. The right pane works independently.
 - **Old version after an update** — Save your drafts, then toggle the plugin off and on in **Plugins Manager**. **Dismiss this version** hides both update notices.
 

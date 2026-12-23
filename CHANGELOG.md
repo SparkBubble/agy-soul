@@ -4,6 +4,47 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0-rc.3.4] - 2026-12-23
+
+Local candidate for maintainer review. The public release remains v1.0.3.
+
+### Upgrade and privacy
+
+- Start a separate `memory-v2/` library. Existing `memories/` files stay intact. To copy earlier shared facts, impressions and diary entries, use the original cards and ask for migration in chat. Studio can copy the request. The migration skips conflicts and never overwrites the old library.
+- With memory and a character active, Soul now saves verified visible turns as plain text on this device by default. Local copies can outlive Antigravity chats. Turn off copies separately, pause memory for a chat or delete local evidence and linked automatic memories. No historical transcripts are backfilled.
+
+### Added
+
+- Report blocked memory access on the composer pill and in Studio. Settings shows the two installed commands for card and memory access. Gemini checks access first and asks for consent before requesting approval outside the sandbox.
+- Show writing time and the date of a recalled event separately. Configure diary detail, follow-up timing and temporary lifetimes. Recall and shared milestones follow the main memory setting.
+- The active chat model can look up past exchanges, record a preference or agreement, follow up, correct a misunderstanding and revisit an older event in a first-person diary. Memory never starts a background model or a forced continuation.
+- A character alone can keep a full diary under a local identity. Adding a user card starts a separate pair. Raw conversations and project notes stay in their original workspace.
+- Journal can show source messages, review and edit automatic notes, mute topics, close check-ins, browse stored conversations and display archive usage.
+
+### Changed
+
+- Use one memory switch for related diary passages, shared milestones and follow-ups. Older independent switches are ignored. Retain the saved diary detail level and show Brief and Detailed as two choices.
+- Group linked turns under Source and move diary dates, scope and actions into Details. Align access and migration notices with the rest of the pane.
+- Keep the chat copy controls and explanation in Settings. Only eligible earlier memories get a migration notice.
+- Default to Inline Badge for new and upgraded profiles. A later explicit choice sticks. Hosts with known compatibility issues retain the native fallback.
+- Use Diary, Impressions, Facts and History. A lone character now uses the label “Default user”. Add a manual impression at the top, or edit the existing note. History previews are compact and collapse after expansion.
+- Bring back relevant journal passages on the first message and after compaction. Send ordinary memory changes on the next user turn without reloading the whole character.
+- Give longstanding preferences, project decisions and related older notes their own places in the prompt. Use explicit priority and alternate tags when available.
+- Raise the default memory context from 3,200 to 10,000 characters. Preserve other saved limits. Allow up to 32,000 in Settings. Reuse unused space, keep cards outside the limit and apply the recent diary count to both types. Ten-turn reflection prompts are now opt-in.
+- Remove retired card fields and filters from Soul Market, new cards and exports. Read older catalogs, bindings, favorites and command arguments without rewriting the originals on upgrade.
+- Search local blocks with a rebuildable SQLite index where supported, or use paginated scans on earlier Node builds.
+
+### Fixed
+
+- Clear the previous project when Antigravity reports an empty workspace list. Ignore late responses and keep the previous project’s user card out of a new selection.
+- Carry a blank-chat selection to its new conversation when Antigravity changes scratch folders or leaves the old pane open.
+- Preserve pins beyond the first 192 KiB of migrated or edited handwritten diaries. Recognize common paraphrases in shared questions and skip ambiguous alternatives.
+- Refresh a changed first page of History without overwriting searches or expanded turns. Avoid repeated full reloads for the default user. Reuse unchanged lists and wrap long labels on narrow screens.
+- Keep diary dates and prompts consistent across local midnight. Reject a delayed tool retry if its saved record has been removed, revised or expired.
+- Distinguish missing or restricted foreground data from an inactive session. A terminal without access to the transcript leaves pending local copies for Studio.
+- Apply a preselected card on the first verified user turn, including chats with system setup steps and hooks running below the declared project root. Keep existing chats from claiming the draft.
+- Revalidate the latest release on startup and during periodic checks. Retry after a connection failure and retain the last known update in the pane and composer pill. Respect per-version dismissal.
+
 ## [1.0.3] - 2026-12-23
 
 ### Changed

@@ -1,8 +1,8 @@
 {
   "name": "agy-soul",
   "displayName": "Soul Studio · 灵魂人格",
-  "version": "1.0.3",
-  "description": "在 Antigravity 中管理角色卡、用户偏好和日记。可以从人格集市领养角色，也可以用 Markdown 自己写卡。",
+  "version": "1.1.0-rc.3.4",
+  "description": "在 Antigravity 中创建或领养角色，让角色在聊天中记住约定、回看共同经历、写下自己的日记。你可以随时查看、纠正和清理本机记忆。",
   "author": "SparkBubble",
   "homepage": "https://github.com/SparkBubble/agy-soul",
   "repository": "https://github.com/SparkBubble/agy-soul",
@@ -10,6 +10,6 @@
   "suggestedPrompts": [
     "打开 Soul Studio，教我从人格集市领养角色",
     "根据我的描述或图片，帮我写一张角色卡或用户卡",
-    "先确认当前对话选了哪两张卡，再把今天的约定写进日记"
+    "用当前角色的口吻，写一篇关于我们今天这次对话的日记"
   ]
 }

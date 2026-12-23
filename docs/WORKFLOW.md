@@ -26,6 +26,7 @@ For a focused run, replace `node --test` in the block with `node --test test/<fi
 | Area | Test files in `test/` | Manual check |
 | --- | --- | --- |
 | Cards and memory | `store.test.mjs`, `pair-isolation.test.mjs`, `memory.test.mjs` | Restore text without changing the avatar. Check both pairs with an ambiguous old name. |
+| Foreground memory | `memory-archive.test.mjs`, `memory-state.test.mjs`, `memory-migration.test.mjs`, `memory-studio.test.mjs`, `memory-access.test.mjs` | Verify stale targets, isolated histories, deletion, repeat migration, corrections and evidence. Check the [acceptance scenarios](PLAN_V1.1.0.md#跨新会话的体验验收). |
 | CLI and examples | `card-cli.test.mjs`, `memory-cli.test.mjs`, `documentation.test.mjs` | Check the saved card ID. Resolve the chat before writing a journal entry. |
 | Hooks | `inject.test.mjs`, `reflect-signal.test.mjs`, `delivery.test.mjs`, `compiler.test.mjs` | Check delivery and compaction. Unchanged tool calls in the same turn return `{}` without writes. |
 | UI | `studio-api.test.mjs`, `pill-bridge.test.mjs`, `i18n.test.mjs` | Check narrow panes, keyboard focus, draft conflicts and all three languages. |
@@ -58,6 +59,7 @@ For a local installation, check `node scripts/install.mjs --status` first. Use `
 
 ## Review and commit
 
+- Keep local maintainer changes on a linear `main`. Group related fixes, fold in experiments and rebase unpublished work on the current remote tip. Push only when requested.
 - Stage related files by path. Inspect `git diff --cached` and run `git diff --cached --check`. Use Conventional Commits and keep the configured commit and tag signing settings. Keep local planning and review records in `docs/archive/local/`. Leave promotional files alone.
 - Review external PRs in an isolated Git worktree. Compare the proposed revision with its target before running any contributor command. Run the [verification steps](#verify-a-change). Preserve any needed changes before removing the review worktree.
 - Check [storage ownership](./ARCHITECTURE.md#storage-ownership), the empty library, host compatibility, language parity, paths and package contents. Keep chat sending out of Studio.
@@ -70,6 +72,21 @@ For a local installation, check `node scripts/install.mjs --status` first. Use `
 2. Check badges, filenames, install steps, button labels and examples in [English](../README.md), [简体中文](../README.zh-CN.md) and [日本語](../README.ja.md). Update the [skill](../skills/soul/SKILL.md) for CLI changes. Check the [documentation index](README.md) and [architecture](ARCHITECTURE.md) against the tested runtime. Keep private notes and issue drafts out of the GitHub release body.
 3. Check `RUNTIME_ENTRIES` in [core/updater.mjs](../core/updater.mjs). Ship the three manuals and `LICENSE`. Exclude `releases.json`, `AGENTS.md`, tests, development files, `docs/` and `promo/`. Keep catalog metadata out of `plugin.json`.
 4. Commit the release files. Check `git status --short` and record `git rev-parse HEAD`.
+
+### Release writing style
+
+Use the [1.1.0 example](releases/v1.1.0.md) for both the GitHub body and the in-panel summary. Write for existing users in a concise, neutral tone. State what changed, which problem each fix resolves and what the user needs to do when upgrading. Omit marketing claims, conversational filler, emoticons, exaggerated apologies and decorative punctuation.
+
+- Start the GitHub body with `## Soul Studio vX.Y.Z · Short title`. Follow it with **新功能**, **修复** and, when needed, **从 X.Y.x 升级**. Omit empty sections. Provide English and Japanese in separate expandable sections. Skip the README links, install guide and asset list. Keep installation steps in the manuals.
+- Use one concrete change or symptom per bullet. For a breaking change, include a brief apology for the disruption in both the release and the in-panel summary. State which data is preserved, which feature starts empty and how to restore access. Use the actual UI labels or a short request the user can send in chat.
+- Write the same message for `releases.json` in all three languages. Use up to four plain-text bullets with no headings or Markdown. The panel reserves two slots for the latest version when multiple releases are available. Put the main feature first and any essential upgrade action second. Fill the remaining slots with fixes. Check both a one-version and a multi-version update.
+- Check any changed default, permission and migration path against the candidate. Keep the changelog technical and complete. Keep the public text a draft until maintainer acceptance.
+
+### Interface writing style
+
+- Use short, neutral labels for settings, prompts, empty states and operation results in all three languages. Put units next to the field and describe the effect under it only if needed. A setting label should name the value. For example, use “首次跟进延迟（小时）” and “同一事项跟进间隔（天）”.
+- Describe what happened and the next useful action. For example, “记忆命令未能访问 Soul Studio 数据。” Avoid assuming an unverified cause or promising a result.
+- Keep character voice in dialogue and diary content. Studio and release text use product language. Match the same terms in the panel, pill, manuals and permission hints.
 
 ### Build and verify locally
 
@@ -141,13 +158,24 @@ Use a disposable profile and synthetic cards.
 | Delivery | The preview follows the active chat. Verify the inline badge and native fallback on the appropriate builds. Check delivery separately. Pause and re-anchor apply on the next message. |
 | Card history | Edit in two windows, keep both versions and restore earlier text. The current avatar stays. Both card types export Markdown. Only characters offer a submission template. |
 | Memory | Write from chat and check Journal. Browsing another pair leaves Stage unchanged. Switch characters with the same user. Facts follow the user. Impressions and diaries stay with the pair. Check that relationship notes remain when memory is disabled. |
+| Foreground tools | With only a character, talk about a future event without asking to remember it. Reopen the chat, switch to an urgent task, then start a relaxed chat. Review actual replies, diary voice, calls, prompts and latency separately. |
+| Blank chat and scratch folders | Start without an open folder in chat A. From a blank composer, preselect a card and send the first message. Check B receives that card immediately, returning to the blank view clears the preselection, and A retains its own binding. Repeat using the pill alone and with a project literally named `scratch`. |
+| Command approval | Test the two standalone script checks separately. Verify Turbo, a hidden directory, explanation and consent before a host request, the displayed prefix, one-time approval, refusal, a user asking about repeat prompts after a successful check, later operations, fresh chats, restart and a changed install path. Verify exact-match hosts still prompt as needed. Never grant Node alone or change host policy. A read cannot clear a write warning. |
+| Independent copies | Check actual log shapes, late flushes, a closed pane, host deletion after archiving, a disabled archive, per-chat pause, switching projects, deletion of evidence and a blocked secret. Check only disposable profiles. |
+| Migration | Start with 1.0.x shared notes, impressions and a pinned diary. Verify a blank new library. Dismissing or copying the request leaves it blank. Ask for migration in chat. Repeat after a correction and after deletion. Downgrade and re-upgrade. Compare the old files byte for byte. |
 | Drafts | Edit an entry, its date or a relationship note. Change the file elsewhere. The draft survives. Reload waits. Replacing text requires reviewing the latest version. |
 | Market and UI | Check `en`, `zh-CN` and `ja`, narrow panes, long names and keyboard navigation. Try Follow host with a transparent background, Dark and Light. Check official cards sort first, changed previews, local avatar edits and offline access to cached cards. |
 | Update and removal | Check background notifications in the pane and pill. Dismiss one and check the other. Update with a draft open. Save and check reconnection. Uninstall, reinstall and compare test data. |
 
+The local v1.1.0 candidate is for maintainer review only. Keep the candidate archive and checksum outside version control. Review the proposed GitHub page, changelog and in-panel text separately before preparing final metadata, pushing or tagging.
+
 Run the suite on Node 22.5 with default flags, again with `node --experimental-sqlite --test` and on Node 24 or later. Record the OS, tool versions, passes, failures and skips. The Windows lock test needs Windows. Check live downloads after publication.
 
 Test an upgrade from the preceding stable release with existing cards, presets, pair notes, shared facts and diaries. Include an installation with a marketplace prefix. Check that an update preserves settings and user files.
+
+Check installer ownership separately from the plugin name. Use the [marketplace channel comparison](AUDIT_V1.1.0_RC3.md#两条更新路径) and a temporary installation with a synthetic `.agy-market-receipt.json`. Compare managed files, version, digest and removal behavior. A marketplace plugin can have an unprefixed name. Direct users of an existing marketplace copy back to the same marketplace.
+
+Run `node docs/benchmarks/memory-continuity.mjs` on both the tested candidate and any proposed correction. Review the reported cases even when the script exits successfully. The selection experiment does not change the runtime. Record [actual replies and diary behavior](PLAN_V1.1.0.md#跨新会话的体验验收) separately.
 
 ### Test upgrades from 0.x
 

@@ -12,13 +12,15 @@ For installation and everyday use, choose [English](../README.md), [简体中文
 | Diagnose a missing prompt or badge | [Delivery incident](BUGFIX_PREINVOCATION_METADATA_PANIC.md) and [host observations by build](SPIKE_NOTES.md) |
 | Check what shipped | [Changelog](../CHANGELOG.md) and [in-plugin release summaries](../releases.json) |
 
-## Proposed for v1.1.0
+## Local v1.1.0 candidate
 
-The [memory design and implementation plan](PLAN_V1.1.0.md) is a proposal in Chinese. Automatic journaling, an independent chat archive and the new CLI commands have **not shipped**. The [original mode discussion](PLAN_V1.1.0.md#3-讨论中是否取消伴生和沉浸选择) describes the v1.0.2 baseline. v1.0.3 uses [one chat protocol](ARCHITECTURE.md#hook-decision-order).
+The local candidate is `1.1.0-rc.3.4`. See the [RC3 audit](AUDIT_V1.1.0_RC3.md) for measurements, the follow-up build and remaining checks. The [memory design and acceptance plan](PLAN_V1.1.0.md) tracks the local implementation in Chinese. Automatic notes, independent chat copies and voluntary migration are awaiting review. [v1.0.3](https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.3) introduced [one chat protocol](ARCHITECTURE.md#hook-decision-order).
 
 [体验样例](PLAN_V1.1.0.md#9-让用户感到被记得) · [实测开销](PLAN_V1.1.0.md#11-本机成本上限和减法) · [实施清单](PLAN_V1.1.0.md#12-给后续会话的实施清单) · [跨会话验收](PLAN_V1.1.0.md#跨新会话的体验验收)
 
-The [recall cases](benchmarks/memory-recall.mjs) exercise the existing hooks. The [storage experiment](benchmarks/memory-capacity.mjs) uses synthetic conversations. Both run locally without a model.
+Review the proposed [GitHub release page](releases/v1.1.0.md) separately from the [in-panel update text](../releases.json). The [release writing style](WORKFLOW.md#release-writing-style) applies to both.
+
+The [injection benchmark](benchmarks/memory-budget.mjs) compares 72 combinations of context limits and diary counts. The [selection stress test](benchmarks/memory-selection.mjs) combines a blank-chat selection, older preferences and large handwritten journals. See the [measurements and defaults](PLAN_V1.1.0.md#记忆载入上限与默认值讨论). The [continuity probes](benchmarks/memory-continuity.mjs) cover noisy histories, scope, corrections, failed exclusions, retry receipts and the separate selection experiment. The [recall cases](benchmarks/memory-recall.mjs) exercise the hooks. The [runtime benchmark](benchmarks/memory-runtime.mjs) measures storage, search and hook time with synthetic conversations. The earlier [capacity experiment](benchmarks/memory-capacity.mjs) estimates storage only. None of these calls a model.
 
 ## Historical records
 

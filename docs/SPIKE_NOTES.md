@@ -293,3 +293,9 @@ The checkpoint marker and child metadata fields remained unchanged. The injector
 ## Antigravity 2.41.1 and 2.42.0
 
 Binary inspection showed a map-value type check in 2.41.1. On `hub-2.42.0` with `agy` 1.6.0, the badge rendered inline and step 1 contained both `metadata.user_markdown` and the `<agy_soul>` system message. See the [build comparison](BUGFIX_PREINVOCATION_METADATA_PANIC.md#upstream-resolution) for details.
+
+## v1.1.0 candidate verification boundaries
+
+The [archive fixtures](../test/memory-archive.test.mjs) exercise synthetic host transcripts in temporary profiles. They check completed visible messages, step boundaries, identity changes, excluded material, late writes and local retrieval. The [runtime benchmark](benchmarks/memory-runtime.mjs) also uses synthetic data. Neither establishes which records a new host build emits, when the final line is flushed or which tools a real foreground model will run.
+
+For the next live check, record the Antigravity and Node versions, platform, whether the pane was open, the first invocation's step count, workspace roots and the order of PreInvocation, final log flush and Stop. Test both supported transcript names, a blank chat with a preselected card and a resumed conversation. Check for host permission prompts, missing turns, source accuracy and natural responses across fresh chats. Keep private conversation text, user paths and tokens out of test records. See the [candidate checklist](WORKFLOW.md#check-the-candidate-in-the-host).
