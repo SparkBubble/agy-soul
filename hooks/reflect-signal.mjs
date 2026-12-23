@@ -168,8 +168,8 @@ function isDirectExecution() {
 
 async function main() {
   try {
-    const raw = await readStdinUtf8();
-    if (raw.trim()) runStopHook(JSON.parse(raw));
+    const raw = (await readStdinUtf8()).trim();
+    if (raw) runStopHook(JSON.parse(raw));
   } catch {
     // Fail open on malformed input.
   }

@@ -79,7 +79,7 @@ export function verifyFullInjectionInTranscript(transcriptPath, minStepIndex = 0
 
     const effectiveMinStep = isUnknownStep ? 0 : minNum;
 
-    const text = win.buf.toString('utf8');
+    const text = win.buf.toString('utf8').replace(/^\uFEFF/, '');
     const lines = text.split(/\r?\n/);
     const startIdx = win.isPartialTail ? 1 : 0;
 
@@ -185,14 +185,15 @@ export function computeDeliveryStatus({
 
   const reanchorPending = (resolved?.reanchorToken || 0) > (runtime?.lastReanchorToken || 0);
   if (resActive && (!rtActive || resolved.hash !== runtime?.hash || reanchorPending)) {
+    const detail = !rtActive ? 'delivery.pendingInject.detailInit'
+      : resolved.hash !== runtime.hash ? 'delivery.pendingInject.detailSwitch'
+      : 'delivery.pendingInject.detailReanchor';
     return {
       state: 'pending_inject',
       tone: 'pending',
       shortLabel: t('delivery.pendingInject.short', {}, effectiveLang),
       label: t('delivery.pendingInject.label', {}, effectiveLang),
-      detail: rtActive
-        ? t('delivery.pendingInject.detailSwitch', {}, effectiveLang)
-        : t('delivery.pendingInject.detailInit', {}, effectiveLang),
+      detail: t(detail, {}, effectiveLang),
       stepIndex,
     };
   }

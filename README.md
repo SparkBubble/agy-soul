@@ -227,7 +227,7 @@ An old name like `dev__team__alpha` could refer to two pairs. Their new names ar
 
 ## Troubleshooting
 
-- **Card missing from chat** — Check the active cards and pause state on **Stage**. “Pending” means the change applies on your next message. “Verified” means the full prompt appeared in the transcript. If it’s still missing after sending, choose **Native Collapsible** in **Settings**, click **Re-anchor** and send another message.
+- **Card missing from chat** — Check the cards and pause state on **Stage**. If the status stays **Pending** after sending, hover over it for details. **Verified** means the full prompt appeared in the transcript. If an inline prompt is unconfirmed, switch to **Native Collapsible** and send another message. Studio will retry once.
 - **Inline badge missing** — New and upgraded profiles default to **Inline Badge**. Pick **Native Collapsible** under **Settings → Chat Badge Style** to keep using it. Studio falls back to the collapsible style on affected hosts.
 - **Pill missing** — Check its switch in **Settings**. The pill needs a compatible local connection to Antigravity. The right pane works independently.
 - **Old version after an update** — Save your drafts, then toggle the plugin off and on in **Plugins Manager**. **Dismiss this version** hides both update notices.

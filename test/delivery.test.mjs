@@ -115,6 +115,13 @@ describe('core/delivery verification & ground-truth status', () => {
     });
     assert.equal(reanchorEn.state, 'pending_inject');
     assert.equal(reanchorEn.tone, 'pending');
+    assert.match(reanchorEn.detail, /re-anchor/);
+    const resolved = { active: true, conversationId: 'c1', hash: 'new' };
+    const pending = computeDeliveryStatus({ resolved, lang: 'zh-CN' });
+    assert.equal(pending.shortLabel, '待注入');
+    assert.match(pending.detail, /暂无有效的注入记录/);
+    const switched = computeDeliveryStatus({ resolved, runtime: { active: true, hash: 'old' }, lang: 'zh-CN' });
+    assert.match(switched.detail, /已变更/);
 
     // 5. verified via runtime.lastFullInjectVerified or transcript
     const verifiedZh = computeDeliveryStatus({

@@ -110,13 +110,13 @@ Resolve `characterId` and `userId` independently, in order of conversation, norm
 | 1 | New re-anchor token, detected compaction with recovery enabled, or a previous delivery incompatible with this host | Refresh the full prompt for an active selection or clear a previously active one. |
 | 2 | Configuration fingerprint changed | Inject on activation or switch. Clear on pause or removal of the last card. |
 | 3 | Unchanged same-turn tool call (`invocationNum > 0`) | Return `{}` with zero disk writes. |
-| 4 | Unchanged new user turn (zero or missing invocation number) | Verify delivery, retry a confirmed drop once, consider an anchor, reunion or flashback, then update the runtime. |
+| 4 | Unchanged new user turn (zero or missing invocation number) | Verify delivery, check whether a plain retry is needed, consider an anchor, reunion or flashback, then update the runtime. |
 
 - **Fingerprint** — Protocol v3, card IDs, names, bodies and the relationship note determine the persona hash. Exclude legacy modes, timestamps, counters, avatars and time cues. The built-in provider tracks memory fragments and access changes separately. Initial activation, compaction recovery, re-anchoring or a real switch can send a full prompt. Updated evidence and retired IDs travel on the next user turn in `<soul_memory_update>`. A restriction or change of access can invalidate earlier context on a same-turn call. Custom providers retain their memory hash contract.
 - **Prompt** — XML-escape active card IDs and omit absent personas. Expand `{{char}}` and `{{user}}` with callback replacements. Use one protocol for natural first-person conversation and ongoing scenes. Let the user control their actions, leave roleplay or request a professional tone. With only a user card, adapt to their preferences as an assistant. Apply the Artifact Purity Shield to technical work by default. Preserve the requested voice in creative work and the character's voice in journal entries. Anchors and badges ignore old modes.
 - **Compaction** — Query SQLite for `steps.step_type = 23`. If unavailable, check the transcript for a checkpoint. A falling step count is a separate signal. Early Node 22 can run without `node:sqlite`.
-- **Delivery** — A transcript check returns `found`, `missing` or `unknown`. Only a confirmed miss triggers a retry without metadata. The check cannot verify individual diary entries, flashbacks or how the model responded.
-- **Errors** — Both hooks reserve stdout for one JSON payload and drain the pipe before exit. Invalid input and unexpected errors return `{}` with exit code 0.
+- **Delivery** — A transcript check returns `found`, `missing` or `unknown`. Retry without metadata at most once per full prompt after a confirmed miss or a switch from an unconfirmed inline prompt to Native Collapsible. Anchors and diary cues preserve the last full prompt’s delivery mode. The check cannot verify individual diary entries, flashbacks or how the model responded.
+- **Errors** — Both hooks accept UTF-8 input with an optional BOM, reserve stdout for one JSON payload and drain the pipe before exit. Invalid input and unexpected errors return `{}` with exit code 0.
 
 ### Memory and reminders
 
@@ -208,6 +208,7 @@ The visible pane polls `/api/sync/status` every 1.5 seconds. `stateRevision` tra
 - The pill changes only the current chat or pending selection. Project defaults and Market stay in the pane. Sync language, update alerts, dismissal and requests to open Studio. Use `resolveInstalledPluginName` and `buildSoulStudioBadgeLink` for prefixed installs.
 - [Core strings](../core/i18n.mjs), `UI_I18N` and the pill support `en` (default), `zh-CN` and `ja`. The header sets the initial Market language. Match the labels in all three manuals.
 - [Host detection](../core/host-compat.mjs) checks the language-server environment, nearby manifests, daemon records and `host-env.json`. The Electron version identifies another component. Starting with v1.1, new and unmarked older profiles use Inline Badge. Reading settings never rewrites old files. The next settings save records `badgeStyleVersion: 2` to preserve a subsequent explicit choice. The [badge compatibility table](BUGFIX_PREINVOCATION_METADATA_PANIC.md#current-behavior) lists overrides. On supported builds the inline message and preview share `buildBadgeViewModel` for avatars, tagline and link. The composer pill is a separate surface.
+- The pane, pill and quick menu use host font variables first. Language selection changes the regional fallbacks.
 - Panel Theme follows the host by default, with a solid fallback for transparent backgrounds. A fixed Dark or Light choice affects the pane only.
 
 ## Market, installation and updates

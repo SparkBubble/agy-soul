@@ -5458,6 +5458,8 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       }
       assert.equal(h.elements.get('preview-kv-pill').dataset.kv, 'pending');
       assert.equal(h.elements.get('preview-delivery-pill').dataset.tone, 'pending');
+      assert.match(h.elements.get('preview-delivery-pill').title, /No active injection/);
+      assert.equal(h.elements.get('preview-delivery-pill').title, h.elements.get('header-delivery-pill').title);
 
       h.elements.get('btn-close-preview').dispatchEvent({ type: 'click' });
       assert.equal(h.elements.get('preview-modal').hidden, true);

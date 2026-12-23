@@ -25,8 +25,18 @@
 [PreInvocation](../hooks/inject.mjs) records the step, delivery mode, verification flag and retry count in `runtime/<convId>.json`. On a later user turn, [delivery verification](../core/delivery.mjs) checks the transcript.
 
 - `found` confirms delivery and stops checks for that prompt.
-- `unknown` keeps the check pending. The transcript may be missing or incomplete.
+- `unknown` keeps the check pending. If the user switches from an unconfirmed inline delivery to Native Collapsible, the next user turn can retry once without metadata. A verified prompt is never retried for this switch.
 - `missing` allows one retry without metadata, with `reason="retry"`.
+
+The retry limit is shared. Short reminders leave the delivery mode of the last full prompt intact. An error rendering the badge falls back to the same prompt without metadata.
+
+### Separate Windows 2.42 report
+
+A Windows user running Soul Studio 1.0.3 reported **Pending** after sending with Inline Badge and successful injection with Native Collapsible. The Linux 2.42.0 check below only established delivery on that installation. The Windows report does not establish a recurrence of the earlier panic.
+
+- **Pending** means the selected cards have no matching active runtime record, the fingerprint changed or re-anchoring is outstanding. Check the status tooltip. An entry written before the host receives the badge normally survives a dropped step.
+- Replaying 1.0.3 with a nested Windows working directory or a host setup step before the first input reproduced a missed draft in both formats. The candidate covers these cases in [hook tests](../test/inject.test.mjs). These fixtures cannot establish native host behavior.
+- For a host comparison, use the same non-sensitive card in an existing chat. Re-anchor before each format, send a message and compare the delivery status and its tooltip. Test blank-chat selection separately. Record only the versions, format and statuses.
 
 The SQLite warning setting in [hooks.json](../hooks.json) only affects logging.
 

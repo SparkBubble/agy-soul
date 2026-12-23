@@ -7297,6 +7297,7 @@ function renderVolumeMeter(breakdown, deliveryStatus, active) {
   if (delPill) {
     const ds = deliveryStatus || state.bootstrap?.deliveryStatus || null;
     delPill.textContent = ds?.label || uiT('header.deliveryDefault');
+    delPill.title = ds?.detail || ds?.label || '';
     delPill.dataset.tone = ds?.tone || 'muted';
   }
   if (kvPill) {

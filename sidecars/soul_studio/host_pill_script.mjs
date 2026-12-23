@@ -993,6 +993,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       deliveryDot.className = 'pill-delivery-dot';
       deliveryDot.setAttribute('data-tone', ds.tone);
       if (ds.label) deliveryDot.setAttribute('aria-label', ds.label);
+      if (ds.detail) deliveryDot.title = ds.detail;
       btn.appendChild(deliveryDot);
     }
 

@@ -278,7 +278,7 @@ describe('hooks/reflect-signal & scripts/memory-cli', () => {
 
     // Real CLI execution updates runtime/<convId>.json and outputs {}
     const validOut = execFileSync(process.execPath, [REFLECT_SCRIPT], {
-      input: JSON.stringify({
+      input: '\uFEFF' + JSON.stringify({
         conversationId: convId,
         terminationReason: 'NO_TOOL_CALL',
         continuationActive: false,

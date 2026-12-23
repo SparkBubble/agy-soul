@@ -1388,6 +1388,78 @@ describe('hooks/inject', () => {
     return file;
   }
 
+  it('handles 2.42 Windows draft handoff for both styles with a nested cwd and mixed line endings', () => {
+    const workspacePath = path.win32.join('C:\\', '项目 Space', 'Demo');
+    const cwd = path.win32.join(workspacePath.toLowerCase(), 'src');
+    const host = { hostVersion: 'hub-2.42.0', platform: 'win32' };
+    for (const chatBadgeStyle of ['inline_badge', 'native_collapsible']) {
+      const conversationId = 'win242-' + chatBadgeStyle;
+      saveSettings({ chatBadgeStyle }, storeOpts);
+      const { draft } = setPendingDraft({ workspacePath, patch: { characterId: 'sora' } }, storeOpts);
+      const transcriptPath = firstTurnLog(conversationId, [
+        { type: 'SYSTEM_MESSAGE', content: 'Host setup' },
+        { type: 'USER_INPUT', content: '<USER_REQUEST>\nhello\nworld\n</USER_REQUEST>' },
+      ]);
+      const payload = { conversationId, cwd, workspacePaths: ['file:///c%3A/项目%20Space/Demo'],
+        invocationNum: 0, initialNumSteps: 2, lastUserInput: 'hello\r\nworld', transcriptPath };
+      assert.deepEqual(invoke({ ...payload, lastUserInput: 'hello\r\ndifferent message' }, host), {});
+      const msg = invoke(payload, host).injectSteps[0].systemMessage;
+      assert.match(msg.systemMessage, /<character_persona id="sora"/);
+      assert.equal(Boolean(msg.metadata?.user_markdown), chatBadgeStyle === 'inline_badge');
+      const receipt = readRuntime(conversationId, storeOpts);
+      assert.equal(receipt.claimedDraftToken, draft.token);
+      assert.equal(receipt.workspacePath, workspacePath);
+      assert.ok(claimPendingDraft({ conversationId, workspacePath, expectedToken: draft.token, waitForHook: true }, storeOpts).claimed);
+      fs.appendFileSync(transcriptPath, JSON.stringify({ step_index: 2, type: 'SYSTEM_MESSAGE', content: msg.systemMessage }) + '\r\n');
+      assert.deepEqual(invoke({ ...payload, initialNumSteps: 4, lastUserInput: 'new message' }, host), {});
+      assert.equal(readRuntime(conversationId, storeOpts).lastFullInjectVerified, true);
+    }
+  });
+
+  it('retries an unconfirmed inline prompt once on switching to native, without touching tool loops or verified prompts', () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'sora' } }, storeOpts);
+    const host = { hostVersion: 'hub-2.42.0', platform: 'win32' };
+    for (const verified of [false, true]) {
+      const conversationId = verified ? 'win242-delivered' : 'win242-unconfirmed';
+      const payload = { conversationId, invocationNum: 0, initialNumSteps: 1, lastUserInput: 'hello' };
+      saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
+      const message = invoke(payload, host).injectSteps[0].systemMessage;
+      assert.ok(message.metadata.user_markdown);
+      if (verified) {
+        const file = firstTurnLog(conversationId, []);
+        fs.writeFileSync(file, '\uFEFF' + JSON.stringify({ step_index: 1, type: 'SYSTEM_MESSAGE', content: message.systemMessage }) + '\r\n');
+      }
+      saveSettings({ chatBadgeStyle: 'native_collapsible' }, storeOpts);
+      const original = fs.readFileSync(runtimeFilePath(conversationId), 'utf8');
+      assert.deepEqual(invoke({ ...payload, invocationNum: 1 }, host), {});
+      assert.equal(fs.readFileSync(runtimeFilePath(conversationId), 'utf8'), original);
+      const next = invoke({ ...payload, initialNumSteps: 3, lastUserInput: 'next' }, host);
+      if (verified) {
+        assert.deepEqual(next, {});
+        assert.equal(readRuntime(conversationId, storeOpts).lastFullInjectVerified, true);
+      } else {
+        const plain = next.injectSteps[0].systemMessage;
+        assert.equal('metadata' in plain, false);
+        assert.match(plain.systemMessage, /<character_persona id="sora"/);
+        assert.equal(readRuntime(conversationId, storeOpts).lastDeliveryMode, 'plain');
+        assert.equal(readRuntime(conversationId, storeOpts).dropRetryCount, 1);
+      }
+      assert.deepEqual(invoke({ ...payload, initialNumSteps: 5, lastUserInput: 'again' }, host), {});
+    }
+  });
+
+  it('accepts a UTF-8 BOM and CRLF on actual hook stdin', () => {
+    setBindingScope({ scope: 'global', patch: { characterId: 'sora' } }, storeOpts);
+    const conversationId = 'hook-bom';
+    const output = execFileSync(process.execPath, [INJECT_SCRIPT], {
+      input: '\uFEFF' + JSON.stringify({ conversationId, invocationNum: 0, initialNumSteps: 1 }) + '\r\n',
+      env: { ...hookEnv, ANTIGRAVITY_LS_VERSION: 'hub-2.42.0' }, encoding: 'utf8',
+    });
+    const message = JSON.parse(output).injectSteps[0].systemMessage;
+    assert.match(message.systemMessage, /<character_persona id="sora"/);
+    assert.equal(readRuntime(conversationId, storeOpts).active, true);
+  });
+
   it('accepts a first input after system setup and promotes the draft without a repeated full prompt', () => {
     const conversationId = 'setup-before-user';
     const workspacePath = path.join(tmpRoot, 'project');

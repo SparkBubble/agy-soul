@@ -304,10 +304,12 @@ function isFirstDraftTurn({ convId, env, initialNumSteps, lastUserInput, dbSigna
       input = row;
     }
     if (!input) return shortStart && rows.length === 1;
-    const content = String(input.content ?? input.text ?? '').trim();
-    if (!lastUserInput.trim() || !content) return shortStart && rows.length === 1;
+    // The Windows composer and the transcript can use different line endings.
+    const content = String(input.content ?? input.text ?? '').trim().replace(/\r\n?/g, '\n');
+    const expected = lastUserInput.trim().replace(/\r\n?/g, '\n');
+    if (!expected || !content) return shortStart && rows.length === 1;
     const request = /^<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/.exec(content);
-    return content === lastUserInput.trim() || request?.[1].trim() === lastUserInput.trim();
+    return content === expected || request?.[1].trim() === expected;
   } catch {
     return false;
   }
@@ -808,13 +810,16 @@ export function runPreInvocation(payload, options = {}) {
       pruneRuntimeFiles(storeOpts, maxRuntimeFiles);
     };
 
-    const willUseMetadata = (badge, allowMeta = effectiveAllowMetadata) =>
-      Boolean(
-        settings.chatBadgeStyle === 'inline_badge' &&
-          allowMeta &&
-          typeof badge === 'string' &&
-          badge.trim(),
-      );
+    // A visual decoration must never prevent a prompt or a clear from being sent.
+    // The compatibility fallback and plain retries must not touch avatar files.
+    const renderBadge = (params) => {
+      if (settings.chatBadgeStyle !== 'inline_badge' || !effectiveAllowMetadata) return '';
+      try {
+        return compileBadgeMarkdown({ ...params, resolved, lang, opts: storeOpts });
+      } catch {
+        return '';
+      }
+    };
 
     const recallJournal = (reset) => {
       let flashbackText = '';
@@ -862,16 +867,9 @@ export function runPreInvocation(payload, options = {}) {
         reason,
         lang,
       });
-      const badge = compileBadgeMarkdown({
-        type: 'full',
-        resolved,
-        reason,
-        extra: { memoryIncluded: !native && memoryIncluded },
-        lang,
-        opts: storeOpts,
+      const badge = forceSafeBadge ? '' : renderBadge({
+        type: 'full', reason, extra: { memoryIncluded: !native && memoryIncluded },
       });
-      const emitAllowMetadata = forceSafeBadge ? false : effectiveAllowMetadata;
-      const usedMetadata = willUseMetadata(badge, emitAllowMetadata);
       writeAndPrune({
         ...runtime,
         ...reflectionFields,
@@ -889,7 +887,7 @@ export function runPreInvocation(payload, options = {}) {
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
         ...sessionFields,
-        lastDeliveryMode: usedMetadata ? 'metadata' : 'plain',
+        lastDeliveryMode: badge ? 'metadata' : 'plain',
         lastFullInjectStep: Number.isFinite(initialNumSteps) ? initialNumSteps : -1,
         lastFullInjectVerified: false,
         dropRetryCount: reason === 'retry' ? runtime.dropRetryCount + 1 : 0,
@@ -900,22 +898,15 @@ export function runPreInvocation(payload, options = {}) {
       return buildHookOutput({
         systemMessage: flash?.flashbackText ? prompt + '\n' + flash.flashbackText : prompt,
         badgeMarkdown: badge,
-        chatBadgeStyle: forceSafeBadge ? 'native_collapsible' : settings.chatBadgeStyle,
-        allowMetadata: emitAllowMetadata,
+        chatBadgeStyle: settings.chatBadgeStyle,
+        allowMetadata: effectiveAllowMetadata,
       });
     };
 
     const emitClear = () => {
       const clearReason = resolved.paused ? 'paused' : 'default';
       const prompt = compileClearPrompt(runtime, { reason: clearReason });
-      const badge = compileBadgeMarkdown({
-        type: 'clear',
-        resolved,
-        reason: clearReason,
-        lang,
-        opts: storeOpts,
-      });
-      const usedMetadata = willUseMetadata(badge, effectiveAllowMetadata);
+      const badge = renderBadge({ type: 'clear', reason: clearReason });
       writeAndPrune({
         ...runtime,
         ...reflectionFields,
@@ -933,7 +924,7 @@ export function runPreInvocation(payload, options = {}) {
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
         ...sessionFields,
-        lastDeliveryMode: usedMetadata ? 'metadata' : 'plain',
+        lastDeliveryMode: badge ? 'metadata' : 'plain',
         lastFullInjectStep: -1,
         lastFullInjectVerified: false,
         dropRetryCount: 0,
@@ -1049,7 +1040,13 @@ export function runPreInvocation(payload, options = {}) {
       );
       if (verifyStatus === 'found') {
         nextLastFullInjectVerified = true;
-      } else if (verifyStatus === 'missing' && runtime.dropRetryCount < MAX_DROP_RETRIES) {
+      } else if (
+        runtime.dropRetryCount < MAX_DROP_RETRIES &&
+        (verifyStatus === 'missing' ||
+          // The user switched away from an unconfirmed inline delivery. A missing
+          // or unreadable transcript should not leave that conversation stuck.
+          (runtime.lastDeliveryMode === 'metadata' && settings.chatBadgeStyle === 'native_collapsible'))
+      ) {
         return emitFull('retry', false, { forceSafeBadge: true });
       }
     }
@@ -1086,33 +1083,15 @@ export function runPreInvocation(payload, options = {}) {
       if (flashbackText) {
         prompt = `${prompt}\n${flashbackText}`;
       }
-      badge = compileBadgeMarkdown({
-        type: 'anchor',
-        resolved,
-        extra: { withReunion: Boolean(reunionWhisper) },
-        lang,
-        opts: storeOpts,
-      });
+      badge = renderBadge({ type: 'anchor', extra: { withReunion: Boolean(reunionWhisper) } });
       finalTurnsSinceAnchor = 0;
     } else if (reunionWhisper) {
       prompt = flashbackText ? `${reunionWhisper}\n${flashbackText}` : reunionWhisper;
-      badge = compileBadgeMarkdown({
-        type: 'reunion',
-        resolved,
-        extra: { gapLabel: reunionInfo.gapLabel },
-        lang,
-        opts: storeOpts,
-      });
+      badge = renderBadge({ type: 'reunion', extra: { gapLabel: reunionInfo.gapLabel } });
     } else if (flashbackText) {
       prompt = flashbackText;
       // Built-in recollections are evidence for the model, not a chat notification.
-      if (!native) badge = compileBadgeMarkdown({
-        type: 'flashback',
-        resolved,
-        extra: { count: flashbackCount },
-        lang,
-        opts: storeOpts,
-      });
+      if (!native) badge = renderBadge({ type: 'flashback', extra: { count: flashbackCount } });
     }
 
     if (memoryUpdate) prompt = [memoryUpdate, prompt].filter(Boolean).join('\n');
@@ -1120,9 +1099,6 @@ export function runPreInvocation(payload, options = {}) {
       flashbackIds.length > 0
         ? dedupeIds(runtime.flashedMemoryIds, flashbackIds)
         : runtime.flashedMemoryIds;
-
-    const usedMetadata = prompt ? willUseMetadata(badge) : false;
-    const nextDeliveryMode = badge ? (usedMetadata ? 'metadata' : 'plain') : runtime.lastDeliveryMode;
 
     writeRuntime(
       convId,
@@ -1143,7 +1119,8 @@ export function runPreInvocation(payload, options = {}) {
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
         ...sessionFields,
-        lastDeliveryMode: nextDeliveryMode,
+        // Keep the delivery mode paired with the full prompt being verified.
+        // A later anchor or diary cue cannot confirm that prompt.
         lastFullInjectVerified: nextLastFullInjectVerified,
         claimedDraftToken: nextClaimedDraftToken,
         flashedMemoryIds: nextFlashedMemoryIds,
@@ -1195,8 +1172,8 @@ function isDirectExecution() {
 async function main() {
   let output = {};
   try {
-    const raw = await readStdinUtf8();
-    if (raw.trim()) output = runPreInvocation(JSON.parse(raw));
+    const raw = (await readStdinUtf8()).trim();
+    if (raw) output = runPreInvocation(JSON.parse(raw));
   } catch {
     // Fail open on malformed input.
   }
