@@ -160,6 +160,12 @@ export function parseSemver(raw) {
   };
 }
 
+// Offer stable updates even when the installed version is a preview.
+function parseStableVersion(raw) {
+  const sem = parseSemver(raw);
+  return sem?.prerelease.length === 0 ? sem : null;
+}
+
 /**
  * Compare two SemVer strings. Returns -1, 0, or 1.
  *
@@ -589,6 +595,8 @@ export function summarizeVersionSpan(
     if (!rawEntry || typeof rawEntry !== 'object') continue;
     const sem = parseSemver(rawEntry.version);
     if (!sem || seenVersions.has(sem.version)) continue;
+    // Keep a preview's own notes available for review, never as intermediate history.
+    if (sem.prerelease.length && sem.version !== latSem.version) continue;
     if (curSem && compareSemver(sem.version, curSem.version) <= 0) continue;
     if (compareSemver(sem.version, latSem.version) > 0) continue;
     seenVersions.add(sem.version);
@@ -1626,7 +1634,11 @@ export function createUpdater({
     if (absCacheFile) {
       const disk = safeReadJsonSync(absCacheFile, null);
       if (disk && typeof disk === 'object') {
-        memCache = disk;
+        // Older builds could cache a preview from the default branch. Drop its
+        // ETag and freshness as well, but still honor a pending API backoff.
+        memCache = disk.release && !parseStableVersion(disk.release.latestVersion)
+          ? { rateLimitResetAtMs: disk.rateLimitResetAtMs }
+          : disk;
       }
     }
     return memCache;
@@ -2058,8 +2070,8 @@ export function createUpdater({
     if (data.draft === true || data.prerelease === true) return null;
 
     const tagName = String(data.tag_name || '').trim();
-    const sem = parseSemver(tagName);
-    if (!sem || sem.prerelease.length > 0) return null;
+    const sem = parseStableVersion(tagName);
+    if (!sem) return null;
 
     const assets = Array.isArray(data.assets) ? data.assets : [];
     const primaryAsset =
@@ -2126,8 +2138,8 @@ export function createUpdater({
         return null;
       }
       const tagName = decodeURIComponent(target.pathname.slice(prefix.length));
-      const sem = parseSemver(tagName);
-      if (!sem || sem.prerelease.length > 0) return null;
+      const sem = parseStableVersion(tagName);
+      if (!sem) return null;
       return {
         latestVersion: sem.version,
         latestTag: tagName,
@@ -2169,8 +2181,8 @@ export function createUpdater({
     let best = null;
     for (const item of tags) {
       const tagName = String(item?.name || '').trim();
-      const sem = parseSemver(tagName);
-      if (!sem || sem.prerelease.length > 0) continue;
+      const sem = parseStableVersion(tagName);
+      if (!sem) continue;
       if (!best || compareSemver(sem.version, best.sem.version) > 0) {
         best = { item, tagName, sem };
       }
@@ -2245,7 +2257,7 @@ export function createUpdater({
     if (!manifest || (manifest.name && manifest.name !== PLUGIN_NAME)) {
       return { release: null, rateLimited: false, res };
     }
-    const sem = parseSemver(manifest.version);
+    const sem = parseStableVersion(manifest.version);
     if (!sem) return { release: null, rateLimited: false, res };
 
     return {
@@ -2635,7 +2647,8 @@ export function createUpdater({
       assertNoSymlinksInTree(extractDir);
       const extractedPluginRoot = locateExtractedPluginRoot(extractDir);
       const validated = validateStagedPluginRoot(extractedPluginRoot, {
-        expectedVersion: cleanExpectedVersion,
+        // A branch can move between reading plugin.json and fetching its archive.
+        expectedVersion: cleanExpectedVersion || (useReleaseDownload ? releaseMeta.latestVersion : ''),
         currentVersion: fromVersion,
         allowDowngrade,
       });

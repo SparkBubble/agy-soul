@@ -486,6 +486,86 @@ test('checkForUpdates falls back to tags and then default branch plugin.json whe
   }
 });
 
+test('prereleases stay out of update checks, including the default branch and cached results', async (t) => {
+  const tmp = makeTempDir();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const pluginRoot = path.join(tmp, 'agy-soul');
+  createFakePluginTree(pluginRoot, { version: '1.0.3' });
+  const cacheFile = path.join(tmp, 'cache.json');
+  fs.writeFileSync(cacheFile, JSON.stringify({
+    checkedAtMs: Date.now(), etag: 'preview',
+    release: { latestVersion: '1.1.0-rc.1', latestTag: 'main', source: 'branch' },
+  }));
+  const requests = [];
+  const updater = createUpdater({
+    pluginRoot, cacheFile,
+    fetchImpl: async (url, options) => {
+      requests.push([url, options.headers['If-None-Match']]);
+      if (url.endsWith('/releases/latest')) return mockJsonResponse({}, { status: 404 });
+      if (url.includes('/tags?')) return mockJsonResponse([{ name: 'v1.1.0-rc.1' }]);
+      if (url.endsWith('/contents/plugin.json')) {
+        const content = Buffer.from(JSON.stringify({ name: 'agy-soul', version: '1.1.0-rc.1' })).toString('base64');
+        return mockJsonResponse({ encoding: 'base64', content });
+      }
+      throw new Error('Unexpected download');
+    },
+  });
+  assert.equal(updater.getCachedStatus().updateAvailable, false);
+  const status = await updater.checkForUpdates();
+  assert.ok(requests.some(([url]) => url.endsWith('/contents/plugin.json')));
+  assert.ok(requests.every(([, etag]) => !etag));
+  assert.equal(status.latestVersion, null);
+  assert.equal(status.updateAvailable, false);
+  await assert.rejects(updater.applyUpdate(), { code: 'ERR_NO_UPSTREAM_RELEASE' });
+  assert.ok(requests.every(([url]) => !/tarball|releases\.json/.test(url)));
+});
+
+test('an installed RC skips later previews and sees the final release without preview notes', async (t) => {
+  const pluginRoot = makeTempDir();
+  t.after(() => fs.rmSync(pluginRoot, { recursive: true, force: true }));
+  createFakePluginTree(pluginRoot, { version: '1.1.0-rc.1' });
+  let latest = '1.1.0-rc.2';
+  const releases = ['1.1.0', '1.1.0-rc.2', '1.1.0-rc.1'].map(version => ({
+    version, date: '2026-12-24', breaking: version.includes('-'), highlights: { en: [version] },
+  }));
+  const updater = createUpdater({
+    pluginRoot, fetchImpl: async (url) => {
+      if (url.endsWith('/releases.json')) return mockJsonResponse({ schemaVersion: 1, releases });
+      if (url.startsWith('https://github.com/')) return mockJsonResponse('', {
+        status: 302, headers: { location: '/SparkBubble/agy-soul/releases/tag/v' + latest },
+      });
+      return mockJsonResponse({ tag_name: 'v' + latest, prerelease: false });
+    },
+  });
+  assert.equal((await updater.checkForUpdates()).updateAvailable, false);
+  latest = '1.1.0';
+  const stable = await updater.checkForUpdates({ force: true });
+  assert.equal(stable.updateAvailable, true);
+  assert.deepEqual(stable.summary.groupedDetails.map(entry => entry.version), ['1.1.0']);
+  assert.equal(stable.summary.hasBreaking, false);
+  assert.equal(summarizeVersionSpan(releases, '1.0.3', latest).versionsSkipped, 1);
+  assert.equal(summarizeVersionSpan(releases, '1.0.3', '1.1.0-rc.1').hasBreaking, true);
+});
+
+test('applyUpdate rejects a branch that changes to a prerelease after checking its manifest', async (t) => {
+  const tmp = makeTempDir();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const pluginRoot = path.join(tmp, 'agy-soul');
+  createFakePluginTree(pluginRoot, { version: '1.0.3' });
+  createFakePluginTree(path.join(tmp, 'preview'), { version: '1.1.0-rc.1' });
+  const archive = createTarGzBuffer(tmp, 'preview');
+  const updater = createUpdater({
+    pluginRoot, fetchImpl: async (url) => {
+      if (url.endsWith('/releases/latest')) return mockJsonResponse({}, { status: 404 });
+      if (url.includes('/tags?')) return mockJsonResponse([]);
+      if (url.endsWith('/contents/plugin.json')) return mockJsonResponse({ version: '1.0.4' });
+      return mockBinaryResponse(archive);
+    },
+  });
+  await assert.rejects(updater.applyUpdate(), { code: 'ERR_VERSION_MISMATCH' });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(pluginRoot, 'plugin.json'))).version, '1.0.3');
+});
+
 test('checkForUpdates fails silently when offline without throwing', async () => {
   const tmp = makeTempDir();
   try {
