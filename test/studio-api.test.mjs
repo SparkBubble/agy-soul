@@ -20,7 +20,8 @@ import {
   saveSharedMemory,
   updateJournalEntry,
 } from '../core/memory.mjs';
-import { getPaths } from '../core/paths.mjs';
+import { getPaths, resolveTranscriptPath } from '../core/paths.mjs';
+import { runPreInvocation } from '../hooks/inject.mjs';
 import {
   backupCard,
   deleteCard,
@@ -4977,6 +4978,45 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       assert.equal(writes().at(-1).body.conversationId, destination);
     });
   }
+
+  it('uses a Stage selection on message one even when the host allocates an ID before its hook', async (t) => {
+    const root = makeTempDir('agy-soul-');
+    const dataDir = path.join(root, 'data');
+    const token = 'first-turn';
+    const env = { AGY_SOUL_DATA_DIR: dataDir, AGY_SOUL_DB_DIR: path.join(root, 'db'),
+      AGY_SOUL_BRAIN_DIR: path.join(root, 'brain') };
+    const opts = { dataDir, env, appDataDir: root };
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({ ...opts, token });
+    const h = createStudioFrontend(studio, { token, conversationId: '' });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickDelegated('stage-character-grid', '[data-bind-kind]', {
+      bindKind: 'character', bindValue: 'example-character',
+    });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/draft/set'));
+    const { pendingDraft } = readBindings(opts);
+    assert.equal(pendingDraft.characterId, 'example-character');
+    assert.equal(pendingDraft.workspacePath, '');
+
+    // A new ID can appear before sending. The draft still belongs to the blank chat.
+    const conversationId = 'new-chat';
+    h.selectConversation(conversationId);
+    h.triggerWindowEvent('focus');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' && c.body.conversationId === conversationId));
+    assert.equal(readBindings(opts).pendingDraft.token, pendingDraft.token);
+    const file = resolveTranscriptPath(conversationId, {}, env);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"type":"SYSTEM_MESSAGE","step_index":0}\n{"type":"USER_INPUT","step_index":1,"content":"hello"}\n');
+    const payload = { conversationId, lastUserInput: 'hello', initialNumSteps: 2, invocationNum: 0 };
+    const first = runPreInvocation(payload, opts).injectSteps[0].systemMessage.systemMessage;
+    assert.match(first, /<character_persona id="example-character"/);
+    assert.equal(readBindings(opts).pendingDraft.token, pendingDraft.token);
+    h.triggerWindowEvent('focus');
+    await waitFor(() => readBindings(opts).conversations[conversationId]?.claimedDraftToken === pendingDraft.token);
+    assert.equal(readBindings(opts).pendingDraft, null);
+    assert.equal(readBindings(opts).global.characterId, null);
+  });
 
   it('refreshes a new blank chat before a Stage click can change the previous conversation', async (t) => {
     const dataDir = makeTempDir();

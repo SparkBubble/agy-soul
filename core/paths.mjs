@@ -270,6 +270,31 @@ export function isSameWorkspacePath(a, b, options = {}) {
 }
 
 /**
+ * The host may run a hook in a subdirectory of a declared project. Use the
+ * closest containing root, never a textual prefix or the pending draft's path.
+ */
+export function resolveHookWorkspacePath(payload = {}, fallback = '') {
+  const cwd = normalizeWorkspacePath(payload.cwd);
+  const roots = Array.isArray(payload.workspacePaths)
+    ? payload.workspacePaths.map((p) => normalizeWorkspacePath(p)).filter(Boolean)
+    : [];
+  const previous = normalizeWorkspacePath(fallback);
+  if (!cwd) return roots[0] || previous;
+  // Some later invocations omit workspacePaths but retain the nested cwd.
+  if (!roots.length && previous) roots.push(previous);
+  const pathApi = isWindowsPath(cwd) ? path.win32 : path.posix;
+  let best = '';
+  for (const root of roots) {
+    if (isWindowsPath(root) !== isWindowsPath(cwd)) continue;
+    if (isSameWorkspacePath(root, cwd)) return root;
+    const rel = pathApi.relative(root, cwd);
+    if (rel === '..' || rel.startsWith('..' + pathApi.sep) || pathApi.isAbsolute(rel)) continue;
+    if (root.length > best.length) best = root;
+  }
+  return best || cwd;
+}
+
+/**
  * Look up a workspace binding entry from a workspaces map, trying exact normalized key
  * first and falling back to case-insensitive Windows path matching for legacy entries.
  *

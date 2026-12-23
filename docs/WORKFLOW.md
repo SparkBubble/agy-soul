@@ -137,7 +137,7 @@ Use a disposable profile and synthetic cards.
 
 | Test | Expected result |
 | --- | --- |
-| First message | A new library is empty. Select a card in a blank chat, visit an old chat and return. Only the intended new chat receives the selection. |
+| First message | A new library is empty. Try Stage and the pill separately. Select a card in a blank chat, visit an old chat and return. Confirm the first message receives the full prompt in the new chat only. Check the transcript independently of the UI and confirm no duplicate prompt on an unchanged second turn. |
 | Delivery | The preview follows the active chat. Verify the inline badge and native fallback on the appropriate builds. Check delivery separately. Pause and re-anchor apply on the next message. |
 | Card history | Edit in two windows, keep both versions and restore earlier text. The current avatar stays. Both card types export Markdown. Only characters offer a submission template. |
 | Memory | Write from chat and check Journal. Browsing another pair leaves Stage unchanged. Switch characters with the same user. Facts follow the user. Impressions and diaries stay with the pair. Check that relationship notes remain when memory is disabled. |

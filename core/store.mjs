@@ -18,6 +18,8 @@ import {
   isSameWorkspacePath,
   isValidId,
   normalizeWorkspacePath,
+  resolveConversationDbPath,
+  resolveTranscriptPath,
   safeConversationFilename,
   slugifyId,
 } from './paths.mjs';
@@ -1426,12 +1428,12 @@ export function clearPendingDraft(opts = {}) {
  * Atomically promote a matching valid `pendingDraft` into `bindings.conversations[conversationId]`
  * with `claimedDraftToken`, and clear `bindings.pendingDraft`.
  *
- * @param {{ conversationId: string, workspacePath?: string, expectedToken?: string, allowOverwrite?: boolean, now?: Date | string | number }} [params]
+ * @param {{ conversationId: string, workspacePath?: string, expectedToken?: string, waitForHook?: boolean, allowOverwrite?: boolean, now?: Date | string | number }} [params]
  * @param {object} [opts]
  * @returns {{ claimed: boolean, draft: object | null, bindings: object }}
  */
 export function claimPendingDraft(
-  { conversationId, workspacePath = '', expectedToken = '', allowOverwrite = false, now } = {},
+  { conversationId, workspacePath = '', expectedToken = '', waitForHook = false, allowOverwrite = false, now } = {},
   opts = {},
 ) {
   const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
@@ -1468,12 +1470,19 @@ export function claimPendingDraft(
   }
 
   const existingConv = bindings.conversations[convId];
-  const hasExplicitPersona = hasCardOverride(existingConv);
   if (!allowOverwrite) {
+    if (hasConversationBinding(existingConv)) return { claimed: false, draft: null, bindings };
     const runtime = readRuntime(convId, opts);
-    const alreadyUsed = runtime.userTurnCount > 0 || runtime.active || runtime.lastStepCount > 1;
-    if (hasExplicitPersona || (alreadyUsed && runtime.claimedDraftToken !== draft.token)) {
-      return { claimed: false, draft: null, bindings };
+    if (runtime.claimedDraftToken !== draft.token) {
+      // An ID can arrive before PreInvocation or belong to an old vanilla chat
+      // with no runtime. Only a matching hook claim can settle that ambiguity.
+      const env = opts.env ?? process.env;
+      if (waitForHook || runtime.claimedDraftToken || runtime.active || runtime.hash ||
+          runtime.userTurnCount || runtime.lastStepCount ||
+          fs.existsSync(resolveConversationDbPath(convId, {}, env)) ||
+          fs.existsSync(resolveTranscriptPath(convId, {}, env))) {
+        return { claimed: false, draft: null, bindings };
+      }
     }
   }
 

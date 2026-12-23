@@ -19,9 +19,9 @@ import {
   isPendingReflectionEffective,
 } from '../core/memory.mjs';
 import {
-  normalizeWorkspacePath,
   resolveAppDataDir,
   resolveConversationDbPath,
+  resolveHookWorkspacePath,
   resolveTranscriptPath,
 } from '../core/paths.mjs';
 import { computeConfigHash, resolveEffectiveConfig } from '../core/resolver.mjs';
@@ -40,6 +40,7 @@ export { verifyFullInjectionInTranscript };
 
 const CHECKPOINT_STEP_TYPE = 23;
 const SQLITE_TIMEOUT_MS = 50;
+const DRAFT_LOG_MAX_BYTES = 256 * 1024;
 const TRANSCRIPT_FULL_SCAN_MAX_BYTES = 1024 * 1024;
 const TRANSCRIPT_TAIL_BYTES = 512 * 1024;
 const DEFAULT_MAX_RUNTIME_FILES = 200;
@@ -180,11 +181,12 @@ function hasNonEmptyPbField(fields, fieldNumber) {
   return false;
 }
 
-function readConversationDbSignals(dbPath, { readSubagent = true, readCompact = true } = {}) {
+function readConversationDbSignals(dbPath, { readSubagent = true, readCompact = true, readDraft = false } = {}) {
   const signals = {
     isSubagent: false,
     compactMarker: '',
     sqliteCompactChecked: false,
+    lastStepIndex: -1,
   };
   if (!dbPath || typeof dbPath !== 'string') return signals;
   if (!fs.existsSync(dbPath)) return signals;
@@ -236,6 +238,10 @@ function readConversationDbSignals(dbPath, { readSubagent = true, readCompact = 
               signals.compactMarker = `checkpoint:${idx}`;
             }
           }
+          if (readDraft) {
+            const latest = db.prepare('SELECT idx FROM steps ORDER BY idx DESC LIMIT 1').get();
+            if (latest) signals.lastStepIndex = Number(latest.idx);
+          }
         }
       } catch {
         // Fail-open on steps table query failure
@@ -254,6 +260,56 @@ function readConversationDbSignals(dbPath, { readSubagent = true, readCompact = 
   }
 
   return signals;
+}
+
+// Vanilla chats normally have no runtime file. A host step is not necessarily
+// a user turn. For higher step counts require the entire first turn, including
+// a matching input, from this conversation's own log. Never follow a payload
+// transcriptPath or a symlink to establish ownership of a draft.
+function isFirstDraftTurn({ convId, env, initialNumSteps, lastUserInput, dbSignals }) {
+  if (dbSignals.compactMarker || !/^[a-zA-Z0-9_-]{1,160}$/.test(convId)) return false;
+  const shortStart = initialNumSteps === 0 || initialNumSteps === 1;
+  const noLog = shortStart && dbSignals.lastStepIndex <= 0;
+  try {
+    const log = resolveTranscriptPath(convId, {}, env);
+    if (!log) return false;
+    const brain = path.resolve(path.dirname(log), '..', '..', '..');
+    let file = brain;
+    for (const part of path.relative(brain, log).split(path.sep)) {
+      file = path.join(file, part);
+      const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (!stat) return noLog;
+      if (stat.isSymbolicLink()) return false;
+      if (file === log) {
+        if (!stat.isFile() || stat.size > DRAFT_LOG_MAX_BYTES) return false;
+        if (!stat.size) return noLog;
+      }
+    }
+
+    const rows = fs.readFileSync(log, 'utf8').trim().split(/\r?\n/);
+    if (!shortStart && Number.isFinite(initialNumSteps) && initialNumSteps !== rows.length) return false;
+    let input = null;
+    for (let i = 0; i < rows.length; i++) {
+      const row = JSON.parse(rows[i]);
+      const index = row.step_index ?? row.stepIndex;
+      if (index !== i && !(shortStart && rows.length === 1 && index === 1)) return false;
+      if (i === rows.length - 1 && dbSignals.lastStepIndex > index) return false;
+      if (row.type === 'SYSTEM_MESSAGE' && (!row.source || row.source === 'SYSTEM') &&
+          !/<agy_soul\b/.test(row.content || '')) continue;
+      if (row.type !== 'USER_INPUT' || input || (row.status && row.status !== 'DONE') ||
+          (row.source && !['USER', 'USER_EXPLICIT'].includes(row.source))) {
+        return false;
+      }
+      input = row;
+    }
+    if (!input) return shortStart && rows.length === 1;
+    const content = String(input.content ?? input.text ?? '').trim();
+    if (!lastUserInput.trim() || !content) return shortStart && rows.length === 1;
+    const request = /^<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/.exec(content);
+    return content === lastUserInput.trim() || request?.[1].trim() === lastUserInput.trim();
+  } catch {
+    return false;
+  }
 }
 
 function scanTranscriptForCheckpoint(transcriptPath) {
@@ -501,33 +557,20 @@ export function runPreInvocation(payload, options = {}) {
 
     const dbPath = resolveDbPath(convId, payload, options, env);
 
-    // Subagent Guard (Lock L6) — single read-only SQLite open fetches both subagent & compact signals.
-    let isSubagent = false;
-    let sqliteCompactMarker = '';
-    let sqliteCompactChecked = false;
-    let dbInspectedForCompact = false;
-
-    if (typeof payload.isSubagent === 'boolean') {
-      isSubagent = payload.isSubagent;
-    } else {
-      const dbSignals = readConversationDbSignals(dbPath, { readSubagent: true, readCompact: true });
-      isSubagent = dbSignals.isSubagent;
-      sqliteCompactMarker = dbSignals.compactMarker;
-      sqliteCompactChecked = dbSignals.sqliteCompactChecked;
-      dbInspectedForCompact = true;
-    }
-
+    // One read-only SQLite open. Only inspect the step count for a possible first turn.
     const hasExplicitConvBinding = hasConversationBinding(bindings.conversations?.[convId]);
-
+    const explicitSubagent = typeof payload.isSubagent === 'boolean';
+    const dbSignals = readConversationDbSignals(dbPath, {
+      readSubagent: !explicitSubagent,
+      readDraft: Boolean(isNewUserTurn && !hasExplicitConvBinding && bindings.pendingDraft),
+    });
+    const isSubagent = explicitSubagent ? payload.isSubagent : dbSignals.isSubagent;
     if (isSubagent && settings.applyToSubagents === false && !hasExplicitConvBinding) {
       return {};
     }
 
     const runtime = readRuntime(convId, storeOpts);
-    const firstWorkspacePath = Array.isArray(payload.workspacePaths) ? payload.workspacePaths[0] : '';
-    const workspacePath = normalizeWorkspacePath(
-      payload.cwd || firstWorkspacePath || runtime.workspacePath || '',
-    );
+    const workspacePath = resolveHookWorkspacePath(payload, runtime.workspacePath);
 
     // Host version compatibility shield (Antigravity 2.37.0–2.40.1 & macOS 2.36.0 ScrubInternalFields panic protection)
     const appDataDir =
@@ -561,14 +604,12 @@ export function runPreInvocation(payload, options = {}) {
         if (runtime.claimedDraftToken && runtime.claimedDraftToken === pendingDraft.token) {
           draftOverride = pendingDraft;
         } else if (
-          // Vanilla chats have no runtime file. An empty hash alone cannot
-          // distinguish an older conversation from the first user message.
-          isNewUserTurn &&
-          (!Number.isFinite(initialNumSteps) || initialNumSteps <= 1) &&
-          runtime.userTurnCount === 0 &&
-          runtime.hash === '' &&
-          !runtime.claimedDraftToken &&
-          isPendingDraftValid(pendingDraft, { workspacePath, now: nowDate })
+          isNewUserTurn && !isSubagent &&
+          runtime.userTurnCount === 0 && !runtime.active && runtime.lastStepCount <= 1 &&
+          runtime.hash === '' && !runtime.claimedDraftToken &&
+          (!pendingDraft.workspacePath || workspacePath) &&
+          isPendingDraftValid(pendingDraft, { workspacePath, now: nowDate }) &&
+          isFirstDraftTurn({ convId, env, initialNumSteps, lastUserInput, dbSignals })
         ) {
           draftOverride = pendingDraft;
         }
@@ -634,18 +675,9 @@ export function runPreInvocation(payload, options = {}) {
     }
 
     // Dual /compact detection (Lock L2)
-    // Only fall back to scanning transcript.jsonl (up to 1MB) when SQLite `steps` could not be checked.
-    if (!dbInspectedForCompact) {
-      const compactSignals = readConversationDbSignals(dbPath, {
-        readSubagent: false,
-        readCompact: true,
-      });
-      sqliteCompactMarker = compactSignals.compactMarker;
-      sqliteCompactChecked = compactSignals.sqliteCompactChecked;
-    }
-    const compactMarker = sqliteCompactChecked
-      ? sqliteCompactMarker
-      : sqliteCompactMarker || scanTranscriptForCheckpoint(payload.transcriptPath);
+    const compactMarker = dbSignals.sqliteCompactChecked
+      ? dbSignals.compactMarker
+      : scanTranscriptForCheckpoint(payload.transcriptPath);
     const effectiveCompactMarker = compactMarker || runtime.lastCompactMarker || '';
     const compacted =
       Boolean(compactMarker && runtime.lastCompactMarker !== compactMarker && runtime.hash !== '') ||

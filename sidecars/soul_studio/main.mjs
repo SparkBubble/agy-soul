@@ -1280,6 +1280,7 @@ export function createStudioController(opts = {}) {
             conversationId: convId,
             workspacePath: effWs,
             expectedToken: body?.expectedToken,
+            waitForHook: body?.waitForHook === true,
             allowOverwrite: Boolean(body?.allowOverwrite),
           },
           storeOpts,

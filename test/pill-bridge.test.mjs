@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import vm from 'node:vm';
 
 import { compileBadgeMarkdown } from '../core/compiler.mjs';
+import { resolveTranscriptPath } from '../core/paths.mjs';
+import { runPreInvocation } from '../hooks/inject.mjs';
 import {
   DEFAULT_SETTINGS,
   manageFavorite,
@@ -837,7 +839,10 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       { dataDir: tmpDir },
     );
 
-    const controller = createStudioController({ dataDir: tmpDir });
+    const env = { AGY_SOUL_DATA_DIR: tmpDir, AGY_SOUL_DB_DIR: path.join(tmpDir, 'db'),
+      AGY_SOUL_BRAIN_DIR: path.join(tmpDir, 'brain') };
+    const opts = { dataDir: tmpDir, env, appDataDir: tmpDir };
+    const controller = createStudioController(opts);
     let capturedExpr = '';
     const bridge = createPillBridge({
       controller,
@@ -931,10 +936,30 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
 
       // 4. draft.claim -> promotes pendingDraft into conversation scope + clears pendingDraft + broadcasts SSE
       const newConvId = '22222222-2222-2222-2222-222222222222';
+      const expectedToken = favDraftRes.json.pendingDraft.token;
+      // An early ID alone cannot consume the token. Nor can an older pill
+      // opening a vanilla conversation that has host history but no runtime.
+      const early = await rpcCall('draft.claim', { conversationId: newConvId, expectedToken, waitForHook: true });
+      assert.equal(early.json.claimed, false);
+      assert.equal(early.json.pendingDraft.token, expectedToken);
+      const oldLog = resolveTranscriptPath('previous', {}, env);
+      fs.mkdirSync(path.dirname(oldLog), { recursive: true });
+      fs.writeFileSync(oldLog, '{"type":"PLANNER_RESPONSE","step_index":1}\n');
+      const old = await rpcCall('draft.claim', { conversationId: 'previous', expectedToken });
+      assert.equal(old.json.claimed, false);
+      assert.equal(readBindings(opts).conversations.previous, undefined);
+      const first = runPreInvocation({
+        conversationId: newConvId, cwd: '/tmp/ws-draft', initialNumSteps: 1, invocationNum: 0, lastUserInput: 'Hi',
+      }, opts).injectSteps[0].systemMessage.systemMessage;
+      assert.match(first, /<character_persona id="example-character"/);
+      assert.match(first, /<user_persona id="example-user"/);
+      assert.equal(readBindings(opts).pendingDraft.token, expectedToken);
+
       const evClaimPromise = sse.waitForEvent((e) => e.type === 'state-changed' && e.action === 'draft.claim');
       const claimRes = await rpcCall('draft.claim', {
         conversationId: newConvId,
-        workspacePath: '/tmp/ws-draft',
+        waitForHook: true,
+        expectedToken,
       });
       assert.equal(claimRes.status, 200);
       assert.equal(claimRes.json.claimed, true);
@@ -1508,10 +1533,11 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
 
   it('operates in new-chat draft mode when conversationId is empty and auto-claims on "" -> newConvId', async (t) => {
     let pendingDraft = null;
+    let receivedClaim = false;
     const dom = createSyntheticHubDom({
       pathname: '/',
       fetchHandler: async (parsed) => {
-        if (parsed.action === 'state.resolve') {
+        if (parsed.action === 'state.resolve' && !receivedClaim) {
           const cid = parsed.payload.conversationId || '';
           const isDraft = !cid && Boolean(pendingDraft);
           return {
@@ -1614,6 +1640,14 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
           };
         }
         if (parsed.action === 'draft.claim') {
+          receivedClaim = true;
+          return { ok: true, status: 200, json: async () => ({
+            ok: true, claimed: false, pendingDraft, conversationId: parsed.payload.conversationId,
+            resolved: { active: false }, deliveryStatus: { state: 'inactive' },
+          }) };
+        }
+        if (parsed.action === 'state.resolve' && receivedClaim) {
+          receivedClaim = false;
           const claimedConv = parsed.payload.conversationId;
           const prev = pendingDraft;
           pendingDraft = null;
@@ -1666,6 +1700,9 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       winListeners.get(ev).add(fn);
     };
 
+    const timers = new Map();
+    fakeWin.setInterval = (fn, ms) => { timers.set(ms, fn); return ms; };
+    fakeWin.clearInterval = id => timers.delete(id);
     dom.runScript();
     await new Promise((r) => setTimeout(r, 30));
 
@@ -1715,6 +1752,14 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     assert.ok(claimCall, 'Expected automatic draft.claim RPC on "" -> newConvId transition');
     assert.equal(claimCall.body.payload.conversationId, newConvId);
     assert.equal(claimCall.body.payload.expectedToken, 'draft_fav456');
+    assert.equal(claimCall.body.payload.waitForHook, true);
+    assert.equal(claimCall.body.payload.workspacePath, undefined);
+    assert.equal(pendingDraft.token, 'draft_fav456');
+    // The sidecar promotes the hook's claim on the next bounded status poll.
+    assert.ok(timers.has(2500));
+    timers.get(2500)();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(timers.has(2500), false);
     assert.ok(pillBtn.textContent.includes('露娜'));
 
     // A blank pane can also transition back to an existing chat without sending.

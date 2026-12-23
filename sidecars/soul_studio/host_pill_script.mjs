@@ -463,7 +463,6 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     if (draft) {
       lastPendingDraft = {
         token: String(draft.token || ''),
-        workspacePath: String(draft.workspacePath || snap.workspacePath || ''),
       };
     } else if (
       Object.prototype.hasOwnProperty.call(snap, 'pendingDraft') ||
@@ -1053,9 +1052,12 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     var seq = (entry.reqSeq || 0) + 1;
     entry.reqSeq = seq;
     entry.loading = true;
+    // An unseen ID may belong to an existing vanilla chat. Let its hook
+    // confirm both the first input and workspace before promoting a draft.
+    entry.waitingDraftToken = token;
     return callRpc('draft.claim', {
       conversationId: newConvId,
-      workspacePath: draft.workspacePath || '',
+      waitForHook: true,
       expectedToken: token,
     })
       .then(function (data) {
@@ -1085,6 +1087,11 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   function isEntryDeliveryTransient(entry) {
     if (!entry || !entry.conversationId) return false;
     var ds = entry.snapshot && entry.snapshot.deliveryStatus;
+    if (entry.waitingDraftToken) {
+      var draft = extractValidPendingDraft(entry.snapshot);
+      if (draft && draft.token === entry.waitingDraftToken) return true;
+      entry.waitingDraftToken = '';
+    }
     return Boolean(ds && ds.state && TRANSIENT_DELIVERY_STATES[ds.state]);
   }
 
@@ -1105,7 +1112,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     var transientKeys = [];
     mountedPills.forEach(function (entry) {
       if (isEntryDeliveryTransient(entry)) {
-        transientKeys.push(entry.conversationId + ':' + entry.snapshot.deliveryStatus.state);
+        transientKeys.push(entry.conversationId + ':' + (entry.waitingDraftToken || entry.snapshot.deliveryStatus.state));
       }
     });
     if (transientKeys.length === 0) {
@@ -2587,6 +2594,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
           var prevConvId = entry.conversationId;
           var prevSnap = entry.snapshot;
           entry.conversationId = nextConvId;
+          entry.waitingDraftToken = '';
           entry.snapshot = snapshotCache.get(nextConvId) || null;
           renderPillEntry(entry);
           if (!nextConvId) {

@@ -11,7 +11,7 @@ import {
   savePairCoreMemory,
   saveSharedMemory,
 } from '../core/memory.mjs';
-import { getPaths, normalizeWorkspacePath, safeConversationFilename } from '../core/paths.mjs';
+import { getPaths, normalizeWorkspacePath, resolveHookWorkspacePath, resolveTranscriptPath, safeConversationFilename } from '../core/paths.mjs';
 import {
   bumpReanchorToken,
   claimPendingDraft,
@@ -133,6 +133,7 @@ describe('hooks/inject', () => {
       ...cleanEnv,
       AGY_SOUL_DATA_DIR: dataDir,
       AGY_SOUL_DB_DIR: dbDir,
+      AGY_SOUL_BRAIN_DIR: path.join(tmpRoot, 'brain'),
     };
 
     ensureDataStore(storeOpts);
@@ -1349,6 +1350,132 @@ describe('hooks/inject', () => {
       { now: '2026-12-01T08:15:00.000Z', hostVersion: '2.37.0' },
     );
     assert.deepEqual(steady237, {});
+  });
+
+  function firstTurnLog(convId, rows) {
+    const file = resolveTranscriptPath(convId, {}, hookEnv);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, rows.map((row, step_index) => JSON.stringify({ step_index, ...row }) + '\n').join(''));
+    return file;
+  }
+
+  it('accepts a first input after system setup and promotes the draft without a repeated full prompt', () => {
+    const conversationId = 'setup-before-user';
+    const workspacePath = path.join(tmpRoot, 'project');
+    const cwd = path.join(workspacePath, 'src');
+    setBindingScope({ scope: 'workspace', workspacePath, patch: { userId: 'traveler' } }, storeOpts);
+    const { draft } = setPendingDraft({ patch: { characterId: 'sora' }, workspacePath }, storeOpts);
+    const rows = [
+      { type: 'SYSTEM_MESSAGE', source: 'SYSTEM', content: 'Host setup' },
+      { type: 'USER_INPUT', source: 'USER_EXPLICIT', status: 'DONE',
+        content: '<USER_REQUEST>\nhello\n</USER_REQUEST>\n<ADDITIONAL_METADATA>editor</ADDITIONAL_METADATA>' },
+    ];
+    const transcriptPath = firstTurnLog(conversationId, rows);
+    const payload = {
+      conversationId, cwd, workspacePaths: [workspacePath], invocationNum: 0,
+      initialNumSteps: 2, lastUserInput: 'hello', transcriptPath,
+    };
+    const file = getPaths(storeOpts).bindingsFile;
+    const before = fs.readFileSync(file, 'utf8');
+    const prompt = invoke(payload).injectSteps[0].systemMessage.systemMessage;
+    assert.match(prompt, /<character_persona id="sora"/);
+    assert.match(prompt, /<user_persona id="traveler"/);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    const runtime = readRuntime(conversationId, storeOpts);
+    assert.equal(runtime.workspacePath, workspacePath);
+    assert.equal(runtime.claimedDraftToken, draft.token);
+    const bytes = fs.readFileSync(runtimeFilePath(conversationId), 'utf8');
+    assert.deepEqual(invoke({ ...payload, invocationNum: 1 }), {});
+    assert.equal(fs.readFileSync(runtimeFilePath(conversationId), 'utf8'), bytes);
+
+    const result = claimPendingDraft({ conversationId, workspacePath, expectedToken: draft.token }, storeOpts);
+    assert.equal(result.claimed, true);
+    firstTurnLog(conversationId, [...rows, { type: 'SYSTEM_MESSAGE', content: prompt },
+      { type: 'PLANNER_RESPONSE', content: 'hi' }, { type: 'USER_INPUT', content: 'again' }]);
+    assert.deepEqual(invoke({ ...payload, workspacePaths: undefined, initialNumSteps: 5, lastUserInput: 'again' }), {});
+    assert.equal(readRuntime(conversationId, storeOpts).workspacePath, workspacePath);
+    assert.equal(readRuntime(conversationId, storeOpts).lastFullInjectVerified, true);
+  });
+
+  it('rejects stale, incomplete or unrelated first-turn evidence in a vanilla chat', () => {
+    const { draft } = setPendingDraft({ patch: { characterId: 'sora' } }, storeOpts);
+    saveSettings({ applyToSubagents: true }, storeOpts);
+    const setup = { type: 'SYSTEM_MESSAGE', source: 'SYSTEM', content: 'Host setup' };
+    const user = { type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'same' };
+    const reply = { type: 'PLANNER_RESPONSE', source: 'MODEL', content: 'previous reply' };
+    const external = firstTurnLog('some-other-chat', [setup, user]);
+    for (const [conversationId, rows, extra] of [
+      ['repeated', [user, user]], ['prior-reply', [user, reply]], ['history', [user, reply, user]],
+      ['mismatch', [setup, { ...user, content: 'different' }]],
+      ['gap', [setup, { ...user, step_index: 3 }]], ['checkpoint', [{ type: 'CHECKPOINT' }, user]],
+      ['old-prompt', [{ ...setup, content: '<agy_soul>old</agy_soul>' }, user]],
+      ['wrong-source', [setup, { ...user, source: 'MODEL' }]],
+      ['truncated', [setup, user], { initialNumSteps: 12 }],
+      ['claimed-early', [user, reply], { initialNumSteps: 1 }],
+      ['missing-count', [user, reply], { initialNumSteps: undefined }],
+      ['missing-both', [], { initialNumSteps: undefined }],
+      ['too-long', [{ ...setup, content: 'x'.repeat(256 * 1024) }, user]],
+      ['wrong-user', [{ ...user, content: 'another input' }]],
+      ['untrusted', [], { initialNumSteps: 2, transcriptPath: external }],
+      ['tools', [setup, user], { invocationNum: 1 }],
+      ['child', [setup, user], { isSubagent: true }],
+    ]) {
+      if (rows.length) firstTurnLog(conversationId, rows);
+      assert.deepEqual(invoke({
+        conversationId, invocationNum: 0, initialNumSteps: rows.length, lastUserInput: 'same', ...extra,
+      }), {}, conversationId);
+      assert.equal(fs.existsSync(runtimeFilePath(conversationId)), false, conversationId);
+    }
+    assert.equal(readBindings(storeOpts).pendingDraft.token, draft.token);
+  });
+
+  it('requires a trusted first input when the host omits the step count', () => {
+    const { draft } = setPendingDraft({ patch: { userId: 'traveler' } }, storeOpts);
+    const input = { type: 'USER_INPUT', text: 'start' };
+    const payload = { invocationNum: 0, lastUserInput: 'start' };
+    const file = firstTurnLog('verified', [input]);
+    const other = firstTurnLog('unverified', []);
+    fs.writeFileSync(other, '{"type":"USER_INPUT"');
+    assert.deepEqual(invoke({ ...payload, conversationId: 'unverified' }), {});
+    if (process.platform !== 'win32') {
+      fs.unlinkSync(other);
+      fs.symlinkSync(file, other);
+      assert.deepEqual(invoke({ ...payload, conversationId: 'unverified' }), {});
+    }
+    assert.ok(invoke({ ...payload, conversationId: 'verified' }).injectSteps);
+    assert.equal(readRuntime('verified', storeOpts).claimedDraftToken, draft.token);
+  });
+
+  it('distinguishes a preallocated database and first user input from an existing conversation', sqliteOnly, () => {
+    const { draft } = setPendingDraft({ patch: { characterId: 'sora' } }, storeOpts);
+    const steps = [{ idx: 0, step_type: 14 }, { idx: 1, step_type: 15 }];
+    createConversationDb(dbDir, 'prior-steps', { steps });
+    createConversationDb(dbDir, 'fresh-id', { steps: steps.slice(0, 1) });
+    const payload = { invocationNum: 0, initialNumSteps: 1, lastUserInput: 'first' };
+    assert.deepEqual(invoke({ ...payload, conversationId: 'prior-steps' }), {});
+    firstTurnLog('fresh-id', [{ type: 'USER_INPUT', content: 'first' }]);
+    assert.ok(invoke({ ...payload, conversationId: 'fresh-id' }).injectSteps);
+    assert.equal(readRuntime('fresh-id', storeOpts).claimedDraftToken, draft.token);
+  });
+
+  it('matches declared project roots on path boundaries, including nested and Windows workspaces', () => {
+    const root = path.join(tmpRoot, 'project');
+    const child = path.join(root, 'package');
+    const peer = root + '-other';
+    assert.equal(resolveHookWorkspacePath({ cwd: path.join(child, 'src'), workspacePaths: [root, child] }), child);
+    assert.equal(resolveHookWorkspacePath({ cwd: peer, workspacePaths: [root] }), peer);
+    assert.equal(resolveHookWorkspacePath({ workspacePaths: [root] }), root);
+    assert.equal(resolveHookWorkspacePath({}, root), root);
+    assert.equal(resolveHookWorkspacePath({ cwd: child }, root), root);
+    assert.equal(resolveHookWorkspacePath({ cwd: peer }, root), peer);
+    assert.equal(resolveHookWorkspacePath({ cwd: child, workspacePaths: [child] }, root), child);
+    assert.equal(resolveHookWorkspacePath({ cwd: 'd:\\PROJ\\src', workspacePaths: ['D:\\proj'] }), 'D:\\proj');
+    const { draft } = setPendingDraft({ patch: { characterId: 'sora' }, workspacePath: root }, storeOpts);
+    for (const cwd of ['', peer, child]) {
+      assert.deepEqual(invoke({ conversationId: 'wrong-project', cwd, initialNumSteps: 1 }), {});
+    }
+    assert.equal(readBindings(storeOpts).pendingDraft.token, draft.token);
+    assert.ok(invoke({ conversationId: 'project', workspacePaths: [root], initialNumSteps: 1 }).injectSteps);
   });
 
   it('does not claim the next blank chat draft for an older vanilla conversation or a tool loop', () => {
