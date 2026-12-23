@@ -15,6 +15,7 @@ import {
   estimateTokens,
   memoryProtocol,
 } from '../../core/compiler.mjs';
+import { soulCliCommands } from '../../core/cli-access.mjs';
 import { computeDeliveryStatus } from '../../core/delivery.mjs';
 import {
   detectHostVersion,
@@ -59,11 +60,12 @@ import {
   resolveTranscriptPath,
   safeConversationFilename,
 } from '../../core/paths.mjs';
+import { createMemoryAccessProbe } from './memory_access.mjs';
 import { startArchivePump } from '../../core/memory-archive.mjs';
 import { migrationNotice, dismissMigration } from '../../core/memory-migration.mjs';
 import { memoryAllowed, sessionFor } from '../../core/memory-session.mjs';
 import { hasMissingIdentity, isMemoryPair, withMemoryLock } from '../../core/memory-storage.mjs';
-import { changeLibrary, editorHistory, editorLibrary } from '../../core/memory-studio.mjs';
+import { changeLibrary, editorHistory, editorHistoryStamp, editorLibrary } from '../../core/memory-studio.mjs';
 import { resolveEffectiveConfig } from '../../core/resolver.mjs';
 import {
   bumpReanchorToken,
@@ -356,6 +358,7 @@ export function createStudioController(opts = {}) {
   };
   const webDir = opts.webDir ? path.resolve(opts.webDir) : DEFAULT_WEB_DIR;
   const resolvedPluginRoot = opts.pluginRoot ? path.resolve(String(opts.pluginRoot)) : DEFAULT_PLUGIN_ROOT;
+  const cliCommands = soulCliCommands(resolvedPluginRoot);
   const serverBuildId =
     typeof opts.serverBuildId === 'string' && opts.serverBuildId.trim()
       ? opts.serverBuildId.trim()
@@ -562,6 +565,34 @@ export function createStudioController(opts = {}) {
     } catch {
       return '';
     }
+  }
+
+  const accessProbe = createMemoryAccessProbe(storeOpts, cliCommands.memory);
+  function memoryAccessIssue(runtime, settings, bindings) {
+    const notice = accessProbe(runtime, settings, bindings);
+    if (!notice) return '';
+    // A new selection or pause can precede the next hook by an entire turn.
+    // Do not attribute the preceding identity's failure to the current one.
+    try {
+      const { conversationId, workspacePath } = runtime;
+      const draft = bindings.pendingDraft;
+      const draftOverride = draft?.token === runtime.claimedDraftToken ? draft : null;
+      const resolved = resolveEffectiveConfig({ conversationId, workspacePath, draftOverride, settings, bindings, opts: storeOpts });
+      return sessionFor(resolved, settings, bindings, storeOpts)?.target === runtime.memoryTarget ? notice : '';
+    } catch { return ''; }
+  }
+
+  // The composer can remain visible with Studio closed. Share the panel's
+  // cached probe without assembling cards, previews, memory text or update data.
+  function readComposerStatus({ conversationId = '', draftToken = '' } = {}) {
+    if (!conversationId) {
+      const draft = draftToken && readBindings(storeOpts).pendingDraft;
+      return { refresh: Boolean(draftToken && (draft?.token !== draftToken || !isPendingDraftValid(draft))) };
+    }
+    if (!/^[a-zA-Z0-9_-]{1,160}$/.test(conversationId)) return { memoryAccessIssue: false };
+    const runtime = readRuntime(conversationId, storeOpts);
+    if (!runtime.active || !runtime.memoryTarget) return { memoryAccessIssue: false };
+    return { memoryAccessIssue: Boolean(memoryAccessIssue(runtime, readSettings(storeOpts), readBindings(storeOpts))) };
   }
 
   function computeConversationDeliveryFingerprint(convId, runtime = null) {
@@ -849,7 +880,7 @@ export function createStudioController(opts = {}) {
     // Never use the pane's last unrelated workspace for another chat's archive.
     const memoryScope = { ...resolved, workspacePath: runtime?.workspacePath ?? effWorkspacePath };
     const memorySnapshot = buildMemorySnapshot({ resolved: memoryScope, settings: { ...settings, memoryEnabled: canRemember }, opts: memoryOpts });
-    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, settings, bindings, storeOpts), settings);
+    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, settings, bindings, storeOpts), settings, storeOpts, cliCommands);
 
     const marketReceipts = getMarketReceiptsMap();
     const decoratedResolved = {
@@ -940,6 +971,8 @@ export function createStudioController(opts = {}) {
       pillStatus,
       hasPendingIntent,
       dataDir: getDataDir(storeOpts),
+      cliCommands,
+      memoryAccessIssue: memoryAccessIssue(runtime, settings, bindings),
       charCount,
       estimatedTokens,
       tokenLevel,
@@ -1059,7 +1092,7 @@ export function createStudioController(opts = {}) {
     const memorySnapshot = buildMemorySnapshot({
       resolved: memoryScope, settings: previewSettings, opts: { ...storeOpts, boundedMarkdown: true },
     });
-    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, previewSettings, bindings, storeOpts), previewSettings);
+    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, previewSettings, bindings, storeOpts), previewSettings, storeOpts, cliCommands);
 
     const compiled = compileFullPromptDetailed(resolved, {
       lastInteractionAt: runtime?.lastInteractionAt || null,
@@ -1177,7 +1210,11 @@ export function createStudioController(opts = {}) {
           serverBuildId,
           stateRevision: getStateRevision(),
           deliveryFingerprint: computeConversationDeliveryFingerprint(convId, runtime),
+          memoryAccessIssue: memoryAccessIssue(runtime, settings, bindings),
           memoryFingerprint: body.memoryTarget ? getMemoryFileFingerprint(body.memoryTarget, storeOpts) : '',
+          historyStamp: body.historyKey ? editorHistoryStamp({
+            convId, runtime, wsPath: effWs, characterId: body.memoryTarget?.characterId, userId: body.memoryTarget?.userId,
+          }, body.historyKey, storeOpts) : '',
           hasPendingIntent,
           hasPendingDraft,
           updateStatus,
@@ -2614,6 +2651,7 @@ export function createStudioController(opts = {}) {
     dispatchPost,
     handleRequest,
     buildBootstrapSnapshot,
+    readComposerStatus,
     getUpdateStatus: () => getCurrentUpdateStatus(),
     runBackgroundUpdateCheck,
     serverBuildId,

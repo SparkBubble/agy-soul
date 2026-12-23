@@ -34,6 +34,14 @@ function cleanText(value, kind) {
   return text;
 }
 
+function priority(kind, value) {
+  if (value === undefined || value === false) return false;
+  if (value !== true || !['preference', 'agreement', 'progress'].includes(kind)) {
+    fail('Use important:true only for preferences, agreements or project decisions.');
+  }
+  return true;
+}
+
 function cleanTags(input) {
   if (input == null) return [];
   if (!Array.isArray(input) || input.length > 8 || input.some(tag => typeof tag !== 'string'
@@ -123,15 +131,17 @@ function addRecord(session, op, now, records) {
   }
   const notBefore = dateField(op.notBefore ?? op.dueAt);
   if (notBefore && kind !== 'followup') fail('Only followups have a next check-in.');
-  const expiresAt = dateField(op.expiresAt) || (op.duration === 'recent' ? iso(now + 30 * DAY) : '');
+  const expiresAt = dateField(op.expiresAt)
+    || (op.duration === 'recent' ? iso(now + (session.settings?.memoryRecentDays ?? 30) * DAY) : '');
   if (expiresAt && (Date.parse(expiresAt) <= now || (notBefore && expiresAt <= notBefore))) fail('Invalid expiry.');
   return {
     id: 'm_' + crypto.randomBytes(8).toString('hex'), revision: 1,
     kind, scope, workspace: scope === 'relationship' ? '' : session.owner.workspace,
     basis: kind === 'journal' ? 'impression' : op.basis || (kind === 'progress' ? 'shared' : 'explicit'),
     text: cleanText(op.text, kind), tags: cleanTags(op.tags), milestone: kind === 'journal' && op.milestone === true,
+    important: priority(kind, op.important),
     status: 'active', writtenAt: iso(now), updatedAt: iso(now), eventAt: sources[1]?.at || sources[0].at,
-    notBefore: kind === 'followup' ? notBefore || iso(now + 6 * 3600_000) : '',
+    notBefore: kind === 'followup' ? notBefore || iso(now + (session.settings?.memoryCheckinDelayHours ?? 6) * 3600_000) : '',
     expiresAt, sources,
   };
 }
@@ -149,6 +159,7 @@ function mutate(record, op, now, session, records) {
     if (op.basis && op.basis !== record.basis) fail('Keep subjective impressions in the journal.');
     record.text = cleanText(op.text, record.kind);
     if (op.tags !== undefined) record.tags = cleanTags(op.tags);
+    if (op.important !== undefined) record.important = priority(record.kind, op.important);
     if (session) {
       const sources = sourcesFor(session, op, records);
       if (sources.length > 1 && record.scope === 'relationship') fail('Keep old evidence in its project.');
@@ -162,13 +173,14 @@ function mutate(record, op, now, session, records) {
       }
     }
     if (op.expiresAt !== undefined) record.expiresAt = dateField(op.expiresAt);
-    if (op.duration === 'recent') record.expiresAt = iso(now + 30 * DAY);
+    if (op.duration === 'recent') record.expiresAt = iso(now + (session?.settings?.memoryRecentDays ?? 30) * DAY);
     if (op.milestone !== undefined && record.kind === 'journal') record.milestone = op.milestone === true;
   } else if (op.op === 'dismiss' || op.op === 'close') {
     record.status = op.op === 'dismiss' ? 'dismissed' : 'closed';
   } else if (op.op === 'reschedule' || op.op === 'mentioned') {
     if (record.kind !== 'followup') fail('Only followups can be rescheduled.');
-    const when = op.op === 'mentioned' ? iso(now + 7 * DAY) : dateField(op.notBefore ?? op.dueAt);
+    const when = op.op === 'mentioned'
+      ? iso(now + (session?.settings?.memoryCheckinCooldownDays ?? 7) * DAY) : dateField(op.notBefore ?? op.dueAt);
     if (!when || (op.op !== 'mentioned' && record.expiresAt && when >= record.expiresAt)) fail('Check the followup date.');
     record.notBefore = record.expiresAt && when >= record.expiresAt ? record.expiresAt : when;
   } else if (op.op === 'restore' && !session) {
@@ -215,10 +227,22 @@ export function applyMemory(session, input, opts = {}) {
       throw memoryError('MEMORY_EXCLUDED', 'This turn is excluded.');
     }
     const state = load(owner);
+    const keys = ops.map(op => digest(JSON.stringify([turn.ref, canonical(op)])));
+    // A receipt describes a previous write. Only replay it if the live library
+    // still agrees. A complete batch can advance the same item more than once.
+    const retries = new Map();
+    for (const key of keys) {
+      const previous = state.receipts.find(item => item.key === key)?.result;
+      if (previous) retries.set(previous.id, previous);
+    }
+    for (const { id, revision, status } of retries.values()) {
+      const live = checkedRecord(state, owner, { id, ifRevision: revision });
+      if (live.status !== status || (status === 'active' && !isCurrent(live, now))) stale();
+    }
     const results = [];
     let changed = false;
-    for (const op of ops) {
-      const key = digest(JSON.stringify([turn.ref, canonical(op)]));
+    for (const [index, op] of ops.entries()) {
+      const key = keys[index];
       const receipt = state.receipts.find(item => item.key === key);
       if (receipt) {
         results.push({ ...receipt.result, replayed: true });

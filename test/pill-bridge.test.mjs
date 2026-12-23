@@ -934,6 +934,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       // 4. draft.claim -> promotes pendingDraft into conversation scope + clears pendingDraft + broadcasts SSE
       const newConvId = '22222222-2222-2222-2222-222222222222';
       const expectedToken = favDraftRes.json.pendingDraft.token;
+      assert.deepEqual((await rpcCall('state.check', { draftToken: expectedToken })).json,
+        { ok: true, refresh: false, memoryAccessIssue: false });
       // An early ID alone cannot consume the token. Nor can an older pill
       // opening a vanilla conversation that has host history but no runtime.
       const early = await rpcCall('draft.claim', { conversationId: newConvId, expectedToken, waitForHook: true });
@@ -960,6 +962,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       });
       assert.equal(claimRes.status, 200);
       assert.equal(claimRes.json.claimed, true);
+      assert.deepEqual((await rpcCall('state.check', { draftToken: expectedToken })).json,
+        { ok: true, refresh: true, memoryAccessIssue: false });
       assert.equal(claimRes.json.pendingDraft, null);
       assert.equal(claimRes.json.resolved?.characterId, 'example-character');
       assert.equal(claimRes.json.resolved?.userId, 'example-user');
@@ -1382,6 +1386,67 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       },
     };
   }
+
+  it('reports memory access separately from hook delivery with Studio closed and follows a successful retry', async t => {
+    const timers = new Map();
+    const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    let alert = false;
+    const card = { id: 'guide', name: 'Guide' };
+    const dom = createSyntheticHubDom({
+      fetchHandler: async ({ action }) => ({
+        ok: true, status: 200,
+        json: async () => action === 'state.resolve' ? {
+          ok: true, language: 'zh-CN', conversationId: id,
+          resolved: { active: true, characterId: card.id, character: card },
+          cards: { characters: [card], users: [] }, favorites: [],
+          deliveryStatus: { state: 'verified', tone: 'ok', label: 'Verified' },
+          memoryAccessIssue: alert, memorySummary: { enabled: true },
+        } : { ok: true, memoryAccessIssue: alert },
+      }),
+    });
+    const { FakeNode, body, fakeWin, fakeDoc, rpcCalls, findButtons } = dom;
+    const view = new FakeNode('DIV');
+    view.setAttribute('data-testid', 'conversation-view');
+    view.setAttribute('data-cascade-id', id);
+    const footer = new FakeNode('DIV');
+    footer.className = 'agy-composer-footer';
+    footer.appendChild(new FakeNode('DIV'));
+    view.appendChild(footer);
+    body.appendChild(view);
+    fakeWin.setInterval = (fn, ms) => { timers.set(ms, fn); return ms; };
+    fakeWin.clearInterval = ms => timers.delete(ms);
+    t.after(() => fakeWin.__AGY_SOUL_PILL_CLEANUP__?.());
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    dom.runScript();
+    await tick();
+    const pill = findButtons(fakeDoc.getElementById('agy-soul-pill-host').shadowRoot)[0];
+    const status = () => pill.children.find(c => c.className === 'pill-access-issue');
+    assert.ok(!status());
+    alert = true;
+    timers.get(2200)();
+    await tick();
+    assert.equal(status().getAttribute('aria-label'), PILL_I18N['zh-CN'].accessTitle);
+    assert.ok(pill.title.includes(PILL_I18N['zh-CN'].accessHint));
+    assert.equal(pill.children.filter(c => c.className === 'pill-delivery-dot')[0].getAttribute('data-tone'), 'ok');
+    assert.deepEqual(rpcCalls.map(c => c.body.action), ['state.resolve', 'state.check']);
+    pill.click();
+    await tick();
+    const pop = fakeDoc.getElementById('agy-soul-pill-popover-host').shadowRoot;
+    const access = () => findButtons(pop).find(b => b.getAttribute('data-testid') === 'pill-check-permissions');
+    assert.equal(access().textContent, PILL_I18N['zh-CN'].accessReview);
+    alert = false;
+    timers.get(2200)();
+    await tick();
+    assert.ok(!status() && !access());
+    assert.ok(!pill.title.includes(PILL_I18N['zh-CN'].accessHint));
+    alert = true;
+    timers.get(2200)();
+    await tick();
+    access().click();
+    await tick();
+    assert.deepEqual(rpcCalls.find(c => c.body.action === 'studio.intent').body.payload,
+      { tab: 'settings', action: 'open_memory_access', conversationId: id });
+  });
 
   it('mounts Shadow-DOM pill cleanly, avoids side-panel & decoys, clicks Tier 1 Aux tab, and cleans up', async () => {
     const dom = createSyntheticHubDom({
@@ -2887,7 +2952,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       assert.ok(updateDot, 'Edge update indicator dot must render when updateStatus.shouldNotify is true');
       assert.equal(updateDot.getAttribute('data-testid'), 'pill-update-dot');
       assert.equal(updateDot.getAttribute('data-version'), '1.0.0');
-      assert.ok(pillBtn.title.includes('Journal reminder'));
+      assert.ok(pillBtn.title.includes('Memory review reminder'));
       assert.ok(pillBtn.title.includes('Update available: v1.0.0'));
 
       // Open popover and verify Update Card is pinned FIRST above .pop-header

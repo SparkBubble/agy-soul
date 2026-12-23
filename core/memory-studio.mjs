@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { archiveStats, flushArchiveQueue, queueStatus, readEvidence, searchArchive } from './memory-archive.mjs';
+import { archiveStamp, archiveStats, flushArchiveQueue, queueStatus, readEvidence, searchArchive } from './memory-archive.mjs';
 import { listRecords, manageRecord, forgetHistory } from './memory-state.mjs';
 import { checkedPath, digest, isMemoryPair, memoryError, memoryOwner, withMemoryLock } from './memory-storage.mjs';
 import { migrationNotice } from './memory-migration.mjs';
@@ -23,6 +23,16 @@ export function editorLibrary(ctx, opts) {
   return { key, local: !owner.userId, migration, records, historyRevision, hasWorkspace: Boolean(owner.workspace) };
 }
 
+export function editorHistoryStamp(ctx, expected, opts) {
+  if (!expected) return '';
+  try {
+    return archiveStamp(library(ctx, opts, expected).owner, opts);
+  } catch {
+    // Switching cards or a workspace must not block the rest of a status poll.
+    return '';
+  }
+}
+
 export function editorHistory(ctx, body, opts) {
   const { owner } = library(ctx, opts, body.libraryKey || '');
   if (body.ref) {
@@ -35,11 +45,13 @@ export function editorHistory(ctx, body, opts) {
     flushArchiveQueue(opts, { onlyOwner: owner, maxChats: 8, maxTurns: 8 });
   }
   const query = typeof body.query === 'string' ? body.query.trim() : '';
+  // An append racing this read will trigger another refresh at the next poll.
+  const historyStamp = archiveStamp(owner, opts);
   const result = searchArchive(owner, {
     action: query ? 'search' : 'recent', queries: [query], speaker: body.speaker || 'both',
     cursor: body.cursor, limit: 8, maxChars: 640, literal: body.literal === true,
   }, opts);
-  return { ...result, stats: archiveStats(owner), queue: active ? queueStatus(ctx.convId, opts, owner) : null };
+  return { ...result, historyStamp, stats: archiveStats(owner), queue: active ? queueStatus(ctx.convId, opts, owner) : null };
 }
 
 export function changeLibrary(ctx, body, opts) {

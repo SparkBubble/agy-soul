@@ -279,12 +279,12 @@ const UI_I18N = {
     'tab.settings': 'Settings',
 
     // Zero-state welcome
-    'zero.title': 'Meet Your First Soul Partner',
-    'zero.desc': 'Find a character in Soul Market or write your own card. Select it for this chat to start with your next message.',
-    'zero.exploreMarket': 'Explore Soul Market',
-    'zero.createFirst': '+ Write My First Card',
-    'zero.libCharDesc': 'No character cards yet. Browse Soul Market to adopt one in a click, or write your own.',
-    'zero.libUserDesc': 'No user profile cards yet. Create one to share your name, craft, and communication style.',
+    'zero.title': "Set up a character",
+    'zero.desc': "Add a card from Soul Market or create one. Your selection takes effect on the next message.",
+    'zero.exploreMarket': "Open Soul Market",
+    'zero.createFirst': "+ Create a card",
+    'zero.libCharDesc': "Create a character card or add one from Soul Market.",
+    'zero.libUserDesc': "Create a user card to set a name, background and preferences.",
 
     // Header & Hero Console
     'header.pausedTitle': 'Paused ({pair})',
@@ -292,10 +292,10 @@ const UI_I18N = {
     'header.sublinePaused': 'Paused (OOC); next message returns to vanilla',
     'header.sublineVanilla': 'Select a card below to get started.',
     'header.sublineConv': 'Chat {id}',
-    'header.previewTooltipDefault': 'Click to preview full soul package & volume breakdown',
-    'header.previewTooltip': 'Full soul package ~{tokens} tokens ({chars} chars · {budget}) — click to inspect',
+    'header.previewTooltipDefault': "Preview the prompt and token estimate",
+    'header.previewTooltip': "Estimated prompt size ~{tokens} tokens ({chars} characters · {budget})",
     'header.pauseTooltip': 'Temporarily pause or resume persona for this chat',
-    'header.reanchorTooltip': 'Schedule full soul package re-injection on the next message',
+    'header.reanchorTooltip': "Reload the full prompt on the next message",
     'header.btnPause': 'Pause',
     'header.btnResume': 'Resume',
     'header.btnReanchor': 'Re-anchor',
@@ -335,7 +335,7 @@ const UI_I18N = {
     'scope.wsHintEmpty': 'No project detected',
     'scope.wsCaption': 'Applies to all chats in this workspace unless overridden per conversation.',
     'scope.globalHint': 'Default for all projects',
-    'scope.globalCaption': 'Global default persona pair; subagents stay isolated by default.',
+    'scope.globalCaption': "Default cards for all workspaces. Subagents are excluded by default.",
     'scope.clearDraft': 'Clear Draft',
     'scopeLabel.workspace': 'Project default',
     'scopeLabel.conversation': 'This chat',
@@ -346,7 +346,7 @@ const UI_I18N = {
     'stage.favoriteAddShort': 'Save',
     'stage.favoriteInputPlaceholder': 'Name this preset (e.g., Coding Partner)',
     'stage.favoriteConfirmBtn': 'Save',
-    'stage.favoritesEmpty': 'Save your favorite combo for one-click switching.',
+    'stage.favoritesEmpty': "Select cards and click + to save the combination.",
     'stage.favoritesCount': '{count} / {max}',
     'stage.favApplyTitle': 'Apply preset: {label}',
     'stage.favRemoveAria': 'Remove favorite {label}',
@@ -532,26 +532,55 @@ const UI_I18N = {
     'market.communityCta': 'Submission Guide',
 
     // Journal Tab
-    'journal.pendingDotAria': "Journal reminder",
-    'journal.reflectionTitle': "A moment to look back",
-    'journal.reflectionDesc': "You can add a diary entry yourself or ask the character to reflect in chat.",
+    'journal.pendingDotAria': "Memory review reminder",
+    'journal.reflectionTitle': "Memory review reminder",
+    'journal.reflectionDesc': "Add a diary entry or request a review in chat.",
     'journal.copyReflectionBtn': 'Copy Reflection Prompt',
     'journal.dismissReflectionBtn': 'Later',
-    'journal.contextTitle': 'Journal Perspective',
+    'journal.contextTitle': "Selected cards",
     'journal.followActive': 'Follow Active Chat',
     'pair.legacyHint': 'An older note has no confirmed owner. Open Journal to find the original file.',
-    'memory.local': "This device",
-    'memory.migrateTitle': "Your earlier memories are safe",
-    'memory.migrateHint': "The new library starts empty. To bring these cards’ memories over, copy the request and send it in their chat. The originals stay in place.",
+    'memory.local': "Default user",
+    'journal.appendChanged': "The note changed. Review the latest text below before adding your draft.",
+    'memory.accessDismiss': "Dismiss",
+    'memory.accessReview': "Command approval",
+    'memory.accessHint': "A memory command could not access Soul Studio data.",
+    'memory.accessTitle': "Memory access failed",
+    'settings.memoryAccessHint': "In Turbo, Gemini can run both scripts directly. Turbo disables the sandbox for all terminal commands. In other modes, you can allow each script separately in Antigravity.",
+    'settings.cliCard': "Cards · edit, restore and switch",
+    'settings.cliMemory': "Memory · read, write, migrate and delete",
+    'settings.cliCheck': "You can also ask Gemini to check access. If the sandbox blocks a script, Gemini will explain and wait for your consent before requesting approval.",
+    'settings.cliScope': "Always Allow can cover every operation in that script. Check the full script path. Never allow node on its own.",
+    'settings.memoryAccess': "Command approval",
+    'settings.memoryRecentDays': "Temporary note lifetime (days)",
+    'settings.memoryRecentDaysHint': "Expired notes remain available to view.",
+    'settings.memoryCheckinCooldownDays': "Repeat follow-up interval (days)",
+    'settings.memoryCheckinCooldownDaysHint': "Measured from the last recorded mention of the topic.",
+    'settings.memoryCheckinDelayHours': "First follow-up delay (hours)",
+    'settings.memoryCheckinDelayHoursHint': "For undated items, counted from when the note was saved.",
+    'settings.memoryDetailedJournals': "Diary detail",
+    'settings.diaryBrief': "Brief",
+    'settings.diaryDetailed': "Detailed",
+    'journal.appendLatest': "Add to latest",
+    'journal.resumeCore': "Resume draft",
+    'journal.emptyCore': "No impressions",
+    'journal.manualCore': "My notes",
+    'journal.newCore': "+ Add",
+    'memory.handwritten': "Manual entry",
+    'memory.updated': "Updated {date}",
+    'memory.written': "Written {date}",
+    'memory.collapse': "Collapse",
+    'memory.migrateTitle': "Earlier memories retained",
+    'memory.migrateHint': "The new library starts empty. To migrate these cards’ memories, copy the request and send it in chat. The original files are preserved.",
     'memory.migratePrompt': "Use the soul skill to migrate the earlier memories for the active cards. Keep the originals, skip conflicts and tell me what moved.",
     'memory.copyPrompt': "Copy request",
-    'memory.copied': "Request copied. Paste it in the chat when you’re ready.",
+    'memory.copied': "Migration request copied.",
     'memory.hide': "Dismiss",
     'memory.pause': "Pause memory in this chat",
     'memory.resume': "Resume memory in this chat",
     'memory.paused': "Paused. Earlier messages may remain in the current model context.",
-    'memory.history': "Chat archive",
-    'memory.shortHistory': "Chats",
+    'memory.history': "History",
+    'memory.shortHistory': "History",
     'memory.archiveHint': "Local copies for this identity and workspace. Clearing them leaves Antigravity chat history in place.",
     'memory.archiveOff': "New chats are not being archived. You can still review existing copies.",
     'memory.noWorkspace': "Open a workspace with a character to see saved chats.",
@@ -566,6 +595,9 @@ const UI_I18N = {
     'memory.redacted': "Sensitive text removed",
     'memory.read': "Full turn",
     'memory.source': "Source",
+    'journal.details': "Details",
+    'journal.manualSource': "This diary entry has no linked chat.",
+    'journal.noSource': "No source messages are available in this workspace.",
     'memory.sourceMissing': "This turn was not archived or is no longer available.",
     'memory.clear': "Clear local archive",
     'memory.deleteTurn': "Delete this local copy and memories that cite it?",
@@ -577,7 +609,7 @@ const UI_I18N = {
     'memory.preference': "Preference",
     'memory.agreement': "Agreement",
     'memory.progress': "Progress",
-    'memory.followup': "Check-in",
+    'memory.followup': "Follow-up",
     'memory.journal': "Diary",
     'memory.milestone': "Milestone",
     'memory.relationship': "Across workspaces",
@@ -589,14 +621,11 @@ const UI_I18N = {
     'memory.dismiss': "Don’t bring up",
     'memory.close': "Mark done",
     'memory.restore': "Reactivate",
-    'memory.date': "About {date}",
+    'memory.date': "Event on {date}",
     'memory.after': "After {date}",
     'memory.until': "Until {date}",
-    'settings.archiveTitle': "Keep local copies of chats",
-    'settings.archiveDesc': "Visible turns are saved as plain text on this device, independently of Antigravity history. Relevant excerpts can reach the active model. Manage copies in Journal.",
-    'memory.archiveNotice': "Soul saves visible chat turns as local plain text, even if you later delete a chat in Antigravity. Your active model can recall excerpts.",
-    'memory.archiveDisable': "Turn off chat copies",
-    'memory.archiveGotIt': "Got it",
+    'settings.archiveTitle': "Save local chat copies",
+    'settings.archiveDesc': "Visible messages are saved locally as plain text. The model can retrieve excerpts. Copies remain after Antigravity chats are deleted. Manage them in Journal → History.",
     'memory.stats': "{records} notes · {count} diary entries",
     'memory.statsOne': "{records} notes · 1 diary entry",
     'memory.returnHistory': "Back to all chats",
@@ -607,20 +636,20 @@ const UI_I18N = {
     'journal.selectCharAria': 'Select Character Card',
     'journal.selectUserAria': 'Select User Card',
     'journal.noCharOption': '(No character selected)',
-    'journal.noUserOption': "This device (no user card)",
-    'journal.loadingStats': 'Loading soul memory…',
-    'journal.statsDisabled': 'Soul memory injection is currently turned off in Settings (you can still edit entries here)',
+    'journal.noUserOption': "Default user (no user card)",
+    'journal.loadingStats': "Loading memory…",
+    'journal.statsDisabled': "Memory is off. Existing entries can still be edited.",
     'journal.statsSummary': 'Shared {shared} chars · Core {core} chars · Diary {count} ({pinned} pinned)',
     'journal.statsSelectHint': 'Select a character or user card to view memory archives',
-    'journal.subviewAria': 'Memory Journal Views',
-    'journal.subviewJournal': 'First-Person Diary',
-    'journal.subviewCore': 'Core Impressions',
-    'journal.subviewShared': 'Shared User Facts',
-    'journal.shortDiary': 'Diary',
-    'journal.shortCore': "Notes",
-    'journal.shortShared': "Shared",
+    'journal.subviewAria': "Memory views",
+    'journal.subviewJournal': "Diary",
+    'journal.subviewCore': "Impressions",
+    'journal.subviewShared': "Facts",
+    'journal.shortDiary': "Diary",
+    'journal.shortCore': "Impressions",
+    'journal.shortShared': "Facts",
     'journal.draftHint': 'This draft stays in this pane until you save it. Closing the pane will discard it.',
-    'journal.emptyPairJournal': "Choose a character to open their diary. A user card is optional.",
+    'journal.emptyPairJournal': "Select a character to view the diary. A user card is optional.",
     'journal.countLabel': '{count} entries',
     'journal.countOne': '1 entry',
     'journal.countPinnedSuffix': ' · {pinned} pinned',
@@ -629,8 +658,8 @@ const UI_I18N = {
     'journal.resumeDraft': 'Resume draft',
     'journal.discardDraft': 'Discard this unsaved diary entry?',
     'journal.keepDraft': 'Keep editing',
-    'journal.addHint': 'Record a moment or agreement in the character\'s first-person voice',
-    'journal.addPlaceholder': 'e.g., Tackled a stubborn race condition with my partner today — they kept it clean down to the edge cases…',
+    'journal.addHint': "Write in the character’s first person.",
+    'journal.addPlaceholder': "Enter the diary entry",
     'journal.dateLabel': 'Date',
     'journal.tagsShort': 'Tags',
     'journal.tagsCsvPlaceholder': 'Comma-separated',
@@ -639,7 +668,7 @@ const UI_I18N = {
     'journal.saveEntryBtn': 'Save Entry',
     'journal.filterAll': 'All ({count})',
     'journal.filterPinned': 'Pinned ({count})',
-    'journal.emptyEntries': "When something stays with your character, a first-person diary entry can appear here. You can also write one yourself.",
+    'journal.emptyEntries': "Entries written by the character or added manually appear here.",
     'journal.emptyFiltered': 'No diary entries match the current filter.',
     'journal.editTitle': 'Edit Entry · {id}',
     'journal.entryConflict': 'This entry changed or was deleted elsewhere. You can save your draft as a new entry.',
@@ -650,49 +679,49 @@ const UI_I18N = {
     'journal.unpin': 'Unpin',
     'journal.pinTitle': 'Pin this entry',
     'journal.deleteEntryConfirm': 'Delete this diary entry?',
-    'journal.emptyPairCore': "Choose a character to see what they remember.",
+    'journal.emptyPairCore': "Select a character to view impressions.",
     'journal.coreDefaultLabel': 'Core impressions of the user (recommended ≤ 1000 chars)',
-    'journal.corePairLabel': '{char}\'s core impressions of {user} (recommended ≤ 1000 chars)',
-    'journal.corePlaceholder': 'Free-form Markdown: long-term impressions from the character\'s perspective, key agreements, shared projects, and relationship arc…',
-    'journal.coreStatusClean': "Saved for this character and identity",
-    'journal.saveCoreBtn': 'Save Core Impressions',
-    'journal.emptyUserShared': 'Select a User Card first to view or edit basic user facts shared across all characters.',
+    'journal.corePairLabel': "What {char} remembers about {user}",
+    'journal.corePlaceholder': "Preferences and agreements for this character and user",
+    'journal.coreStatusClean': "Only for this character and user",
+    'journal.saveCoreBtn': "Save",
+    'journal.emptyUserShared': "Select a user card to view facts shared across characters.",
     'journal.sharedDefaultLabel': 'Cross-character shared facts (recommended ≤ 800 chars)',
-    'journal.sharedUserLabel': '{user}\'s cross-character shared facts (recommended ≤ 800 chars)',
-    'journal.sharedPlaceholder': 'Free-form Markdown: your role, tech stack, habits, long-term preferences, and pet peeves — shared across every character without repeating yourself.',
+    'journal.sharedUserLabel': "Shared facts for {user}",
+    'journal.sharedPlaceholder': "Background or preferences shared with every character using this card",
     'journal.sharedStatusClean': 'Shared across all characters for this user',
     'journal.saveSharedBtn': 'Save Basic Facts',
-    'journal.loadFailed': 'Failed to load memory journal',
+    'journal.loadFailed': "Could not load memory.",
     'journal.pickCharPlaceholder': 'Select Character',
     'journal.pickUserPlaceholder': 'Select User',
     'journal.statsCompact': 'Facts {shared} chars · Core {core} chars · Diary {count}',
-    'journal.emptyHeroTitle': "Open a character’s memories",
-    'journal.emptyHeroSharedTitle': 'Shared User Facts',
-    'journal.emptyPickCharHint': 'Quick-open a character:',
-    'journal.emptyPickUserHint': 'Quick-open a user profile:',
+    'journal.emptyHeroTitle': "Select a character",
+    'journal.emptyHeroSharedTitle': "Select a user card",
+    'journal.emptyPickCharHint': "Characters",
+    'journal.emptyPickUserHint': "User cards",
     'journal.emptyNeedUserHint': "A user card is optional.",
     'journal.createUserBtn': '+ Create User Card',
     'journal.writeFirstBtn': '+ Write First Entry',
-    'journal.emptyEntriesTitle': 'No memories written yet',
+    'journal.emptyEntriesTitle': "No diary entries",
 
     // Settings Tab
     'settings.groupAppearance': 'Appearance & Surface',
-    'settings.groupInjection': 'Soul Injection & Conversation',
-    'settings.groupMemory': 'Soul Memory',
+    'settings.groupInjection': "Chat and prompts",
+    'settings.groupMemory': "Memory",
     'settings.groupStorage': 'Storage & Updates',
     'settings.languageTitle': 'Interface Language',
-    'settings.languageDesc': 'Switch display language for Soul Studio, Soul Market filter, composer pill, and chat badges',
+    'settings.languageDesc': "Applies to Studio, the Market filter, the composer pill and chat badges.",
     'settings.themeTitle': 'Panel Theme',
     'settings.themeDesc': 'Only affects Soul Studio. Transparent backgrounds use a solid color for readability.',
     'settings.themeHost': 'Follow host',
     'settings.themeDark': 'Dark',
     'settings.themeLight': 'Light',
     'settings.badgeStyleTitle': 'Chat Badge Style',
-    'settings.badgeStyleDesc': 'Control how injected system notifications appear in the chat canvas',
+    'settings.badgeStyleDesc': "Display style for injected messages in chat.",
     'settings.badgeInline': 'Inline Badge',
     'settings.badgeNative': 'Native Collapsible',
     'settings.pillTitle': 'Composer Status Bar Pill',
-    'settings.pillDesc': 'Show active persona & quick switcher in the bottom composer status bar',
+    'settings.pillDesc': "Show and switch cards in the chat input area.",
     'settings.pillStandby': 'Standby (CDP not detected)',
     'settings.pillActivePort': 'Attached (port {port})',
     'settings.pillActive': 'Attached',
@@ -702,34 +731,34 @@ const UI_I18N = {
     'settings.pillErrorDetail': 'CDP connection error; click Reconnect to retry',
     'settings.pillConnecting': 'Connecting…',
     'settings.pillReconnect': 'Reconnect',
-    'settings.reinjectCompactTitle': 'Auto Re-inject After /compact',
-    'settings.reinjectCompactDesc': 'Automatically re-inject full soul package after a context compaction checkpoint',
-    'settings.periodicAnchorTitle': 'Periodic Light Anchor Turns',
-    'settings.periodicAnchorDesc': 'Inject a 1-line anchor every N user turns (0 = off, preserves KV Cache)',
-    'settings.temporalTitle': 'Temporal & Reunion Awareness',
-    'settings.temporalDesc': 'Attach local time on full injection and a brief reunion whisper after long silence',
-    'settings.reunionThreshold': 'Reunion silence threshold (minutes)',
-    'settings.subagentsTitle': 'Apply Global Persona to Subagents',
-    'settings.subagentsDesc': 'Off by default (isolation guard): prevents background workers like /swarm from inheriting global persona',
-    'settings.dataDirTitle': 'Unified Data Directory',
-    'settings.dataDirDesc': 'All Markdown cards, relationship notes, avatars, and configs live here; uninstalling code never deletes your data',
+    'settings.reinjectCompactTitle': "Reload after compaction",
+    'settings.reinjectCompactDesc': "Reload the full prompt when the conversation context is compressed.",
+    'settings.periodicAnchorTitle': "Persona reminder interval (turns)",
+    'settings.periodicAnchorDesc': "Add a short reminder of the active cards to the model context. Set to 0 to disable.",
+    'settings.temporalTitle': "Local time and chat intervals",
+    'settings.temporalDesc': "Include local time and the elapsed time after longer gaps. A gap of two hours across midnight also qualifies.",
+    'settings.reunionThreshold': "Chat interval (minutes)",
+    'settings.subagentsTitle': "Apply global cards to subagents",
+    'settings.subagentsDesc': "Subagents do not inherit global cards by default.",
+    'settings.dataDirTitle': "Data folder",
+    'settings.dataDirDesc': "Stores cards, avatars, relationship notes, memory and settings. Uninstalling the plugin preserves these files.",
     'settings.copyPath': 'Copy Path',
-    'settings.memoryEnabledTitle': 'Enable Soul Memory & First-Person Diary',
-    'settings.memoryEnabledDesc': "Let your character remember and recall details during chat. You can review them in the journal.",
-    'settings.memoryMaxChars': 'Memory injection character cap (hard budget)',
-    'settings.memoryRecentCount': 'Recent diary entries loaded by default',
-    'settings.memoryFlashback': "Recall relevant diary entries from earlier chats",
-    'settings.reflectionTurns': "Remind me to reflect every N turns (0 off)",
+    'settings.memoryEnabledTitle': "Enable memory",
+    'settings.memoryEnabledDesc': "Characters can recall past events, follow up on plans and update memories in chat.",
+    'settings.memoryMaxChars': "Memory context limit (characters)",
+    'settings.memoryRecentCount': "Recent diary entries per type",
+    'settings.memoryRecentCountHint': "Counted separately for manual and automatic entries. Up to five automatic entries.",
+    'settings.reflectionTurns': "Review reminder (turns, 0 to disable)",
 
     // Preview Modal & Visual Soul Volume Meter
-    'preview.title': 'Soul Volume & Package Preview',
+    'preview.title': "Prompt preview",
     'preview.closeAria': 'Close Preview',
     'preview.volumeTitle': 'Token Breakdown',
     'preview.segProtocol': 'Protocol',
     'preview.segCharacter': 'Character',
     'preview.segUser': 'User',
     'preview.segPair': 'Pair Notes',
-    'preview.segMemory': 'Soul Memory',
+    'preview.segMemory': "Memory",
     'preview.volumeEmpty': '0 tokens — Vanilla mode injects nothing.',
     'preview.kvSteady': 'KV-Cache Steady',
     'preview.kvPending': 'Injects Next Turn',
@@ -746,8 +775,8 @@ const UI_I18N = {
     'toast.draftCleared': 'Cleared new-chat draft; reverted to inherited default',
     'toast.draftFavApplied': 'Applied favorite preset to new-chat draft',
     'toast.paused': 'Persona paused for this chat (OOC)',
-    'toast.resumed': 'Persona resumed for this chat',
-    'toast.reanchored': 'Scheduled full soul re-injection for the next message',
+    'toast.resumed': "Persona resumed.",
+    'toast.reanchored': "The full prompt will reload on the next message.",
     'toast.pairSaved': 'Relationship notes saved',
     'toast.cardNameRequired': 'Please enter a card name',
     'toast.cardSaved': 'Card saved',
@@ -763,7 +792,7 @@ const UI_I18N = {
     'toast.journalAdded': 'Added to first-person diary',
     'toast.reflectionDismissed': 'Reflection reminder dismissed for now',
     'toast.noPromptToCopy': 'No system prompt to copy right now',
-    'toast.previewCopied': 'Copied full soul prompt',
+    'toast.previewCopied': "Prompt copied.",
     'toast.favLabelRequired': 'Please enter a preset name',
     'toast.favAdded': 'Saved favorite "{label}"',
     'toast.favApplied': 'Applied favorite preset',
@@ -805,7 +834,7 @@ const UI_I18N = {
     'update.versionsSpan': '{count} versions',
     'update.breakingBadge': 'Breaking',
     'update.showSkipped': 'Show {count} skipped versions',
-    'update.fallbackSummary': 'A new release of agy-soul is ready with improvements and fixes.',
+    'update.fallbackSummary': "An update is available. See the release notes for details.",
     'update.bannerUpdateNow': 'Update now',
     'update.bannerUpdating': 'Updating…',
     'update.bannerViewRelease': 'View Release',
@@ -819,7 +848,7 @@ const UI_I18N = {
     'update.detailApplyingVer': 'Downloading and applying v{latest}…',
     'update.detailApplying': 'Applying update…',
     'update.detailChecking': 'Checking GitHub for the latest release…',
-    'update.detailDefault': 'Click to check GitHub for upstream updates',
+    'update.detailDefault': "Check GitHub for updates",
     'update.detailAvailableAuto': 'Click to auto-update (never touches your cards or memory data)',
     'update.detailAvailable': 'New version v{latest} available · {suffix}',
     'update.detailManualFallback': 'Auto-update is unavailable for this installation mode',
@@ -884,12 +913,12 @@ const UI_I18N = {
     'tab.settings': '设置',
 
     // Zero-state welcome
-    'zero.title': '迎接你的第一位灵魂搭档',
-    'zero.desc': '从集市领养一位角色，或自己写一张卡。为本对话选好卡片，下一条消息就会生效。',
-    'zero.exploreMarket': '逛逛人格集市',
-    'zero.createFirst': '+ 手写第一张卡',
-    'zero.libCharDesc': '还没有模型人格卡。去人格集市一键领养心仪搭档，或亲手创作一张。',
-    'zero.libUserDesc': '还没有用户人格卡。创建一张向所有角色介绍你的称呼、技术栈与沟通偏好。',
+    'zero.title': "添加角色卡",
+    'zero.desc': "可从集市添加角色卡或自行创建。选中的卡片将在下一条消息生效。",
+    'zero.exploreMarket': "打开集市",
+    'zero.createFirst': "+ 新建卡片",
+    'zero.libCharDesc': "暂无角色卡。可新建卡片或从集市添加。",
+    'zero.libUserDesc': "暂无用户卡。可创建用户卡，设置称呼、背景和偏好。",
 
     // Header & Hero Console
     'header.pausedTitle': '已暂停（{pair}）',
@@ -897,10 +926,10 @@ const UI_I18N = {
     'header.sublinePaused': '暂停中（OOC），下条消息将回归原版',
     'header.sublineVanilla': '在下方选一张卡开始使用。',
     'header.sublineConv': '会话 {id}',
-    'header.previewTooltipDefault': '点击查看灵魂体量构成与完整提示词预览',
-    'header.previewTooltip': '完整灵魂包约 {tokens} tokens（{chars} 字 · {budget}）— 点击查看构成',
+    'header.previewTooltipDefault': "查看提示词和预估用量",
+    'header.previewTooltip': "提示词约 {tokens} tokens（{chars} 字符 · {budget}）",
     'header.pauseTooltip': '临时暂停或恢复当前会话扮演',
-    'header.reanchorTooltip': '标记下条消息重新注入完整灵魂包',
+    'header.reanchorTooltip': "在下一条消息重新载入完整提示词",
     'header.btnPause': '暂停',
     'header.btnResume': '恢复',
     'header.btnReanchor': '巩固灵魂',
@@ -940,7 +969,7 @@ const UI_I18N = {
     'scope.wsHintEmpty': '未检测项目',
     'scope.wsCaption': '作用于当前工作区项目内的所有对话（未单独覆盖的对话将自动继承）。',
     'scope.globalHint': '所有项目默认',
-    'scope.globalCaption': '全局默认灵魂组合；子代理默认受防误染保护隔离。',
+    'scope.globalCaption': "所有工作区的默认卡片。默认不应用于子代理。",
     'scope.clearDraft': '清除预选',
     'scopeLabel.workspace': '项目默认',
     'scopeLabel.conversation': '本对话',
@@ -951,7 +980,7 @@ const UI_I18N = {
     'stage.favoriteAddShort': '收藏',
     'stage.favoriteInputPlaceholder': '给这组搭配起个名字（如：写代码搭档）',
     'stage.favoriteConfirmBtn': '收藏',
-    'stage.favoritesEmpty': '选好组合后点击右侧「+」即可一秒切灵魂。',
+    'stage.favoritesEmpty': "选好卡片后，点击「+」保存为常用搭配。",
     'stage.favoritesCount': '{count} / {max}',
     'stage.favApplyTitle': '应用搭配：{label}',
     'stage.favRemoveAria': '移除收藏 {label}',
@@ -1137,26 +1166,55 @@ const UI_I18N = {
     'market.communityCta': '查看投稿指南',
 
     // Journal Tab
-    'journal.pendingDotAria': "日记提醒",
-    'journal.reflectionTitle': "回顾一下最近的对话",
-    'journal.reflectionDesc': "可以自己写下日记，或在聊天里让角色回顾最近的经历。",
+    'journal.pendingDotAria': "记忆整理提醒",
+    'journal.reflectionTitle': "记忆整理提醒",
+    'journal.reflectionDesc': "可手动添加日记，或在对话中请求整理记忆。",
     'journal.copyReflectionBtn': '复制整理指令',
     'journal.dismissReflectionBtn': '稍后再说',
-    'journal.contextTitle': '手账视角',
+    'journal.contextTitle': "当前组合",
     'journal.followActive': '跟随当前对话',
     'pair.legacyHint': '有一份旧备注归属不明。请到「记忆」查看原文件位置。',
-    'memory.local': "本机身份",
+    'memory.local': "默认用户",
+    'journal.appendChanged': "手写印象有更新。请先核对下方最新内容，再追加这条印象。",
+    'memory.accessDismiss': "关闭",
+    'memory.accessReview': "命令授权",
+    'memory.accessHint': "记忆命令未能访问 Soul Studio 数据。",
+    'memory.accessTitle': "记忆访问失败",
+    'settings.memoryAccessHint': "Turbo 模式下，Gemini 可以直接运行这两个脚本。Turbo 会关闭所有终端命令的沙盒。其他模式下，可在 Antigravity 中按需授权。",
+    'settings.cliCard': "卡片 · 编辑、恢复和切换",
+    'settings.cliMemory': "记忆 · 读写、迁移和删除",
+    'settings.cliCheck': "也可以让 Gemini 检查权限。如果沙盒限制了访问，Gemini 会先说明原因，等你同意后再申请授权。",
+    'settings.cliScope': "选择 Always Allow 前，请核对脚本的完整路径。授权可能涵盖该脚本的所有操作，请勿单独放行 node。",
+    'settings.memoryAccess': "命令授权",
+    'settings.memoryRecentDays': "临时印象有效期（天）",
+    'settings.memoryRecentDaysHint': "到期后不再自动载入，仍可查看。",
+    'settings.memoryCheckinCooldownDays': "同一事项跟进间隔（天）",
+    'settings.memoryCheckinCooldownDaysHint': "从上次跟进记录起算。",
+    'settings.memoryCheckinDelayHours': "首次跟进延迟（小时）",
+    'settings.memoryCheckinDelayHoursHint': "未指定日期时，从记录时间起算。",
+    'settings.memoryDetailedJournals': "日记记录详细程度",
+    'settings.diaryBrief': "简略",
+    'settings.diaryDetailed': "详细",
+    'journal.appendLatest': "追加到最新内容",
+    'journal.resumeCore': "继续写印象",
+    'journal.emptyCore': "暂无印象",
+    'journal.manualCore': "手写印象",
+    'journal.newCore': "+ 添加印象",
+    'memory.handwritten': "手写日记",
+    'memory.updated': "更新于 {date}",
+    'memory.written': "写于 {date}",
+    'memory.collapse': "收起",
     'memory.migrateTitle': "旧版记忆已保留",
-    'memory.migrateHint': "新版记忆从空白开始。想沿用当前卡片的旧记忆，可以复制迁移请求发到对话里。原文件会留在原处。",
+    'memory.migrateHint': "新记忆库初始为空。如需迁移当前卡片的旧记忆，请复制迁移请求并在对话中发送。原文件保留。",
     'memory.migratePrompt': "请用 soul 技能把当前卡片的旧记忆迁入新版。保留原件，跳过冲突，告诉我迁移了哪些内容。",
     'memory.copyPrompt': "复制迁移请求",
-    'memory.copied': "已复制，想迁移时粘贴到对话框里就好。",
+    'memory.copied': "已复制迁移请求。",
     'memory.hide': "不再提示",
     'memory.pause': "暂停本次对话的记忆",
     'memory.resume': "恢复本次对话的记忆",
     'memory.paused': "记忆已暂停。当前模型上下文里可能仍有早先的信息。",
-    'memory.history': "对话原文",
-    'memory.shortHistory': "原文",
+    'memory.history': "记录",
+    'memory.shortHistory': "记录",
     'memory.archiveHint': "这里只显示当前身份在此工作区的本地副本，清理副本不会删除 Antigravity 的聊天记录。",
     'memory.archiveOff': "已停止保存新对话，仍可查看已有副本。",
     'memory.noWorkspace': "请在有工作区的对话中选择角色查看原文。",
@@ -1171,6 +1229,9 @@ const UI_I18N = {
     'memory.redacted': "已遮盖部分敏感内容",
     'memory.read': "展开原文",
     'memory.source': "来源",
+    'journal.details': "细节",
+    'journal.manualSource': "这篇日记没有关联聊天原文。",
+    'journal.noSource': "当前工作区没有可查看的关联原文。",
     'memory.sourceMissing': "这一轮没有保存原文，或原文已不可用。",
     'memory.clear': "清空本地原文",
     'memory.deleteTurn': "删除这轮本地原文和引用它的记忆？",
@@ -1182,7 +1243,7 @@ const UI_I18N = {
     'memory.preference': "偏好",
     'memory.agreement': "约定",
     'memory.progress': "进展",
-    'memory.followup': "惦记的事",
+    'memory.followup': "跟进事项",
     'memory.journal': "角色日记",
     'memory.milestone': "共同经历",
     'memory.relationship': "跨工作区",
@@ -1194,14 +1255,11 @@ const UI_I18N = {
     'memory.dismiss': "不再提起",
     'memory.close': "已完成",
     'memory.restore': "重新启用",
-    'memory.date': "回想 {date}",
+    'memory.date': "发生于 {date}",
     'memory.after': "{date} 之后",
     'memory.until': "截至 {date}",
     'settings.archiveTitle': "保存对话原文副本",
-    'settings.archiveDesc': "可见对话以明文独立保存在本机，删除 Antigravity 历史后副本仍会保留。当前模型可以读取相关片段，副本可在手账管理。",
-    'memory.archiveNotice': "可见对话会以明文另存到本机，当前模型可以回看相关片段。删除 Antigravity 历史不会删除副本。",
-    'memory.archiveDisable': "关闭原文保存",
-    'memory.archiveGotIt': "知道了",
+    'settings.archiveDesc': "可见消息以明文保存在本机，供模型检索。删除 Antigravity 对话后，副本仍会保留。可在「记忆 → 记录」中查看或删除。",
     'memory.stats': "印象 {records} 条 · 日记 {count} 条",
     'memory.statsOne': "印象 {records} 条 · 日记 1 条",
     'memory.returnHistory': "查看全部原文",
@@ -1212,20 +1270,20 @@ const UI_I18N = {
     'journal.selectCharAria': '选择模型人格卡',
     'journal.selectUserAria': '选择用户人格卡',
     'journal.noCharOption': '（未选角色）',
-    'journal.noUserOption': "本机身份（不用用户卡）",
-    'journal.loadingStats': '正在读取灵魂记忆…',
-    'journal.statsDisabled': '灵魂记忆注入当前在「设置」中已关闭（仍可在此编辑手账）',
+    'journal.noUserOption': "默认用户（不用用户卡）",
+    'journal.loadingStats': "正在读取记忆…",
+    'journal.statsDisabled': "记忆已关闭，仍可编辑已有内容。",
     'journal.statsSummary': '基础事实 {shared} 字 · 核心印象 {core} 字 · 日记 {count} 条（置顶 {pinned}）',
     'journal.statsSelectHint': '选择角色或用户查看对应记忆档案',
-    'journal.subviewAria': '记忆手账视图',
-    'journal.subviewJournal': '第一人称日记',
-    'journal.subviewCore': '核心印象',
-    'journal.subviewShared': '用户基础事实',
-    'journal.shortDiary': '日记',
+    'journal.subviewAria': "记忆视图",
+    'journal.subviewJournal': "日记",
+    'journal.subviewCore': "印象",
+    'journal.subviewShared': "事实",
+    'journal.shortDiary': "日记",
     'journal.shortCore': "印象",
-    'journal.shortShared': "共享",
+    'journal.shortShared': "事实",
     'journal.draftHint': '草稿尚未保存，关闭面板会丢失内容。',
-    'journal.emptyPairJournal': "选择一位角色就能翻阅日记，不需要用户卡。",
+    'journal.emptyPairJournal': "选择角色后可查看日记，无需用户卡。",
     'journal.countLabel': '共 {count} 条日记',
     'journal.countOne': '共 1 条日记',
     'journal.countPinnedSuffix': ' · {pinned} 条置顶',
@@ -1234,8 +1292,8 @@ const UI_I18N = {
     'journal.resumeDraft': '继续写日记',
     'journal.discardDraft': '丢弃这篇还没保存的日记吗？',
     'journal.keepDraft': '继续编辑',
-    'journal.addHint': '以角色第一人称记录这一刻的相处瞬间或约定',
-    'journal.addPlaceholder': '例如：今天和搭档一起攻克了一个顽固的并发竞态，ta 嘴上说着随便写写，其实连边界条件都收得极干净……',
+    'journal.addHint': "以角色的第一人称记录。",
+    'journal.addPlaceholder': "输入日记内容",
     'journal.dateLabel': '日期',
     'journal.tagsShort': '标签',
     'journal.tagsCsvPlaceholder': '逗号分隔',
@@ -1244,7 +1302,7 @@ const UI_I18N = {
     'journal.saveEntryBtn': '保存日记',
     'journal.filterAll': '全部 ({count})',
     'journal.filterPinned': '置顶 ({count})',
-    'journal.emptyEntries': "让角色惦念的时刻，可能会被写成一篇日记留在这里。你也可以亲手写下第一篇。",
+    'journal.emptyEntries': "这里显示角色记录和手动添加的日记。",
     'journal.emptyFiltered': '当前筛选条件下没有匹配的日记条目。',
     'journal.editTitle': '编辑日记 · {id}',
     'journal.entryConflict': '这篇日记已在其他地方修改或删除。你的草稿还在，可以另存为新日记。',
@@ -1255,49 +1313,49 @@ const UI_I18N = {
     'journal.unpin': '取消置顶',
     'journal.pinTitle': '置顶该条目',
     'journal.deleteEntryConfirm': '确认删除这条日记？',
-    'journal.emptyPairCore': "选择一位角色，看看对方记得什么。",
+    'journal.emptyPairCore': "选择角色后可查看印象。",
     'journal.coreDefaultLabel': '角色对用户的核心印象（建议 ≤ 1000 字）',
-    'journal.corePairLabel': '{char} 对 {user} 的核心印象（建议 ≤ 1000 字）',
-    'journal.corePlaceholder': '自由 Markdown：角色视角下对用户的长期印象、重要约定、共同项目与关系演进……',
-    'journal.coreStatusClean': "仅供当前角色与身份使用",
-    'journal.saveCoreBtn': '保存核心印象',
-    'journal.emptyUserShared': '请先选择一张「用户人格卡」，即可查看或编辑跨角色共享的用户基础事实档案。',
+    'journal.corePairLabel': "{char} 对 {user} 的印象",
+    'journal.corePlaceholder': "仅当前角色和用户可见的偏好或约定",
+    'journal.coreStatusClean': "只对当前角色和用户生效",
+    'journal.saveCoreBtn': "保存",
+    'journal.emptyUserShared': "选择用户卡后可查看跨角色共享的事实。",
     'journal.sharedDefaultLabel': '跨角色共享基础事实（建议 ≤ 800 字）',
-    'journal.sharedUserLabel': '{user} 的跨角色共享基础事实（建议 ≤ 800 字）',
-    'journal.sharedPlaceholder': '自由 Markdown：你的客观身份、常用技术栈、作息习惯、长期偏好与雷区——切换任何角色都无需反复自我介绍。',
+    'journal.sharedUserLabel': "{user} 的共享事实",
+    'journal.sharedPlaceholder': "专业背景、常用语言等，使用此卡的所有角色均可查看。",
     'journal.sharedStatusClean': '所有角色共享同一份用户基础事实',
     'journal.saveSharedBtn': '保存基础事实',
-    'journal.loadFailed': '读取记忆手账失败',
+    'journal.loadFailed': "记忆加载失败。",
     'journal.pickCharPlaceholder': '选择角色',
     'journal.pickUserPlaceholder': '选择用户',
     'journal.statsCompact': '事实 {shared} 字 · 印象 {core} 字 · 日记 {count} 条',
-    'journal.emptyHeroTitle': "翻开角色的记忆",
-    'journal.emptyHeroSharedTitle': '跨角色共享用户档案',
-    'journal.emptyPickCharHint': '快速选择角色开启：',
-    'journal.emptyPickUserHint': '快速选择用户卡：',
+    'journal.emptyHeroTitle': "选择角色",
+    'journal.emptyHeroSharedTitle': "选择用户卡",
+    'journal.emptyPickCharHint': "角色卡",
+    'journal.emptyPickUserHint': "用户卡",
     'journal.emptyNeedUserHint': "用户卡可选。",
     'journal.createUserBtn': '+ 创建用户卡',
     'journal.writeFirstBtn': '+ 写下第一篇日记',
-    'journal.emptyEntriesTitle': '这本手账还是空白的',
+    'journal.emptyEntriesTitle': "暂无日记",
 
     // Settings Tab
     'settings.groupAppearance': '外观与界面',
-    'settings.groupInjection': '灵魂注入与对话',
-    'settings.groupMemory': '灵魂记忆',
+    'settings.groupInjection': "对话与提示词",
+    'settings.groupMemory': "记忆",
     'settings.groupStorage': '存储与更新',
     'settings.languageTitle': '界面语言',
-    'settings.languageDesc': '同步切换 Soul Studio 面板、集市默认筛选、底部胶囊与聊天徽章的显示语言',
+    'settings.languageDesc': "适用于面板、集市默认筛选、输入框胶囊和聊天徽章。",
     'settings.themeTitle': '面板配色',
     'settings.themeDesc': '仅影响 Soul Studio 面板。宿主背景透明或半透明时，自动使用实色背景。',
     'settings.themeHost': '跟随宿主',
     'settings.themeDark': '深色',
     'settings.themeLight': '浅色',
     'settings.badgeStyleTitle': '聊天区徽章样式',
-    'settings.badgeStyleDesc': '控制注入系统消息在聊天画布中的提示展示方式',
+    'settings.badgeStyleDesc': "设置聊天中注入提示的显示方式。",
     'settings.badgeInline': '行内轻徽章',
     'settings.badgeNative': '原生折叠块',
     'settings.pillTitle': '对话框状态栏胶囊',
-    'settings.pillDesc': '在对话框底部状态栏显示当前人格卡与快捷切换',
+    'settings.pillDesc': "在输入框下方显示和切换当前卡片。",
     'settings.pillStandby': '待机（未检测到 CDP）',
     'settings.pillActivePort': '已挂载（端口 {port}）',
     'settings.pillActive': '已挂载',
@@ -1307,34 +1365,34 @@ const UI_I18N = {
     'settings.pillErrorDetail': 'CDP 连接异常，可点击重新连接',
     'settings.pillConnecting': '连接中…',
     'settings.pillReconnect': '重新连接',
-    'settings.reinjectCompactTitle': '/compact 后自动重注灵魂',
-    'settings.reinjectCompactDesc': '检测到上下文压缩 Checkpoint 后自动补注完整灵魂包',
-    'settings.periodicAnchorTitle': '周期轻锚点轮次',
-    'settings.periodicAnchorDesc': '每 N 个用户回合补注 1 行轻量锚点（0 = 关闭，保护 KV Cache）',
-    'settings.temporalTitle': '时间与久别重逢感知',
-    'settings.temporalDesc': '完整注入附带本地时间，长静默归来附带 1 行自然重逢低语',
-    'settings.reunionThreshold': '静默重逢阈值（分钟）',
-    'settings.subagentsTitle': '允许全局人格作用于子代理',
-    'settings.subagentsDesc': '默认关闭（防误染保护）：避免 /swarm 等后台工程子代理被全局人格意外接管',
-    'settings.dataDirTitle': '统一数据目录',
-    'settings.dataDirDesc': '所有纯 Markdown 卡片、关系备注、头像与配置均存放于此，卸载代码不删数据',
+    'settings.reinjectCompactTitle': "压缩后重新载入",
+    'settings.reinjectCompactDesc': "对话上下文压缩后，重新载入完整提示词。",
+    'settings.periodicAnchorTitle': "角色设定提醒间隔（轮）",
+    'settings.periodicAnchorDesc': "按间隔向模型补充一行当前卡片的简要设定。设为 0 关闭。",
+    'settings.temporalTitle': "本地时间与对话间隔",
+    'settings.temporalDesc': "向模型提供本地时间。间隔达到设定值或跨日满两小时时，附上对话间隔。",
+    'settings.reunionThreshold': "对话间隔（分钟）",
+    'settings.subagentsTitle': "对子代理应用全局卡片",
+    'settings.subagentsDesc': "默认关闭。开启后，子代理也会使用全局默认卡片。",
+    'settings.dataDirTitle': "数据目录",
+    'settings.dataDirDesc': "存放卡片、头像、关系备注、记忆和设置。卸载插件会保留这些文件。",
     'settings.copyPath': '复制路径',
-    'settings.memoryEnabledTitle': '启用灵魂记忆与第一人称日记',
-    'settings.memoryEnabledDesc': "让角色在聊天时自主记下、回想和修正记忆。你随时可以在手账里查看。",
-    'settings.memoryMaxChars': '记忆注入字符上限（硬预算）',
-    'settings.memoryRecentCount': '默认载入最近日记条数',
-    'settings.memoryFlashback': "根据话题回想往日的日记",
-    'settings.reflectionTurns': "每隔几轮提示整理记忆（0 关闭）",
+    'settings.memoryEnabledTitle': "启用记忆",
+    'settings.memoryEnabledDesc': "角色可记录偏好、回顾往事并跟进近况。",
+    'settings.memoryMaxChars': "单次记忆载入上限（字符）",
+    'settings.memoryRecentCount': "近期日记载入数（篇）",
+    'settings.memoryRecentCountHint': "角色日记和手写日记分别计数，前者最多 5 篇。",
+    'settings.reflectionTurns': "整理提醒间隔（轮，0 关闭）",
 
     // Preview Modal & Visual Soul Volume Meter
-    'preview.title': '灵魂体量仪与完整包预览',
+    'preview.title': "提示词预览",
     'preview.closeAria': '关闭预览',
     'preview.volumeTitle': 'Token 构成分布',
     'preview.segProtocol': '系统协议',
     'preview.segCharacter': '角色卡',
     'preview.segUser': '用户卡',
     'preview.segPair': '关系备注',
-    'preview.segMemory': '灵魂记忆',
+    'preview.segMemory': "记忆",
     'preview.volumeEmpty': '0 tokens — 当前原版模式不注入任何上下文。',
     'preview.kvSteady': 'KV-Cache 稳态',
     'preview.kvPending': '下条消息注入',
@@ -1351,8 +1409,8 @@ const UI_I18N = {
     'toast.draftCleared': '已清除新对话预选，恢复继承上级默认',
     'toast.draftFavApplied': '已为新对话预选常用搭配',
     'toast.paused': '已暂停本对话扮演（OOC）',
-    'toast.resumed': '已恢复灵魂扮演',
-    'toast.reanchored': '已标记巩固，下条消息将重注完整灵魂包',
+    'toast.resumed': "已恢复角色设定。",
+    'toast.reanchored': "将在下一条消息重新载入完整提示词。",
     'toast.pairSaved': '关系备注已保存',
     'toast.cardNameRequired': '请填写卡片名称',
     'toast.cardSaved': '卡片已保存',
@@ -1368,7 +1426,7 @@ const UI_I18N = {
     'toast.journalAdded': '已记入第一人称日记本',
     'toast.reflectionDismissed': '已暂时收起整理提醒',
     'toast.noPromptToCopy': '当前没有可复制的提示词',
-    'toast.previewCopied': '已复制完整灵魂包提示词',
+    'toast.previewCopied': "已复制完整提示词。",
     'toast.favLabelRequired': '请输入搭配名称',
     'toast.favAdded': '已收藏「{label}」',
     'toast.favApplied': '已应用常用搭配',
@@ -1410,7 +1468,7 @@ const UI_I18N = {
     'update.versionsSpan': '跨越 {count} 个版本',
     'update.breakingBadge': '重要变更',
     'update.showSkipped': '展开中间 {count} 个版本更新',
-    'update.fallbackSummary': 'agy-soul 新版本已发布，包含功能升级与体验优化。',
+    'update.fallbackSummary': "有可用更新。具体变更见发行说明。",
     'update.bannerUpdateNow': '立即更新',
     'update.bannerUpdating': '正在更新…',
     'update.bannerViewRelease': '查看 Release',
@@ -1424,7 +1482,7 @@ const UI_I18N = {
     'update.detailApplyingVer': '正在下载并应用 v{latest}，请稍候…',
     'update.detailApplying': '正在应用更新，请稍候…',
     'update.detailChecking': '正在连接 GitHub 检查最新版本…',
-    'update.detailDefault': '点击检查 GitHub 上游更新',
+    'update.detailDefault': "在 GitHub 上检查更新",
     'update.detailAvailableAuto': '点击一键自动更新（绝不触碰你的角色卡与记忆数据）',
     'update.detailAvailable': '发现新版本 v{latest} · {suffix}',
     'update.detailManualFallback': '当前安装模式不支持自动更新',
@@ -1488,12 +1546,12 @@ const UI_I18N = {
     'tab.settings': '設定',
 
     // Zero-state welcome
-    'zero.title': '最初のソウルパートナーを迎えよう',
-    'zero.desc': 'マーケットでキャラクターを探すか、自分でカードを書いてみましょう。このチャットで使うカードを選ぶと、次のメッセージから反映されます。',
-    'zero.exploreMarket': 'マーケットを見る',
-    'zero.createFirst': '+ 最初のカードを書く',
-    'zero.libCharDesc': 'キャラクターカードはまだありません。マーケットから導入するか、自分で作成してみましょう。',
-    'zero.libUserDesc': 'ユーザーカードはまだありません。呼び方や技術スタック、好みの話し方をまとめておけます。',
+    'zero.title': "キャラクターカードの追加",
+    'zero.desc': "マーケットからカードを追加するか、新規作成します。選んだカードは次のメッセージから適用されます。",
+    'zero.exploreMarket': "マーケットを開く",
+    'zero.createFirst': "+ カードを作成",
+    'zero.libCharDesc': "キャラクターカードを作成するか、マーケットから追加してください。",
+    'zero.libUserDesc': "ユーザーカードで呼び名、経歴、好みを設定できます。",
 
     // Header & Hero Console
     'header.pausedTitle': '一時停止中（{pair}）',
@@ -1501,10 +1559,10 @@ const UI_I18N = {
     'header.sublinePaused': '一時停止中（OOC）・次の送信からバニラに戻ります',
     'header.sublineVanilla': '下のカードを選んで始めましょう。',
     'header.sublineConv': 'チャット {id}',
-    'header.previewTooltipDefault': 'クリックしてソウル体量と完全プロンプトを確認',
-    'header.previewTooltip': '完全ソウルパック 約 {tokens} tokens（{chars} 文字 · {budget}）— クリックで詳細',
+    'header.previewTooltipDefault': "プロンプトと推定トークン数を表示",
+    'header.previewTooltip': "推定トークン数 {tokens}（{chars} 文字 · {budget}）",
     'header.pauseTooltip': 'このチャットのロールプレイを一時停止または再開',
-    'header.reanchorTooltip': '次のメッセージで完全ソウルパックを再注入するよう予約',
+    'header.reanchorTooltip': "次のメッセージでプロンプト全体を再読み込み",
     'header.btnPause': '一時停止',
     'header.btnResume': '再開',
     'header.btnReanchor': '魂を再固定',
@@ -1544,7 +1602,7 @@ const UI_I18N = {
     'scope.wsHintEmpty': 'プロジェクト未検出',
     'scope.wsCaption': 'このワークスペース内の全チャットに適用されます（個別上書きを除く）。',
     'scope.globalHint': '全プロジェクトの既定',
-    'scope.globalCaption': '全体の既定ペアです。サブエージェントは既定で隔離されます。',
+    'scope.globalCaption': "全ワークスペースの既定のカードです。既定ではサブエージェントに適用しません。",
     'scope.clearDraft': '予約をクリア',
     'scopeLabel.workspace': 'プロジェクト既定',
     'scopeLabel.conversation': 'このチャット',
@@ -1555,7 +1613,7 @@ const UI_I18N = {
     'stage.favoriteAddShort': '保存',
     'stage.favoriteInputPlaceholder': 'プリセット名（例：開発パートナー）',
     'stage.favoriteConfirmBtn': '保存',
-    'stage.favoritesEmpty': 'お気に入りの組み合わせを「+」で保存して瞬時に切り替え。',
+    'stage.favoritesEmpty': "カードを選択し、「+」で組み合わせを保存します。",
     'stage.favoritesCount': '{count} / {max}',
     'stage.favApplyTitle': 'プリセットを適用：{label}',
     'stage.favRemoveAria': 'お気に入り {label} を削除',
@@ -1741,26 +1799,55 @@ const UI_I18N = {
     'market.communityCta': '投稿ガイドを見る',
 
     // Journal Tab
-    'journal.pendingDotAria': "日記のリマインダー",
-    'journal.reflectionTitle': "最近の出来事を振り返る",
-    'journal.reflectionDesc': "自分で日記を書くことも、チャットでキャラクターに振り返ってもらうこともできます。",
+    'journal.pendingDotAria': "記憶の整理通知",
+    'journal.reflectionTitle': "記憶の整理通知",
+    'journal.reflectionDesc': "日記の追加、またはチャットでの記憶の整理を依頼できます。",
     'journal.copyReflectionBtn': '振り返り指示をコピー',
     'journal.dismissReflectionBtn': 'あとで',
-    'journal.contextTitle': '思い出手帳の視点',
+    'journal.contextTitle': "選択中のカード",
     'journal.followActive': '現在のチャットに追従',
     'pair.legacyHint': 'どのペアのものか不明な旧メモがあります。「記憶」で元のファイルの場所を確認できます。',
-    'memory.local': "この端末",
-    'memory.migrateTitle': "以前の記憶を保管しています",
-    'memory.migrateHint': "新しい記憶は空の状態から始まります。今のカードの記憶を引き継ぐには、依頼をコピーしてチャットで送ってください。元のファイルはそのまま残ります。",
+    'memory.local': "デフォルトユーザー",
+    'journal.appendChanged': "印象が変更されました。下の最新版を確認してから追記してください。",
+    'memory.accessDismiss': "閉じる",
+    'memory.accessReview': "コマンドの承認",
+    'memory.accessHint': "記憶コマンドが Soul Studio のデータにアクセスできませんでした。",
+    'memory.accessTitle': "記憶へのアクセスに失敗",
+    'settings.memoryAccessHint': "Turbo では Gemini が両方のスクリプトを直接実行できます。すべてのターミナルコマンドでサンドボックスが無効になります。他のモードでは、Antigravity で個別に許可できます。",
+    'settings.cliCard': "カード · 編集、復元、切り替え",
+    'settings.cliMemory': "記憶 · 読み書き、移行、削除",
+    'settings.cliCheck': "Gemini にアクセスの確認を依頼することもできます。サンドボックスで制限された場合、Gemini は理由を説明し、同意を得てから承認を求めます。",
+    'settings.cliScope': "Always Allow はスクリプトの全操作に適用される場合があります。フルパスを確認し、node 単体は許可しないでください。",
+    'settings.memoryAccess': "コマンドの承認",
+    'settings.memoryRecentDays': "一時的な印象の有効期間（日）",
+    'settings.memoryRecentDaysHint': "期限が切れた後も一覧で確認できます。",
+    'settings.memoryCheckinCooldownDays': "同じ話題の確認間隔（日）",
+    'settings.memoryCheckinCooldownDaysHint': "前回この話題に触れた記録から数えます。",
+    'settings.memoryCheckinDelayHours': "初回の確認までの時間（時間）",
+    'settings.memoryCheckinDelayHoursHint': "日付が未指定の場合は記録時から数えます。",
+    'settings.memoryDetailedJournals': "日記の詳しさ",
+    'settings.diaryBrief': "簡潔",
+    'settings.diaryDetailed': "詳細",
+    'journal.appendLatest': "最新版に追記",
+    'journal.resumeCore': "下書きを再開",
+    'journal.emptyCore': "印象はありません",
+    'journal.manualCore': "手書きの印象",
+    'journal.newCore': "+ 印象を追加",
+    'memory.handwritten': "手書きの日記",
+    'memory.updated': "更新日 {date}",
+    'memory.written': "記入日 {date}",
+    'memory.collapse': "閉じる",
+    'memory.migrateTitle': "旧版の記憶を保持しています",
+    'memory.migrateHint': "新しい記憶は空の状態で始まります。現在のカードの記憶を移行するには、依頼をコピーして会話で送信してください。元のファイルは保持されます。",
     'memory.migratePrompt': "soul スキルで現在のカードの古い記憶を新しい形式に移してください。元のファイルを残し、競合はスキップして、移行結果を教えてください。",
     'memory.copyPrompt': "依頼をコピー",
-    'memory.copied': "コピーしました。移行したい時にチャットに貼り付けてください。",
+    'memory.copied': "移行の依頼をコピーしました。",
     'memory.hide': "今後は表示しない",
     'memory.pause': "このチャットの記憶を一時停止",
     'memory.resume': "このチャットの記憶を再開",
     'memory.paused': "一時停止中です。過去の情報がモデルの現在の文脈に残っている場合があります。",
-    'memory.history': "会話の記録",
-    'memory.shortHistory': "会話",
+    'memory.history': "記録",
+    'memory.shortHistory': "記録",
     'memory.archiveHint': "現在の組み合わせとワークスペースのローカルコピーです。削除しても Antigravity の履歴は残ります。",
     'memory.archiveOff': "新しい会話の保存は停止中です。既存のコピーは引き続き閲覧できます。",
     'memory.noWorkspace': "ワークスペースを開いてキャラクターを選ぶと記録を確認できます。",
@@ -1775,6 +1862,9 @@ const UI_I18N = {
     'memory.redacted': "機密情報を一部非表示",
     'memory.read': "全文を表示",
     'memory.source': "出典",
+    'journal.details': "詳細",
+    'journal.manualSource': "この日記には会話が紐づいていません。",
+    'journal.noSource': "このワークスペースで確認できる原文はありません。",
     'memory.sourceMissing': "このターンは未保存か、すでに削除されています。",
     'memory.clear': "ローカルの記録を消去",
     'memory.deleteTurn': "このターンのコピーと、それを参照する記憶を削除しますか？",
@@ -1786,7 +1876,7 @@ const UI_I18N = {
     'memory.preference': "好み",
     'memory.agreement': "約束",
     'memory.progress': "進捗",
-    'memory.followup': "気にかけていること",
+    'memory.followup': "確認事項",
     'memory.journal': "日記",
     'memory.milestone': "節目",
     'memory.relationship': "ワークスペース共通",
@@ -1798,14 +1888,11 @@ const UI_I18N = {
     'memory.dismiss': "話題にしない",
     'memory.close': "完了にする",
     'memory.restore': "再開",
-    'memory.date': "{date} の出来事",
+    'memory.date': "出来事の日付 {date}",
     'memory.after': "{date} 以降",
     'memory.until': "{date} まで",
     'settings.archiveTitle': "会話のコピーを端末に保存",
-    'settings.archiveDesc': "表示された会話のコピーを端末に平文で保存します。Antigravity の履歴を削除してもコピーは残ります。利用中のモデルは関連部分を参照できます。手帳で管理できます。",
-    'memory.archiveNotice': "会話の表示部分を端末に平文で保存し、利用中のモデルが関連部分を参照できます。Antigravity の履歴を消してもコピーは残ります。",
-    'memory.archiveDisable': "会話の保存をオフ",
-    'memory.archiveGotIt': "閉じる",
+    'settings.archiveDesc': "表示された会話を端末に平文で保存し、モデルが関連する箇所を参照します。Antigravity の会話を削除してもコピーは残ります。「記憶 → 記録」で確認、削除できます。",
     'memory.stats': "記憶 {records} 件 · 日記 {count} 件",
     'memory.statsOne': "記憶 {records} 件 · 日記 1 件",
     'memory.returnHistory': "会話一覧に戻る",
@@ -1816,20 +1903,20 @@ const UI_I18N = {
     'journal.selectCharAria': 'キャラクターカードを選択',
     'journal.selectUserAria': 'ユーザーカードを選択',
     'journal.noCharOption': '（キャラクター未選択）',
-    'journal.noUserOption': "この端末（ユーザーカードなし）",
-    'journal.loadingStats': 'ソウル記憶を読み込み中…',
-    'journal.statsDisabled': '設定でソウル記憶の注入がオフになっています（ここでの編集は可能です）',
+    'journal.noUserOption': "デフォルトユーザー（ユーザーカードなし）",
+    'journal.loadingStats': "記憶を読み込み中…",
+    'journal.statsDisabled': "記憶は無効です。保存済みの内容は編集できます。",
     'journal.statsSummary': '基本情報 {shared} 文字 · コア印象 {core} 文字 · 日記 {count} 件（ピン留め {pinned}）',
     'journal.statsSelectHint': 'キャラクターやユーザーを選ぶと記憶アーカイブが表示されます',
-    'journal.subviewAria': '思い出手帳ビュー',
-    'journal.subviewJournal': '一人称日記',
-    'journal.subviewCore': 'コア印象',
-    'journal.subviewShared': 'ユーザー基本情報',
-    'journal.shortDiary': '日記',
+    'journal.subviewAria': "記憶の表示",
+    'journal.subviewJournal': "日記",
+    'journal.subviewCore': "印象",
+    'journal.subviewShared': "事実",
+    'journal.shortDiary': "日記",
     'journal.shortCore': "印象",
-    'journal.shortShared': "共有",
+    'journal.shortShared': "事実",
     'journal.draftHint': '下書きは未保存です。このパネルを閉じると失われます。',
-    'journal.emptyPairJournal': "キャラクターを選ぶと日記を開けます。ユーザーカードは任意です。",
+    'journal.emptyPairJournal': "キャラクターを選ぶと日記を確認できます。ユーザーカードは任意です。",
     'journal.countLabel': '全 {count} 件',
     'journal.countOne': '全 1 件',
     'journal.countPinnedSuffix': ' · ピン留め {pinned} 件',
@@ -1838,8 +1925,8 @@ const UI_I18N = {
     'journal.resumeDraft': '続きを書く',
     'journal.discardDraft': '保存していない日記を破棄しますか？',
     'journal.keepDraft': '編集を続ける',
-    'journal.addHint': 'キャラクターの一人称で印象的な出来事や約束を記録します',
-    'journal.addPlaceholder': '例：今日は相棒と手強い競合バグを片付けた。さりげなく境界ケースまで綺麗に仕上げていて頼もしかった…',
+    'journal.addHint': "キャラクターの一人称で記入します。",
+    'journal.addPlaceholder': "日記の内容を入力",
     'journal.dateLabel': '日付',
     'journal.tagsShort': 'タグ',
     'journal.tagsCsvPlaceholder': 'カンマ区切り',
@@ -1848,7 +1935,7 @@ const UI_I18N = {
     'journal.saveEntryBtn': '日記を保存',
     'journal.filterAll': 'すべて ({count})',
     'journal.filterPinned': 'ピン留め ({count})',
-    'journal.emptyEntries': "心に残った出来事をキャラクターが日記に綴ることがあります。自分でも書けます。",
+    'journal.emptyEntries': "キャラクターの日記と手動で追加した日記が表示されます。",
     'journal.emptyFiltered': '現在の絞り込み条件に一致する日記はありません。',
     'journal.editTitle': '日記を編集 · {id}',
     'journal.entryConflict': 'この日記は別の場所で変更または削除されました。下書きは新しい日記として保存できます。',
@@ -1859,49 +1946,49 @@ const UI_I18N = {
     'journal.unpin': '解除',
     'journal.pinTitle': 'この日記をピン留め',
     'journal.deleteEntryConfirm': 'この日記を削除しますか？',
-    'journal.emptyPairCore': "キャラクターを選ぶと、その記憶を確認できます。",
+    'journal.emptyPairCore': "キャラクターを選ぶと印象を確認できます。",
     'journal.coreDefaultLabel': 'ユーザーへのコア印象（目安 ≤ 1000 文字）',
-    'journal.corePairLabel': '{char} から {user} へのコア印象（目安 ≤ 1000 文字）',
-    'journal.corePlaceholder': '自由記述 Markdown：キャラクター視点での長期的な印象、大切な約束、共同プロジェクトや関係の変化…',
-    'journal.coreStatusClean': "このキャラクターと利用者の組み合わせに保存",
-    'journal.saveCoreBtn': 'コア印象を保存',
-    'journal.emptyUserShared': 'ユーザーカードを選ぶと、全キャラクターで共有するユーザー基本情報を編集できます。',
+    'journal.corePairLabel': "{char} が覚えている {user} のこと",
+    'journal.corePlaceholder': "このキャラクターとユーザーの間の好みや約束",
+    'journal.coreStatusClean': "この二人だけに適用",
+    'journal.saveCoreBtn': "保存",
+    'journal.emptyUserShared': "ユーザーカードを選ぶと、同じカードを使うキャラクター間で共有する情報を確認できます。",
     'journal.sharedDefaultLabel': '全キャラクター共通の基本情報（目安 ≤ 800 文字）',
-    'journal.sharedUserLabel': '{user} の全キャラクター共通基本情報（目安 ≤ 800 文字）',
-    'journal.sharedPlaceholder': '自由記述 Markdown：立場、技術スタック、習慣、長期的な好みや NG — どのキャラクターに切り替えても繰り返し説明不要。',
+    'journal.sharedUserLabel': "{user} の共有情報",
+    'journal.sharedPlaceholder': "このカードを使う全キャラクターに共有する専門分野や使用言語など",
     'journal.sharedStatusClean': 'このユーザーの全キャラクターで共有されます',
     'journal.saveSharedBtn': '基本情報を保存',
-    'journal.loadFailed': '思い出手帳の読み込みに失敗しました',
+    'journal.loadFailed': "記憶を読み込めませんでした。",
     'journal.pickCharPlaceholder': 'キャラクターを選択',
     'journal.pickUserPlaceholder': 'ユーザーを選択',
     'journal.statsCompact': '基本 {shared} 文字 · 印象 {core} 文字 · 日記 {count} 件',
-    'journal.emptyHeroTitle': "キャラクターの記憶を開く",
-    'journal.emptyHeroSharedTitle': '全キャラ共通のユーザー情報',
-    'journal.emptyPickCharHint': 'キャラクターを選んで開く：',
-    'journal.emptyPickUserHint': 'ユーザーカードを選ぶ：',
+    'journal.emptyHeroTitle': "キャラクターを選択",
+    'journal.emptyHeroSharedTitle': "ユーザーカードを選択",
+    'journal.emptyPickCharHint': "キャラクターカード",
+    'journal.emptyPickUserHint': "ユーザーカード",
     'journal.emptyNeedUserHint': "ユーザーカードは任意です。",
     'journal.createUserBtn': '+ ユーザーカードを作成',
     'journal.writeFirstBtn': '+ 最初の日記を書く',
-    'journal.emptyEntriesTitle': 'まだ思い出は綴られていません',
+    'journal.emptyEntriesTitle': "日記はありません",
 
     // Settings Tab
     'settings.groupAppearance': '外観とサーフェス',
-    'settings.groupInjection': 'ソウル注入と会話',
-    'settings.groupMemory': 'ソウル記憶',
+    'settings.groupInjection': "会話とプロンプト",
+    'settings.groupMemory': "記憶",
     'settings.groupStorage': 'ストレージと更新',
     'settings.languageTitle': '表示言語',
-    'settings.languageDesc': 'Soul Studio・マーケット既定フィルタ・ステータスバーピル・チャットバッジの言語を切り替え',
+    'settings.languageDesc': "パネル、マーケットの既定フィルター、入力欄とチャットのバッジに適用します。",
     'settings.themeTitle': 'パネルの配色',
     'settings.themeDesc': 'Soul Studio パネルにのみ適用されます。ホストの背景が透明または半透明の場合は、不透明な背景を使います。',
     'settings.themeHost': 'ホストに合わせる',
     'settings.themeDark': 'ダーク',
     'settings.themeLight': 'ライト',
     'settings.badgeStyleTitle': 'チャットバッジ形式',
-    'settings.badgeStyleDesc': 'チャット画面に表示されるシステム注入通知のスタイルを選択',
+    'settings.badgeStyleDesc': "チャットに追加されるシステムメッセージの表示形式です。",
     'settings.badgeInline': 'インラインバッジ',
     'settings.badgeNative': 'ネイティブ折りたたみ',
     'settings.pillTitle': 'コンポーザーステータスバーピル',
-    'settings.pillDesc': '入力欄下のステータスバーに現在の人格とクイック切替を表示',
+    'settings.pillDesc': "チャット入力欄の下で現在のカードの確認と切り替えができます。",
     'settings.pillStandby': '待機中（CDP 未検出）',
     'settings.pillActivePort': '接続済み（ポート {port}）',
     'settings.pillActive': '接続済み',
@@ -1911,34 +1998,34 @@ const UI_I18N = {
     'settings.pillErrorDetail': 'CDP 接続エラー。再接続をお試しください',
     'settings.pillConnecting': '接続中…',
     'settings.pillReconnect': '再接続',
-    'settings.reinjectCompactTitle': '/compact 後に魂を自動再注入',
-    'settings.reinjectCompactDesc': 'コンテキスト圧縮チェックポイント後に完全ソウルパックを自動補完します',
-    'settings.periodicAnchorTitle': '定期ライトアンカー間隔（ターン）',
-    'settings.periodicAnchorDesc': 'N ユーザーターンごとに 1 行の軽量アンカーを補強（0 = オフ、KV Cache 保護）',
-    'settings.temporalTitle': '時間・再会コンテキスト感知',
-    'settings.temporalDesc': '完全注入に現在時刻を添え、長時間の間隔後にさりげない再会メモを付けます',
-    'settings.reunionThreshold': '再会とみなす無音時間（分）',
-    'settings.subagentsTitle': 'グローバル人格をサブエージェントにも適用',
-    'settings.subagentsDesc': '既定オフ（隔離保護）：/swarm 等のバックグラウンドワーカーへの混入を防ぎます',
-    'settings.dataDirTitle': '統合データディレクトリ',
-    'settings.dataDirDesc': 'すべての Markdown カード・関係メモ・アバター・設定を保存。アンインストールしても削除されません',
+    'settings.reinjectCompactTitle': "圧縮後に再読み込み",
+    'settings.reinjectCompactDesc': "会話のコンテキストが圧縮された後にプロンプト全体を再読み込みします。",
+    'settings.periodicAnchorTitle': "キャラクター設定の補足間隔（ターン）",
+    'settings.periodicAnchorDesc': "指定した間隔で現在のカード設定をモデルに 1 行で補足します。0 で無効になります。",
+    'settings.temporalTitle': "現地時刻と会話の間隔",
+    'settings.temporalDesc': "現地時刻を伝えます。設定時間を超えた場合と、日付をまたいで 2 時間以上経った場合は経過時間も伝えます。",
+    'settings.reunionThreshold': "会話の間隔（分）",
+    'settings.subagentsTitle': "サブエージェントにグローバルカードを適用",
+    'settings.subagentsDesc': "既定ではサブエージェントにグローバルカードを適用しません。",
+    'settings.dataDirTitle': "データフォルダー",
+    'settings.dataDirDesc': "カード、アバター、関係メモ、記憶、設定の保存先です。アンインストール後もファイルは残ります。",
     'settings.copyPath': 'パスをコピー',
-    'settings.memoryEnabledTitle': 'ソウル記憶と一人称日記を有効化',
-    'settings.memoryEnabledDesc': "会話中にキャラクターが自分で記憶し、思い出したり訂正したりできます。手帳で確認できます。",
-    'settings.memoryMaxChars': '記憶注入の文字数上限（ハード予算）',
-    'settings.memoryRecentCount': '既定で読み込む最近の日記件数',
-    'settings.memoryFlashback': "話題に合う過去の日記を思い出す",
-    'settings.reflectionTurns': "振り返りを促す間隔（0 でオフ）",
+    'settings.memoryEnabledTitle': "記憶を有効にする",
+    'settings.memoryEnabledDesc': "会話中に記憶の記録、参照、更新を行い、以前の話題の経過を確認します。",
+    'settings.memoryMaxChars': "読み込む記憶の上限（文字）",
+    'settings.memoryRecentCount': "最近の日記の読み込み件数",
+    'settings.memoryRecentCountHint': "自動と手書きの日記を別々に数えます。自動の日記は最大 5 件です。",
+    'settings.reflectionTurns': "記憶の整理通知（ターン、0 で無効）",
 
     // Preview Modal & Visual Soul Volume Meter
-    'preview.title': 'ソウル体量メーター・完全プレビュー',
+    'preview.title': "プロンプトのプレビュー",
     'preview.closeAria': 'プレビューを閉じる',
     'preview.volumeTitle': 'トークン内訳',
     'preview.segProtocol': 'プロトコル',
     'preview.segCharacter': 'キャラクター',
     'preview.segUser': 'ユーザー',
     'preview.segPair': '関係メモ',
-    'preview.segMemory': 'ソウル記憶',
+    'preview.segMemory': "記憶",
     'preview.volumeEmpty': '0 tokens — バニラモードでは何も注入されません。',
     'preview.kvSteady': 'KV-Cache 安定',
     'preview.kvPending': '次回送信で注入',
@@ -1955,8 +2042,8 @@ const UI_I18N = {
     'toast.draftCleared': '新規下書きをクリアし、上位既定に戻しました',
     'toast.draftFavApplied': '新規下書きにお気に入りを適用しました',
     'toast.paused': 'このチャットの人格を一時停止しました（OOC）',
-    'toast.resumed': 'ロールプレイを再開しました',
-    'toast.reanchored': '次のメッセージでの完全ソウル再注入を予約しました',
+    'toast.resumed': "キャラクター設定を再開しました。",
+    'toast.reanchored': "次のメッセージでプロンプト全体を再読み込みします。",
     'toast.pairSaved': '関係メモを保存しました',
     'toast.cardNameRequired': 'カード名を入力してください',
     'toast.cardSaved': 'カードを安全に保存しました',
@@ -1972,7 +2059,7 @@ const UI_I18N = {
     'toast.journalAdded': '一人称日記に追加しました',
     'toast.reflectionDismissed': '振り返り通知を閉じました',
     'toast.noPromptToCopy': 'コピーできるプロンプトがありません',
-    'toast.previewCopied': '完全ソウルプロンプトをコピーしました',
+    'toast.previewCopied': "プロンプトをコピーしました。",
     'toast.favLabelRequired': 'プリセット名を入力してください',
     'toast.favAdded': 'お気に入り「{label}」を保存しました',
     'toast.favApplied': 'お気に入りを適用しました',
@@ -2014,7 +2101,7 @@ const UI_I18N = {
     'update.versionsSpan': '{count} バージョン分',
     'update.breakingBadge': '破壊的変更',
     'update.showSkipped': 'スキップされた {count} バージョンの詳細を表示',
-    'update.fallbackSummary': 'agy-soul の新バージョンが利用可能です。',
+    'update.fallbackSummary': "更新があります。変更内容はリリースノートをご確認ください。",
     'update.bannerUpdateNow': '今すぐ更新',
     'update.bannerUpdating': '更新中…',
     'update.bannerViewRelease': 'リリースを見る',
@@ -2028,7 +2115,7 @@ const UI_I18N = {
     'update.detailApplyingVer': 'v{latest} をダウンロードして適用中…',
     'update.detailApplying': 'アップデートを適用中…',
     'update.detailChecking': 'GitHub で最新リリースを確認中…',
-    'update.detailDefault': 'クリックして GitHub の最新リリースを確認',
+    'update.detailDefault': "GitHub で更新を確認",
     'update.detailAvailableAuto': 'ワンクリックで自動更新（カードや記憶データは一切触れません）',
     'update.detailAvailable': '新バージョン v{latest} が利用可能 · {suffix}',
     'update.detailManualFallback': 'このインストール形式では自動更新できません',
@@ -2223,11 +2310,13 @@ const state = {
     bundle: null,
     history: null,
     historySeq: 0,
+    listsRenderedAt: 0,
     recordDraft: null,
     memoryConfirm: null,
     pendingReflection: false,
     tagFilter: 'all',
     showAddForm: false,
+    showCoreForm: false,
     composerInitialDate: '',
     adding: false,
     composerEntry: null,
@@ -3275,6 +3364,11 @@ async function applyStudioIntent(intent) {
   const action = typeof intent.action === 'string' ? intent.action.trim() : '';
   const tab = normalizeTabName(intent.tab);
 
+  if (action === 'open_memory_access' && tab === 'settings') {
+    openMemoryAccess();
+    return;
+  }
+
   if (action === 'open_update') {
     state.updateSnoozedVersion = '';
     state.forceShowUpdateBanner = true;
@@ -3380,8 +3474,11 @@ async function checkConversationSync() {
   try {
     const inJournal = state.activeTab === 'journal';
     const { characterId, userId } = (inJournal ? state.journal : state.bootstrap.resolved) || {};
-    const memoryTarget = { characterId, userId };
+    // Selectors use an empty value while storage expects null for the default user.
+    const memoryTarget = { characterId: characterId || null, userId: userId || null };
+    const watchedHistory = recentHistoryPage();
     const sync = await postApi('/api/sync/status', {
+      historyKey: watchedHistory ? memoryRequest().libraryKey : undefined,
       conversationId: state.conversationId,
       workspacePath: state.workspacePath,
       memoryTarget,
@@ -3406,6 +3503,11 @@ async function checkConversationSync() {
         renderUpdateControls();
       }
     }
+    if (!isCurrentChat(state.bootstrap) || currentConv !== state.conversationId) return;
+    if (typeof sync.memoryAccessIssue === 'string' && state.bootstrap.memoryAccessIssue !== sync.memoryAccessIssue) {
+      state.bootstrap.memoryAccessIssue = sync.memoryAccessIssue;
+      renderAccessNotice();
+    }
     const memoryChanged = typeof sync.memoryFingerprint === 'string' &&
       sameMemoryTarget(memoryTarget, state.bootstrap.resolved) &&
       sync.memoryFingerprint !== state.bootstrap.memoryFingerprint;
@@ -3421,6 +3523,10 @@ async function checkConversationSync() {
     if (inJournal && state.activeTab === 'journal' && !j.loading && sameMemoryTarget(memoryTarget, j) &&
         typeof sync.memoryFingerprint === 'string' && j.fileFingerprint !== sync.memoryFingerprint) {
       await fetchMemoryBundle({ silent: true });
+    }
+    if (watchedHistory && sync.historyStamp && sync.historyStamp !== watchedHistory.historyStamp &&
+        watchedHistory === recentHistoryPage()) {
+      void loadMemoryHistory({ background: true });
     }
     if (sync?.hasPendingIntent) {
       await consumePendingIntent();
@@ -5510,8 +5616,7 @@ async function handleExecuteUrlImport({ bindNow = false, conflictStrategy = '', 
 }
 
 // ---------------- Rendering: Journal Tab ----------------
-function todayIsoDate() {
-  const now = new Date();
+function localJournalDay(now = new Date()) {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
@@ -5553,49 +5658,152 @@ function memoryDate(value) {
   return new Date(value).toLocaleDateString(state.bootstrap?.settings?.language || 'en');
 }
 
+const journalDateFormats = new Map();
+
+function journalDate(value, time = false) {
+  // A manually chosen calendar day has no timezone. Never shift it via UTC.
+  if (!value) return '';
+  const day = /^\d{4}-\d\d-\d\d$/.test(value);
+  const date = new Date(day ? value + 'T12:00:00' : value);
+  if (!Number.isFinite(+date)) return value;
+  const lang = getUiLang();
+  const key = lang + (time && !day ? '/time' : '/day');
+  if (!journalDateFormats.has(key)) {
+    journalDateFormats.set(key, new Intl.DateTimeFormat(lang, {
+      year: 'numeric', month: 'short', day: 'numeric', weekday: 'short',
+      ...(time && !day ? { hour: '2-digit', minute: '2-digit' } : {}),
+    }));
+  }
+  return journalDateFormats.get(key).format(date);
+}
+
+function diaryMetadata(entry) {
+  const details = [];
+  const event = entry.eventAt || entry.date;
+  if (entry.writtenAt) {
+    details.push(uiT('memory.written', { date: journalDate(entry.writtenAt, true) }));
+    if (event && journalDate(event) !== journalDate(entry.writtenAt)) {
+      details.push(uiT('memory.date', { date: journalDate(event) }));
+    }
+  } else if (event) details.push(journalDate(event));
+  if (entry.updatedAt && entry.updatedAt !== entry.writtenAt) {
+    details.push(uiT('memory.updated', { date: journalDate(entry.updatedAt, true) }));
+  }
+  return details;
+}
+
 function memoryButton(action, label, attrs = '') {
   return `<button type="button" class="btn-ghost btn-xs" data-memory-action="${action}" ${attrs}>${escapeHtml(label)}</button>`;
 }
 
-function renderMemoryRecord(record) {
-  const { id, revision, kind, status, tags, notBefore, expiresAt, sources } = record;
-  const attrs = `data-record-id="${escapeHtml(id)}" data-memory-revision="${revision}"`;
+function recordAttrs(record) {
+  return `data-record-id="${escapeHtml(record.id)}" data-memory-revision="${escapeHtml(String(record.revision))}"`;
+}
+
+function recordStatus(record) {
+  if (record.status === 'active' && record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return 'expired';
+  return record.status;
+}
+
+function recordPresentation(record) {
+  const { kind, notBefore, expiresAt } = record;
+  const attrs = recordAttrs(record);
   const action = (op, key) => memoryButton(op, uiT(key), attrs);
-  const expired = expiresAt && Date.parse(expiresAt) <= Date.now();
-  const active = status === 'active' && !expired;
-  const details = [uiT('memory.' + record.scope), memoryDate(record.writtenAt)];
-  if (record.milestone) details.push(uiT('memory.milestone'));
-  if (record.eventAt && memoryDate(record.eventAt) !== memoryDate(record.writtenAt)) {
+  const status = recordStatus(record);
+  const active = status === 'active';
+  const details = [uiT('memory.' + record.scope)];
+  if (kind === 'journal') details.push(...diaryMetadata(record));
+  else details.push(memoryDate(record.writtenAt));
+  if (kind !== 'journal' && record.eventAt && memoryDate(record.eventAt) !== memoryDate(record.writtenAt)) {
     details.push(uiT('memory.date', { date: memoryDate(record.eventAt) }));
   }
-  if (!active) details.push(uiT('memory.' + (status === 'active' ? 'expired' : status)));
+  if (!active) details.push(uiT('memory.' + status));
   if (active && notBefore) details.push(uiT('memory.after', { date: memoryDate(notBefore) }));
   if (active && expiresAt) details.push(uiT('memory.until', { date: memoryDate(expiresAt) }));
+  const actions = `${action('edit', 'common.edit')}
+      ${active && kind === 'followup' ? action('close', 'memory.close') : ''}
+      ${active ? action('dismiss', 'memory.dismiss') : action('restore', 'memory.restore')}
+      ${action('forget', 'common.delete')}`;
+  return { details, actions };
+}
+
+function renderMemoryRecord(record) {
+  const { kind, tags, sources } = record;
+  const { details, actions } = recordPresentation(record);
   const sourceLinks = (sources || []).map((source, i) =>
     memoryButton('source', uiT('memory.source') + (sources.length > 1 ? ' ' + (i + 1) : ''),
-      attrs + ` data-source-index="${i}"`)).join('');
-  return `<article class="journal-card${record.milestone ? ' is-pinned' : ''}">
+      recordAttrs(record) + ` data-source-index="${i}"`)).join('');
+  return `<article class="journal-card">
     <div class="journal-card-meta">
       <span class="journal-pin-badge">${escapeHtml(uiT('memory.' + kind))}</span>
       <span class="journal-date">${escapeHtml(details.join(' · '))}</span>
     </div>
     <p class="journal-card-body">${escapeHtml(record.text)}</p>
     ${tags?.length ? `<div class="journal-tags-row">${tags.map(t => `<span class="mini-pill">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
-    <div class="memory-actions">
-      ${sourceLinks}
-      ${action('edit', 'common.edit')}
-      ${active && kind === 'followup' ? action('close', 'memory.close') : ''}
-      ${active ? action('dismiss', 'memory.dismiss') : action('restore', 'memory.restore')}
-      ${action('forget', 'common.delete')}
-    </div>
+    <div class="memory-actions">${sourceLinks}${actions}</div>
   </article>`;
+}
+
+// Only use the references supplied for this workspace. Older and handwritten
+// entries may have no verifiable conversation, even when they have a date.
+function journalInfoHtml(entry, section) {
+  if (section === 'sources') {
+    if (!entry.auto) return escapeHtml(uiT('journal.manualSource'));
+    if (!entry.sources?.length) return escapeHtml(uiT('journal.noSource'));
+    return entry.sources.map((source, i) =>
+      `<button type="button" class="btn-ghost btn-xs journal-source" data-memory-action="source"
+        ${recordAttrs(entry)} data-source-index="${i}">${i + 1} · ${escapeHtml(journalDate(source.at, true))}</button>`
+    ).join('');
+  }
+  const lines = items => items.map(item => `<div>${escapeHtml(item)}</div>`).join('');
+  if (entry.auto) {
+    const { details, actions } = recordPresentation(entry);
+    return `${lines(details)}<div class="memory-actions">${actions}</div>`;
+  }
+  const id = escapeHtml(entry.id);
+  return `${lines(diaryMetadata(entry))}
+    <div class="memory-actions">
+      <button type="button" class="btn-ghost btn-xs" data-journal-pin="${id}" title="${escapeHtml(entry.pinned ? uiT('journal.unpin') : uiT('journal.pinTitle'))}">
+        ${escapeHtml(entry.pinned ? uiT('journal.unpin') : uiT('journal.pinShort'))}
+      </button>
+      <button type="button" class="btn-ghost btn-xs" data-journal-edit="${id}">${escapeHtml(uiT('common.edit'))}</button>
+      <button type="button" class="btn-ghost btn-xs btn-danger-text" data-journal-del="${id}">${escapeHtml(uiT('common.delete'))}</button>
+    </div>`;
+}
+
+function journalFooter(entry, index) {
+  const panel = 'journal-info-' + index;
+  const toggle = (section, key) =>
+    `<button type="button" class="btn-ghost btn-xs" data-journal-info="${section}" aria-expanded="false"
+      aria-controls="${panel}">${escapeHtml(uiT(key))}</button>`;
+  const source = entry.auto && entry.sources?.length === 1
+    ? memoryButton('source', uiT('memory.source'), recordAttrs(entry) + ' data-source-index="0"')
+    : toggle('sources', 'memory.source');
+  return `<div class="journal-footer" data-journal-index="${index}">
+    ${source}${toggle('details', 'journal.details')}
+    <div id="${panel}" class="journal-info" hidden></div>
+  </div>`;
+}
+
+// Keep the long list cheap. Opening a disclosure changes only that card.
+function toggleJournalInfo(button) {
+  const footer = button.closest('.journal-footer');
+  const entry = state.journal.renderedEntries[Number(footer?.dataset.journalIndex)];
+  const panel = footer?.querySelector('.journal-info');
+  if (!entry || !panel) return;
+  const open = button.getAttribute('aria-expanded') !== 'true';
+  for (const control of footer.querySelectorAll('[data-journal-info]')) {
+    control.setAttribute('aria-expanded', String(open && control === button));
+  }
+  panel.innerHTML = open ? journalInfoHtml(entry, button.dataset.journalInfo) : '';
+  panel.hidden = !open;
 }
 
 function renderMemoryTurn(turn) {
   const attrs = `data-turn-ref="${escapeHtml(turn.ref)}" data-memory-revision="${escapeHtml(turn.revision)}"`;
   const text = (key, value) => value
     ? `<span class="mini-label">${escapeHtml(uiT(key))}</span><p class="journal-card-body">${escapeHtml(value)}</p>` : '';
-  return `<article class="journal-card">
+  return `<article class="journal-card memory-turn${turn.full ? '' : ' is-collapsed'}">
     <div class="journal-card-meta">
       <span class="journal-date">${escapeHtml(new Date(turn.at).toLocaleString(state.bootstrap?.settings?.language || 'en'))}</span>
       ${turn.redacted ? `<span class="journal-pin-badge">${escapeHtml(uiT('memory.redacted'))}</span>` : ''}
@@ -5603,7 +5811,7 @@ function renderMemoryTurn(turn) {
     ${text('memory.you', turn.user)}
     ${text('memory.answer', turn.assistant)}
     <div class="memory-actions">
-      ${turn.full ? '' : memoryButton('read', uiT('memory.read'), attrs)}
+      ${turn.preview ? memoryButton('collapse', uiT('memory.collapse'), attrs) : turn.full ? '' : memoryButton('read', uiT('memory.read'), attrs)}
       ${memoryButton('deleteTurn', uiT('common.delete'), attrs)}
     </div>
   </article>`;
@@ -5647,7 +5855,18 @@ function renderMemoryHistory() {
   $('memory-turns').innerHTML = valid && h ? h.results.map(renderMemoryTurn).join('') : '';
 }
 
-async function loadMemoryHistory({ more = false, source = null, expand = false } = {}) {
+// Only follow the live first page. Keep searches, expanded evidence, older
+// pages and pending decisions stable while the user is reading or editing.
+function recentHistoryPage() {
+  const j = state.journal;
+  const h = j.history;
+  if (state.activeTab !== 'journal' || j.subview !== 'history' || !h?.historyStamp ||
+      h.loading || h.query || h.paged || h.source || j.memoryConfirm || j.recordDraft ||
+      $('memory-query')?.value || h.results.some(turn => turn.full)) return null;
+  return h;
+}
+
+async function loadMemoryHistory({ more = false, source = null, expand = false, background = false } = {}) {
   const j = state.journal;
   const target = memoryRequest();
   if (!target.libraryKey || !j.bundle.library.hasWorkspace) return;
@@ -5656,18 +5875,21 @@ async function loadMemoryHistory({ more = false, source = null, expand = false }
   const query = more || expand ? old.query : $('memory-query').value.trim();
   const cursor = more ? old.nextCursor : undefined;
   // Keep the reviewed source and revision together, including on slow requests.
-  j.history = { ...(more || expand ? old : { results: [], query }), loading: true, error: '' };
-  j.memoryConfirm = null;
-  if ($('memory-confirm')) $('memory-confirm').hidden = true;
-  renderMemoryHistory();
+  if (!background) {
+    j.history = { ...(more || expand ? old : { results: [], query }), loading: true, error: '' };
+    j.memoryConfirm = null;
+    if ($('memory-confirm')) $('memory-confirm').hidden = true;
+    renderMemoryHistory();
+  }
   try {
     const res = await postApi('/api/memory/history', {
       ...target, query, cursor, ref: source?.ref, revision: source?.revision,
     });
     if (seq !== j.historySeq || res.libraryKey !== memoryRequest().libraryKey) return;
+    if (background && old !== recentHistoryPage()) return;
     if (source) {
       const full = { ...res.turn, full: true };
-      if (expand) j.history = { ...old, results: old.results.map(r => r.ref === full.ref ? full : r) };
+      if (expand) j.history = { ...old, results: old.results.map(r => r.ref === full.ref ? { ...full, preview: r } : r) };
       else {
         j.history = { query: '', results: [full], source: true };
         $('memory-query').value = '';
@@ -5675,12 +5897,14 @@ async function loadMemoryHistory({ more = false, source = null, expand = false }
       }
     } else {
       j.history = { query, stats: res.stats, queue: res.queue, nextCursor: res.nextCursor,
+        historyStamp: res.historyStamp, paged: more,
         results: more ? old.results.concat(res.results) : res.results };
     }
+    if (background) return renderMemoryHistory();
     renderJournalTab();
     if (source && !expand) $('mem-view-history').scrollIntoView?.({ block: 'nearest' });
   } catch (err) {
-    if (seq !== j.historySeq) return;
+    if (background || seq !== j.historySeq) return;
     const message = source ? uiT('memory.sourceMissing') : err.status === 409 ? uiT('memory.stale') : err.message;
     j.history = source ? old : { results: [], query, error: message };
     if (source) showToast(message, true);
@@ -5688,13 +5912,24 @@ async function loadMemoryHistory({ more = false, source = null, expand = false }
   }
 }
 
-function renderMemoryControls() {
+function openMemoryAccess() {
+  switchTab('settings');
+  const details = $('memory-access');
+  details.open = true;
+  details.scrollIntoView?.({ block: 'center' });
+  details.querySelector?.('summary')?.focus();
+}
+
+function renderAccessNotice() {
+  const issue = state.bootstrap?.memoryAccessIssue;
+  const banner = $('memory-access-notice');
+  if (banner) banner.hidden = !issue || state.dismissedAccessIssue === issue;
+}
+
+function renderMemoryControls({ reuseLists = false } = {}) {
+  renderAccessNotice();
   const j = state.journal;
   const info = state.bootstrap?.memorySummary;
-  const archiveNotice = $('memory-archive-notice');
-  const settings = state.bootstrap?.settings;
-  if (archiveNotice) archiveNotice.hidden = !info?.enabled || !state.bootstrap?.resolved?.characterId
-    || settings?.archiveEnabled === false || settings?.archiveNoticeSeen === true;
   const migration = $('memory-migration');
   if (migration) migration.hidden = !info?.migration;
   const pause = $('btn-memory-pause');
@@ -5704,7 +5939,7 @@ function renderMemoryControls() {
     if ($('memory-paused')) $('memory-paused').hidden = pause.hidden || !info?.paused;
   }
   const records = $('memory-records');
-  if (records) {
+  if (records && !reuseLists) {
     const facts = (j.bundle?.library?.records || []).filter(r => r.kind !== 'journal');
     records.hidden = !facts.length;
     records.innerHTML = facts.map(renderMemoryRecord).join('');
@@ -5771,7 +6006,11 @@ function onMemoryAction(event) {
   if (ref) {
     const source = j.history?.results.find(t => t.ref === ref && t.revision === revision);
     if (!source) return;
-    if (op === 'read') void loadMemoryHistory({ source, expand: true });
+    if (op === 'read' && !source.full) void loadMemoryHistory({ source, expand: true });
+    if (op === 'collapse' && source.preview && !j.history.loading) {
+      j.history.results = j.history.results.map(r => r === source ? source.preview : r);
+      renderMemoryHistory();
+    }
     if (op === 'deleteTurn') confirmMemoryChange('memory.deleteTurn', { action: 'forget', ref, revision });
     return;
   }
@@ -5797,10 +6036,6 @@ function onMemoryAction(event) {
 }
 
 function bindMemoryControls() {
-  $('btn-archive-got-it')?.addEventListener('click', () =>
-    void saveSettingsPatch({ archiveNoticeSeen: true }));
-  $('btn-archive-disable')?.addEventListener('click', () =>
-    void saveSettingsPatch({ archiveEnabled: false, archiveNoticeSeen: true }));
   $('btn-memory-recent')?.addEventListener('click', () => {
     $('memory-query').value = '';
     void loadMemoryHistory();
@@ -5872,7 +6107,7 @@ function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit =
     const { characterId, userId } = res.bundle;
     for (const kind of ['shared', 'core']) {
       const note = state.notes[kind];
-      if (preserveDrafts && (note.dirty || note.saving)) continue;
+      if (preserveDrafts && (note.dirty || note.saving || (kind === 'core' && j.showCoreForm && note.target))) continue;
       const valid = kind === 'shared' ? userId : characterId;
       state.notes[kind] = createNoteDraft(res.bundle[kind], valid ? { characterId, userId } : null);
     }
@@ -6091,7 +6326,7 @@ function setJournalComposerOpen(open) {
   const confirm = $('journal-discard-confirm');
   if (confirm) confirm.hidden = true;
   if (open && !j.composerInitialDate) {
-    j.composerInitialDate = todayIsoDate();
+    j.composerInitialDate = localJournalDay();
     const date = $('journal-add-date');
     if (date) date.value = j.composerInitialDate;
   }
@@ -6134,6 +6369,7 @@ function setJournalTarget(target, manual) {
   j.fileFingerprint = '';
   state.notes.shared = createNoteDraft();
   state.notes.core = createNoteDraft();
+  j.showCoreForm = false;
   j.renderedEntries = [];
   j.editDraft = null;
   j.confirmDelete = null;
@@ -6201,7 +6437,7 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   const j = state.journal;
   const manual = Array.isArray(j.bundle?.journal) ? j.bundle.journal : [];
   const automatic = (j.bundle?.library?.records || []).filter(r => r.kind === 'journal')
-    .map(r => ({ ...r, auto: true, content: r.text, pinned: r.milestone, date: r.writtenAt.slice(0, 10) }));
+    .map(r => ({ ...r, auto: true, content: r.text, pinned: r.milestone, date: localJournalDay(new Date(r.writtenAt)) }));
   const entries = [...automatic, ...manual].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   const tagSet = new Set();
@@ -6287,11 +6523,10 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   }
 
   listEl.innerHTML = filtered
-    .map((entry) => {
-      if (entry.auto) return renderMemoryRecord(entry);
+    .map((entry, index) => {
       const safeId = escapeHtml(entry.id);
-      const isEditing = j.editDraft?.id === entry.id;
-      const isConfirmDel = j.confirmDelete?.id === entry.id && j.confirmDelete.revision === entry.revision;
+      const isEditing = !entry.auto && j.editDraft?.id === entry.id;
+      const isConfirmDel = !entry.auto && j.confirmDelete?.id === entry.id && j.confirmDelete.revision === entry.revision;
       const tagsHtml = Array.isArray(entry.tags) && entry.tags.length > 0
         ? `<div class="journal-tags-row">${entry.tags
             .map((tg) => `<span class="mini-pill">#${escapeHtml(tg)}</span>`)
@@ -6347,24 +6582,21 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
         `
         : '';
 
+      const badge = entry.auto ? 'memory.journal' : 'memory.handwritten';
+      const pinned = entry.auto ? 'memory.milestone' : 'journal.pinShort';
+      const status = entry.auto ? recordStatus(entry) : 'active';
       return `
         <article class="journal-card ${entry.pinned ? 'is-pinned' : ''}" data-journal-card="${safeId}">
-          <div class="journal-card-head">
-            <div class="journal-card-meta">
-              ${entry.pinned ? `<span class="journal-pin-badge">${escapeHtml(uiT('journal.pinShort'))}</span>` : ''}
-              <span class="journal-date">${escapeHtml(entry.date || '')}</span>
-            </div>
-            <div class="journal-card-actions">
-              <button type="button" class="btn-ghost btn-xs" data-journal-pin="${safeId}" title="${escapeHtml(entry.pinned ? uiT('journal.unpin') : uiT('journal.pinTitle'))}">
-                ${escapeHtml(entry.pinned ? uiT('journal.unpin') : uiT('journal.pinShort'))}
-              </button>
-              <button type="button" class="btn-ghost btn-xs" data-journal-edit="${safeId}">${escapeHtml(uiT('common.edit'))}</button>
-              <button type="button" class="btn-ghost btn-xs btn-danger-text" data-journal-del="${safeId}">${escapeHtml(uiT('common.delete'))}</button>
-            </div>
+          <div class="journal-card-meta">
+            <span class="journal-pin-badge">${escapeHtml(uiT(badge))}</span>
+            <span class="journal-date">${escapeHtml(journalDate(entry.date))}</span>
+            ${entry.pinned ? `<span class="journal-pin-badge">${escapeHtml(uiT(pinned))}</span>` : ''}
+            ${status !== 'active' ? `<span class="journal-pin-badge">${escapeHtml(uiT('memory.' + status))}</span>` : ''}
           </div>
-          ${confirmHtml}
           <p class="journal-card-body">${escapeHtml(entry.content)}</p>
           ${tagsHtml}
+          ${journalFooter(entry, index)}
+          ${confirmHtml}
         </article>
       `;
     })
@@ -6383,7 +6615,7 @@ function updateMemoryTextMetrics() {
   }
 }
 
-function renderJournalTab({ preserveInlineEdit = true } = {}) {
+function renderJournalTab({ preserveInlineEdit = true, switchingView = false } = {}) {
   if (!state.bootstrap) return;
   const j = state.journal;
 
@@ -6393,8 +6625,17 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   const switchConfirm = $('journal-switch-confirm');
   if (switchConfirm) switchConfirm.hidden = !j.pendingTarget;
 
+  // A subview switch changes visibility, not the lists. Rebuild for a new
+  // response, changed editor, language change or an intervening expiry.
+  const now = Date.now();
+  const reuseLists = switchingView && j.listsRenderedAt && !j.editDraft && !j.confirmDelete &&
+    !j.bundle?.library?.records.some(row => {
+      const expiry = row.expiresAt && Date.parse(row.expiresAt);
+      return expiry > j.listsRenderedAt && expiry <= now;
+    });
+  if (!reuseLists) j.listsRenderedAt = now;
   renderJournalSelectors();
-  renderMemoryControls();
+  renderMemoryControls({ reuseLists });
 
   const legacy = j.bundle?.legacyPair;
   const notice = $('journal-legacy-files');
@@ -6453,9 +6694,14 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
 
   const newEntryBtn = $('btn-journal-new-toggle');
   if (newEntryBtn) {
-    newEntryBtn.hidden = !(hasCharacter && j.subview === 'journal');
-    newEntryBtn.setAttribute('aria-expanded', String(j.showAddForm));
-    newEntryBtn.textContent = uiT(j.showAddForm ? 'journal.collapseDraft'
+    const core = j.subview === 'core';
+    const open = core ? j.showCoreForm : j.showAddForm;
+    newEntryBtn.hidden = !hasCharacter || (!core && j.subview !== 'journal');
+    newEntryBtn.disabled = core && (!state.notes.core.target || state.notes.core.saving);
+    newEntryBtn.setAttribute('aria-controls', core ? 'mem-core-active' : 'journal-add-form');
+    newEntryBtn.setAttribute('aria-expanded', String(open));
+    newEntryBtn.textContent = uiT(open ? 'journal.collapseDraft'
+      : core ? (state.notes.core.dirty ? 'journal.resumeCore' : 'journal.newCore')
       : hasJournalComposerDraft() ? 'journal.resumeDraft' : 'journal.newEntryBtn');
   }
 
@@ -6472,7 +6718,7 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   if (composerConflict) composerConflict.hidden = !j.composerConflict;
   const composerSave = $('btn-journal-add-save');
   if (composerSave) composerSave.hidden = j.composerConflict;
-  if (hasCharacter) {
+  if (hasCharacter && !reuseLists) {
     renderJournalEntries({ preserveInlineEdit });
   }
 
@@ -6482,7 +6728,17 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
     emptyPairC.hidden = hasCharacter;
     if (!hasCharacter) emptyPairC.innerHTML = renderJournalEmptyHero('core');
   }
-  if (activeC) activeC.hidden = !hasCharacter;
+  if (activeC) activeC.hidden = !hasCharacter || !j.showCoreForm;
+  const manual = j.bundle?.core?.content || '';
+  const manualCard = $('mem-core-manual');
+  if (manualCard) {
+    manualCard.hidden = !hasCharacter || !manual || (j.showCoreForm && state.notes.core.appendBase === undefined);
+    $('mem-core-text').textContent = manual;
+    $('btn-edit-core').hidden = j.showCoreForm || state.notes.core.dirty;
+  }
+  const emptyCore = $('mem-core-empty');
+  if (emptyCore) emptyCore.hidden = !hasCharacter || !j.bundle || !!manual || j.showCoreForm
+    || j.bundle.library?.records?.some(r => r.kind !== 'journal') === true;
   if (hasCharacter) {
     const coreLabel = $('mem-core-pair-label');
     if (coreLabel) coreLabel.textContent = uiT('journal.corePairLabel', { char: charName, user: userName });
@@ -6603,6 +6859,11 @@ async function refreshPillStatus({ action = 'status', silent = true } = {}) {
   }
 }
 
+const diaryDetailChoices = [['btn-diary-brief', false], ['btn-diary-detailed', true]];
+const memoryControls = {
+  memoryCheckinDelayHours: 6, memoryCheckinCooldownDays: 7, memoryRecentDays: 30,
+};
+
 function renderSettingsTab() {
   const settings = state.bootstrap?.settings;
   if (!settings) return;
@@ -6652,6 +6913,13 @@ function renderSettingsTab() {
   const subagentEl = $('setting-apply-subagents');
   if (subagentEl) subagentEl.checked = Boolean(settings.applyToSubagents);
   const dataDirEl = $('setting-data-dir');
+  for (const kind of ['card', 'memory']) {
+    const command = state.bootstrap?.cliCommands?.[kind];
+    const code = $('cli-' + kind + '-command');
+    const button = $('btn-copy-cli-' + kind);
+    if (code) code.textContent = command || '—';
+    if (button) button.disabled = !command;
+  }
   if (dataDirEl) dataDirEl.textContent = state.bootstrap?.dataDir || '~/.gemini/config/agy-soul';
 
   const memEnabled = settings.memoryEnabled !== false;
@@ -6670,8 +6938,20 @@ function renderSettingsTab() {
   if (recentInput && document.activeElement !== recentInput) {
     recentInput.value = String(settings.memoryRecentJournalCount ?? 5);
   }
-  const flashbackInput = $('setting-memory-flashback');
-  if (flashbackInput) flashbackInput.checked = settings.memoryFlashbackEnabled !== false;
+  for (const [id, detailed] of diaryDetailChoices) {
+    const button = $(id);
+    if (!button) continue;
+    const active = (settings.memoryDetailedJournals !== false) === detailed;
+    button.disabled = !memEnabled;
+    button.classList.toggle('is-active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+  for (const [key, fallback] of Object.entries(memoryControls)) {
+    const el = $('setting-' + key);
+    if (!el) continue;
+    if (document.activeElement !== el) el.value = String(settings[key] ?? fallback);
+    el.disabled = !memEnabled;
+  }
   const reflectInput = $('setting-reflection-turns');
   if (reflectInput && document.activeElement !== reflectInput) {
     reflectInput.value = String(settings.reflectionSuggestTurns ?? 0);
@@ -6681,7 +6961,6 @@ function renderSettingsTab() {
   if (memSub && memSub.style) memSub.style.opacity = memEnabled ? '1' : '0.5';
   if (maxCharsInput) maxCharsInput.disabled = !memEnabled;
   if (recentInput) recentInput.disabled = !memEnabled;
-  if (flashbackInput) flashbackInput.disabled = !memEnabled;
   if (reflectInput) reflectInput.disabled = !memEnabled;
 
   renderUpdateControls();
@@ -7145,6 +7424,23 @@ const NOTE_CONTROLS = {
   core: { input: 'mem-core-input', save: 'btn-mem-core-save', toast: 'toast.coreSaved' },
 };
 
+function toggleCoreComposer(edit = false) {
+  const j = state.journal;
+  const note = state.notes.core;
+  if (!note.target || note.saving || (edit && note.dirty)) return;
+  j.showCoreForm = !j.showCoreForm;
+  if (!note.dirty) {
+    const current = createNoteDraft(j.bundle.core, note.target);
+    if (j.showCoreForm && !edit) {
+      current.appendBase = current.text;
+      current.text = '';
+    }
+    state.notes.core = current;
+  }
+  renderJournalTab();
+  if (j.showCoreForm) $('mem-core-input')?.focus();
+}
+
 function renderNoteControls(kind) {
   const note = state.notes[kind];
   const controls = NOTE_CONTROLS[kind];
@@ -7153,11 +7449,12 @@ function renderNoteControls(kind) {
   const panel = $(kind + '-note-conflict');
   if (input) {
     input.disabled = !note.target;
+    if (kind === 'core') input.readOnly = note.saving && note.appendBase !== undefined;
     if (input.value !== note.text) input.value = note.text;
   }
   if (save) {
     save.hidden = Boolean(note.conflict);
-    save.disabled = !note.target || note.saving;
+    save.disabled = !note.target || note.saving || (note.appendBase !== undefined && !note.text.trim());
   }
   if (kind === 'pair') {
     const discard = $('btn-discard-pair');
@@ -7179,11 +7476,11 @@ function renderNoteControls(kind) {
   if (panel.dataset.version !== version) {
     panel.dataset.version = version;
     panel.innerHTML = `
-      <span class="inline-confirm-text">${escapeHtml(uiT('note.conflict'))}</span>
+      <span class="inline-confirm-text">${escapeHtml(uiT(note.appendBase !== undefined ? 'journal.appendChanged' : 'note.conflict'))}</span>
       <pre class="note-comparison" tabindex="0">${escapeHtml(note.conflict.text || uiT('note.empty'))}</pre>
       <div class="inline-confirm-actions">
         <button type="button" class="btn-ghost btn-xs" data-note-choice="discard">${escapeHtml(uiT('note.discard'))}</button>
-        <button type="button" class="btn-danger btn-xs" data-note-choice="replace">${escapeHtml(uiT('note.replace'))}</button>
+        <button type="button" class="btn-danger btn-xs" data-note-choice="replace">${escapeHtml(uiT(note.appendBase !== undefined ? 'journal.appendLatest' : 'note.replace'))}</button>
       </div>`;
   }
   for (const btn of panel.querySelectorAll('[data-note-choice]')) btn.disabled = note.saving;
@@ -7199,6 +7496,10 @@ async function saveNote(kind, { replace = false } = {}) {
   }
   const pair = kind === 'pair';
   const { target, text } = note;
+  const append = note.appendBase !== undefined;
+  if (append && !text.trim()) return;
+  // On conflict the reviewed latest revision becomes the base for the append.
+  const content = append ? [note.conflict?.text ?? note.appendBase, text.trim()].filter(Boolean).join('\n\n') : text;
   const expectedRevision = note.conflict?.revision ?? note.revision;
   note.saving = true;
   renderNoteControls(kind);
@@ -7206,7 +7507,7 @@ async function saveNote(kind, { replace = false } = {}) {
     const res = pair
       ? await postApi('/api/pair/save', { ...target, body: text, expectedRevision })
       : await postApi('/api/memory/save', {
-          ...target, target: kind, content: text, expectedRevision,
+          ...target, target: kind, content, expectedRevision,
           conversationId: state.conversationId, workspacePath: state.workspacePath,
         });
     if (state.notes[kind] !== note) return;
@@ -7214,6 +7515,11 @@ async function saveNote(kind, { replace = false } = {}) {
     note.conflict = null;
     note.revision = (pair ? res.pair : res.bundle[kind]).revision;
     note.dirty = note.text !== text;
+    if (kind === 'core' && !note.dirty) {
+      state.journal.showCoreForm = false;
+      note.text = res.bundle.core.content;
+      delete note.appendBase;
+    }
     if (pair) {
       if (sameMemoryTarget(target, state.bootstrap.resolved)) state.bootstrap.pair = res.pair;
       if (!note.dirty) resetPairDraft();
@@ -7233,7 +7539,10 @@ async function saveNote(kind, { replace = false } = {}) {
     panel?.scrollIntoView?.({ block: 'nearest' });
   } finally {
     note.saving = false;
-    if (state.notes[kind] === note) renderNoteControls(kind);
+    if (state.notes[kind] === note) {
+      renderNoteControls(kind);
+      if (kind === 'core' && state.journal.subview === 'core') $('btn-journal-new-toggle').disabled = !note.target;
+    }
   }
 }
 
@@ -7249,6 +7558,7 @@ function discardNote(kind) {
     renderStageTab();
     void fetchBootstrap({ silent: true });
   } else {
+    if (kind === 'core') state.journal.showCoreForm = false;
     state.notes[kind] = createNoteDraft(latest, note.target);
     renderJournalTab();
     void fetchMemoryBundle({ silent: true });
@@ -7636,7 +7946,7 @@ async function handleAddJournalEntry(asCopy = false) {
     $('journal-add-content')?.focus();
     return;
   }
-  const date = $('journal-add-date').value || todayIsoDate();
+  const date = $('journal-add-date').value || localJournalDay();
   const tagsText = $('journal-add-tags').value;
   const tags = parseTagsCsv(tagsText);
   const pinned = Boolean($('journal-add-pinned').checked);
@@ -7662,7 +7972,7 @@ async function handleAddJournalEntry(asCopy = false) {
     if (!sameMemoryTarget(j, res.bundle)) return;
     if (j.composerSeq === composerSeq) {
       if ($('journal-add-content').value.trim() === content && $('journal-add-tags').value === tagsText &&
-          ($('journal-add-date').value || todayIsoDate()) === date && Boolean($('journal-add-pinned').checked) === pinned) {
+          ($('journal-add-date').value || localJournalDay()) === date && Boolean($('journal-add-pinned').checked) === pinned) {
         clearJournalComposer();
       } else {
         // The next Save finishes the same entry if the author kept typing.
@@ -7705,7 +8015,7 @@ async function saveInlineJournalEdit(id, cardEl = null, asCopy = false) {
     syncInlineJournalDraftFromDom(card);
   }
   const content = draft.content.trim();
-  const date = draft.date || todayIsoDate();
+  const date = draft.date || localJournalDay();
   const tags = parseTagsCsv(draft.tagsText);
   const pinned = draft.pinned;
   if (!content) {
@@ -8017,6 +8327,10 @@ function bindEvents() {
         if (status) status.textContent = uiT('pair.statusUnsaved');
         renderNoteControls(kind);
       } else {
+        if (kind === 'core' && note.appendBase !== undefined) {
+          note.dirty = Boolean(note.text.trim());
+          renderNoteControls(kind);
+        }
         updateMemoryTextMetrics();
       }
     });
@@ -8469,10 +8783,12 @@ function bindEvents() {
     syncInlineJournalDraftFromDom();
     state.journal.memoryConfirm = null;
     state.journal.subview = btn.dataset.memSubview;
-    renderJournalTab();
+    renderJournalTab({ switchingView: true });
   });
 
+  $('btn-edit-core')?.addEventListener('click', () => toggleCoreComposer(true));
   $('btn-journal-new-toggle')?.addEventListener('click', () => {
+    if (state.journal.subview === 'core') return toggleCoreComposer();
     setJournalComposerOpen(!state.journal.showAddForm);
   });
   const discardJournalDraft = () => {
@@ -8513,6 +8829,8 @@ function bindEvents() {
 
   $('journal-entry-list')?.addEventListener('click', async (e) => {
     const j = state.journal;
+    const infoButton = e.target?.closest?.('[data-journal-info]');
+    if (infoButton) return toggleJournalInfo(infoButton);
     if (e.target?.closest?.('[data-journal-quick-new]')) {
       setJournalComposerOpen(true);
       return;
@@ -8653,7 +8971,7 @@ function bindEvents() {
     void saveSettingsPatch({ memoryEnabled: Boolean(e.target.checked) }),
   );
   $('setting-archive-enabled')?.addEventListener('change', (e) =>
-    void saveSettingsPatch({ archiveEnabled: Boolean(e.target.checked), archiveNoticeSeen: true }),
+    void saveSettingsPatch({ archiveEnabled: Boolean(e.target.checked) }),
   );
   $('setting-memory-max-chars')?.addEventListener('change', (e) => {
     const n = Math.max(200, Math.min(12000, parseInt(e.target.value, 10) || 6400));
@@ -8665,9 +8983,31 @@ function bindEvents() {
     e.target.value = String(n);
     void saveSettingsPatch({ memoryRecentJournalCount: n });
   });
-  $('setting-memory-flashback')?.addEventListener('change', (e) =>
-    void saveSettingsPatch({ memoryFlashbackEnabled: Boolean(e.target.checked) }),
-  );
+  for (const [id, detailed] of diaryDetailChoices) {
+    $(id)?.addEventListener('click', () => {
+      if ($(id).disabled || $(id).getAttribute('aria-pressed') === 'true') return;
+      void saveSettingsPatch({ memoryDetailedJournals: detailed });
+    });
+  }
+  for (const [key, fallback] of Object.entries(memoryControls)) {
+    $('setting-' + key)?.addEventListener('change', e => {
+      const el = e.target;
+      const parsed = Number(el.value);
+      const value = el.value && Number.isInteger(parsed)
+        ? Math.min(Number(el.max), Math.max(Number(el.min), parsed)) : fallback;
+      el.value = String(value);
+      void saveSettingsPatch({ [key]: value });
+    });
+  }
+  const dismissAccessNotice = () => {
+    state.dismissedAccessIssue = state.bootstrap?.memoryAccessIssue;
+    renderAccessNotice();
+  };
+  $('btn-memory-access-dismiss')?.addEventListener('click', dismissAccessNotice);
+  $('btn-memory-access')?.addEventListener('click', () => {
+    dismissAccessNotice();
+    openMemoryAccess();
+  });
   $('setting-reflection-turns')?.addEventListener('change', (e) => {
     const n = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
     e.target.value = String(n);
@@ -8678,6 +9018,14 @@ function bindEvents() {
     if (!dir) return;
     const ok = await copyText(dir);
     showToast(ok ? uiT('toast.dataDirCopied') : uiT('common.copyFailed'), !ok);
+  }
+  for (const kind of ['card', 'memory']) {
+    $('btn-copy-cli-' + kind)?.addEventListener('click', async () => {
+      const command = state.bootstrap?.cliCommands?.[kind];
+      if (!command) return;
+      const ok = await copyText(command);
+      showToast(uiT(ok ? 'common.copied' : 'common.copyFailed'), !ok);
+    });
   }
   $('btn-copy-datadir')?.addEventListener('click', copyDataDir);
   $('btn-legacy-copy-dir')?.addEventListener('click', copyDataDir);

@@ -8,7 +8,7 @@ import { archiveStats, flushArchiveQueue, readEvidence } from '../core/memory-ar
 import { selectContext } from '../core/memory-context.mjs';
 import { forgetHistory, listRecords, manageRecord } from '../core/memory-state.mjs';
 import { runForegroundTool } from '../core/memory-tools.mjs';
-import { saveSettings, setBindingScope } from '../core/store.mjs';
+import { saveSettings, setBindingScope, writeRuntime } from '../core/store.mjs';
 import { memoryFixture } from './memory-fixture.mjs';
 
 const cli = fileURLToPath(new URL('../scripts/memory-cli.mjs', import.meta.url));
@@ -54,7 +54,7 @@ describe('Foreground memory tools', () => {
     assert.equal(listRecords(active.owner).length, 1);
   });
 
-  it('respects changed recall guidance in a live chat and freezes optional reminders while paused', t => {
+  it('updates diary detail in a live chat and freezes optional reminders while paused', t => {
     const ctx = memoryFixture(t);
     const chat = ctx.chat();
     const pause = memoryPaused => setBindingScope({
@@ -63,9 +63,10 @@ describe('Foreground memory tools', () => {
     saveSettings({ reflectionSuggestTurns: 3 }, ctx.opts);
     chat.open('Hello'); chat.close('Hi');
     assert.equal(chat.runtime().turnsSinceReflection, 1);
-    saveSettings({ memoryFlashbackEnabled: false }, ctx.opts);
+    saveSettings({ memoryDetailedJournals: false, memoryFlashbackEnabled: false }, ctx.opts);
     const update = JSON.stringify(chat.open('Please focus on my current question.'));
-    assert.match(update, /Revisit earlier events only when asked/);
+    assert.match(update, /Keep diary entries brief/);
+    assert.match(update, /a gentle check-in/);
     assert.doesNotMatch(update, /Persona updated mid-conversation/);
     chat.close('OK.');
     pause(true);
@@ -73,10 +74,147 @@ describe('Foreground memory tools', () => {
     assert.equal(chat.runtime().turnsSinceReflection, 2);
     assert.equal(chat.runtime().pendingReflection, false);
     pause(false);
-    saveSettings({ memoryFlashbackEnabled: true }, ctx.opts);
+    saveSettings({ memoryDetailedJournals: true }, ctx.opts);
     assert.match(JSON.stringify(chat.open('Back.')), /a gentle check-in/);
     chat.close('Welcome.');
     assert.equal(chat.runtime().pendingReflection, true);
+  });
+
+  it('refreshes a pre-upgrade protocol once without rewriting the old settings on a hook read', t => {
+    const ctx = memoryFixture(t);
+    const c = ctx.chat();
+    c.open('Hello');
+    c.close('Ready.');
+    const legacy = JSON.stringify({ memoryEnabled: true, memoryMilestonesEnabled: false,
+      memoryFlashbackEnabled: false, memoryCheckinsEnabled: false, memoryDetailedJournals: false });
+    fs.writeFileSync(ctx.paths.settingsFile, legacy);
+    const previous = c.runtime();
+    const oldGuard = previous.memoryGuard.replace(/guide-4-detailed$/, 'guide-0000');
+    assert.notEqual(oldGuard, previous.memoryGuard);
+    writeRuntime('chat', { ...previous, memoryGuard: oldGuard }, ctx.opts);
+    const update = JSON.stringify(c.open('Continue.'));
+    assert.match(update, /Keep diary entries brief/);
+    assert.match(update, /a gentle check-in/);
+    assert.match(update, /reunion or celebration/);
+    assert.doesNotMatch(update, /Do not initiate|Revisit earlier events only/);
+    assert.equal(fs.readFileSync(ctx.paths.settingsFile, 'utf8'), legacy);
+    c.close('OK.');
+    assert.doesNotMatch(JSON.stringify(c.open('Next.')), /soul_memory_tools|guide-0000/);
+  });
+
+  it('updates the earlier detail-only protocol in place without retiring the current target', t => {
+    const ctx = memoryFixture(t);
+    const chat = ctx.chat();
+    chat.open('Hello.');
+    chat.close('Hello.');
+    const runtime = chat.runtime();
+    const old = runtime.memoryGuard.replace('guide-4-detailed', 'guide-detailed');
+    assert.notEqual(runtime.memoryGuard, old);
+    writeRuntime('chat', { ...runtime, memoryGuard: old }, ctx.opts);
+    const prompt = JSON.stringify(chat.open('Hi again.'));
+    assert.match(prompt, /important:true/);
+    assert.doesNotMatch(prompt, /Discard the earlier|retracted evidence/);
+    chat.close('Hi.');
+    assert.doesNotMatch(JSON.stringify(chat.open('And now?')), /soul_memory_tools/);
+  });
+
+  it('refreshes the RC3.4 approval instructions just once without changing memory identity', t => {
+    const ctx = memoryFixture(t);
+    const chat = ctx.chat();
+    chat.open('Hello.');
+    chat.close('Ready.');
+    const runtime = chat.runtime();
+    const memoryGuard = runtime.memoryGuard.replace('guide-4-detailed', 'guide-2-detailed');
+    assert.notEqual(runtime.memoryGuard, memoryGuard);
+    writeRuntime('chat', { ...runtime, memoryGuard }, ctx.opts);
+    const update = JSON.stringify(chat.open('Continue.'));
+    assert.match(update, /Replace earlier Soul memory tool instructions/);
+    assert.match(update, /BypassSandbox: true/);
+    assert.match(update, /memory-cli\.mjs/);
+    assert.doesNotMatch(update, /retracted evidence|without requesting escalation/);
+    assert.equal(chat.runtime().memoryTarget, runtime.memoryTarget);
+    chat.close('Okay.');
+    assert.doesNotMatch(JSON.stringify(chat.open('Next.')), /soul_memory_tools/);
+  });
+
+  it('keeps lasting and topical facts across noisy chats while respecting edits, expiry and project scope', t => {
+    const ctx = memoryFixture(t, { pair: true });
+    const seed = ctx.chat();
+    const now = new Date('2026-12-01T10:00:00Z');
+    seed.open('Notes for the next time.', { now });
+    const { apply } = testTools(ctx, seed, now);
+    const pref = text => ({ op: 'add', kind: 'preference', text });
+    const project = text => ({ op: 'add', kind: 'progress', text });
+    assert.throws(() => apply({ op: 'journal', text: 'A memory', important: true }), { code: 'MEMORY_INPUT' });
+    assert.throws(() => apply({ ...pref('Marked'), important: 'true' }), { code: 'MEMORY_INPUT' });
+    const [first, decision, lasting, key, topic] = apply(
+      pref('Show a working example first'), project('Use an offline queue because connections drop'),
+      { ...pref('Explain every diagram in words'), important: true },
+      { ...project('A private long-term decision'), important: true },
+      { ...project('Return to the pinned implementation'), tags: ['同步策略'] },
+      pref('珊瑚采样需在清晨进行'), pref('Use a monospaced font for snippets'),
+      { ...pref('Expired note'), important: true, duration: 'recent' });
+    for (let i = 0; i < 10; i++) {
+      testTools(ctx, seed, new Date(+now + i + 1)).apply(...Array.from({ length: 12 },
+        (_, j) => (j % 2 ? pref : project)('Noise ' + i + '/' + j)));
+    }
+    seed.close('Done', { now });
+    const later = new Date('2027-01-02T10:00:00Z');
+    const plain = ctx.chat('plain');
+    const ordinary = JSON.stringify(plain.open('Hello', { now: later }));
+    for (const item of [first, decision, lasting, key]) assert.equal(ordinary.split(item.id).length, 2);
+    assert.doesNotMatch(ordinary, /Expired note|pinned implementation|珊瑚采样|monospaced/);
+    plain.close('Hello', { now: later });
+    const answer = JSON.stringify(plain.open('同步策略和珊瑚采样。Which monospaced font?', { now: later }));
+    assert.match(answer, /pinned implementation/);
+    assert.match(answer, /珊瑚采样/);
+    assert.match(answer, /monospaced/);
+    assert.doesNotMatch(answer, /private long-term/);
+    assert.equal(JSON.stringify(plain.runtime()).includes('同步策略'), false);
+    plain.close('OK', { now: later });
+    assert.doesNotMatch(JSON.stringify(plain.open('And?', { now: later })), /Retire earlier|pinned implementation/);
+    const away = ctx.chat('away', path.join(ctx.root, 'other'));
+    const other = JSON.stringify(away.open('同步策略和 offline queue', { now: later }));
+    assert.match(other, /working example first/);
+    assert.match(other, /every diagram in words/);
+    assert.doesNotMatch(other, /pinned implementation|connections drop|private long-term/);
+    const { apply: revise } = testTools(ctx, plain, later);
+    revise({ op: 'replace', id: lasting.id, ifRevision: 1, text: 'Revised preference' },
+      { op: 'replace', id: key.id, ifRevision: 1, text: 'Revised decision', important: false },
+      { op: 'dismiss', id: topic.id, ifRevision: 1 });
+    const notes = listRecords(plain.owner, { now: +later });
+    assert.equal(notes.find(r => r.id === lasting.id).important, true);
+    assert.equal(notes.find(r => r.id === key.id).important, false);
+    plain.close('OK', { now: later });
+    const changed = JSON.stringify(plain.open('同步策略', { now: later }));
+    assert.ok(changed.includes('Retire earlier context') && changed.includes(topic.id));
+    assert.match(changed, /Revised preference/);
+    assert.doesNotMatch(changed, /pinned implementation|every diagram/);
+  });
+
+  it('upgrades derived views only on the next writer, retaining marked rows outside a full view', t => {
+    const ctx = memoryFixture(t);
+    const chat = ctx.chat();
+    chat.open('Keep a longstanding preference.');
+    const { apply, recall } = testTools(ctx, chat);
+    const [important] = apply({ op: 'add', kind: 'preference', important: true, text: 'A lasting setting' });
+    const file = path.join(chat.owner.dir, 'context', 'relationship.json');
+    const legacy = JSON.parse(fs.readFileSync(file));
+    delete legacy.version;
+    delete legacy.rows[0].important;
+    fs.writeFileSync(file, JSON.stringify(legacy));
+    assert.equal(selectContext(chat.owner, {})[0].id, important.id);
+    assert.equal(JSON.parse(fs.readFileSync(file)).version, undefined);
+    recall({ action: 'recent' });
+    assert.equal(JSON.parse(fs.readFileSync(file)).version, 2);
+    for (let n = 0; n < 17; n++) {
+      apply(...Array.from({ length: 12 }, (_, j) => ({
+        op: 'add', kind: 'preference', text: n + '/' + j + '字'.repeat(600),
+      })));
+    }
+    assert.ok(fs.statSync(file).size <= 320 * 1024);
+    assert.ok(JSON.parse(fs.readFileSync(file)).rows.length < 205);
+    assert.equal(selectContext(chat.owner, {})[0].id, important.id);
   });
 
   it('uses atomic batches, revisions, current facts, separate fictional journal and project scopes', t => {
@@ -111,6 +249,62 @@ describe('Foreground memory tools', () => {
     assert.throws(() => manageRecord(here.owner, { op: 'forget', id: saved.id, ifRevision: 1 }, ctx.opts), { code: 'MEMORY_STALE' });
     manageRecord(here.owner, { op: 'forget', id: saved.id, ifRevision: 2 }, ctx.opts);
     assert.doesNotMatch(JSON.stringify(selectContext(here.owner, {})), /background model/);
+  });
+
+  it('rejects receipts invalidated by a later edit, mute, deletion or expiry without resurrecting text', t => {
+    const ctx = memoryFixture(t);
+    const current = ctx.chat();
+    current.open('I prefer examples.');
+    const { apply } = testTools(ctx, current);
+    const op = { op: 'add', kind: 'preference', text: 'Start with examples.' };
+    const [saved] = apply(op);
+    assert.equal(apply(op)[0].replayed, true);
+    const change = patch => manageRecord(current.owner, { id: saved.id, ...patch }, ctx.opts);
+    change({ op: 'replace', ifRevision: 1, text: 'Start with tradeoffs.' });
+    assert.throws(() => apply(op), { code: 'MEMORY_STALE' });
+    const updated = { ...op, text: 'Start with tradeoffs.' };
+    const [existing] = apply(updated);
+    assert.equal(existing.revision, 2);
+    change({ op: 'dismiss', ifRevision: 2 });
+    assert.throws(() => apply(updated), { code: 'MEMORY_STALE' });
+    change({ op: 'forget', ifRevision: 3 });
+    assert.throws(() => apply({ ...op, text: 'Do not partially apply.' }, updated), { code: 'MEMORY_STALE' });
+    assert.throws(() => apply(op), { code: 'MEMORY_STALE' });
+    assert.deepEqual(listRecords(current.owner, { includeInactive: true }), []);
+    const temp = { ...op, text: 'Temporary.', duration: 'recent' };
+    apply(temp);
+    const later = testTools(ctx, current, new Date(Date.now() + 40 * 86_400_000));
+    assert.throws(() => later.apply(temp), { code: 'MEMORY_STALE' });
+  });
+
+  it('accepts a complete retry of multiple changes to a note at its final revision', t => {
+    const ctx = memoryFixture(t);
+    const chat = ctx.chat();
+    chat.open('First plan, then outcome');
+    const { apply } = testTools(ctx, chat);
+    const [note] = apply({ op: 'add', kind: 'followup', text: 'Check in' });
+    const steps = [{ op: 'mentioned', id: note.id, ifRevision: 1 },
+      { op: 'close', id: note.id, ifRevision: 2 }];
+    const results = apply(...steps);
+    assert.deepEqual(apply(...steps), results.map(row => ({ ...row, replayed: true })));
+    assert.throws(() => apply(steps[0]), { code: 'MEMORY_STALE' });
+    assert.equal(apply(steps[1])[0].status, 'closed');
+  });
+
+  it('keeps the local calendar day in the injected event and writing dates around midnight', t => {
+    const ctx = memoryFixture(t);
+    const then = new Date(2026, 11, 1, 23, 55);
+    const now = new Date(2026, 11, 2, 0, 5);
+    const earlier = ctx.chat('earlier');
+    earlier.open('We will celebrate together.', { now: then });
+    earlier.close('Yes.', { now: then });
+    const current = ctx.chat();
+    current.open('We did it!', { now });
+    const { recall, apply } = testTools(ctx, current, now);
+    const [source] = recall({ queries: ['celebrate'], speaker: 'user' }).results;
+    apply({ op: 'journal', text: 'The release crossed midnight.', evidenceRefs: [source.ref] });
+    const [entry] = selectContext(current.owner, {}, now);
+    assert.match(entry.text, /event 2026-12-01, written 2026-12-02/);
   });
 
   it('preserves a correction while the diary records the character’s change of mind', t => {
@@ -214,6 +408,42 @@ describe('Foreground memory tools', () => {
     assert.throws(() => readEvidence(earlier.owner, source.ref), { code: 'MEMORY_REFERENCE' });
   });
 
+  it('uses one memory switch for check-ins and milestones while keeping timing and diary detail configurable', t => {
+    const ctx = memoryFixture(t);
+    const chat = ctx.chat();
+    const start = Date.parse('2026-12-03T10:00:00Z');
+    const hour = 3600_000;
+    const day = 24 * hour;
+    const settings = saveSettings({ memoryRecentJournalCount: 0, memoryCheckinDelayHours: 2,
+      memoryCheckinCooldownDays: 3, memoryRecentDays: 10 }, ctx.opts);
+    assert.match(JSON.stringify(chat.open('First release!')), /linger on one real detail/);
+    const [record] = testTools(ctx, chat, start).apply(
+      { op: 'add', kind: 'followup', text: 'Feedback', duration: 'recent' },
+      { op: 'journal', text: 'Launch', milestone: true });
+    const visible = (time, extra = {}) => JSON.stringify(selectContext(chat.owner, { ...settings, ...extra }, time));
+    assert.doesNotMatch(visible(start + hour), /Feedback/);
+    assert.match(visible(start + 2 * hour), /Feedback/);
+    assert.match(visible(start + day, { memoryCheckinsEnabled: false }), /Feedback/);
+    assert.match(visible(start + day, { memoryCheckinsEnabled: false }), /Launch/);
+    assert.match(visible(start + day, { memoryMilestonesEnabled: false }), /Launch/);
+    assert.equal(visible(start + day, { memoryEnabled: false }), '[]');
+    testTools(ctx, chat, start + day).apply({ op: 'mentioned', id: record.id, ifRevision: 1 });
+    assert.doesNotMatch(visible(start + 3 * day), /Feedback/);
+    assert.match(visible(start + 4 * day), /Feedback/);
+    assert.doesNotMatch(visible(start + 10 * day), /Feedback/);
+    chat.close('Done');
+    const reset = saveSettings({ memoryCheckinDelayHours: -3, memoryCheckinCooldownDays: 400,
+      memoryRecentDays: 0, memoryDetailedJournals: false, memoryCheckinsEnabled: false,
+      memoryMilestonesEnabled: false }, ctx.opts);
+    assert.deepEqual([reset.memoryCheckinDelayHours, reset.memoryCheckinCooldownDays, reset.memoryRecentDays], [6, 7, 30]);
+    const update = JSON.stringify(chat.open('Let us continue'));
+    assert.match(update, /Keep diary entries brief/);
+    assert.match(update, /a gentle check-in/);
+    assert.match(update, /reunion or celebration/);
+    assert.doesNotMatch(update, /Do not initiate check-ins|Do not bring up shared milestones/);
+    assert.doesNotMatch(update, /request to forget/);
+  });
+
   it('shows a gentle followup without a keyword and never consumes it just for being shown', t => {
     const ctx = memoryFixture(t);
     const first = ctx.chat('one');
@@ -228,7 +458,7 @@ describe('Foreground memory tools', () => {
     assert.match(lookup(busy, nextDay), /摄影/);
     const relaxed = ctx.chat('relaxed');
     relaxed.open('嗨。');
-    assert.doesNotMatch(lookup(relaxed, nextDay, { memoryFlashbackEnabled: false }), /摄影/);
+    assert.doesNotMatch(lookup(relaxed, nextDay, { memoryEnabled: false }), /摄影/);
     assert.match(lookup(relaxed, nextDay), /摄影/);
     const { apply } = testTools(ctx, relaxed, nextDay);
     apply({ op: 'mentioned', id: record.id, ifRevision: 1 });
@@ -261,7 +491,11 @@ describe('Memory in real hook output', () => {
     const here = ctx.chat();
     const first = text(here.open('今天开始早餐吃香蕉。'));
     assert.match(first, /soul_memory_tools/);
-    assert.ok(first.includes(cli));
+    const commands = first.split('\n').filter(line => line.startsWith('node '));
+    assert.equal(commands.length, 3);
+    assert.ok(commands[0].includes(cli));
+    assert.equal(commands[1], commands[0] + " recall --conv 'chat' --stdin --json");
+    assert.equal(commands[2], commands[0] + " apply --conv 'chat' --stdin --json");
     assert.match(first, /--conv 'chat' --stdin --json/);
     assert.match(first, /Artifact Purity Shield/);
     assert.match(first, /celebration/);

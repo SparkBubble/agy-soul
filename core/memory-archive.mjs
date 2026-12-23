@@ -132,6 +132,18 @@ export function appendArchive(owner, turns, opts = {}) {
   });
 }
 
+// Cheap change detection for an open recent-history page. Read no message
+// bodies or index pages. The receipt also changes when a queued turn is skipped.
+export function archiveStamp(owner, opts = {}) {
+  if (!owner.workspace) return '';
+  const files = [checkedPath(directory(owner), 'catalog.json')];
+  if (owner.conversationId) files.push(archiveReceiptPath(owner.conversationId, opts));
+  return digest(JSON.stringify(files.map(file => {
+    const st = fs.statSync(file, { throwIfNoEntry: false });
+    return st && [st.ino, st.size, st.mtimeMs];
+  }))).slice(0, 24);
+}
+
 export function archiveStats(owner, opts = {}) {
   if (!owner.workspace) return { count: 0, bytes: 0, indexBytes: 0 };
   const dir = directory(owner);
@@ -388,7 +400,7 @@ function flushConversation(id, settings, opts, onlyOwner, budget) {
     if (turn) {
       group.turns.push(turn);
       processed[t.ref] = 'saved';
-    } else if (Date.now() - Date.parse(t.closedAt) > 120_000) {
+    } else if (!opts.deferUnverified && Date.now() - Date.parse(t.closedAt) > 120_000) {
       processed[t.ref] = 'skipped';
     }
   }

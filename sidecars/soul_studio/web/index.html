@@ -80,7 +80,7 @@
                 class="token-pill"
                 id="btn-open-preview"
                 data-i18n-title="header.previewTooltipDefault"
-                title="Click to preview full soul package & volume breakdown"
+                title="Preview the prompt and token estimate"
               >
                 <span class="token-dot" id="header-token-dot" data-level="green"></span>
                 <span class="token-text" id="header-token-text">0 tok</span>
@@ -158,7 +158,7 @@
                 <path d="M9 7h6M9 11h4" />
               </svg>
               <span class="tab-label" data-i18n="tab.journal">Journal</span>
-              <span class="tab-notify-dot" id="journal-tab-dot" hidden data-i18n-aria-label="journal.pendingDotAria" aria-label="Pending memories to organize"></span>
+              <span class="tab-notify-dot" id="journal-tab-dot" hidden data-i18n-aria-label="journal.pendingDotAria" aria-label="Memory review reminder"></span>
             </button>
 
             <button
@@ -181,21 +181,19 @@
 
       <!-- Main Inner Scroll Region (Viewport Locked) -->
       <main class="studio-scroll" id="studio-scroll">
-        <aside class="memory-notice" id="memory-archive-notice" hidden>
-          <p data-i18n="memory.archiveNotice"></p>
-          <div class="memory-actions">
-            <button type="button" class="btn-subtle btn-xs" id="btn-archive-got-it" data-i18n="memory.archiveGotIt">Got it</button>
-            <button type="button" class="btn-ghost btn-xs" id="btn-archive-disable" data-i18n="memory.archiveDisable">Turn off chat copies</button>
-          </div>
+        <aside class="memory-notice" id="memory-access-notice" role="status" data-i18n-title="memory.accessHint" hidden>
+          <strong data-i18n="memory.accessTitle">Memory access failed</strong>
+          <button type="button" class="btn-subtle btn-xs" id="btn-memory-access" data-i18n="memory.accessReview" data-i18n-title="memory.accessHint">Command approval</button>
+          <button type="button" class="btn-ghost btn-xs" id="btn-memory-access-dismiss" data-i18n-aria-label="memory.accessDismiss" data-i18n-title="memory.accessDismiss">×</button>
         </aside>
         <aside class="memory-notice" id="memory-migration" hidden>
-          <strong data-i18n="memory.migrateTitle">Your earlier memories are safe</strong>
-          <p data-i18n="memory.migrateHint"></p>
+          <strong data-i18n="memory.migrateTitle">Earlier memories retained</strong>
+          <p data-i18n="memory.migrateHint">The new library starts empty. To migrate these cards’ memories, copy the request and send it in chat. The original files are preserved.</p>
           <div class="memory-actions">
             <button type="button" class="btn-subtle btn-xs" id="btn-memory-migrate" data-i18n="memory.copyPrompt">Copy request</button>
             <button type="button" class="btn-ghost btn-xs" id="btn-memory-dismiss" data-i18n="memory.hide">Dismiss</button>
           </div>
-          <p id="memory-migrate-prompt" data-i18n="memory.migratePrompt" hidden></p>
+          <p id="memory-migrate-prompt" data-i18n="memory.migratePrompt" hidden>Use the soul skill to migrate the earlier memories for the active cards. Keep the originals, skip conflicts and tell me what moved.</p>
         </aside>
         <!-- Editorial-Width Update Notification Banner -->
         <aside class="update-banner" id="update-banner" role="region" aria-live="polite" hidden>
@@ -263,20 +261,16 @@
                 <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z" />
               </svg>
             </div>
-            <h2 class="welcome-zero-title" data-i18n="zero.title">Meet Your First Soul Partner</h2>
-            <p class="welcome-zero-desc" data-i18n="zero.desc">
-              Find a character in Soul Market or write your own card. Select it for this chat to start with your next message.
-            </p>
+            <h2 class="welcome-zero-title" data-i18n="zero.title">Set up a character</h2>
+            <p class="welcome-zero-desc" data-i18n="zero.desc">Add a card from Soul Market or create one. Your selection takes effect on the next message.</p>
             <div class="welcome-zero-actions">
               <button type="button" class="btn-primary btn-sm" id="btn-zero-explore-market">
                 <svg class="ui-icon" width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 3l1.8 4.8L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.7L12 3z" />
                 </svg>
-                <span data-i18n="zero.exploreMarket">Explore Soul Market</span>
+                <span data-i18n="zero.exploreMarket">Open Soul Market</span>
               </button>
-              <button type="button" class="btn-subtle btn-sm" id="btn-zero-create-card" data-i18n="zero.createFirst">
-                + Write My First Card
-              </button>
+              <button type="button" class="btn-subtle btn-sm" id="btn-zero-create-card" data-i18n="zero.createFirst">+ Create a card</button>
             </div>
           </div>
 
@@ -317,7 +311,7 @@
                   class="btn-tonal"
                   id="btn-reanchor"
                   data-i18n-title="header.reanchorTooltip"
-                  title="Schedule full soul package re-injection on the next message"
+                  title="Reload the full prompt on the next message"
                 >
                   <svg class="ui-icon" width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
@@ -917,10 +911,8 @@
           <!-- Friendly Reflection Banner -->
           <div class="reflection-banner" id="journal-reflection-banner" hidden>
             <div class="reflection-banner-text">
-              <div class="reflection-banner-title" data-i18n="journal.reflectionTitle">Several turns accumulated — a good moment to log a memory</div>
-              <div class="reflection-banner-desc" data-i18n="journal.reflectionDesc">
-                Ask the character in chat to record a first-person entry, or write and organize memories directly here.
-              </div>
+              <div class="reflection-banner-title" data-i18n="journal.reflectionTitle">Memory review reminder</div>
+              <div class="reflection-banner-desc" data-i18n="journal.reflectionDesc">Add a diary entry or request a review in chat.</div>
             </div>
             <div class="reflection-banner-actions">
               <button type="button" class="btn-primary btn-xs" id="btn-copy-reflection-prompt" data-i18n="journal.copyReflectionBtn">
@@ -988,9 +980,9 @@
               <select class="input-control mem-select" id="mem-select-user" data-i18n-aria-label="journal.selectUserAria" aria-label="Select User Card" hidden></select>
             </div>
 
-            <div class="mem-stats-line" id="mem-stats-line" data-i18n="journal.loadingStats">Loading soul memory…</div>
+            <div class="mem-stats-line" id="mem-stats-line" data-i18n="journal.loadingStats">Loading memory…</div>
             <button type="button" class="btn-ghost btn-xs" id="btn-memory-pause" hidden></button>
-            <p class="section-hint" id="memory-paused" data-i18n="memory.paused" hidden></p>
+            <p class="section-hint" id="memory-paused" data-i18n="memory.paused" hidden>Paused. Earlier messages may remain in the current model context.</p>
           </div>
 
           <details class="warning-strip legacy-files" id="journal-legacy-files" hidden>
@@ -1011,26 +1003,26 @@
 
           <!-- Editorial Underlined Sub-Nav + Right Contextual Action -->
           <div class="journal-subnav-row">
-            <div class="editorial-subnav" role="tablist" data-i18n-aria-label="journal.subviewAria" aria-label="Memory Journal Views" id="journal-subview-bar">
+            <div class="editorial-subnav" role="tablist" data-i18n-aria-label="journal.subviewAria" aria-label="Memory views" id="journal-subview-bar">
               <button type="button" class="editorial-tab is-active" role="tab" aria-selected="true" data-mem-subview="journal"
                 aria-controls="mem-view-journal" data-i18n-aria-label="journal.subviewJournal" data-i18n-title="journal.subviewJournal">
-                <span class="journal-tab-full" data-i18n="journal.subviewJournal">First-Person Diary</span>
+                <span class="journal-tab-full" data-i18n="journal.subviewJournal">Diary</span>
                 <span class="journal-tab-short" data-i18n="journal.shortDiary">Diary</span>
               </button>
               <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="core"
                 aria-controls="mem-view-core" data-i18n-aria-label="journal.subviewCore" data-i18n-title="journal.subviewCore">
-                <span class="journal-tab-full" data-i18n="journal.subviewCore">Core Impressions</span>
+                <span class="journal-tab-full" data-i18n="journal.subviewCore">Impressions</span>
                 <span class="journal-tab-short" data-i18n="journal.shortCore">Impressions</span>
               </button>
               <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="shared"
                 aria-controls="mem-view-shared" data-i18n-aria-label="journal.subviewShared" data-i18n-title="journal.subviewShared">
-                <span class="journal-tab-full" data-i18n="journal.subviewShared">Shared User Facts</span>
-                <span class="journal-tab-short" data-i18n="journal.shortShared">Shared facts</span>
+                <span class="journal-tab-full" data-i18n="journal.subviewShared">Facts</span>
+                <span class="journal-tab-short" data-i18n="journal.shortShared">Facts</span>
               </button>
               <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="history"
                 aria-controls="mem-view-history" data-i18n-aria-label="memory.history" data-i18n-title="memory.history">
-                <span class="journal-tab-full" data-i18n="memory.history">Chat archive</span>
-                <span class="journal-tab-short" data-i18n="memory.shortHistory">Chats</span>
+                <span class="journal-tab-full" data-i18n="memory.history">History</span>
+                <span class="journal-tab-short" data-i18n="memory.shortHistory">History</span>
               </button>
             </div>
             <button type="button" class="btn-primary btn-xs journal-new-btn" id="btn-journal-new-toggle" aria-controls="journal-add-form" aria-expanded="false" hidden>
@@ -1055,20 +1047,20 @@
           </div>
           <div class="mem-subview" id="mem-view-history" hidden>
             <div class="mem-stack">
-              <p class="section-hint" data-i18n="memory.archiveHint"></p>
-              <p class="section-hint" id="memory-archive-off" data-i18n="memory.archiveOff" hidden></p>
+              <p class="section-hint" data-i18n="memory.archiveHint">Local copies for this identity and workspace. Clearing them leaves Antigravity chat history in place.</p>
+              <p class="section-hint" id="memory-archive-off" data-i18n="memory.archiveOff" hidden>New chats are not being archived. You can still review existing copies.</p>
               <form class="memory-actions" id="memory-search">
                 <input type="search" id="memory-query" class="input-control" maxlength="160"
                   data-i18n-placeholder="memory.terms" data-i18n-aria-label="memory.terms" />
                 <button type="submit" class="btn-subtle btn-xs" data-i18n="memory.search">Search</button>
               </form>
               <div class="memory-actions">
-                <button type="button" class="btn-subtle btn-xs" id="btn-memory-recent" data-i18n="memory.returnHistory" hidden></button>
+                <button type="button" class="btn-subtle btn-xs" id="btn-memory-recent" data-i18n="memory.returnHistory" hidden>Back to all chats</button>
                 <span class="section-hint" id="memory-size" role="status"></span>
-                <button type="button" class="btn-ghost btn-xs" id="btn-memory-clear" data-i18n="memory.clear" hidden></button>
+                <button type="button" class="btn-ghost btn-xs" id="btn-memory-clear" data-i18n="memory.clear" hidden>Clear local archive</button>
               </div>
               <div class="journal-entry-list" id="memory-turns"></div>
-              <button type="button" class="btn-subtle btn-xs" id="btn-memory-more" data-i18n="memory.more" hidden></button>
+              <button type="button" class="btn-subtle btn-xs" id="btn-memory-more" data-i18n="memory.more" hidden>Continue search</button>
             </div>
           </div>
 
@@ -1079,14 +1071,14 @@
               <!-- Inline New Journal Composer -->
               <div class="editor-card" id="journal-add-form" hidden>
                 <div class="editor-mini-bar">
-                  <span class="mini-label" data-i18n="journal.addHint">Record a moment or agreement in the character's first-person voice</span>
+                  <span class="mini-label" data-i18n="journal.addHint">Write in the character’s first person.</span>
                 </div>
                 <textarea
                   id="journal-add-content"
                   data-i18n-aria-label="journal.addHint"
                   class="md-textarea md-textarea-sm"
                   data-i18n-placeholder="journal.addPlaceholder"
-                  placeholder="e.g., Tackled a stubborn race condition with my partner today — they kept it clean down to the edge cases…"
+                  placeholder="Enter the diary entry"
                   rows="4"
                 ></textarea>
                 <div class="journal-meta-grid">
@@ -1147,8 +1139,7 @@
           <!-- Subview B: Pair Core Impressions -->
           <div class="mem-subview" id="mem-view-core" hidden>
             <div class="journal-empty-hero" id="mem-core-empty-pair" hidden></div>
-            <div id="memory-records" class="journal-entry-list" hidden></div>
-            <div id="mem-core-active" class="editor-card">
+            <div id="mem-core-active" class="editor-card" hidden>
               <div class="editor-mini-bar">
                 <span class="mini-label" id="mem-core-pair-label" data-i18n="journal.coreDefaultLabel">Core impressions of the user (recommended ≤ 1000 chars)</span>
                 <span class="mini-metric" id="mem-core-metric">0 chars</span>
@@ -1156,19 +1147,26 @@
               <textarea
                 id="mem-core-input"
                 data-i18n-aria-label="journal.subviewCore"
-                class="md-textarea"
+                class="md-textarea md-textarea-sm"
                 data-i18n-placeholder="journal.corePlaceholder"
-                placeholder="Free-form Markdown: long-term impressions from the character's perspective, key agreements, shared projects, and relationship arc…"
-                rows="10"
+                placeholder="Preferences and agreements for this character and user"
+                rows="4"
               ></textarea>
               <div class="inline-confirm is-warn note-conflict" id="core-note-conflict" role="alert" hidden></div>
               <div class="editor-footer">
-                <span class="status-text" id="mem-core-status" data-i18n="journal.coreStatusClean">Strictly isolated per Character × User pair</span>
-                <button type="button" class="btn-primary btn-sm" id="btn-mem-core-save" data-i18n="journal.saveCoreBtn">
-                  Save Core Impressions
-                </button>
+                <span class="status-text" id="mem-core-status" data-i18n="journal.coreStatusClean">Only for this character and user</span>
+                <button type="button" class="btn-primary btn-sm" id="btn-mem-core-save" data-i18n="journal.saveCoreBtn">Save</button>
               </div>
             </div>
+            <article class="journal-card" id="mem-core-manual" hidden>
+              <div class="journal-card-head">
+                <span class="mini-label" data-i18n="journal.manualCore">My notes</span>
+                <button type="button" class="btn-ghost btn-xs" id="btn-edit-core" data-i18n="common.edit">Edit</button>
+              </div>
+              <p class="journal-card-body" id="mem-core-text"></p>
+            </article>
+            <div id="memory-records" class="journal-entry-list" hidden></div>
+            <p class="section-hint" id="mem-core-empty" data-i18n="journal.emptyCore" hidden>No impressions</p>
           </div>
 
           <!-- Subview A: Shared User Basic Facts -->
@@ -1184,7 +1182,7 @@
                 data-i18n-aria-label="journal.subviewShared"
                 class="md-textarea"
                 data-i18n-placeholder="journal.sharedPlaceholder"
-                placeholder="Free-form Markdown: your role, tech stack, habits, long-term preferences, and pet peeves — shared across every character without repeating yourself."
+                placeholder="Background or preferences shared with every character using this card"
                 rows="10"
               ></textarea>
               <div class="inline-confirm is-warn note-conflict" id="shared-note-conflict" role="alert" hidden></div>
@@ -1210,7 +1208,7 @@
                   <div class="setting-row setting-row-responsive">
                     <div class="setting-info">
                       <div class="setting-title" data-i18n="settings.languageTitle">Interface Language</div>
-                      <div class="setting-desc" data-i18n="settings.languageDesc">Switch display language for Soul Studio, Soul Market filter, composer pill, and chat badges</div>
+                      <div class="setting-desc" data-i18n="settings.languageDesc">Applies to Studio, the Market filter, the composer pill and chat badges.</div>
                     </div>
                     <div class="seg-control setting-seg-compact" role="group" data-i18n-aria-label="settings.languageTitle" aria-label="Interface Language">
                       <button type="button" class="seg-btn is-active" data-lang-option="en" id="btn-lang-en">English</button>
@@ -1239,7 +1237,7 @@
                   <div class="setting-row setting-row-responsive">
                     <div class="setting-info">
                       <div class="setting-title" data-i18n="settings.badgeStyleTitle">Chat Badge Style</div>
-                      <div class="setting-desc" data-i18n="settings.badgeStyleDesc">Control how injected system notifications appear in the chat canvas</div>
+                      <div class="setting-desc" data-i18n="settings.badgeStyleDesc">Display style for injected messages in chat.</div>
                     </div>
                     <div class="seg-control setting-seg-compact" role="group" data-i18n-aria-label="settings.badgeStyleTitle" aria-label="Chat Badge Style">
                       <button type="button" class="seg-btn" data-badge-style="inline_badge" id="btn-badge-inline" data-i18n="settings.badgeInline">
@@ -1258,7 +1256,7 @@
                   <label class="setting-row">
                     <div class="setting-info">
                       <div class="setting-title" data-i18n="settings.pillTitle">Composer Status Bar Pill</div>
-                      <div class="setting-desc" data-i18n="settings.pillDesc">Show active persona &amp; quick switcher in the bottom composer status bar</div>
+                      <div class="setting-desc" data-i18n="settings.pillDesc">Show and switch cards in the chat input area.</div>
                     </div>
                     <input type="checkbox" class="toggle-input" id="setting-composer-pill" />
                   </label>
@@ -1277,13 +1275,13 @@
 
             <!-- Group 2: Soul Injection & Conversation -->
             <div class="settings-group">
-              <h2 class="settings-group-heading" data-i18n="settings.groupInjection">Soul Injection &amp; Conversation</h2>
+              <h2 class="settings-group-heading" data-i18n="settings.groupInjection">Chat and prompts</h2>
               <div class="settings-group-card">
                 <div class="setting-item">
                   <label class="setting-row">
                     <div class="setting-info">
-                      <div class="setting-title" data-i18n="settings.reinjectCompactTitle">Auto Re-inject After /compact</div>
-                      <div class="setting-desc" data-i18n="settings.reinjectCompactDesc">Automatically re-inject full soul package after a context compaction checkpoint</div>
+                      <div class="setting-title" data-i18n="settings.reinjectCompactTitle">Reload after compaction</div>
+                      <div class="setting-desc" data-i18n="settings.reinjectCompactDesc">Reload the full prompt when the conversation context is compressed.</div>
                     </div>
                     <input type="checkbox" class="toggle-input" id="setting-reinject-compact" />
                   </label>
@@ -1292,8 +1290,8 @@
                 <div class="setting-item">
                   <div class="setting-row">
                     <div class="setting-info">
-                      <div class="setting-title" data-i18n="settings.periodicAnchorTitle">Periodic Light Anchor Turns</div>
-                      <div class="setting-desc" data-i18n="settings.periodicAnchorDesc">Inject a 1-line anchor every N user turns (0 = off, preserves KV Cache)</div>
+                      <div class="setting-title" data-i18n="settings.periodicAnchorTitle">Persona reminder interval (turns)</div>
+                      <div class="setting-desc" data-i18n="settings.periodicAnchorDesc">Add a short reminder of the active cards to the model context. Set to 0 to disable.</div>
                     </div>
                     <input
                       type="number"
@@ -1309,13 +1307,13 @@
                 <div class="setting-item">
                   <label class="setting-row">
                     <div class="setting-info">
-                      <div class="setting-title" data-i18n="settings.temporalTitle">Temporal &amp; Reunion Awareness</div>
-                      <div class="setting-desc" data-i18n="settings.temporalDesc">Attach local time on full injection and a brief reunion whisper after long silence</div>
+                      <div class="setting-title" data-i18n="settings.temporalTitle">Local time and chat intervals</div>
+                      <div class="setting-desc" data-i18n="settings.temporalDesc">Include local time and the elapsed time after longer gaps. A gap of two hours across midnight also qualifies.</div>
                     </div>
                     <input type="checkbox" class="toggle-input" id="setting-temporal-awareness" />
                   </label>
                   <div class="setting-inline-subrow" id="setting-reunion-row">
-                    <span class="setting-sublabel" data-i18n="settings.reunionThreshold">Reunion silence threshold (minutes)</span>
+                    <span class="setting-sublabel" data-i18n="settings.reunionThreshold">Chat interval (minutes)</span>
                     <input
                       type="number"
                       class="input-control input-num"
@@ -1330,10 +1328,8 @@
                 <div class="setting-item">
                   <label class="setting-row">
                     <div class="setting-info">
-                      <div class="setting-title" data-i18n="settings.subagentsTitle">Apply Global Persona to Subagents</div>
-                      <div class="setting-desc" data-i18n="settings.subagentsDesc">
-                        Off by default (isolation guard): prevents background workers like /swarm from inheriting global persona
-                      </div>
+                      <div class="setting-title" data-i18n="settings.subagentsTitle">Apply global cards to subagents</div>
+                      <div class="setting-desc" data-i18n="settings.subagentsDesc">Subagents do not inherit global cards by default.</div>
                     </div>
                     <input type="checkbox" class="toggle-input" id="setting-apply-subagents" />
                   </label>
@@ -1343,15 +1339,13 @@
 
             <!-- Group 3: Soul Memory -->
             <div class="settings-group" id="phase2-memory-slot">
-              <h2 class="settings-group-heading" data-i18n="settings.groupMemory">Soul Memory</h2>
+              <h2 class="settings-group-heading" data-i18n="settings.groupMemory">Memory</h2>
               <div class="settings-group-card">
                 <div class="setting-item">
                   <label class="setting-row">
                     <div class="setting-info">
-                      <div class="setting-title" data-i18n="settings.memoryEnabledTitle">Enable Soul Memory &amp; First-Person Diary</div>
-                      <div class="setting-desc" data-i18n="settings.memoryEnabledDesc">
-                        Let your character remember and recall details during chat.
-                      </div>
+                      <div class="setting-title" data-i18n="settings.memoryEnabledTitle">Enable memory</div>
+                      <div class="setting-desc" data-i18n="settings.memoryEnabledDesc">Characters can recall past events, follow up on plans and update memories in chat.</div>
                     </div>
                     <input type="checkbox" class="toggle-input" id="setting-memory-enabled" />
                   </label>
@@ -1361,35 +1355,68 @@
                   <div class="setting-item setting-item-sub">
                     <label class="setting-row">
                       <div class="setting-info">
-                        <div class="setting-title" data-i18n="settings.archiveTitle">Keep local copies of chats</div>
-                        <div class="setting-desc" data-i18n="settings.archiveDesc"></div>
+                        <div class="setting-title" data-i18n="settings.archiveTitle">Save local chat copies</div>
+                        <div class="setting-desc" data-i18n="settings.archiveDesc">Visible messages are saved locally as plain text. The model can retrieve excerpts. Copies remain after Antigravity chats are deleted. Manage them in Journal → History.</div>
                       </div>
                       <input type="checkbox" class="toggle-input" id="setting-archive-enabled" />
                     </label>
                   </div>
                   <div class="setting-item setting-item-sub">
-                    <div class="setting-row">
-                      <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory injection character cap (hard budget)</span>
+                    <label class="setting-row">
+                      <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory context limit (characters)</span>
                       <input type="number" class="input-control input-num" id="setting-memory-max-chars" min="200" max="12000" step="200" />
-                    </div>
+                    </label>
                   </div>
                   <div class="setting-item setting-item-sub">
-                    <div class="setting-row">
-                      <span class="setting-sublabel" data-i18n="settings.memoryRecentCount">Recent diary entries loaded by default</span>
+                    <label class="setting-row">
+                      <span class="setting-info">
+                        <span class="setting-sublabel" data-i18n="settings.memoryRecentCount">Recent diary entries per type</span>
+                        <span class="setting-desc" data-i18n="settings.memoryRecentCountHint">Counted separately for manual and automatic entries. Up to five automatic entries.</span>
+                      </span>
                       <input type="number" class="input-control input-num" id="setting-memory-recent-count" min="0" max="30" step="1" />
+                    </label>
+                  </div>
+                  <div class="setting-item setting-item-sub">
+                    <div class="setting-row setting-row-responsive">
+                      <span class="setting-sublabel" id="diary-detail-label" data-i18n="settings.memoryDetailedJournals">Diary detail</span>
+                      <div class="seg-control setting-seg-compact" role="group" aria-labelledby="diary-detail-label">
+                        <button type="button" class="seg-btn" id="btn-diary-brief" aria-pressed="false" data-i18n="settings.diaryBrief">Brief</button>
+                        <button type="button" class="seg-btn is-active" id="btn-diary-detailed" aria-pressed="true" data-i18n="settings.diaryDetailed">Detailed</button>
+                      </div>
                     </div>
                   </div>
                   <div class="setting-item setting-item-sub">
                     <label class="setting-row">
-                      <span class="setting-sublabel" data-i18n="settings.memoryFlashback">Recall relevant diary entries from earlier chats</span>
-                      <input type="checkbox" class="toggle-input" id="setting-memory-flashback" />
+                      <span class="setting-info">
+                        <span class="setting-sublabel" data-i18n="settings.memoryCheckinDelayHours">First follow-up delay (hours)</span>
+                        <span class="setting-desc" data-i18n="settings.memoryCheckinDelayHoursHint">For undated items, counted from when the note was saved.</span>
+                      </span>
+                      <input type="number" class="input-control input-num" id="setting-memoryCheckinDelayHours" min="1" max="168" step="1" />
                     </label>
                   </div>
                   <div class="setting-item setting-item-sub">
-                    <div class="setting-row">
-                      <span class="setting-sublabel" data-i18n="settings.reflectionTurns">Remind me to reflect every N turns (0 off)</span>
+                    <label class="setting-row">
+                      <span class="setting-info">
+                        <span class="setting-sublabel" data-i18n="settings.memoryCheckinCooldownDays">Repeat follow-up interval (days)</span>
+                        <span class="setting-desc" data-i18n="settings.memoryCheckinCooldownDaysHint">Measured from the last recorded mention of the topic.</span>
+                      </span>
+                      <input type="number" class="input-control input-num" id="setting-memoryCheckinCooldownDays" min="1" max="90" step="1" />
+                    </label>
+                  </div>
+                  <div class="setting-item setting-item-sub">
+                    <label class="setting-row">
+                      <span class="setting-info">
+                        <span class="setting-sublabel" data-i18n="settings.memoryRecentDays">Temporary note lifetime (days)</span>
+                        <span class="setting-desc" data-i18n="settings.memoryRecentDaysHint">Expired notes remain available to view.</span>
+                      </span>
+                      <input type="number" class="input-control input-num" id="setting-memoryRecentDays" min="1" max="365" step="1" />
+                    </label>
+                  </div>
+                  <div class="setting-item setting-item-sub">
+                    <label class="setting-row">
+                      <span class="setting-sublabel" data-i18n="settings.reflectionTurns">Review reminder (turns, 0 to disable)</span>
                       <input type="number" class="input-control input-num" id="setting-reflection-turns" min="0" max="100" step="1" />
-                    </div>
+                    </label>
                   </div>
                 </div>
               </div>
@@ -1402,10 +1429,8 @@
                 <div class="setting-item">
                   <div class="setting-row-col">
                     <div class="setting-info">
-                      <div class="setting-title" data-i18n="settings.dataDirTitle">Unified Data Directory</div>
-                      <div class="setting-desc" data-i18n="settings.dataDirDesc">
-                        All Markdown cards, relationship notes, avatars, and configs live here; uninstalling code never deletes your data
-                      </div>
+                      <div class="setting-title" data-i18n="settings.dataDirTitle">Data folder</div>
+                      <div class="setting-desc" data-i18n="settings.dataDirDesc">Stores cards, avatars, relationship notes, memory and settings. Uninstalling the plugin preserves these files.</div>
                     </div>
                     <div class="path-copy-row">
                       <code class="path-box" id="setting-data-dir">—</code>
@@ -1415,6 +1440,23 @@
                     </div>
                   </div>
                 </div>
+                <details class="setting-item" id="memory-access">
+                  <summary class="setting-title" data-i18n="settings.memoryAccess">Command approval</summary>
+                  <p class="setting-desc" id="memory-access-hint" data-i18n="settings.memoryAccessHint">In Turbo, Gemini can run both scripts directly. Turbo disables the sandbox for all terminal commands. In other modes, you can allow each script separately in Antigravity.</p>
+                  <p class="setting-desc cli-route" lang="en">Settings → Permissions → Advanced → Tool permissions → Terminal commands</p>
+                  <div class="setting-desc" id="cli-card-label" data-i18n="settings.cliCard">Cards · edit, restore and switch</div>
+                  <div class="path-copy-row">
+                    <code class="path-box" id="cli-card-command">—</code>
+                    <button type="button" class="btn-subtle btn-xs" id="btn-copy-cli-card" aria-describedby="cli-card-label" data-i18n="common.copy" disabled>Copy</button>
+                  </div>
+                  <div class="setting-desc" id="cli-memory-label" data-i18n="settings.cliMemory">Memory · read, write, migrate and delete</div>
+                  <div class="path-copy-row">
+                    <code class="path-box" id="cli-memory-command">—</code>
+                    <button type="button" class="btn-subtle btn-xs" id="btn-copy-cli-memory" aria-describedby="cli-memory-label" data-i18n="common.copy" disabled>Copy</button>
+                  </div>
+                  <p class="setting-desc" data-i18n="settings.cliCheck">You can also ask Gemini to check access. If the sandbox blocks a script, Gemini will explain and wait for your consent before requesting approval.</p>
+                  <p class="setting-desc" data-i18n="settings.cliScope">Always Allow can cover every operation in that script. Check the full script path. Never allow node on its own.</p>
+                </details>
 
                 <div class="setting-item" id="setting-updater-card">
                   <div class="setting-row setting-row-responsive">
@@ -1449,7 +1491,7 @@
         <div class="modal-sheet">
           <div class="modal-head">
             <div>
-              <h3 class="modal-title" id="preview-modal-title" data-i18n="preview.title">Soul Volume &amp; Package Preview</h3>
+              <h3 class="modal-title" id="preview-modal-title" data-i18n="preview.title">Prompt preview</h3>
               <div class="modal-sub" id="preview-modal-metrics">0 chars · ~0 tokens</div>
             </div>
             <button type="button" class="btn-ghost btn-xs" id="btn-close-preview" data-i18n-aria-label="preview.closeAria" aria-label="Close Preview">

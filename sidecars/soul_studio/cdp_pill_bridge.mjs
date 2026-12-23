@@ -790,6 +790,7 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
     pendingDraft,
     hostCompat,
     deliveryStatus,
+    memoryAccessIssue: Boolean(snapshot?.memoryAccessIssue),
     updateStatus,
     resolved,
     favorites,
@@ -1032,6 +1033,14 @@ export function createPillBridge({
 
     if (action === 'ping') {
       return { status: 200, json: { ok: true } };
+    }
+
+    if (action === 'state.check') {
+      const status = controller?.readComposerStatus?.({
+        conversationId: typeof data.conversationId === 'string' ? data.conversationId.trim() : '',
+        draftToken: typeof data.draftToken === 'string' ? data.draftToken : '',
+      });
+      return { status: 200, json: { ok: true, refresh: !!status?.refresh, memoryAccessIssue: !!status?.memoryAccessIssue } };
     }
 
     if (action === 'state.resolve') {

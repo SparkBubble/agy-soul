@@ -178,6 +178,9 @@ describe('core/memory', () => {
 
     const lunaList = listJournalEntries('luna', 'traveler', opts);
     assert.equal(lunaList.length, 3);
+    assert.equal(lunaList[2].writtenAt, eOld.writtenAt);
+    assert.ok(Number.isFinite(Date.parse(eOld.writtenAt)));
+    assert.equal(lunaList[2].date, '2026-11-20');
     // Reverse chronological by date, newest-first within same day
     assert.deepEqual(
       lunaList.map((e) => e.id),
@@ -511,12 +514,14 @@ describe('core/memory', () => {
     assert.equal(fbTwoKeywords.count, 1);
     assert.match(fbTwoKeywords.text, /拿铁咖啡/);
 
-    // Disabled flashback setting -> null
+    // A retired per-feature switch cannot override the active memory setting.
+    assert.ok(findMemoryFlashback({ resolved, settings: { ...DEFAULT_SETTINGS, memoryFlashbackEnabled: false },
+      runtime: { flashedMemoryIds: [] }, lastUserInput: '楼下那家拿铁咖啡还开着吗', alreadyLoadedIds: [], opts }));
     const fbDisabled = findMemoryFlashback({
       resolved,
-      settings: { ...DEFAULT_SETTINGS, memoryFlashbackEnabled: false },
+      settings: { ...DEFAULT_SETTINGS, memoryEnabled: false },
       runtime: { flashedMemoryIds: [] },
-      lastUserInput: 'sqlite 性能',
+      lastUserInput: '楼下那家拿铁咖啡还开着吗',
       alreadyLoadedIds: [],
       opts,
     });

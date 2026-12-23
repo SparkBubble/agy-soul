@@ -22,6 +22,7 @@ import {
 } from '../core/memory.mjs';
 import { runForegroundTool } from '../core/memory-tools.mjs';
 import { memoryFixture } from './memory-fixture.mjs';
+import { flushArchiveQueue } from '../core/memory-archive.mjs';
 import { getPaths, resolveTranscriptPath } from '../core/paths.mjs';
 import { runPreInvocation } from '../hooks/inject.mjs';
 import {
@@ -34,6 +35,7 @@ import {
   readCardBackup,
   saveCard,
   savePair,
+  saveSettings,
   writeRuntime,
 } from '../core/store.mjs';
 import { createUpdater } from '../core/updater.mjs';
@@ -1717,7 +1719,7 @@ describe('Soul Studio Phase 2 Memory APIs & Single-Writer Isolation', () => {
     assert.equal(disableRes.json.settings.memoryEnabled, false);
     assert.equal(disableRes.json.settings.memoryMaxChars, 2400);
     assert.equal(disableRes.json.settings.memoryRecentJournalCount, 3);
-    assert.equal(disableRes.json.settings.memoryFlashbackEnabled, false);
+    assert.equal(Object.hasOwn(disableRes.json.settings, 'memoryFlashbackEnabled'), false);
     assert.equal(disableRes.json.settings.reflectionSuggestTurns, 15);
 
     const previewNoMem = await studio.inject({
@@ -5286,7 +5288,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       for (const seg of ['protocol', 'character', 'user', 'pair', 'memory']) {
         assert.match(barHtml, new RegExp(`data-seg="${seg}"[^>]*style="width:[0-9.]+%"`), `Missing volume bar segment ${seg}`);
       }
-      for (const label of ['Protocol', 'Character', 'User', 'Pair Notes', 'Soul Memory']) {
+      for (const label of ['Protocol', 'Character', 'User', 'Pair Notes', 'Memory']) {
         assert.match(legendHtml, new RegExp(label), `Missing volume legend label ${label}`);
       }
       assert.equal(h.elements.get('preview-kv-pill').dataset.kv, 'pending');
@@ -5879,18 +5881,67 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     const click = id => el(id).dispatchEvent({ type: 'click' });
     await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
     assert.equal(el('memory-migration').hidden, false);
-    assert.equal(el('memory-archive-notice').hidden, false);
+    assert.equal(h.elements.has('memory-archive-notice'), false);
     click('btn-memory-migrate');
     await waitFor(() => clipboard?.includes('soul'));
     assert.doesNotMatch(clipboard, /Legacy text/);
     assert.ok(!h.apiCalls.some(c => c.route.startsWith('/api/memory/') || c.route.includes('chat/send')));
     click('btn-memory-dismiss');
     await waitFor(() => el('memory-migration').hidden);
-    click('btn-archive-disable');
-    await waitFor(() => el('memory-archive-notice').hidden);
+    h.clickTab('settings');
+    const toggle = el('setting-archive-enabled');
+    assert.equal(toggle.checked, true);
+    toggle.checked = false;
+    toggle.dispatchEvent({ type: 'change', target: toggle });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/settings/save' && c.json?.settings?.archiveEnabled === false));
     assert.equal(el('setting-memory-enabled').checked, true);
     assert.equal(el('setting-archive-enabled').checked, false);
     assert.equal(getSharedMemory('reader', ctx.opts).exists, false);
+  });
+
+  it('opens the impression composer on demand, preserves a draft and appends only to reviewed text', async t => {
+    const ctx = memoryFixture(t);
+    const token = 'impression-draft';
+    const { characterId, userId } = ctx.cards;
+    const read = () => getPairCoreMemory(characterId, userId, ctx.opts).content;
+    const write = text => savePairCoreMemory(characterId, userId, text, ctx.opts);
+    write('Original');
+    const studio = createStudioServer({ ...ctx.opts, token });
+    const h = createStudioFrontend(studio, { token, conversationId: 'chat' });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => el('mem-core-text').textContent === 'Original');
+    h.clickDelegated('journal-subview-bar', '[data-mem-subview]', { memSubview: 'core' });
+    const toggle = 'btn-journal-new-toggle';
+    assert.equal(el('mem-core-active').hidden, true);
+    assert.equal(el(toggle).getAttribute('aria-controls'), 'mem-core-active');
+    click(toggle);
+    assert.equal(el('mem-core-active').hidden, false);
+    const text = el('mem-core-input');
+    assert.equal(text.value, '');
+    text.value = 'New impression';
+    text.dispatchEvent({ type: 'input', target: text });
+    click(toggle);
+    assert.equal(el('mem-core-active').hidden, true);
+    click(toggle);
+    assert.equal(text.value, 'New impression');
+    write('From another window');
+    click('btn-mem-core-save');
+    await waitFor(() => !el('core-note-conflict').hidden);
+    assert.equal(read(), 'From another window');
+    const append = () => h.clickDelegated('core-note-conflict', '[data-note-choice]', { noteChoice: 'replace' });
+    write('Newer again');
+    append();
+    await waitFor(() => el('core-note-conflict').innerHTML.includes('Newer again'));
+    assert.equal(read(), 'Newer again');
+    append();
+    await waitFor(() => el('mem-core-active').hidden);
+    assert.equal(read(), 'Newer again\n\nNew impression');
+    click('btn-edit-core');
+    assert.equal(text.value, read());
   });
 
   it('escapes stored text and protects a foreground note draft from target changes and stale edits', async t => {
@@ -5934,6 +5985,302 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.equal(el('memory-edit-text').value, 'An unfinished edit');
     click('btn-memory-cancel');
     assert.equal(el('memory-editor').hidden, true);
+  });
+
+  it('uses one memory switch and persists a two-choice diary detail control', async t => {
+    const ctx = memoryFixture(t);
+    const token = 'diary-detail';
+    const retired = { memoryFlashbackEnabled: false, memoryCheckinsEnabled: false, memoryMilestonesEnabled: false };
+    fs.writeFileSync(ctx.paths.settingsFile, JSON.stringify({ ...retired, memoryDetailedJournals: false }));
+    const h = createStudioFrontend(createStudioServer({ ...ctx.opts, token }), { token, conversationId: 'chat' });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const pressed = id => el(id).getAttribute('aria-pressed') === 'true';
+    const click = id => el(id).dispatchEvent({ type: 'click', target: el(id) });
+    const master = el('setting-memory-enabled');
+    const toggle = checked => {
+      master.checked = checked;
+      master.dispatchEvent({ type: 'change', target: master });
+    };
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('settings');
+    for (const id of ['setting-memory-flashback', 'setting-memoryMilestonesEnabled',
+      'setting-memoryCheckinsEnabled', 'setting-memoryDetailedJournals']) assert.equal(el(id), undefined);
+    assert.equal(pressed('btn-diary-brief'), true);
+    assert.equal(pressed('btn-diary-detailed'), false);
+    assert.equal(el('setting-memoryCheckinDelayHours').value, '6');
+    assert.equal(el('setting-memoryCheckinCooldownDays').value, '7');
+    assert.equal(el('setting-memoryRecentDays').value, '30');
+    click('btn-diary-detailed');
+    await waitFor(() => pressed('btn-diary-detailed'));
+    assert.equal(pressed('btn-diary-brief'), false);
+    const saved = () => JSON.parse(fs.readFileSync(ctx.paths.settingsFile, 'utf8'));
+    assert.equal(saved().memoryDetailedJournals, true);
+    for (const key of Object.keys(retired)) assert.ok(!Object.hasOwn(saved(), key));
+    toggle(false);
+    await waitFor(() => el('btn-diary-brief').disabled);
+    for (const id of ['btn-diary-detailed', 'setting-memoryCheckinDelayHours', 'setting-memoryCheckinCooldownDays',
+      'setting-memoryRecentDays', 'setting-memory-recent-count', 'setting-archive-enabled']) assert.ok(el(id).disabled);
+    toggle(true);
+    await waitFor(() => !el('btn-diary-brief').disabled);
+    assert.equal(pressed('btn-diary-detailed'), true);
+    click('btn-diary-brief');
+    await waitFor(() => pressed('btn-diary-brief'));
+    assert.equal(saved().memoryDetailedJournals, false);
+    assert.equal(saved().memoryEnabled, true);
+    assert.equal(el('setting-memoryCheckinDelayHours').disabled, false);
+    assert.equal(el('setting-memoryCheckinCooldownDays').disabled, false);
+  });
+
+  it('groups diary sources and details per card while retaining dates, revisions and manual controls', async t => {
+    const ctx = memoryFixture(t, { pair: true });
+    const prior = ctx.chat('prior');
+    const past = { now: '2026-02-09T11:10:00Z' };
+    prior.open('An earlier idea', past);
+    prior.close('Agreed.', past);
+    const chat = ctx.chat();
+    const now = '2026-04-12T10:22:00Z';
+    chat.open('Back to the idea.', { now });
+    const tool = (name, data) => runForegroundTool(name, 'chat', {
+      expectedTarget: chat.runtime().memoryTarget, ...data,
+    }, { ...ctx.opts, now });
+    const [old] = tool('recall', { queries: ['earlier idea'] }).results;
+    const [diary] = tool('apply', { source: 'current-user-turn', ops: [
+      { op: 'journal', text: 'A day to remember.', milestone: true, evidenceRefs: [old.ref] },
+    ] }).results;
+    chat.close('All done.', { now });
+    flushArchiveQueue(ctx.opts);
+    const { entry } = addJournalEntry('studio', 'reader', { content: 'Manual note', date: '2025-01-02' }, ctx.opts);
+    const token = 'diary-controls';
+    const h = createStudioFrontend(createStudioServer({ ...ctx.opts, token }), { token, conversationId: 'chat' });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    const list = h.elements.get('journal-entry-list');
+    await waitFor(() => list.innerHTML.includes('A day to remember.') && list.innerHTML.includes('Manual note'));
+    assert.equal((list.innerHTML.match(/>Source<\/button>/g) || []).length, 2);
+    assert.equal((list.innerHTML.match(/>Details<\/button>/g) || []).length, 2);
+    assert.doesNotMatch(list.innerHTML, /Source [12]|data-journal-del=|data-memory-action="forget"/);
+    assert.match(list.innerHTML, /aria-controls="journal-info-0"/);
+    assert.match(list.innerHTML, /aria-controls="journal-info-1"/);
+    const panel = { hidden: true, innerHTML: '' };
+    const controls = ['sources', 'details'].map(journalInfo => ({
+      dataset: { journalInfo }, expanded: 'false',
+      getAttribute(key) { assert.equal(key, 'aria-expanded'); return this.expanded; },
+      setAttribute(key, value) { assert.equal(key, 'aria-expanded'); this.expanded = value; },
+      closest(selector) {
+        if (selector === '[data-journal-info]') return this;
+        if (selector === '.journal-footer') return footer;
+        return null;
+      },
+    }));
+    const footer = { dataset: { journalIndex: '0' }, querySelector: () => panel, querySelectorAll: () => controls };
+    const press = index => list.dispatchEvent({ type: 'click', target: controls[index] });
+    const countBefore = h.apiCalls.length;
+    press(0);
+    assert.equal(panel.hidden, false);
+    assert.deepEqual(controls.map(c => c.expanded), ['true', 'false']);
+    assert.match(panel.innerHTML, /data-source-index="0"/);
+    assert.match(panel.innerHTML, /data-source-index="1"/);
+    assert.ok(panel.innerHTML.includes(diary.id));
+    assert.match(panel.innerHTML, /data-memory-revision="1"/);
+    press(1);
+    assert.deepEqual(controls.map(c => c.expanded), ['false', 'true']);
+    assert.match(panel.innerHTML, /Written .+2026/);
+    assert.match(panel.innerHTML, /Event on .+2026/);
+    assert.doesNotMatch(panel.innerHTML, /data-source-index/);
+    for (const action of ['edit', 'dismiss', 'forget']) {
+      assert.ok(panel.innerHTML.includes('data-memory-action="' + action + '"'));
+    }
+    press(1);
+    assert.ok(panel.hidden);
+    assert.equal(panel.innerHTML, '');
+    footer.dataset.journalIndex = '1';
+    press(0);
+    assert.match(panel.innerHTML, /no linked chat/i);
+    assert.doesNotMatch(panel.innerHTML, /data-memory-action/);
+    press(1);
+    assert.ok(panel.innerHTML.includes(entry.id));
+    assert.match(panel.innerHTML, /2025/);
+    assert.match(panel.innerHTML, /data-journal-pin=/);
+    assert.match(panel.innerHTML, /data-journal-edit=/);
+    assert.match(panel.innerHTML, /data-journal-del=/);
+    assert.equal(h.apiCalls.length, countBefore, 'disclosures do not search, write or send anything');
+  });
+
+  it('links a sole journal source directly, but never invents an unavailable turn', async t => {
+    for (const archiveEnabled of [true, false]) {
+      const ctx = memoryFixture(t);
+      saveSettings({ archiveEnabled }, ctx.opts);
+      const c = ctx.chat();
+      c.open('A new chapter.');
+      runForegroundTool('apply', 'chat', { expectedTarget: c.runtime().memoryTarget, source: 'current-user-turn',
+        ops: [{ op: 'journal', text: 'A quiet day' }] }, ctx.opts);
+      c.close('OK.');
+      flushArchiveQueue(ctx.opts);
+      const token = 'one-source';
+      const h = createStudioFrontend(createStudioServer({ ...ctx.opts, token }), { token, conversationId: 'chat' });
+      t.after(() => h.cleanup());
+      await waitFor(() => h.apiCalls.some(call => call.route === '/api/bootstrap'));
+      h.clickTab('journal');
+      const list = h.elements.get('journal-entry-list');
+      await waitFor(() => list.innerHTML.includes('A quiet day'));
+      assert.equal(list.innerHTML.includes('data-source-index="0"'), archiveEnabled);
+      assert.equal(list.innerHTML.includes('data-journal-info="sources"'), !archiveEnabled);
+      assert.ok(list.innerHTML.includes('data-journal-info="details"'));
+      assert.doesNotMatch(list.innerHTML, /data-source-index="1"/);
+    }
+  });
+
+  it('keeps mounted diary and impression lists on a tab switch and refreshes both on a write', async t => {
+    const ctx = memoryFixture(t, { pair: true });
+    const chat = ctx.chat();
+    const save = marker => {
+      chat.open('A memory ' + marker);
+      runForegroundTool('apply', 'chat', { source: 'current-user-turn', expectedTarget: chat.runtime().memoryTarget,
+        ops: [{ op: 'add', kind: 'preference', text: 'Note ' + marker }, { op: 'journal', text: 'Diary ' + marker }] },
+      ctx.opts);
+      chat.close('OK.');
+    };
+    save('first');
+    const token = 'mounted-lists';
+    const h = createStudioFrontend(createStudioServer({ ...ctx.opts, token }), { token, conversationId: 'chat' });
+    t.after(() => h.cleanup());
+    const entries = h.elements.get('journal-entry-list');
+    const notes = h.elements.get('memory-records');
+    await waitFor(() => h.apiCalls.some(call => call.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => entries.innerHTML.includes('Diary first') && notes.innerHTML.includes('Note first'));
+    let writes = 0;
+    for (const el of [entries, notes]) {
+      let value = el.innerHTML;
+      Object.defineProperty(el, 'innerHTML', { configurable: true, get: () => value, set: html => {
+        writes++;
+        value = html;
+      } });
+    }
+    for (const memSubview of ['core', 'shared', 'journal']) {
+      h.clickDelegated('journal-subview-bar', '[data-mem-subview]', { memSubview });
+      assert.equal(h.elements.get('mem-view-' + memSubview).hidden, false);
+    }
+    assert.equal(writes, 0);
+    save('second');
+    h.triggerWindowEvent('focus');
+    await waitFor(() => entries.innerHTML.includes('Diary second') && notes.innerHTML.includes('Note second'));
+    assert.ok(writes >= 2);
+  });
+
+  it('refreshes an open recent history page only on changes and protects a pending query and confirmation', async t => {
+    const ctx = memoryFixture(t);
+    const chat = ctx.chat('chat');
+    const add = message => {
+      chat.open(message);
+      chat.close('Checked.');
+      assert.equal(flushArchiveQueue(ctx.opts).added, 1);
+    };
+    add('First example.');
+    const token = 'live-history';
+    const h = createStudioFrontend(createStudioServer({ ...ctx.opts, token }), { token, conversationId: 'chat' });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const turns = () => el('memory-turns').innerHTML;
+    const reads = () => h.apiCalls.filter(call => call.route === '/api/memory/history').length;
+    const poll = async () => {
+      const requests = () => h.apiCalls.filter(call => call.route === '/api/sync/status').length;
+      const before = requests();
+      h.triggerWindowEvent('focus');
+      await waitFor(() => requests() > before);
+      await new Promise(resolve => setImmediate(resolve));
+    };
+    await waitFor(() => h.apiCalls.some(call => call.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => h.apiCalls.some(call => call.route === '/api/memory/get'));
+    h.clickDelegated('journal-subview-bar', '[data-mem-subview]', { memSubview: 'history' });
+    await waitFor(() => turns().includes('First example.'));
+    await poll();
+    assert.equal(reads(), 1);
+    assert.equal(h.apiCalls.filter(call => call.route === '/api/memory/get').length, 1);
+    assert.equal(h.apiCalls.filter(call => call.route === '/api/bootstrap').length, 1);
+    add('Latest example.');
+    el('memory-query').value = 'Unsaved search';
+    await poll();
+    assert.equal(el('memory-query').value, 'Unsaved search');
+    assert.equal(reads(), 1);
+    el('memory-query').value = '';
+    await poll();
+    await waitFor(() => turns().includes('Latest example.'));
+    await poll();
+    assert.equal(reads(), 2);
+    el('btn-memory-clear').dispatchEvent({ type: 'click' });
+    assert.equal(el('memory-confirm').hidden, false);
+    add('Later example.');
+    await poll();
+    assert.equal(el('memory-confirm').hidden, false);
+    assert.equal(reads(), 2);
+    el('btn-memory-keep').dispatchEvent({ type: 'click' });
+    await poll();
+    await waitFor(() => turns().includes('Later example.'));
+    assert.equal(reads(), 3);
+  });
+
+  it('keeps expanded evidence and ignores a late recent-page read after a user starts typing', async t => {
+    const ctx = memoryFixture(t, { pair: true });
+    const chat = ctx.chat();
+    const add = text => {
+      chat.open(text);
+      chat.close('An answer.');
+      assert.equal(flushArchiveQueue(ctx.opts).added, 1);
+    };
+    add('First example.');
+    const token = 'history-race';
+    let hold = false;
+    let release;
+    const h = createStudioFrontend(createStudioServer({ ...ctx.opts, token }), {
+      token, conversationId: 'chat',
+      onAfterFetch: async (route, body) => {
+        if (route === '/api/memory/history' && !body.ref && hold) {
+          hold = false;
+          await new Promise(resolve => { release = resolve; });
+        }
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    const el = id => h.elements.get(id);
+    const history = () => h.apiCalls.filter(call => call.route === '/api/memory/history');
+    const turns = () => el('memory-turns').innerHTML;
+    await waitFor(() => h.apiCalls.some(call => call.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => h.apiCalls.some(call => call.route === '/api/memory/get'));
+    h.clickDelegated('journal-subview-bar', '[data-mem-subview]', { memSubview: 'history' });
+    await waitFor(() => turns().includes('First example.'));
+    const { ref, revision } = history()[0].json.results[0];
+    hold = true;
+    add('Latest example.');
+    h.triggerWindowEvent('focus');
+    await waitFor(() => Boolean(release));
+    el('memory-query').value = 'An unfinished query';
+    release();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.doesNotMatch(turns(), /Latest example/);
+    assert.equal(el('memory-query').value, 'An unfinished query');
+    el('memory-query').value = '';
+    h.clickDelegated('panel-journal', '[data-memory-action]', {
+      memoryAction: 'read', turnRef: ref, memoryRevision: revision,
+    });
+    await waitFor(() => turns().includes('data-memory-action="collapse"'));
+    const before = history().length;
+    const polls = () => h.apiCalls.filter(call => call.route === '/api/sync/status').length;
+    const count = polls();
+    h.triggerWindowEvent('focus');
+    await waitFor(() => polls() > count);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(history().length, before);
+    assert.doesNotMatch(turns(), /Latest example/);
+    h.clickDelegated('panel-journal', '[data-memory-action]', {
+      memoryAction: 'collapse', turnRef: ref, memoryRevision: revision,
+    });
+    h.triggerWindowEvent('focus');
+    await waitFor(() => turns().includes('Latest example.'));
   });
 
   it('discards late history responses when the workspace changes but both card IDs remain the same', async t => {

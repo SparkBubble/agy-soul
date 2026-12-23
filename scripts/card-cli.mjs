@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { runCliCheck } from '../core/cli-access.mjs';
 import { catalogTags } from '../core/card-compat.mjs';
 import { assertPathInside } from '../core/atomic-fs.mjs';
 import { getPaths, isValidId } from '../core/paths.mjs';
@@ -27,6 +28,7 @@ const LEGACY_MODE_WARNING = '--mode is deprecated and ignored. It has no effect 
 const HELP_TEXT = `agy-soul Card CLI (zero dependencies · single-writer safe)
 
 Usage:
+  node scripts/card-cli.mjs    Check access to the current card library
   node scripts/card-cli.mjs <command> [options]
 
 Commands:
@@ -212,6 +214,7 @@ function resolveRestoreBackupPath(rawFile, opts, { kind = '', id = '' } = {}) {
  * @returns {Promise<{ exitCode: number, stdout: string }>}
  */
 export async function runCardCli(argv, { readStdin = readStdinUtf8, env = process.env } = {}) {
+  if (!argv.length) return runCliCheck('card', { env });
   const { command, flags } = parseCardCliArgs(argv);
   if (flags.help || !command || command === 'help') {
     return { exitCode: 0, stdout: HELP_TEXT };

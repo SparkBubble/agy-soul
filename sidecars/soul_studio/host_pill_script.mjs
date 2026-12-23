@@ -22,10 +22,10 @@ export const PILL_I18N = Object.freeze({
     srcNone: 'Vanilla',
     vanillaAssistant: 'Vanilla Assistant',
     vanillaShort: 'Vanilla',
-    pendingReflectAria: 'Journal reminder',
+    pendingReflectAria: 'Memory review reminder',
     tipPaused: 'Paused',
     tipSourcePrefix: 'Source: ',
-    tipReflect: 'Journal reminder',
+    tipReflect: 'Memory review reminder',
     statusPaused: 'Paused (OOC)',
     reflectTag: '● Journal',
     btnResume: '▶ Resume',
@@ -55,6 +55,9 @@ export const PILL_I18N = Object.freeze({
     tipNewCard: 'Create a new character card in the side panel',
     btnSidePanel: '⚙ Side Panel',
     tipSidePanel: t('action.openStudio', {}, 'en'),
+    accessTitle: t('memory.accessTitle', {}, 'en'),
+    accessHint: t('memory.accessHint', {}, 'en'),
+    accessReview: t('memory.accessReview', {}, 'en'),
     tipLangToggle: 'Switch interface language (EN / ZH / JA)',
     deliveryVanilla: 'Vanilla',
     deliveryPending: 'Pending',
@@ -95,21 +98,21 @@ export const PILL_I18N = Object.freeze({
     srcNone: '原版',
     vanillaAssistant: '原版助手',
     vanillaShort: '原版',
-    pendingReflectAria: '日记提醒',
+    pendingReflectAria: '记忆整理提醒',
     tipPaused: '已暂停',
     tipSourcePrefix: '来源：',
-    tipReflect: '日记提醒',
+    tipReflect: '记忆整理提醒',
     statusPaused: '已暂停 (OOC)',
-    reflectTag: '● 日记提醒',
+    reflectTag: '● 记忆整理提醒',
     btnResume: '▶ 恢复',
     btnPause: '⏸ 暂停',
-    tipResume: '恢复当前对话灵魂扮演',
+    tipResume: '恢复当前对话的角色设定',
     tipPause: '临时暂停当前对话 (OOC)',
     tipPauseDraft: '发送首条消息进入对话后可暂停',
     btnReanchor: '🔄 巩固',
-    tipReanchor: '在下一轮重新注入完整灵魂包',
+    tipReanchor: '在下一条消息重新载入完整提示词',
     tipReanchorDraft: '发送首条消息进入对话后可巩固',
-    hintReanchored: '已安排下一轮重新巩固灵魂',
+    hintReanchored: '将在下一条消息重新载入角色设定',
     secFavorites: '⭐ 常用搭配',
     favFallback: '常用搭配',
     secCharacter: '角色卡',
@@ -128,6 +131,9 @@ export const PILL_I18N = Object.freeze({
     tipNewCard: '在右侧半屏面板中新建空白角色卡',
     btnSidePanel: '⚙ 半屏面板',
     tipSidePanel: t('action.openStudio', {}, 'zh-CN'),
+    accessTitle: t('memory.accessTitle', {}, 'zh-CN'),
+    accessHint: t('memory.accessHint', {}, 'zh-CN'),
+    accessReview: t('memory.accessReview', {}, 'zh-CN'),
     tipLangToggle: '切换界面语言 (EN / 中 / 日)',
     deliveryVanilla: '原版',
     deliveryPending: '待注入',
@@ -151,7 +157,7 @@ export const PILL_I18N = Object.freeze({
     'update.titleSimple': '有新版本 v{latest}',
     'update.multiVersion': '(含 {count} 个版本)',
     'update.breakingTag': '含破坏性变更',
-    'update.fallbackSummary': '新版本已准备就绪，可立即升级。',
+    'update.fallbackSummary': '有可用更新。具体变更见发行说明。',
     'update.apply': '立即更新',
     'update.applying': '正在更新…',
     'update.applied': '已更新！正在重载…',
@@ -168,10 +174,10 @@ export const PILL_I18N = Object.freeze({
     srcNone: '標準',
     vanillaAssistant: '標準アシスタント',
     vanillaShort: '標準',
-    pendingReflectAria: '日記のリマインダー',
+    pendingReflectAria: '記憶の整理通知',
     tipPaused: '一時停止中',
     tipSourcePrefix: '適用元：',
-    tipReflect: '日記のリマインダー',
+    tipReflect: '記憶の整理通知',
     statusPaused: '一時停止中 (OOC)',
     reflectTag: '● 日記',
     btnResume: '▶ 再開',
@@ -180,9 +186,9 @@ export const PILL_I18N = Object.freeze({
     tipPause: 'このチャットを一時停止 (OOC)',
     tipPauseDraft: '最初のメッセージ送信後に利用できます',
     btnReanchor: '🔄 再固定',
-    tipReanchor: '次のターンで完全な魂パックを再注入',
+    tipReanchor: '次のメッセージでプロンプト全体を再読み込み',
     tipReanchorDraft: '最初のメッセージ送信後に利用できます',
-    hintReanchored: '次のターンでの魂再固定を予約しました',
+    hintReanchored: '次のメッセージでキャラクター設定を再読み込みします',
     secFavorites: '⭐ お気に入り',
     favFallback: 'お気に入り',
     secCharacter: 'キャラクター',
@@ -201,6 +207,9 @@ export const PILL_I18N = Object.freeze({
     tipNewCard: 'サイドパネルで新しいキャラクターカードを作成',
     btnSidePanel: '⚙ サイドパネル',
     tipSidePanel: t('action.openStudio', {}, 'ja'),
+    accessTitle: t('memory.accessTitle', {}, 'ja'),
+    accessHint: t('memory.accessHint', {}, 'ja'),
+    accessReview: t('memory.accessReview', {}, 'ja'),
     tipLangToggle: '表示言語を切り替え (EN / 中 / 日)',
     deliveryVanilla: '標準',
     deliveryPending: '注入待ち',
@@ -729,6 +738,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  animation: agySoulUpdatePulse 2.2s ease-in-out infinite;',
     '}',
     '@media (prefers-reduced-motion: reduce) { .pill-update-dot { animation: none; } }',
+    '.pill-access-issue { flex: 0 0 13px; height: 13px; border-radius: 50%; background: #fbbf24; color: #3b2602; text-align: center; font: bold 11px/13px system-ui; }',
     '.pill-delivery-dot {',
     '  flex-shrink: 0; width: 6px; height: 6px; border-radius: 999px;',
     '  background: var(--muted-foreground, #94a3b8);',
@@ -848,6 +858,12 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  border: 1px solid rgba(239, 68, 68, 0.35);',
     '  color: var(--error, #ef4444); font-size: 10.5px; line-height: 1.4;',
     '}',
+    '.pop-access {',
+    '  display: flex; align-items: center; gap: 6px; margin: 0 12px 8px; padding: 6px 8px; border-radius: 7px;',
+    '  border: 1px solid rgba(234, 179, 8, .4); background: rgba(234, 179, 8, .09);',
+    '  font-size: 11px; line-height: 1.4; overflow-wrap: anywhere;',
+    '}',
+    '.pop-access .jump-btn { flex: 0 0 auto; }',
     '.reflect-tag { color: #f59e0b; font-weight: 500; }',
     '.lang-toggle-btn {',
     '  appearance: none; box-sizing: border-box; flex-shrink: 0;',
@@ -989,6 +1005,15 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       btn.appendChild(dot);
     }
 
+    if (snap && snap.memoryAccessIssue) {
+      var notice = document.createElement('span');
+      notice.className = 'pill-access-issue';
+      notice.setAttribute('data-testid', 'pill-memory-access');
+      notice.setAttribute('aria-label', tr(snap, 'accessTitle'));
+      notice.textContent = '!';
+      btn.appendChild(notice);
+    }
+
     var updateTip = '';
     if (updateInfo) {
       var updVer = cleanVersionText(updateInfo.latestVersion);
@@ -1008,6 +1033,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     tipParts.push(tr(snap, 'tipSourcePrefix') + sourceLabel(resolved && resolved.source, snap));
     if (ds && ds.label) tipParts.push(ds.label);
     if (mem && mem.pendingReflection) tipParts.push(tr(snap, 'tipReflect'));
+    if (snap && snap.memoryAccessIssue) tipParts.push(tr(snap, 'accessHint'));
     if (updateTip) tipParts.push(updateTip);
     btn.title = tipParts.join(' · ');
   }
@@ -1659,12 +1685,17 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
 
   function runPopoverMutation(entry, promiseFactory, hintOrBuilder) {
     if (popoverBusy) return;
+    var ownerId = entry.conversationId;
     popoverBusy = true;
     renderPopover();
     Promise.resolve()
       .then(promiseFactory)
       .then(function (data) {
         popoverBusy = false;
+        if (entry.conversationId !== ownerId || mountedPills.get(entry.footer) !== entry) {
+          if (mountedPills.get(entry.footer) === entry) fetchEntryState(entry, true);
+          return;
+        }
         if (data && data.resolved) {
           var convId = entry.conversationId || '';
           entry.snapshot = data;
@@ -2188,6 +2219,27 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     header.appendChild(actionsRow);
     cardEl.appendChild(header);
 
+    if (snap && snap.memoryAccessIssue) {
+      var access = document.createElement('div');
+      access.className = 'pop-access';
+      access.setAttribute('role', 'status');
+      var explanation = document.createElement('span');
+      explanation.textContent = tr(snap, 'accessHint');
+      access.appendChild(explanation);
+      var review = document.createElement('button');
+      review.type = 'button';
+      review.className = 'jump-btn';
+      review.setAttribute('data-testid', 'pill-check-permissions');
+      review.textContent = tr(snap, 'accessReview');
+      review.addEventListener('click', function () {
+        callRpc('studio.intent', { tab: 'settings', action: 'open_memory_access', conversationId: convId })
+          .catch(function () {})
+          .finally(function () { activateSoulStudioSurface(entry); });
+      });
+      access.appendChild(review);
+      cardEl.appendChild(access);
+    }
+
     // --- Body ---
     var body = document.createElement('div');
     body.className = 'pop-body';
@@ -2656,11 +2708,38 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     if (popoverOpen) positionPopover();
   }
 
+  // Reuse the route check. With the pane closed only visible composers
+  // with memory or a pending blank-chat selection need a status check.
+  function checkComposerStatus(entry) {
+    if (destroyed || document.hidden || entry.loading || entry.checking || !entry.snapshot) return;
+    var snap = entry.snapshot;
+    var id = entry.conversationId;
+    var mem = snap.memorySummary;
+    var draft = !id && snap.pendingDraft;
+    if (!draft && !snap.memoryAccessIssue &&
+        !(id && mem && mem.enabled && !mem.paused && snap.resolved && snap.resolved.active && snap.resolved.characterId)) return;
+    entry.checking = true;
+    callRpc('state.check', { conversationId: id, draftToken: draft ? draft.token : '' })
+      .then(function (status) {
+        if (destroyed || !status || entry.loading || entry.conversationId !== id || entry.snapshot !== snap ||
+            mountedPills.get(entry.footer) !== entry) return;
+        if (status.refresh) return fetchEntryState(entry, true);
+        if (Boolean(status.memoryAccessIssue) === Boolean(snap.memoryAccessIssue)) return;
+        snap.memoryAccessIssue = Boolean(status.memoryAccessIssue);
+        renderPillEntry(entry);
+        if (popoverOpen && popoverAnchorPill === entry) renderPopover();
+      })
+      .catch(function () {})
+      .finally(function () { entry.checking = false; });
+  }
+
   function onRouteMaybeChanged() {
     var nextPath = String((window.location && window.location.pathname) || '');
     if (nextPath !== lastLocationPath) {
       lastLocationPath = nextPath;
       scheduleSync();
+    } else {
+      mountedPills.forEach(checkComposerStatus);
     }
   }
 
@@ -2675,6 +2754,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       if (isEntryDeliveryTransient(entry)) {
         hasTransient = true;
         if (!entry.loading) fetchEntryState(entry, true);
+      } else {
+        checkComposerStatus(entry);
       }
     });
     if (hasTransient) {

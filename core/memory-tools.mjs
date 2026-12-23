@@ -68,7 +68,9 @@ export function runForegroundTool(command, conversationId, input, opts = {}) {
   let pending = false;
   if (archive && !notesOnly) {
     try {
-      const flushed = flushArchiveQueue(opts, { onlyOwner: owner, maxChats: 24 });
+      // A sandbox may hide host logs even when the memory library is writable.
+      // Only Studio can declare an unseen queued turn permanently unavailable.
+      const flushed = flushArchiveQueue({ ...opts, deferUnverified: true }, { onlyOwner: owner, maxChats: 24 });
       pending = flushed.pending || flushed.errors > 0;
     } catch {
       pending = true;

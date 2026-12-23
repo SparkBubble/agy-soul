@@ -73,14 +73,17 @@ export const MESSAGES = {
     'action.delete': 'Delete',
     'action.clone': 'Clone',
     'action.create': 'New',
-    'action.preview': 'Preview Soul Prompt',
+    'action.preview': "Preview prompt",
     'action.openStudio': 'Open Soul Studio to manage cards, memories and saved chats',
+    'memory.accessTitle': 'Memory access failed',
+    'memory.accessReview': 'Command approval',
+    'memory.accessHint': 'A memory command could not access Soul Studio data.',
 
     // Tabs
     'tab.stage': 'Stage',
     'tab.library': 'Library',
     'tab.market': 'Soul Market',
-    'tab.journal': 'Memory Journal',
+    'tab.journal': "Journal",
     'tab.settings': 'Settings',
 
     // Host compatibility & Updates
@@ -128,11 +131,11 @@ export const MESSAGES = {
     'delivery.pendingClear.detail': 'Settings changed; next message exits persona and restores vanilla',
     'delivery.draftReady.short': 'Ready',
     'delivery.draftReady.label': 'Ready · Next chat turn 1',
-    'delivery.draftReady.detail': 'Pre-selected for new chat; auto-injects on your first message',
+    'delivery.draftReady.detail': "Selected cards will apply to the first message.",
     'delivery.pendingInject.short': 'Pending',
     'delivery.pendingInject.label': 'Pending · Next message',
     'delivery.pendingInject.detailSwitch': 'Context changed. The next message will refresh the full prompt.',
-    'delivery.pendingInject.detailInit': 'Persona selected; injects into model context on next message',
+    'delivery.pendingInject.detailInit': "Selected cards will apply to the next message.",
     'delivery.verified.short': 'Injected',
     'delivery.verified.label': 'Injected · Verified',
     'delivery.verified.detailStep': 'Verified in conversation context at step {step} (turn {turns})',
@@ -144,7 +147,7 @@ export const MESSAGES = {
       'Hook ran but <agy_soul> system message was not found in transcript; ensure Chat Badge Style is Native Collapsible or click Re-anchor',
     'delivery.unverified.short': 'Sent',
     'delivery.unverified.label': 'Injected · Verifying',
-    'delivery.unverified.detail': 'Hook emitted soul package; awaiting transcript flush to verify',
+    'delivery.unverified.detail': "Prompt sent. Waiting for the chat log to verify delivery.",
 
     // Budget levels
     'budget.green': 'Light',
@@ -199,14 +202,17 @@ export const MESSAGES = {
     'action.delete': '删除',
     'action.clone': '克隆',
     'action.create': '新建',
-    'action.preview': '预览灵魂包',
+    'action.preview': "预览提示词",
     'action.openStudio': '打开 Soul Studio，管理卡片、记忆和对话原文',
+    'memory.accessTitle': '记忆访问失败',
+    'memory.accessReview': '命令授权',
+    'memory.accessHint': '记忆命令未能访问 Soul Studio 数据。',
 
     // Tabs
     'tab.stage': '装配',
     'tab.library': '卡片库',
     'tab.market': '人格集市',
-    'tab.journal': '记忆手账',
+    'tab.journal': "记忆",
     'tab.settings': '设置',
 
     // Host compatibility & Updates
@@ -254,11 +260,11 @@ export const MESSAGES = {
     'delivery.pendingClear.detail': '配置已变更，发送下一条消息时将退出扮演并恢复原版助手',
     'delivery.draftReady.short': '已就绪',
     'delivery.draftReady.label': '已就绪 · 新对话首轮生效',
-    'delivery.draftReady.detail': '已保存预选配置，打开或发送首条消息时将自动注入',
+    'delivery.draftReady.detail': "已预选卡片，将在首条消息生效。",
     'delivery.pendingInject.short': '待注入',
     'delivery.pendingInject.label': '待注入 · 下条消息生效',
     'delivery.pendingInject.detailSwitch': '上下文已变更，发送下一条消息时将重新注入完整提示词',
-    'delivery.pendingInject.detailInit': '已选中人格卡，发送下一条消息时将自动注入模型上下文',
+    'delivery.pendingInject.detailInit': "已选择卡片，将在下一条消息生效。",
     'delivery.verified.short': '已注入',
     'delivery.verified.label': '已注入 · 已核验',
     'delivery.verified.detailStep': '已在第 {step} 步确认写入对话上下文（第 {turns} 轮）',
@@ -270,7 +276,7 @@ export const MESSAGES = {
       'Hook 已执行但对话记录中未找到 <agy_soul> 系统消息，可能被宿主丢弃；请确认徽章样式为「原生折叠块」或点击「巩固灵魂」',
     'delivery.unverified.short': '已写入',
     'delivery.unverified.label': '已注入 · 待核验',
-    'delivery.unverified.detail': 'Hook 已输出灵魂包，等待对话记录落盘后完成核验',
+    'delivery.unverified.detail': "已输出提示词，等待对话记录更新后核验。",
 
     // Budget levels
     'budget.green': '清爽',
@@ -325,14 +331,17 @@ export const MESSAGES = {
     'action.delete': '削除',
     'action.clone': '複製',
     'action.create': '新規作成',
-    'action.preview': 'プロンプトを確認',
+    'action.preview': "プロンプトをプレビュー",
     'action.openStudio': 'Soul Studio でカード、記憶、保存した会話を管理',
+    'memory.accessTitle': '記憶へのアクセスに失敗',
+    'memory.accessReview': 'コマンドの承認',
+    'memory.accessHint': '記憶コマンドが Soul Studio のデータにアクセスできませんでした。',
 
     // Tabs
     'tab.stage': 'ステージ',
     'tab.library': 'カード庫',
     'tab.market': '人格マーケット',
-    'tab.journal': '思い出手帳',
+    'tab.journal': "記憶",
     'tab.settings': '設定',
 
     // Host compatibility & Updates
@@ -380,11 +389,11 @@ export const MESSAGES = {
     'delivery.pendingClear.detail': '設定が変更されました。次のメッセージ送信時に標準アシスタントへ戻ります',
     'delivery.draftReady.short': '準備完了',
     'delivery.draftReady.label': '準備完了 · 新規チャット初回に適用',
-    'delivery.draftReady.detail': '新規チャット用に予約済みです。最初のメッセージ送信時に自動注入されます',
+    'delivery.draftReady.detail': "選択したカードは最初のメッセージから適用されます。",
     'delivery.pendingInject.short': '注入待ち',
     'delivery.pendingInject.label': '注入待ち · 次の発言で反映',
     'delivery.pendingInject.detailSwitch': 'コンテキストが変わりました。次の送信時にプロンプト全体を更新します',
-    'delivery.pendingInject.detailInit': 'ペルソナを選択しました。次のメッセージ送信時にコンテキストへ自動注入されます',
+    'delivery.pendingInject.detailInit': "選択したカードは次のメッセージから適用されます。",
     'delivery.verified.short': '注入済み',
     'delivery.verified.label': '注入済み · 確認完了',
     'delivery.verified.detailStep': 'ステップ {step} で会話コンテキストへの書き込みを確認済み（{turns} ターン目）',
@@ -396,7 +405,7 @@ export const MESSAGES = {
       'Hook は実行されましたが会話ログに <agy_soul> が見つかりませんでした。バッジ表示を「ネイティブ折りたたみ」にするか「魂を再固定」を押してください',
     'delivery.unverified.short': '送信済み',
     'delivery.unverified.label': '注入済み · 確認中',
-    'delivery.unverified.detail': 'Hook が魂パックを出力しました。会話ログの反映を待って確認します',
+    'delivery.unverified.detail': "プロンプトを出力しました。会話ログの更新後に反映を確認します。",
 
     // Budget levels
     'budget.green': '軽やか',

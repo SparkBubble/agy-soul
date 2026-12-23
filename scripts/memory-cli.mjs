@@ -12,12 +12,13 @@ import {
   saveSharedMemory,
   togglePinJournalEntry,
 } from '../core/memory.mjs';
+import { accessGuidance, isAccessError, runCliCheck } from '../core/cli-access.mjs';
 import { runForegroundTool } from '../core/memory-tools.mjs';
 import { migrateMemory, previewMigration } from '../core/memory-migration.mjs';
 import {
   hasMissingIdentity, isMemoryPair, resolvePairMemoryDir, sharedMemoryFile, withMemoryLock,
 } from '../core/memory-storage.mjs';
-import { getPairStorageKeys, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
+import { getPairStorageKeys, getPaths, isValidId, normalizeWorkspacePath, safeConversationFilename } from '../core/paths.mjs';
 import { getLegacyPairNotice } from '../core/pairs.mjs';
 import { resolveEffectiveConfig } from '../core/resolver.mjs';
 import { getCard, hasConversationBinding, listCards, readBindings, readRuntime, readSettings } from '../core/store.mjs';
@@ -25,6 +26,7 @@ import { getCard, hasConversationBinding, listCards, readBindings, readRuntime, 
 const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
 
 用法:
+  node scripts/memory-cli.mjs    检查当前数据目录的访问权限
   node scripts/memory-cli.mjs <command> [options]
 
 子命令:
@@ -479,7 +481,38 @@ function legacyPairLines(notice) {
   return ['旧文件归属不明，已保留原件并暂停载入。请核对后再逐条复制到正确的组合。', ...notice.files];
 }
 
+// Hook readers intentionally tolerate missing files. Diagnose an invisible
+// profile only in the CLI, without retrying against a different identity.
+function foregroundError(err, convId) {
+  let code = err.code;
+  if (code === 'MEMORY_INACTIVE' && /^[a-zA-Z0-9_-]{1,160}$/.test(convId)) {
+    const p = getPaths();
+    let missing = 'The Soul data directory is not visible to this command.';
+    try {
+      // An unmounted directory on Linux looks just like an absent file.
+      // Probe only after a failure. Never create a profile or try other paths.
+      fs.accessSync(p.dataDir);
+      missing = 'The Soul runtime directory is not visible to this command.';
+      fs.accessSync(p.runtimeDir);
+      missing = 'The foreground turn file is not visible in the Soul runtime directory.';
+      fs.accessSync(path.join(p.runtimeDir, safeConversationFilename(convId)), fs.constants.R_OK);
+      missing = 'A Soul configuration file became unavailable.';
+      for (const file of [p.bindingsFile, p.settingsFile]) {
+        if (fs.statSync(file, { throwIfNoEntry: false })) fs.accessSync(file, fs.constants.R_OK);
+      }
+    } catch (e) {
+      if (e.code === 'ENOENT') return createCliError('MEMORY_UNAVAILABLE',
+        missing + ' Verify the active profile. ' + accessGuidance);
+      code = e.code;
+    }
+  }
+  if (isAccessError(code)) return createCliError('MEMORY_ACCESS',
+    'Soul data access failed. ' + accessGuidance);
+  return err;
+}
+
 export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
+  if (!argv.length) return runCliCheck('memory');
   const { command, flags, positionals } = parseCliArgs(argv);
 
   if (flags.help || !command || command === 'help') {
@@ -495,7 +528,12 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
       throw createCliError('ERR_MEMORY_FLAGS', 'Foreground memory tools only accept --conv, --stdin and --json.');
     }
     const input = await readToolInput(flags, readStdin);
-    const result = runForegroundTool(command, convId, input, { env: process.env });
+    let result;
+    try {
+      result = runForegroundTool(command, convId, input, { env: process.env });
+    } catch (err) {
+      throw foregroundError(err, convId);
+    }
     return { exitCode: 0, stdout: JSON.stringify({ ok: true, command, ...result }) + '\n' };
   }
 

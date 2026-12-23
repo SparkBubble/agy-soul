@@ -39,6 +39,17 @@ export function getTimePeriod(hour) {
   return 'night';
 }
 
+// Calendar labels in prompts and journal metadata use the machine's local day.
+// Stored timestamps remain UTC so evidence can still be ordered unambiguously.
+export function formatLocalDate(value = new Date()) {
+  const d = toDate(value);
+  if (!d) return '';
+  const yyyy = String(d.getFullYear()).padStart(4, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return [yyyy, mo, dd].join('-');
+}
+
 /**
  * Format a Date into compact local ISO-date + weekday + time + period:
  * e.g. `2026-11-29 Sun 01:35 (late night)`.
@@ -49,14 +60,11 @@ export function getTimePeriod(hour) {
  */
 export function formatLocalTime(now = new Date()) {
   const d = toDate(now) ?? new Date();
-  const yyyy = String(d.getFullYear()).padStart(4, '0');
-  const mo = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
   const weekday = WEEKDAYS_EN[d.getDay()];
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   const period = getTimePeriod(d.getHours());
-  return `${yyyy}-${mo}-${dd} ${weekday} ${hh}:${mm} (${period})`;
+  return `${formatLocalDate(d)} ${weekday} ${hh}:${mm} (${period})`;
 }
 
 /**

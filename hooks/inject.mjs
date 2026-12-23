@@ -55,14 +55,14 @@ const MAX_DROP_RETRIES = 1;
  * Phase 2 Soul Memory provider wired by default (`core/memory.mjs`).
  *
  * A memory hook provider implements optional synchronous callbacks:
- * - `getSnapshot({ resolved, settings, runtime, storeOpts })`
+ * - `getSnapshot({ resolved, settings, runtime, lastUserInput, storeOpts })`
  *     -> `{ memorySnapshotHash?: string, memoryBlock?: string, memoryIncluded?: boolean, includedIds?: string[] }`
  * - `findFlashback({ resolved, settings, runtime, lastUserInput, alreadyLoadedIds, storeOpts })`
  *     -> `{ text?: string, ids?: string[], count?: number } | null`
  */
 const builtInMemoryHook = {
-  getSnapshot({ resolved, settings, storeOpts, now }) {
-    return buildMemorySnapshot({ resolved, settings, opts: storeOpts, now });
+  getSnapshot({ resolved, settings, lastUserInput, previousParts, storeOpts, now }) {
+    return buildMemorySnapshot({ resolved, settings, lastUserInput, previousParts, opts: storeOpts, now });
   },
   findFlashback({ resolved, settings, runtime, lastUserInput, alreadyLoadedIds, storeOpts, now }) {
     return findMemoryFlashback({
@@ -672,8 +672,12 @@ export function runPreInvocation(payload, options = {}) {
         }
       } catch { guard = ''; }
     }
-    if (guard && settings.memoryFlashbackEnabled === false) guard += '/quiet';
-    const guidanceChanged = native && guard.endsWith('/quiet') !== runtime.memoryGuard.endsWith('/quiet');
+    // Refresh earlier sandbox guidance without changing the binding or evidence.
+    const guidance = settings.memoryDetailedJournals === false ? '4-brief' : '4-detailed';
+    const priorBase = runtime.memoryGuard.replace(/\/(quiet|guide-(?:[01]{4}|(?:\d+-)?(?:brief|detailed)))$/, '');
+    const guidanceChanged = native && (runtime.memoryGuard.slice(priorBase.length) !== '/guide-' + guidance);
+    const evidenceChanged = guard !== priorBase;
+    if (guard) guard += '/guide-' + guidance;
     const guardChanged = native && guard !== runtime.memoryGuard;
     const permissionChanged = native && (memoryTarget !== runtime.memoryTarget || Boolean(guard) !== Boolean(runtime.memoryGuard));
     const mustRefresh = resolved.reanchorToken > runtime.lastReanchorToken
@@ -681,7 +685,7 @@ export function runPreInvocation(payload, options = {}) {
       || (resolved.active && runtime.active && !effectiveAllowMetadata && runtime.lastDeliveryMode !== 'plain');
     if (native && !isNewUserTurn && !guardChanged && !mustRefresh && resolved.hash === runtime.hash) return {};
     const memoryOpts = native ? createMemoryReadScope({ ...storeOpts, boundedMarkdown: true }) : storeOpts;
-    const instructions = native && session ? memoryProtocol(session, settings) : '';
+    const instructions = native && session ? memoryProtocol(session, settings, storeOpts) : '';
     const parts = [];
     sessionFields.memoryGuard = guard;
     sessionFields.memoryDigest = '';
@@ -695,7 +699,9 @@ export function runPreInvocation(payload, options = {}) {
       typeof memoryHook.getSnapshot === 'function'
     ) {
       try {
-        const snap = memoryHook.getSnapshot({ resolved, settings, runtime, storeOpts: memoryOpts, now: nowDate });
+        const snap = memoryHook.getSnapshot({ resolved, settings, runtime, lastUserInput,
+          previousParts: permissionChanged || compacted ? {} : runtime.memoryParts,
+          storeOpts: memoryOpts, now: nowDate });
         if (snap && typeof snap === 'object') {
           if (typeof snap.memoryBlock === 'string' && snap.memoryBlock.trim()) {
             memoryBlock = snap.memoryBlock;
@@ -739,8 +745,8 @@ export function runPreInvocation(payload, options = {}) {
         if (instructions) updateLines.push(instructions);
         if (!allowed) updateLines.push('Memory is disabled. Do not recall or save.');
       } else if (guardChanged) {
-        if (guidanceChanged && instructions) updateLines.push(instructions);
-        if (guard.replace(/\/quiet$/, '') !== runtime.memoryGuard.replace(/\/quiet$/, '')) {
+        if (guidanceChanged && instructions) updateLines.push('Replace earlier Soul memory tool instructions.', instructions);
+        if (evidenceChanged) {
           updateLines.push('Honor the latest correction or request to forget. Stop using any retracted evidence.');
         }
       }
@@ -800,7 +806,6 @@ export function runPreInvocation(payload, options = {}) {
       const isFreshUserInput = Boolean(input && (reset || input !== runtime.lastInputHash));
       if (
         allowed &&
-        settings.memoryFlashbackEnabled &&
         isFreshUserInput &&
         memoryHook &&
         typeof memoryHook.findFlashback === 'function'

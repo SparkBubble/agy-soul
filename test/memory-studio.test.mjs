@@ -37,7 +37,7 @@ describe('Studio memory library', () => {
     const boot = await post('bootstrap');
     assert.deepEqual(boot.memorySummary.migration.parts, ['shared']);
     const key = boot.memorySummary.migration.key;
-    assert.equal(boot.settings.archiveNoticeSeen, false);
+    assert.equal(boot.settings.archiveEnabled, true);
     assert.equal(boot.settings.reflectionSuggestTurns, 0);
     const { bundle } = await post('memory/get');
     assert.equal(bundle.shared.exists, false);
@@ -48,8 +48,7 @@ describe('Studio memory library', () => {
     assert.equal((await post('bootstrap')).memorySummary.migration, null);
     assert.equal(fs.readFileSync(file, 'utf8'), 'pre-upgrade information');
     assert.ok(previewMigration(ctx.cards, ctx.opts).revision);
-    const res = await post('settings/save', { patch: { archiveNoticeSeen: true, archiveEnabled: false } });
-    assert.equal(res.settings.archiveNoticeSeen, true);
+    const res = await post('settings/save', { patch: { archiveEnabled: false } });
     assert.equal(res.settings.archiveEnabled, false);
   });
 

@@ -75,11 +75,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   applyToSubagents: false,
   memoryEnabled: true,
   archiveEnabled: true,
-  archiveNoticeSeen: false,
   memoryEpoch: 0,
   memoryMaxChars: 6400,
   memoryRecentJournalCount: 5,
-  memoryFlashbackEnabled: true,
+  memoryDetailedJournals: true,
+  memoryCheckinDelayHours: 6,
+  memoryCheckinCooldownDays: 7,
+  memoryRecentDays: 30,
   reflectionSuggestTurns: 0,
   // Composer status bar pill (Option B)
   composerPillEnabled: true,
@@ -1646,9 +1648,9 @@ function normalizeMarketCustomFeeds(input) {
 
 function normalizeSettings(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const intOr = (val, fallback, min) => {
+  const intOr = (val, fallback, min, max = Infinity) => {
     const n = Number(val);
-    return Number.isInteger(n) && n >= min ? n : fallback;
+    return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
   };
   const boolOr = (val, fallback) => (typeof val === 'boolean' ? val : fallback);
 
@@ -1671,11 +1673,14 @@ function normalizeSettings(raw) {
     applyToSubagents: boolOr(src.applyToSubagents, DEFAULT_SETTINGS.applyToSubagents),
     memoryEnabled: boolOr(src.memoryEnabled, DEFAULT_SETTINGS.memoryEnabled),
     archiveEnabled: boolOr(src.archiveEnabled, DEFAULT_SETTINGS.archiveEnabled),
-    archiveNoticeSeen: boolOr(src.archiveNoticeSeen, false),
     memoryEpoch: intOr(src.memoryEpoch, 0, 0),
     memoryMaxChars: intOr(src.memoryMaxChars, DEFAULT_SETTINGS.memoryMaxChars, 200),
     memoryRecentJournalCount: intOr(src.memoryRecentJournalCount, DEFAULT_SETTINGS.memoryRecentJournalCount, 0),
-    memoryFlashbackEnabled: boolOr(src.memoryFlashbackEnabled, DEFAULT_SETTINGS.memoryFlashbackEnabled),
+    // The three old recall switches now follow memoryEnabled. Ignore stale values.
+    memoryDetailedJournals: boolOr(src.memoryDetailedJournals, DEFAULT_SETTINGS.memoryDetailedJournals),
+    memoryCheckinDelayHours: intOr(src.memoryCheckinDelayHours, DEFAULT_SETTINGS.memoryCheckinDelayHours, 1, 168),
+    memoryCheckinCooldownDays: intOr(src.memoryCheckinCooldownDays, DEFAULT_SETTINGS.memoryCheckinCooldownDays, 1, 90),
+    memoryRecentDays: intOr(src.memoryRecentDays, DEFAULT_SETTINGS.memoryRecentDays, 1, 365),
     // Retire the original default nudge. Preserve deliberately configured intervals.
     reflectionSuggestTurns: src.memoryEpoch === undefined && src.reflectionSuggestTurns === 10
       ? 0 : intOr(src.reflectionSuggestTurns, DEFAULT_SETTINGS.reflectionSuggestTurns, 0),

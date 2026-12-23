@@ -113,7 +113,7 @@ describe('core/i18n (trilingual en / zh-CN / ja)', () => {
     assert.equal(t('scope.workspace', {}, 'ja'), 'プロジェクト');
     assert.equal(t('scope.global', {}, 'ja'), 'グローバル既定');
     assert.equal(t('action.reanchor', {}, 'ja'), '魂を再固定');
-    assert.equal(t('tab.journal', {}, 'ja'), '思い出手帳');
+    assert.equal(t('tab.journal', {}, 'ja'), '記憶');
     assert.equal(t('tab.market', {}, 'ja'), '人格マーケット');
     assert.equal(t('lang.ja', {}, 'en'), '日本語');
 

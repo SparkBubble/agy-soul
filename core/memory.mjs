@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { isCurrent, loadContextRows, selectContext } from './memory-context.mjs';
 import { excerpt } from './memory-search.mjs';
+import { formatLocalDate } from './temporal.mjs';
 import {
   checkedPath, digest, hasMissingIdentity, isMemoryPair, memoryOwner, newestFirst, sharedMemoryFile as resolveSharedFilePath, withMemoryLock,
 } from './memory-storage.mjs';
@@ -65,14 +66,6 @@ function coerceDate(input) {
     return Number.isNaN(d.getTime()) ? new Date() : d;
   }
   return new Date();
-}
-
-function formatLocalDate(now = new Date()) {
-  const d = coerceDate(now);
-  const yyyy = String(d.getFullYear()).padStart(4, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
 }
 
 function sanitizeHeaderAttr(val) {
@@ -215,7 +208,7 @@ export function generateEntryId(now = new Date()) {
  * followed by arbitrary multi-line Markdown content.
  *
  * @param {string} raw
- * @returns {Array<{ id: string, date: string, pinned: boolean, tags: string[], conv: string, content: string }>}
+ * @returns {Array<{ id: string, date: string, writtenAt?: string, pinned: boolean, tags: string[], conv: string, content: string }>}
  */
 export function parseJournalMd(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return [];
@@ -237,6 +230,8 @@ export function parseJournalMd(raw) {
     entries.push({
       id,
       date,
+      ...(currentAttrs.writtenAt && Number.isFinite(Date.parse(currentAttrs.writtenAt))
+        ? { writtenAt: currentAttrs.writtenAt } : {}),
       pinned: String(currentAttrs.pinned || '').trim().toLowerCase() === 'true',
       tags: normalizeTags(currentAttrs.tags || ''),
       conv: typeof currentAttrs.conv === 'string' ? currentAttrs.conv.trim() : '',
@@ -263,7 +258,7 @@ export function parseJournalMd(raw) {
  * Serialize journal entries back into canonical `journal.md` Markdown.
  * Sanitizes header attributes against `-->`, `"`, and newlines while preserving entry body.
  *
- * @param {Array<{ id?: string, date?: string, pinned?: boolean, tags?: string[] | string, conv?: string, content?: string }>} entries
+ * @param {Array<{ id?: string, date?: string, writtenAt?: string, pinned?: boolean, tags?: string[] | string, conv?: string, content?: string }>} entries
  * @returns {string}
  */
 export function serializeJournalMd(entries) {
@@ -279,7 +274,8 @@ export function serializeJournalMd(entries) {
     const conv = sanitizeHeaderAttr(entry.conv);
     const body = normalizeBody(entry.content);
 
-    const header = `<!-- soul-entry id="${id}" date="${date}" pinned="${pinned}" tags="${tags}" conv="${conv}" -->`;
+    const written = entry.writtenAt ? ` writtenAt="${sanitizeHeaderAttr(entry.writtenAt)}"` : '';
+    const header = `<!-- soul-entry id="${id}" date="${date}" pinned="${pinned}" tags="${tags}" conv="${conv}"${written} -->`;
     blocks.push(body ? `${header}\n${body}` : header);
   }
 
@@ -548,6 +544,7 @@ function addJournalEntryLocked(characterId, userId, input, opts) {
   const entry = {
     id,
     date: dateStr,
+    writtenAt: nowDate.toISOString(),
     pinned: Boolean(input.pinned),
     tags: normalizeTags(input.tags),
     conv: sanitizeHeaderAttr(input.conv || ''),
@@ -613,6 +610,7 @@ function patchJournalEntryLocked(characterId, userId, id, getPatch, opts) {
 
   const nextEntry = {
     id: prev.id,
+    ...(prev.writtenAt ? { writtenAt: prev.writtenAt } : {}),
     date: Object.prototype.hasOwnProperty.call(patch, 'date')
       ? sanitizeHeaderAttr(patch.date) || prev.date
       : prev.date,
@@ -808,15 +806,18 @@ function formatJournalSnapshotLine(entry) {
  * Build the budget-capped memory snapshot injected inside `<soul_memory>` on full prompt compilation.
  *
  * Budget policy (`settings.memoryMaxChars`, default 6400):
+ * - Automatic notes, check-ins and diary excerpts target 60% of the budget.
  * - Shared user facts (`memory-v2/shared/<userId>.md`): <= 35% of budget
  * - Pair core impressions (`memory-v2/pairs/<pairKey>/core.md`): <= 35% of budget
  * - Remaining budget: pinned journal entries first, then newest non-pinned entries up to
  *   `settings.memoryRecentJournalCount` (default 5), stopping cleanly at entry boundary
  *   without ever chopping mid-sentence.
  *
- * @param {{ resolved?: object | null, settings?: object | null, opts?: object }} [params={}]
+ * @param {{ resolved?: object | null, settings?: object | null, lastUserInput?: string, previousParts?: object, opts?: object, now?: Date }} [params={}]
  */
-export function buildMemorySnapshot({ resolved = null, settings = null, opts = {}, now = new Date() } = {}) {
+export function buildMemorySnapshot({
+  resolved = null, settings = null, opts = {}, now = new Date(), lastUserInput = '', previousParts = {},
+} = {}) {
   const enabled = settings?.memoryEnabled !== false;
   const emptyStats = {
     sharedIncluded: false,
@@ -883,7 +884,9 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
 
   if (isMemoryPair(characterId, userId)) {
     const owner = memoryOwner({ ...resolved, characterId, userId }, opts);
-    const rows = selectContext(owner, settings || {}, now, readContextView(owner, opts));
+    const rows = selectContext(owner, settings || {}, now, readContextView(owner, opts), {
+      score: makeTopicScore(lastUserInput), previousParts,
+    });
     const cap = Math.max(140, Math.floor(maxChars * 0.60));
     for (const row of rows) {
       const available = cap - usedChars - (sections.length ? 2 : 0);
@@ -1063,6 +1066,37 @@ function doesTagMatchInput(tag, inputLower, queryRawWords) {
   return inputLower.includes(t);
 }
 
+// Match a bounded set of cues against short, already-authorized excerpts.
+// A long word, a specific tag or two distinct cues are required. Never persist
+// the question, nor compile regular expressions from arbitrary user text.
+function makeTopicScore(input) {
+  if (!input) return null;
+  const lower = input.slice(0, 2048).toLowerCase();
+  const { tokens, rawWords } = tokenizeText(lower);
+  const terms = [];
+  for (const word of tokens) {
+    if (/^[a-z0-9_-]+$/.test(word)) {
+      if (word.length < 3 || word.length > 64) continue;
+      const re = new RegExp('(?:^|[^a-z0-9_-])' + word + '(?:$|[^a-z0-9_-])');
+      terms.push({ match: text => re.test(text), weight: word.length >= 5 ? 2 : 1 });
+    } else {
+      terms.push({ match: text => text.includes(word), weight: 1 });
+    }
+    if (terms.length === 32) break;
+  }
+  if (!terms.length && !rawWords.size) return null;
+  return row => {
+    const text = row.text.toLowerCase();
+    let score = 0;
+    for (const tag of row.tags || []) {
+      if (tag.length > 1 && !EN_STOPWORDS.has(tag.toLowerCase()) && !ZH_STOP_BIGRAMS.has(tag)
+        && doesTagMatchInput(tag, lower, rawWords)) score += 4;
+    }
+    for (const term of terms) if (term.match(text)) score += term.weight;
+    return score >= 2 ? score : 0;
+  };
+}
+
 // Adjacent CJK bigrams can all describe one short noun. A shared word in
 // a general task is weaker evidence than two independent details or a user
 // asking about a shared experience. Preserve longer, more specific phrases.
@@ -1125,7 +1159,7 @@ export function findMemoryFlashback({
   now = new Date(),
   opts = {},
 } = {}) {
-  if (settings?.memoryEnabled === false || settings?.memoryFlashbackEnabled === false) {
+  if (settings?.memoryEnabled === false) {
     return null;
   }
   if (!resolved || !resolved.active || hasMissingIdentity(resolved)) {
@@ -1156,7 +1190,7 @@ export function findMemoryFlashback({
   const owner = memoryOwner({ ...resolved, characterId, userId }, opts);
   const automatic = readContextView(owner, opts)
     .filter(row => row.kind === 'journal' && row.scope !== 'story' && isCurrent(row, new Date(now).getTime()))
-    .map(row => ({ ...row, automatic: true, content: row.text, date: row.writtenAt.slice(0, 10) }));
+    .map(row => ({ ...row, automatic: true, content: row.text, date: formatLocalDate(row.writtenAt) }));
   const candidates = [...automatic, ...readJournalView(characterId, userId, opts)]
     .filter(entry => !excluded.has(entry.id));
   if (candidates.length === 0) {
