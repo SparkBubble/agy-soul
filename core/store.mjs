@@ -88,7 +88,6 @@ export const DEFAULT_BINDINGS = Object.freeze({
   global: Object.freeze({
     characterId: null,
     userId: null,
-    mode: null,
   }),
   workspaces: Object.freeze({}),
   conversations: Object.freeze({}),
@@ -105,7 +104,6 @@ export function createDefaultBindings() {
     global: {
       characterId: null,
       userId: null,
-      mode: null,
     },
     workspaces: {},
     conversations: {},
@@ -129,7 +127,6 @@ export function createDefaultRuntime(conversationId = '', workspacePath = '') {
     active: false,
     characterId: null,
     userId: null,
-    mode: 'companion',
     lastStepCount: 0,
     lastInvocationNum: 0,
     userTurnCount: 0,
@@ -1034,13 +1031,23 @@ function normalizeScopeMap(rawMap) {
   return out;
 }
 
-function hasDraftOverrideFields(obj) {
-  if (!obj || typeof obj !== 'object') return false;
-  return (
-    (Object.prototype.hasOwnProperty.call(obj, 'characterId') && obj.characterId !== undefined) ||
-    (Object.prototype.hasOwnProperty.call(obj, 'userId') && obj.userId !== undefined) ||
-    (Object.prototype.hasOwnProperty.call(obj, 'mode') && obj.mode !== undefined)
+// Only a card slot (including explicit null) can select or clear a persona.
+// Retain obsolete metadata on disk for older clients without letting it claim a chat.
+export function hasCardOverride(entry) {
+  return Boolean(entry && typeof entry === 'object' && !Array.isArray(entry) && (
+    (Object.hasOwn(entry, 'characterId') && entry.characterId !== undefined) ||
+    (Object.hasOwn(entry, 'userId') && entry.userId !== undefined)
+  ));
+}
+
+export function hasConversationBinding(entry) {
+  return hasCardOverride(entry) || Boolean(
+    entry?.paused || entry?.reanchorToken || entry?.claimedDraftToken || entry?.reflectionAckAt,
   );
+}
+
+function legacyModeField(entry) {
+  return entry && (entry.mode === null || VALID_MODES.includes(entry.mode)) ? { mode: entry.mode } : {};
 }
 
 function normalizePendingDraft(raw) {
@@ -1069,16 +1076,8 @@ function normalizePendingDraft(raw) {
       draft.userId = raw.userId;
     }
   }
-  if (Object.prototype.hasOwnProperty.call(raw, 'mode') && raw.mode !== undefined) {
-    if (raw.mode === null) {
-      draft.mode = null;
-    } else if (raw.mode === 'companion' || raw.mode === 'immersive') {
-      draft.mode = raw.mode;
-    }
-  }
-  if (!hasDraftOverrideFields(draft)) {
-    return null;
-  }
+  Object.assign(draft, legacyModeField(raw));
+  if (!hasCardOverride(draft) && !Object.hasOwn(draft, 'mode')) return null;
   draft.updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : null;
   draft.expiresAt = typeof raw.expiresAt === 'string' && raw.expiresAt ? raw.expiresAt : null;
   return draft;
@@ -1093,7 +1092,7 @@ function normalizeBindings(raw) {
   base.global = {
     characterId: typeof g.characterId === 'string' && isValidId(g.characterId) ? g.characterId : null,
     userId: typeof g.userId === 'string' && isValidId(g.userId) ? g.userId : null,
-    mode: g.mode === 'companion' || g.mode === 'immersive' ? g.mode : null,
+    ...legacyModeField(g),
   };
   base.workspaces = normalizeWorkspaceScopeMap(raw.workspaces);
   base.conversations = normalizeScopeMap(raw.conversations);
@@ -1106,7 +1105,7 @@ function normalizeBindings(raw) {
           label: typeof f.label === 'string' ? f.label : '',
           characterId: typeof f.characterId === 'string' && isValidId(f.characterId) ? f.characterId : null,
           userId: typeof f.userId === 'string' && isValidId(f.userId) ? f.userId : null,
-          mode: f.mode === 'companion' || f.mode === 'immersive' ? f.mode : null,
+          ...legacyModeField(f),
         }))
     : [];
   base.pendingDraft = normalizePendingDraft(raw.pendingDraft);
@@ -1169,8 +1168,8 @@ function applyTriStateField(target, key, value, isGlobal) {
  * Update a single binding scope (`global` | `workspace` | `conversation`) with tri-state patch semantics:
  * - Only keys present on `patch` are modified.
  * - Value `'__inherit__'` or `undefined` deletes the override on workspace/conversation (sets `null` on global).
- * - Value `null` explicitly overrides to vanilla (`characterId`/`userId`) or card default (`mode`).
- * - String value sets the explicit card ID or mode.
+ * - Value `null` explicitly overrides to vanilla (`characterId`/`userId`) or clears a legacy mode.
+ * - String value sets the explicit card ID or legacy mode metadata.
  *
  * @param {{ scope: 'global' | 'workspace' | 'conversation', conversationId?: string, workspacePath?: string, patch?: Record<string, unknown> }} params
  * @param {object} [opts]
@@ -1320,7 +1319,7 @@ function findConversationClaimingDraft(conversations, token) {
  */
 export function isPendingDraftValid(draft, { workspacePath = '', now } = {}) {
   const normalized = normalizePendingDraft(draft);
-  if (!normalized) return false;
+  if (!hasCardOverride(normalized)) return false;
   if (!normalized.expiresAt) return false;
 
   const expiresMs = Date.parse(normalized.expiresAt);
@@ -1341,7 +1340,7 @@ export function isPendingDraftValid(draft, { workspacePath = '', now } = {}) {
 /**
  * Set or update the pre-selection draft for an upcoming new conversation (`bindings.pendingDraft`).
  * Uses tri-state semantics (`'__inherit__'` / `undefined` removes field, `null` forces vanilla/default,
- * string sets card ID or mode). When all override fields revert to inherit, clears `pendingDraft` to `null`.
+ * string sets a card ID). When all override fields revert to inherit, clears `pendingDraft` to `null`.
  *
  * @param {{ patch?: Record<string, unknown>, workspacePath?: string, ttlMs?: number, now?: Date | string | number }} [params]
  * @param {object} [opts]
@@ -1361,6 +1360,11 @@ export function setPendingDraft(
   const normalizedWs = normalizeWorkspacePath(workspacePath || '');
 
   const prev = bindings.pendingDraft;
+  // A stale mode toggle from an older pane must not renew or replace a real selection.
+  if (Object.hasOwn(patch, 'mode') && !Object.hasOwn(patch, 'characterId') && !Object.hasOwn(patch, 'userId')) {
+    const draft = isPendingDraftValid(prev, { workspacePath: normalizedWs, now: nowMs }) ? prev : null;
+    return { draft, bindings };
+  }
   const canMergePrev =
     prev &&
     isPendingDraftValid(prev, { workspacePath: normalizedWs, now: nowMs }) &&
@@ -1383,7 +1387,7 @@ export function setPendingDraft(
     }
   }
 
-  if (!hasDraftOverrideFields(draft)) {
+  if (!hasCardOverride(draft)) {
     bindings.pendingDraft = null;
   } else {
     const parsedTtl = Number(ttlMs);
@@ -1439,7 +1443,7 @@ export function claimPendingDraft(
   const draft = bindings.pendingDraft;
   const nowMs = coerceTimestampMs(now);
 
-  if (!draft || (expectedToken && expectedToken !== draft.token)) {
+  if (!hasCardOverride(draft) || (expectedToken && expectedToken !== draft.token)) {
     return { claimed: false, draft: null, bindings };
   }
 
@@ -1464,12 +1468,7 @@ export function claimPendingDraft(
   }
 
   const existingConv = bindings.conversations[convId];
-  const hasExplicitPersona = Boolean(
-    existingConv &&
-      (Object.prototype.hasOwnProperty.call(existingConv, 'characterId') ||
-        Object.prototype.hasOwnProperty.call(existingConv, 'userId') ||
-        Object.prototype.hasOwnProperty.call(existingConv, 'mode')),
-  );
+  const hasExplicitPersona = hasCardOverride(existingConv);
   if (!allowOverwrite) {
     const runtime = readRuntime(convId, opts);
     const alreadyUsed = runtime.userTurnCount > 0 || runtime.active || runtime.lastStepCount > 1;
@@ -1480,7 +1479,7 @@ export function claimPendingDraft(
 
   const nowIso = new Date(nowMs).toISOString();
   const entry = existingConv ? { ...existingConv } : {};
-  for (const key of ['characterId', 'userId', 'mode']) {
+  for (const key of ['characterId', 'userId']) {
     if (Object.prototype.hasOwnProperty.call(draft, key) && draft[key] !== undefined) {
       entry[key] = draft[key];
     }
@@ -1539,7 +1538,7 @@ export function manageFavorite(
       label,
       characterId: charId,
       userId,
-      mode,
+      ...legacyModeField(favorite),
     };
 
     const existingIdx = bindings.favorites.findIndex((f) => f.id === favId);
@@ -1584,7 +1583,6 @@ export function manageFavorite(
         patch: {
           characterId: found.characterId ?? null,
           userId: found.userId ?? null,
-          mode: found.mode ?? null,
         },
       },
       opts,
@@ -1705,7 +1703,6 @@ function normalizeRuntime(conversationId, raw) {
     active: Boolean(raw.active),
     characterId: typeof raw.characterId === 'string' ? raw.characterId : null,
     userId: typeof raw.userId === 'string' ? raw.userId : null,
-    mode: raw.mode === 'immersive' ? 'immersive' : 'companion',
     lastStepCount: numOr(raw.lastStepCount, 0),
     lastInvocationNum: numOr(raw.lastInvocationNum, 0),
     userTurnCount: numOr(raw.userTurnCount, 0),

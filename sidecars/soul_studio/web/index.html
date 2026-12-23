@@ -356,33 +356,17 @@
             </div>
           </div>
 
-          <!-- Layer 2: Single-Row Compact Scope x Mode Toolbar -->
+          <!-- Layer 2: Scope toolbar -->
           <div class="stage-toolbar-wrap">
             <div class="stage-toolbar">
-              <div class="stage-toolbar-left">
-                <div class="seg-control" role="group" data-i18n-aria-label="stage.scopeGroupAria" aria-label="Binding Scope" id="scope-selector">
-                  <button type="button" class="seg-btn" id="btn-scope-conversation" data-scope="conversation" data-i18n="scope.conversation">This Chat</button>
-                  <button type="button" class="seg-btn" id="btn-scope-workspace" data-scope="workspace" data-i18n="scope.workspace">Project</button>
-                  <button type="button" class="seg-btn" id="btn-scope-global" data-scope="global" data-i18n="scope.global">Global Default</button>
-                </div>
-                <button type="button" class="btn-link btn-clear-draft" id="btn-clear-draft" hidden data-i18n="scope.clearDraft">
-                  Clear Draft
-                </button>
+              <div class="seg-control" role="group" data-i18n-aria-label="stage.scopeGroupAria" aria-label="Binding Scope" id="scope-selector">
+                <button type="button" class="seg-btn" id="btn-scope-conversation" data-scope="conversation" data-i18n="scope.conversation">This Chat</button>
+                <button type="button" class="seg-btn" id="btn-scope-workspace" data-scope="workspace" data-i18n="scope.workspace">Project</button>
+                <button type="button" class="seg-btn" id="btn-scope-global" data-scope="global" data-i18n="scope.global">Global Default</button>
               </div>
-
-              <div class="stage-toolbar-right">
-                <div class="seg-control" role="group" data-i18n-aria-label="stage.scopeModeAria" aria-label="Scope Roleplay Mode" id="scope-mode-selector">
-                  <button type="button" class="seg-btn" id="btn-scope-mode-inherit" data-scope-mode="__inherit__" data-i18n="scope.modeInherit">
-                    Inherit Parent
-                  </button>
-                  <button type="button" class="seg-btn" id="btn-scope-mode-companion" data-scope-mode="companion" data-i18n="scope.modeCompanion">
-                    Companion
-                  </button>
-                  <button type="button" class="seg-btn" id="btn-scope-mode-immersive" data-scope-mode="immersive" data-i18n="scope.modeImmersive">
-                    Immersive
-                  </button>
-                </div>
-              </div>
+              <button type="button" class="btn-link btn-clear-draft" id="btn-clear-draft" hidden data-i18n="scope.clearDraft">
+                Clear Draft
+              </button>
             </div>
             <p class="field-caption stage-scope-caption" id="scope-caption"></p>
           </div>
@@ -549,7 +533,7 @@
 
               <div class="editor-head">
                 <div class="editor-id-wrap">
-                  <span class="editor-mode-tag" id="editor-kind-tag" data-i18n="card.characterKind">Character Card</span>
+                  <span class="editor-kind-tag" id="editor-kind-tag" data-i18n="card.characterKind">Character Card</span>
                   <code class="editor-id-pill" id="editor-id-label">New Card</code>
                   <span class="dirty-dot" id="editor-dirty-dot" hidden data-i18n-title="editor.unsavedTitle" title="Unsaved changes"></span>
                 </div>
@@ -612,30 +596,17 @@
                     </div>
                   </div>
 
-                  <div class="form-grid">
-                    <label class="form-field">
-                      <span class="field-label" data-i18n="editor.nameLabel">Name</span>
-                      <input
-                        type="text"
-                        class="input-control"
-                        id="field-card-name"
-                        data-i18n-placeholder="editor.namePlaceholder"
-                        placeholder="Enter a character or user name"
-                        maxlength="60"
-                      />
-                    </label>
-                    <div class="form-field" id="field-default-mode-wrap">
-                      <span class="field-label" data-i18n="editor.defaultModeLabel">Default Mode</span>
-                      <div class="seg-control editor-mode-seg" id="editor-default-mode-seg" role="group" data-i18n-aria-label="editor.defaultModeLabel" aria-label="Default Mode">
-                        <button type="button" class="seg-btn is-active" data-editor-mode="companion" data-i18n="mode.companionShort">Companion</button>
-                        <button type="button" class="seg-btn" data-editor-mode="immersive" data-i18n="mode.immersiveShort">Immersive</button>
-                      </div>
-                      <select class="input-control" id="field-card-default-mode" hidden>
-                        <option value="companion" data-i18n="editor.modeOptionCompanion">Companion (companion)</option>
-                        <option value="immersive" data-i18n="editor.modeOptionImmersive">Immersive (immersive)</option>
-                      </select>
-                    </div>
-                  </div>
+                  <label class="form-field">
+                    <span class="field-label" data-i18n="editor.nameLabel">Name</span>
+                    <input
+                      type="text"
+                      class="input-control"
+                      id="field-card-name"
+                      data-i18n-placeholder="editor.namePlaceholder"
+                      placeholder="Enter a character or user name"
+                      maxlength="60"
+                    />
+                  </label>
 
                   <label class="form-field">
                     <span class="field-label" data-i18n="editor.taglineLabel">Tagline</span>
@@ -668,7 +639,7 @@
                       class="input-control"
                       id="field-card-tags"
                       data-i18n-placeholder="editor.tagsPlaceholder"
-                      placeholder="e.g., coding, companion, calm"
+                      placeholder="e.g., coding, writing, calm"
                       maxlength="120"
                     />
                   </label>

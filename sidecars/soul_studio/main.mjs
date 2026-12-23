@@ -986,7 +986,6 @@ export function createStudioController(opts = {}) {
     const hasExplicitOverrides =
       payload.characterId !== undefined ||
       payload.userId !== undefined ||
-      payload.mode !== undefined ||
       payload.pairBody !== undefined;
 
     let resolved;
@@ -1011,16 +1010,6 @@ export function createStudioController(opts = {}) {
 
       const character = typeof charId === 'string' && charId ? getCard('character', charId, storeOpts) : null;
       const user = typeof userId === 'string' && userId ? getCard('user', userId, storeOpts) : null;
-      const mode = character
-        ? payload.mode === 'immersive' || payload.mode === 'companion'
-          ? payload.mode
-          : payload.mode === null
-            ? character.defaultMode || 'companion'
-            : baseResolved?.mode && payload.characterId === undefined
-              ? baseResolved.mode
-              : character.defaultMode || 'companion'
-        : 'companion';
-
       let pair = null;
       if (character && user) {
         if (typeof payload.pairBody === 'string') {
@@ -1038,12 +1027,11 @@ export function createStudioController(opts = {}) {
         workspacePath: wsPath,
         characterId: character?.id ?? null,
         userId: user?.id ?? null,
-        mode,
         character,
         user,
         pair,
         source: 'preview',
-        sources: { character: 'preview', user: 'preview', mode: 'preview' },
+        sources: { character: 'preview', user: 'preview' },
         warnings: [],
       };
     } else {
@@ -1351,7 +1339,6 @@ export function createStudioController(opts = {}) {
               patch: {
                 characterId: found.characterId ?? null,
                 userId: found.userId ?? null,
-                mode: found.mode ?? null,
               },
               workspacePath: effWs,
             },

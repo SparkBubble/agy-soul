@@ -108,8 +108,7 @@ describe('core/i18n (trilingual en / zh-CN / ja)', () => {
   });
 
   it('provides natural Japanese translations and works cleanly via getDictionary() and t()', () => {
-    assert.equal(getDictionary('ja')['mode.companion.full'], '相棒モード');
-    assert.equal(getDictionary('ja-JP')['mode.immersive.full'], '没入モード');
+    assert.match(getDictionary('ja-JP')['delivery.pendingInject.detailSwitch'], /プロンプト全体/);
     assert.equal(getDictionary('jp')['scope.conversation'], 'このチャット');
     assert.equal(t('scope.workspace', {}, 'ja'), 'プロジェクト');
     assert.equal(t('scope.global', {}, 'ja'), 'グローバル既定');

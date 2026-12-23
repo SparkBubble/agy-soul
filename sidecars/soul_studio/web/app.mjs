@@ -126,7 +126,7 @@ const GHOST_GUIDE_BY_LANG = {
         },
       ],
       footer:
-        'Write freely in Markdown. In Companion mode, the Artifact Purity Shield asks the model to keep code, docs and commits professional.',
+        'Describe the voice and perspective in Markdown. The Artifact Purity Shield asks the model to keep code, technical docs and commits professional by default.',
     },
     user: {
       items: [
@@ -167,7 +167,7 @@ const GHOST_GUIDE_BY_LANG = {
         },
       ],
       footer:
-        '正文可以自由写成 Markdown。伴生模式会提示模型在代码、文档和提交信息中保持专业语气。',
+        '用 Markdown 描述语气和视角。默认情况下，插件会提示模型在代码、技术文档和提交说明中保持专业表达。',
     },
     user: {
       items: [
@@ -208,7 +208,7 @@ const GHOST_GUIDE_BY_LANG = {
         },
       ],
       footer:
-        'Markdown で自由に書けます。相棒モードでは、コードや文書、コミットメッセージは仕事向けの文体で書くようモデルに伝えます。',
+        'Markdown で口調や視点を指定できます。コード、技術文書、コミットメッセージには、既定で業務向けの文体を使うようモデルに伝えます。',
     },
     user: {
       items: [
@@ -287,8 +287,6 @@ const UI_I18N = {
     // Header & Hero Console
     'header.pausedTitle': 'Paused ({pair})',
     'header.pausedPill': 'Paused',
-    'header.modeCompanionFull': 'Companion Mode',
-    'header.modeImmersiveFull': 'Immersive Mode',
     'header.sublinePaused': 'Paused (OOC); next message returns to vanilla',
     'header.sublineVanilla': 'Select a card below to get started.',
     'header.sublineConv': 'Chat {id}',
@@ -337,18 +335,6 @@ const UI_I18N = {
     'scope.globalHint': 'Default for all projects',
     'scope.globalCaption': 'Global default persona pair; subagents stay isolated by default.',
     'scope.clearDraft': 'Clear Draft',
-    'scope.modeLabel': 'Roleplay Mode',
-    'scope.modeInherit': 'Inherit Parent',
-    'scope.modeCardDefault': 'Card Default',
-    'scope.modeCompanion': 'Companion',
-    'scope.modeImmersive': 'Immersive',
-    'scope.modeHintCompanion': 'Pinned: Companion',
-    'scope.modeHintImmersive': 'Pinned: Immersive',
-    'scope.modeHintInherit': 'Inherited ({parent})',
-    'mode.companionShort': 'Companion',
-    'mode.immersiveShort': 'Immersive',
-    'mode.companionInitial': 'C',
-    'mode.immersiveInitial': 'I',
     'scopeLabel.workspace': 'Project default',
     'scopeLabel.conversation': 'This chat',
 
@@ -365,7 +351,6 @@ const UI_I18N = {
     'stage.favRemoveTitle': 'Remove favorite',
     'stage.scopeTitle': 'Effective Scope',
     'stage.scopeGroupAria': 'Binding Scope',
-    'stage.scopeModeAria': 'Scope Roleplay Mode',
     'stage.tileInheritSub': 'Inherits: {parent}',
     'stage.tileNoCharSub': 'No character persona active',
     'stage.tileNoUserSub': 'No user profile attached',
@@ -432,15 +417,12 @@ const UI_I18N = {
     'editor.nameLabel': 'Name',
     'editor.namePlaceholder': 'Character name or your preferred name',
     'editor.bodyLabel': 'Card text in Markdown',
-    'editor.defaultModeLabel': 'Default Mode',
-    'editor.modeOptionCompanion': 'Companion (companion)',
-    'editor.modeOptionImmersive': 'Immersive (immersive)',
     'editor.taglineLabel': 'Tagline',
     'editor.taglinePlaceholder': 'Briefly capture character vibe or user profile',
     'editor.anchorLabel': 'Light Anchor (optional 1-liner for periodic reinforcement)',
     'editor.anchorPlaceholder': 'How does {{char}} speak to {{user}}?',
     'editor.tagsLabel': 'Tags (comma-separated)',
-    'editor.tagsPlaceholder': 'e.g., coding, companion, calm',
+    'editor.tagsPlaceholder': 'e.g., coding, writing, calm',
     'editor.insertSkeleton': 'Insert Writing Skeleton',
     'editor.rawLabel': 'Full .md source (including YAML Frontmatter; immutable ID is preserved on save)',
     'editor.shortcutHint': 'Supports Ctrl/Cmd + S quick save',
@@ -702,13 +684,7 @@ const UI_I18N = {
 
     // Toasts
     'toast.draftCleared': 'Cleared new-chat draft; reverted to inherited default',
-    'toast.draftModeSet': 'Pre-selected {mode} mode for new chat',
-    'toast.globalModeDefault': 'Global mode reset to follow card default',
-    'toast.globalModeSet': 'Global default mode set to {mode}',
-    'toast.scopeModeInherit': '{scope} mode reverted to inherit parent',
-    'toast.scopeModeSet': '{scope} mode set to {mode}',
     'toast.draftFavApplied': 'Applied favorite preset to new-chat draft',
-    'toast.modeSwitched': 'Switched to {mode}',
     'toast.paused': 'Persona paused for this chat (OOC)',
     'toast.resumed': 'Persona resumed for this chat',
     'toast.reanchored': 'Scheduled full soul re-injection for the next message',
@@ -858,8 +834,6 @@ const UI_I18N = {
     // Header & Hero Console
     'header.pausedTitle': '已暂停（{pair}）',
     'header.pausedPill': '已暂停',
-    'header.modeCompanionFull': '伴生工作模式',
-    'header.modeImmersiveFull': '沉浸扮演模式',
     'header.sublinePaused': '暂停中（OOC），下条消息将回归原版',
     'header.sublineVanilla': '在下方选一张卡开始使用。',
     'header.sublineConv': '会话 {id}',
@@ -908,18 +882,6 @@ const UI_I18N = {
     'scope.globalHint': '所有项目默认',
     'scope.globalCaption': '全局默认灵魂组合；子代理默认受防误染保护隔离。',
     'scope.clearDraft': '清除预选',
-    'scope.modeLabel': '扮演模式',
-    'scope.modeInherit': '继承上级',
-    'scope.modeCardDefault': '跟随卡片默认',
-    'scope.modeCompanion': '伴生',
-    'scope.modeImmersive': '沉浸',
-    'scope.modeHintCompanion': '已指定：伴生',
-    'scope.modeHintImmersive': '已指定：沉浸',
-    'scope.modeHintInherit': '继承上级（{parent}）',
-    'mode.companionShort': '伴生',
-    'mode.immersiveShort': '沉浸',
-    'mode.companionInitial': '伴',
-    'mode.immersiveInitial': '沉',
     'scopeLabel.workspace': '项目默认',
     'scopeLabel.conversation': '本对话',
 
@@ -936,7 +898,6 @@ const UI_I18N = {
     'stage.favRemoveTitle': '移除收藏',
     'stage.scopeTitle': '生效范围',
     'stage.scopeGroupAria': '绑定作用域',
-    'stage.scopeModeAria': '该作用域扮演模式',
     'stage.tileInheritSub': '当前继承：{parent}',
     'stage.tileNoCharSub': '不使用模型人格扮演',
     'stage.tileNoUserSub': '不附带用户画像',
@@ -1003,15 +964,12 @@ const UI_I18N = {
     'editor.nameLabel': '名称',
     'editor.namePlaceholder': '填写角色名或你希望使用的称呼',
     'editor.bodyLabel': '卡片正文（Markdown）',
-    'editor.defaultModeLabel': '默认模式',
-    'editor.modeOptionCompanion': '伴生工作（companion）',
-    'editor.modeOptionImmersive': '沉浸扮演（immersive）',
     'editor.taglineLabel': '一句话标语',
     'editor.taglinePlaceholder': '简短勾勒角色气质或用户特点',
     'editor.anchorLabel': '轻锚点（可选 1 行，周期巩固时优先使用）',
     'editor.anchorPlaceholder': '{{char}} 常用什么口吻和 {{user}} 说话？',
     'editor.tagsLabel': '标签（逗号分隔）',
-    'editor.tagsPlaceholder': '例如：coding, 伴生, 冷静',
+    'editor.tagsPlaceholder': '例如：编程，写作，冷静',
     'editor.insertSkeleton': '插入写作骨架',
     'editor.rawLabel': '完整 .md 源码（含 YAML Frontmatter；保存时仍保持不可变 id）',
     'editor.shortcutHint': '支持 Ctrl/Cmd + S 快捷保存',
@@ -1273,13 +1231,7 @@ const UI_I18N = {
 
     // Toasts
     'toast.draftCleared': '已清除新对话预选，恢复继承上级默认',
-    'toast.draftModeSet': '已为新对话预选{mode}模式',
-    'toast.globalModeDefault': '全局模式已恢复跟随卡片默认',
-    'toast.globalModeSet': '全局默认模式已设为{mode}',
-    'toast.scopeModeInherit': '{scope}模式已恢复继承上级',
-    'toast.scopeModeSet': '{scope}模式已设为{mode}',
     'toast.draftFavApplied': '已为新对话预选常用搭配',
-    'toast.modeSwitched': '已切换为{mode}',
     'toast.paused': '已暂停本对话扮演（OOC）',
     'toast.resumed': '已恢复灵魂扮演',
     'toast.reanchored': '已标记巩固，下条消息将重注完整灵魂包',
@@ -1428,8 +1380,6 @@ const UI_I18N = {
     // Header & Hero Console
     'header.pausedTitle': '一時停止中（{pair}）',
     'header.pausedPill': '一時停止',
-    'header.modeCompanionFull': '相棒モード',
-    'header.modeImmersiveFull': '没入モード',
     'header.sublinePaused': '一時停止中（OOC）・次の送信からバニラに戻ります',
     'header.sublineVanilla': '下のカードを選んで始めましょう。',
     'header.sublineConv': 'チャット {id}',
@@ -1478,18 +1428,6 @@ const UI_I18N = {
     'scope.globalHint': '全プロジェクトの既定',
     'scope.globalCaption': '全体の既定ペアです。サブエージェントは既定で隔離されます。',
     'scope.clearDraft': '予約をクリア',
-    'scope.modeLabel': 'ロールプレイモード',
-    'scope.modeInherit': '上位を継承',
-    'scope.modeCardDefault': 'カード既定',
-    'scope.modeCompanion': '相棒',
-    'scope.modeImmersive': '没入',
-    'scope.modeHintCompanion': '固定：相棒',
-    'scope.modeHintImmersive': '固定：没入',
-    'scope.modeHintInherit': '継承中（{parent}）',
-    'mode.companionShort': '相棒',
-    'mode.immersiveShort': '没入',
-    'mode.companionInitial': '相',
-    'mode.immersiveInitial': '没',
     'scopeLabel.workspace': 'プロジェクト既定',
     'scopeLabel.conversation': 'このチャット',
 
@@ -1506,7 +1444,6 @@ const UI_I18N = {
     'stage.favRemoveTitle': 'お気に入りを削除',
     'stage.scopeTitle': '適用スコープ',
     'stage.scopeGroupAria': 'バインドスコープ',
-    'stage.scopeModeAria': 'スコープのモード',
     'stage.tileInheritSub': '現在の継承：{parent}',
     'stage.tileNoCharSub': 'キャラクター人格を使用しない',
     'stage.tileNoUserSub': 'ユーザープロフィールを添付しない',
@@ -1573,15 +1510,12 @@ const UI_I18N = {
     'editor.nameLabel': '名前',
     'editor.namePlaceholder': 'キャラクター名や希望の呼び名',
     'editor.bodyLabel': 'カード本文（Markdown）',
-    'editor.defaultModeLabel': '既定モード',
-    'editor.modeOptionCompanion': '相棒モード（companion）',
-    'editor.modeOptionImmersive': '没入モード（immersive）',
     'editor.taglineLabel': 'ひとこと紹介',
     'editor.taglinePlaceholder': 'キャラクターの雰囲気やユーザーの特徴を簡潔に',
     'editor.anchorLabel': 'ライトアンカー（任意1行・定期補強で使用）',
     'editor.anchorPlaceholder': '{{char}} は {{user}} にどんな口調で話しますか？',
     'editor.tagsLabel': 'タグ（カンマ区切り）',
-    'editor.tagsPlaceholder': '例：coding, 相棒, 落ち着き',
+    'editor.tagsPlaceholder': '例：開発, 執筆, 落ち着き',
     'editor.insertSkeleton': '書き出し雛形を挿入',
     'editor.rawLabel': '完全な .md ソース（YAML Frontmatter 含む・保存時に不変 ID を維持）',
     'editor.shortcutHint': 'Ctrl/Cmd + S でクイック保存',
@@ -1843,13 +1777,7 @@ const UI_I18N = {
 
     // Toasts
     'toast.draftCleared': '新規下書きをクリアし、上位既定に戻しました',
-    'toast.draftModeSet': '新規チャットに{mode}モードを予約しました',
-    'toast.globalModeDefault': 'グローバルモードをカード既定に戻しました',
-    'toast.globalModeSet': 'グローバル既定モードを{mode}に設定しました',
-    'toast.scopeModeInherit': '{scope}のモードを上位継承に戻しました',
-    'toast.scopeModeSet': '{scope}のモードを{mode}に設定しました',
     'toast.draftFavApplied': '新規下書きにお気に入りを適用しました',
-    'toast.modeSwitched': '{mode}に切り替えました',
     'toast.paused': 'このチャットの人格を一時停止しました（OOC）',
     'toast.resumed': 'ロールプレイを再開しました',
     'toast.reanchored': '次のメッセージでの完全ソウル再注入を予約しました',
@@ -2060,7 +1988,6 @@ const state = {
     rawMode: false,
     name: '',
     tagline: '',
-    defaultMode: 'companion',
     anchor: '',
     tagsText: '',
     avatar: '',
@@ -2577,8 +2504,6 @@ function applyStaticI18n() {
     });
   }
   const directTextMap = {
-    'btn-scope-mode-companion': 'scope.modeCompanion',
-    'btn-scope-mode-immersive': 'scope.modeImmersive',
     'reanchor-btn-label': 'header.btnReanchor',
     'btn-retry-bootstrap': 'common.retry',
     'btn-scope-workspace': 'scope.workspace',
@@ -3427,15 +3352,9 @@ function renderHeaderAndHero() {
 
   // Calm subline (raw conversation UUID lives in hover tooltip, never printed visually)
   const subParts = [];
-  if (resolved.active) {
-    subParts.push(
-      resolved.mode === 'immersive'
-        ? uiT('header.modeImmersiveFull')
-        : uiT('header.modeCompanionFull'),
-    );
-  } else if (paused) {
+  if (paused) {
     subParts.push(uiT('header.sublinePaused'));
-  } else {
+  } else if (!resolved.active) {
     subParts.push(uiT('header.sublineVanilla'));
   }
   if (!state.conversationId) {
@@ -3447,6 +3366,7 @@ function renderHeaderAndHero() {
   }
   const sublineEl = $('header-subline');
   if (sublineEl) {
+    sublineEl.hidden = subParts.length === 0;
     sublineEl.textContent = subParts.join(' · ');
     sublineEl.title = state.conversationId
       ? uiT('stage.scopeConvTooltip', { id: state.conversationId })
@@ -3470,7 +3390,7 @@ function renderHeaderAndHero() {
     });
   }
 
-  // Hero Pause & Reanchor buttons (single authoritative Mode control lives in Stage Layer 2 toolbar)
+  // Hero Pause & Reanchor buttons
   const hasConv = Boolean(state.conversationId);
   const btnPause = $('btn-toggle-pause');
   if (btnPause) {
@@ -3703,25 +3623,6 @@ function getSelectedFieldValue(scope, key) {
   return INHERIT_SENTINEL;
 }
 
-function getParentModeLabel(scope) {
-  const bindings = state.bootstrap?.bindings;
-  if (!bindings || scope === 'global') return uiT('scope.modeCardDefault');
-  let mode = null;
-  if (scope === 'conversation') {
-    const ws = state.workspacePath ? bindings.workspaces?.[state.workspacePath] : null;
-    if (ws && Object.prototype.hasOwnProperty.call(ws, 'mode') && ws.mode !== undefined) {
-      mode = ws.mode;
-    } else {
-      mode = bindings.global?.mode ?? null;
-    }
-  } else if (scope === 'workspace') {
-    mode = bindings.global?.mode ?? null;
-  }
-  if (mode === 'immersive') return uiT('mode.immersiveShort');
-  if (mode === 'companion') return uiT('mode.companionShort');
-  return uiT('scope.modeCardDefault');
-}
-
 function getParentPreviewName(scope, kind) {
   const key = kind === 'character' ? 'characterId' : 'userId';
   const bindings = state.bootstrap?.bindings;
@@ -3775,17 +3676,10 @@ function renderFavoritesBar() {
     .map((fav) => {
       const isCurrent =
         (fav.characterId || null) === (resolved.characterId || null) &&
-        (fav.userId || null) === (resolved.userId || null) &&
-        (!fav.mode || fav.mode === resolved.mode);
+        (fav.userId || null) === (resolved.userId || null);
       const charCard = fav.characterId ? charCards.find((c) => c.id === fav.characterId) : null;
       const userCard = fav.userId ? userCards.find((c) => c.id === fav.userId) : null;
       const avatarCard = charCard || userCard || null;
-      const effectiveMode = fav.mode || charCard?.defaultMode || '';
-      const modeDot = effectiveMode
-        ? `<span class="fav-dock-mode-dot" data-mode="${escapeHtml(effectiveMode)}" aria-hidden="true">${escapeHtml(
-            effectiveMode === 'immersive' ? uiT('mode.immersiveInitial') : uiT('mode.companionInitial'),
-          )}</span>`
-        : '';
       const applyTitle = escapeHtml(uiT('stage.favApplyTitle', { label: fav.label }));
       const removeAria = escapeHtml(uiT('stage.favRemoveAria', { label: fav.label }));
       const removeTitle = escapeHtml(uiT('stage.favRemoveTitle'));
@@ -3794,7 +3688,6 @@ function renderFavoritesBar() {
           <button type="button" class="fav-dock-btn" data-fav-apply="${escapeHtml(fav.id)}" title="${applyTitle}">
             <span class="fav-dock-avatar-wrap">
               ${renderAvatarCircleHtml(avatarCard, '✦')}
-              ${modeDot}
             </span>
             <span class="fav-dock-label">${escapeHtml(fav.label)}</span>
           </button>
@@ -3862,10 +3755,6 @@ function renderStageGrid(kind, containerId) {
   container.innerHTML = cards
     .map((card) => {
       const isSel = selectedVal === card.id;
-      const modePill =
-        kind === 'character'
-          ? `<span class="mini-pill">${escapeHtml(card.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>`
-          : '';
       const marketPill = card.marketSource
         ? `<span class="mini-pill mini-pill-market">${escapeHtml(uiT('card.marketBadge'))}</span>`
         : '';
@@ -3876,7 +3765,7 @@ function renderStageGrid(kind, containerId) {
             ${renderAvatarCircleHtml(card, fallbackGlyph)}
             <div class="tile-title-col">
               <div class="tile-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</div>
-              ${modePill || marketPill ? `<div class="tile-badge-row">${modePill}${marketPill}</div>` : ''}
+              ${marketPill ? `<div class="tile-badge-row">${marketPill}</div>` : ''}
             </div>
           </div>
           <div class="tile-tagline">${escapeHtml(card.tagline || uiT('stage.tileDefaultTagline'))}</div>
@@ -3917,7 +3806,7 @@ function renderStageTab() {
 
   renderFavoritesBar();
 
-  // Layer 2: Compact Scope x Mode Toolbar
+  // Layer 2: Scope toolbar
   const draftMode = isDraftScope();
   const hasActiveDraft = Boolean(state.bootstrap?.pendingDraft);
   const convScopeBtn = $('btn-scope-conversation');
@@ -3966,31 +3855,6 @@ function renderStageTab() {
     } else {
       captionEl.textContent = uiT('scope.globalCaption');
     }
-  }
-
-  // Single authoritative Roleplay Mode selector (Layer 2 right)
-  const modeVal = getSelectedFieldValue(state.scope, 'mode');
-  const btnScopeInherit = $('btn-scope-mode-inherit');
-  const btnScopeCompanion = $('btn-scope-mode-companion');
-  const btnScopeImmersive = $('btn-scope-mode-immersive');
-  if (btnScopeInherit && btnScopeCompanion && btnScopeImmersive) {
-    btnScopeCompanion.textContent = uiT('scope.modeCompanion');
-    btnScopeImmersive.textContent = uiT('scope.modeImmersive');
-    if (state.scope === 'global') {
-      btnScopeInherit.textContent = uiT('scope.modeCardDefault');
-      btnScopeInherit.dataset.scopeMode = '__default__';
-      btnScopeInherit.title = uiT('scope.modeCardDefault');
-      btnScopeInherit.classList.toggle('is-active', modeVal === null);
-    } else {
-      btnScopeInherit.textContent = uiT('scope.modeInherit');
-      btnScopeInherit.dataset.scopeMode = INHERIT_SENTINEL;
-      btnScopeInherit.title = uiT('scope.modeHintInherit', {
-        parent: getParentModeLabel(state.scope),
-      });
-      btnScopeInherit.classList.toggle('is-active', modeVal === INHERIT_SENTINEL || modeVal === null);
-    }
-    btnScopeCompanion.classList.toggle('is-active', modeVal === 'companion');
-    btnScopeImmersive.classList.toggle('is-active', modeVal === 'immersive');
   }
 
   // Layer 3: Section-Header Special Toggles + Pure Persona Galleries
@@ -4081,10 +3945,6 @@ function renderLibraryList() {
     .map((card) => {
       const hasDirtyDraft =
         state.editor.dirty && !state.editor.isNew && state.editor.kind === state.libKind && state.editor.id === card.id;
-      const modePill =
-        state.libKind === 'character'
-          ? `<span class="mini-pill">${escapeHtml(card.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>`
-          : '';
       const marketPill = card.marketSource
         ? `<span class="mini-pill mini-pill-market">${escapeHtml(uiT('card.marketBadge'))}</span>`
         : '';
@@ -4099,7 +3959,6 @@ function renderLibraryList() {
             <div class="lib-item-title">
               <span class="lib-item-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</span>
               ${hasDirtyDraft ? `<span class="dirty-dot" title="${escapeHtml(uiT('editor.unsavedTitle'))}"></span>` : ''}
-              ${modePill}
               ${marketPill}
             </div>
             <div class="lib-item-sub">${escapeHtml(card.tagline || card.id)}</div>
@@ -4159,7 +4018,6 @@ function loadCardIntoEditor(kind, card, { enterEditor = true, rawMode = false } 
     rawMode,
     name: card.name || '',
     tagline: card.tagline || '',
-    defaultMode: card.defaultMode === 'immersive' ? 'immersive' : 'companion',
     anchor: card.anchor || '',
     tagsText: Array.isArray(card.tags) ? card.tags.join(', ') : '',
     avatar: card.avatar || '',
@@ -4186,7 +4044,6 @@ function startNewCardEditor(kind, { enterEditor = true, focusName = true } = {})
     rawMode: false,
     name: '',
     tagline: '',
-    defaultMode: 'companion',
     anchor: '',
     tagsText: '',
     avatar: '',
@@ -4367,9 +4224,7 @@ function renderEditorForm() {
   const uploadHint = $('avatar-upload-hint');
   if (uploadHint) uploadHint.textContent = ed.isNew ? uiT('editor.avatarHintNew') : uiT('editor.avatarHint');
 
-  const modeWrap = $('field-default-mode-wrap');
   const anchorWrap = $('field-anchor-wrap');
-  if (modeWrap) modeWrap.hidden = !isChar;
   if (anchorWrap) anchorWrap.hidden = !isChar;
 
   const setVal = (id, v) => {
@@ -4378,13 +4233,6 @@ function renderEditorForm() {
   };
   setVal('field-card-name', ed.name);
   setVal('field-card-tagline', ed.tagline);
-  setVal('field-card-default-mode', ed.defaultMode);
-  const modeSeg = $('editor-default-mode-seg');
-  if (modeSeg && typeof modeSeg.querySelectorAll === 'function') {
-    modeSeg.querySelectorAll('[data-editor-mode]').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.editorMode === ed.defaultMode);
-    });
-  }
   setVal('field-card-anchor', ed.anchor);
   setVal('field-card-tags', ed.tagsText);
   setVal('field-card-body', ed.body);
@@ -4977,7 +4825,6 @@ function renderMarketDetailView() {
     badgesEl.innerHTML = [
       card.tier === 'official' ? `<span class="mini-pill mini-pill-market">${escapeHtml(uiT('market.officialBadge'))}</span>` : '',
       `<span class="mini-pill">v${escapeHtml(card.version || '1.0.0')}</span>`,
-      `<span class="mini-pill">${escapeHtml(card.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>`,
     ]
       .filter(Boolean)
       .join('');
@@ -5325,7 +5172,6 @@ function renderImportModal() {
         <div class="market-card-head">
           <span class="market-card-name">${escapeHtml(pf.name || pf.id)}</span>
           <code class="share-path-pill">${escapeHtml(pf.id)}</code>
-          <span class="mini-pill">${escapeHtml(pf.defaultMode === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'))}</span>
           <span class="market-metric-item"><span class="token-dot" data-level="${escapeHtml(budgetLvl)}"></span>~${Number(pf.estimatedTokens || 0)} tok</span>
         </div>
         ${pf.tagline ? `<div class="market-detail-tagline">${escapeHtml(pf.tagline)}</div>` : ''}
@@ -6598,44 +6444,6 @@ async function useSavedCard() {
   }
 }
 
-async function handleScopeModeClick(rawMode) {
-  const scope = state.scope;
-  try {
-    if (scope === 'global') {
-      const val = rawMode === '__default__' || rawMode === INHERIT_SENTINEL ? null : rawMode;
-      if (!await setBinding(scope, { mode: val })) return;
-      const base =
-        val === null
-          ? uiT('toast.globalModeDefault')
-          : uiT('toast.globalModeSet', {
-              mode: val === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort'),
-            });
-      showToast(`${base}${getDeliveryTimingSuffix()}`);
-      return;
-    }
-    const val = rawMode === INHERIT_SENTINEL ? INHERIT_SENTINEL : rawMode;
-    const modeLabel = val === 'immersive' ? uiT('mode.immersiveShort') : uiT('mode.companionShort');
-    if (!await setBinding(scope, { mode: val })) return;
-    if (isDraftScope(scope)) {
-      const base =
-        val === INHERIT_SENTINEL
-          ? uiT('toast.scopeModeInherit', { scope: uiT('scope.newChatDraft') })
-          : uiT('toast.draftModeSet', { mode: modeLabel });
-      showToast(`${base}${getDeliveryTimingSuffix()}`);
-    } else {
-      const scopeLabel =
-        scope === 'workspace' ? uiT('scopeLabel.workspace') : uiT('scopeLabel.conversation');
-      const base =
-        val === INHERIT_SENTINEL
-          ? uiT('toast.scopeModeInherit', { scope: scopeLabel })
-          : uiT('toast.scopeModeSet', { scope: scopeLabel, mode: modeLabel });
-      showToast(`${base}${getDeliveryTimingSuffix()}`);
-    }
-  } catch (err) {
-    showToast(err.message, true);
-  }
-}
-
 async function handlePauseToggle() {
   if (!state.conversationId) return;
   const nextPaused = !state.bootstrap?.resolved?.paused;
@@ -6755,9 +6563,6 @@ function renderPreviewBadge(el, res) {
   const rowParts = [avatarHtml];
   if (view.showPair && view.pair) {
     rowParts.push(`<span class="preview-badge-name">${escapeHtml(view.pair)}</span>`);
-  }
-  if (view.modeLabel) {
-    rowParts.push(`<span class="preview-badge-mode">${escapeHtml(view.modeLabel)}</span>`);
   }
   const isMidTurn =
     view.type === 'anchor' || view.type === 'reunion' || view.type === 'flashback';
@@ -7044,7 +6849,6 @@ async function handleSaveCard({ replace = null } = {}) {
           .filter(Boolean),
       };
       if (ed.kind === 'character') {
-        meta.defaultMode = ed.defaultMode === 'immersive' ? 'immersive' : 'companion';
         meta.anchor = ed.anchor.trim();
       }
       payload = {
@@ -7127,7 +6931,6 @@ async function handleCloneCard() {
           .filter(Boolean),
       };
       if (ed.kind === 'character') {
-        meta.defaultMode = ed.defaultMode;
         meta.anchor = ed.anchor;
       }
       payload = {
@@ -7625,7 +7428,6 @@ function bindEvents() {
           label,
           characterId: resolved.characterId ?? null,
           userId: resolved.userId ?? null,
-          mode: resolved.characterId ? resolved.mode : null,
         },
       });
       if (!saved) return;
@@ -7688,11 +7490,6 @@ function bindEvents() {
     renderStageTab();
   });
   $('btn-clear-draft')?.addEventListener('click', () => void handleClearDraft());
-  $('scope-mode-selector')?.addEventListener('click', (e) => {
-    const btn = e.target?.closest?.('[data-scope-mode]');
-    if (!btn || btn.disabled) return;
-    void handleScopeModeClick(btn.dataset.scopeMode);
-  });
 
   // Stage Persona Tile & Header-Special Pill Selection
   const handleStageBindClick = async (e) => {
@@ -7909,34 +7706,6 @@ function bindEvents() {
   $('field-card-tagline')?.addEventListener('input', (e) => {
     state.editor.tagline = e.target.value;
     markCardDirty();
-    updateEditorMetrics();
-  });
-  $('field-card-default-mode')?.addEventListener('change', (e) => {
-    state.editor.defaultMode = e.target.value;
-    markCardDirty();
-    const modeSeg = $('editor-default-mode-seg');
-    if (modeSeg && typeof modeSeg.querySelectorAll === 'function') {
-      modeSeg.querySelectorAll('[data-editor-mode]').forEach((btn) => {
-        btn.classList.toggle('is-active', btn.dataset.editorMode === state.editor.defaultMode);
-      });
-    }
-    updateEditorMetrics();
-  });
-  $('editor-default-mode-seg')?.addEventListener('click', (e) => {
-    const btn = e.target?.closest?.('[data-editor-mode]');
-    if (!btn || !btn.dataset?.editorMode) return;
-    const nextMode = btn.dataset.editorMode === 'immersive' ? 'immersive' : 'companion';
-    if (state.editor.defaultMode === nextMode) return;
-    state.editor.defaultMode = nextMode;
-    const sel = $('field-card-default-mode');
-    if (sel) sel.value = nextMode;
-    markCardDirty();
-    const modeSeg = $('editor-default-mode-seg');
-    if (modeSeg && typeof modeSeg.querySelectorAll === 'function') {
-      modeSeg.querySelectorAll('[data-editor-mode]').forEach((b) => {
-        b.classList.toggle('is-active', b.dataset.editorMode === nextMode);
-      });
-    }
     updateEditorMetrics();
   });
   $('field-card-anchor')?.addEventListener('input', (e) => {

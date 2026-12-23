@@ -22,22 +22,12 @@ export const PILL_I18N = Object.freeze({
     srcNone: 'Vanilla',
     vanillaAssistant: 'Vanilla Assistant',
     vanillaShort: 'Vanilla',
-    badgeImmersive: 'Imm',
-    badgeCompanion: 'Cmp',
     pendingReflectAria: 'Pending memory reflection',
     tipPaused: 'Paused',
-    tipImmersive: 'Immersive mode',
-    tipCompanion: 'Companion mode',
     tipSourcePrefix: 'Source: ',
     tipReflect: 'Pending memory reflection',
     statusPaused: 'Paused (OOC)',
-    statusImmersive: 'Immersive',
-    statusCompanion: 'Companion',
     reflectTag: '● Reflect',
-    btnImmersive: '🎭 Immersive',
-    btnCompanion: '🤝 Companion',
-    tipToCompanion: 'Switch to Companion mode',
-    tipToImmersive: 'Switch to Immersive mode',
     btnResume: '▶ Resume',
     btnPause: '⏸ Pause',
     tipResume: 'Resume persona for this chat',
@@ -73,8 +63,6 @@ export const PILL_I18N = Object.freeze({
     hintPendingInject: ' · Injects on next message',
     hintPendingClear: ' · Reverts on next message',
     hintVerified: ' · Verified active',
-    actionModeCompanion: 'Switched to Companion',
-    actionModeImmersive: 'Switched to Immersive',
     actionPaused: 'Persona paused (OOC)',
     actionResumed: 'Persona resumed',
     actionFavApplied: 'Applied favorite',
@@ -107,22 +95,12 @@ export const PILL_I18N = Object.freeze({
     srcNone: '原版',
     vanillaAssistant: '原版助手',
     vanillaShort: '原版',
-    badgeImmersive: '沉',
-    badgeCompanion: '伴',
     pendingReflectAria: '有待记录的记忆反思',
     tipPaused: '已暂停',
-    tipImmersive: '沉浸模式',
-    tipCompanion: '伴生模式',
     tipSourcePrefix: '来源：',
     tipReflect: '有待整理的记忆手账',
     statusPaused: '已暂停 (OOC)',
-    statusImmersive: '沉浸扮演',
-    statusCompanion: '伴生工作',
     reflectTag: '● 待反思',
-    btnImmersive: '🎭 沉浸',
-    btnCompanion: '🤝 伴生',
-    tipToCompanion: '切换为伴生工作模式',
-    tipToImmersive: '切换为沉浸扮演模式',
     btnResume: '▶ 恢复',
     btnPause: '⏸ 暂停',
     tipResume: '恢复当前对话灵魂扮演',
@@ -158,8 +136,6 @@ export const PILL_I18N = Object.freeze({
     hintPendingInject: ' · 将在下条消息注入',
     hintPendingClear: ' · 将在下条消息回归原版',
     hintVerified: ' · 当前对话已核验',
-    actionModeCompanion: '已切换为伴生工作',
-    actionModeImmersive: '已切换为沉浸扮演',
     actionPaused: '已暂停扮演 (OOC)',
     actionResumed: '已恢复灵魂扮演',
     actionFavApplied: '已切换常用搭配',
@@ -192,22 +168,12 @@ export const PILL_I18N = Object.freeze({
     srcNone: '標準',
     vanillaAssistant: '標準アシスタント',
     vanillaShort: '標準',
-    badgeImmersive: '没',
-    badgeCompanion: '相',
     pendingReflectAria: '未記録の思い出振り返りあり',
     tipPaused: '一時停止中',
-    tipImmersive: '没入モード',
-    tipCompanion: '相棒モード',
     tipSourcePrefix: '適用元：',
     tipReflect: '未整理の思い出手帳あり',
     statusPaused: '一時停止中 (OOC)',
-    statusImmersive: '没入モード',
-    statusCompanion: '相棒モード',
     reflectTag: '● 要記録',
-    btnImmersive: '🎭 没入',
-    btnCompanion: '🤝 相棒',
-    tipToCompanion: '相棒モードに切り替え',
-    tipToImmersive: '没入モードに切り替え',
     btnResume: '▶ 再開',
     btnPause: '⏸ 一時停止',
     tipResume: 'このチャットのペルソナを再開',
@@ -243,8 +209,6 @@ export const PILL_I18N = Object.freeze({
     hintPendingInject: ' · 次のメッセージで注入',
     hintPendingClear: ' · 次のメッセージで標準へ戻ります',
     hintVerified: ' · 適用確認済み',
-    actionModeCompanion: '相棒モードに切り替えました',
-    actionModeImmersive: '没入モードに切り替えました',
     actionPaused: 'ペルソナを一時停止しました (OOC)',
     actionResumed: 'ペルソナを再開しました',
     actionFavApplied: 'お気に入りを適用しました',
@@ -733,7 +697,6 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  background: var(--card, rgba(139, 92, 246, 0.14));',
     '}',
     '.pill-btn:focus-visible { outline: 2px solid var(--primary, #8b5cf6); outline-offset: 1px; }',
-    '.pill-btn.is-immersive { border-color: color-mix(in srgb, var(--primary, #8b5cf6) 55%, var(--border, rgba(148,163,184,0.3))); }',
     '.pill-btn.is-paused { opacity: 0.72; border-style: dashed; }',
     '.pill-btn.is-vanilla { color: var(--muted-foreground, #94a3b8); }',
     '.pill-btn.has-update { border-color: color-mix(in srgb, #0ea5e9 52%, var(--border, rgba(148,163,184,0.3))); }',
@@ -986,14 +949,12 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
 
     var isActive = Boolean(resolved && resolved.active);
     var isPaused = Boolean(resolved && resolved.paused);
-    var isImmersive = Boolean(isActive && resolved.mode === 'immersive');
     var isVanilla = !isActive && !isPaused;
     var primaryCard = (resolved && (resolved.character || resolved.user)) || null;
     var ds = snap && snap.deliveryStatus ? snap.deliveryStatus : null;
     var updateInfo = getNotifiableUpdate(snap);
 
     btn.className = 'pill-btn' +
-      (isImmersive ? ' is-immersive' : '') +
       (isPaused ? ' is-paused' : '') +
       (isVanilla ? ' is-vanilla' : '') +
       (updateInfo ? ' has-update' : '');
@@ -1020,11 +981,6 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       pauseBadge.className = 'pill-badge is-paused';
       pauseBadge.textContent = '⏸';
       btn.appendChild(pauseBadge);
-    } else if (isActive) {
-      var modeBadge = document.createElement('span');
-      modeBadge.className = 'pill-badge';
-      modeBadge.textContent = isImmersive ? tr(snap, 'badgeImmersive') : tr(snap, 'badgeCompanion');
-      btn.appendChild(modeBadge);
     }
 
     if (mem && mem.pendingReflection) {
@@ -1050,7 +1006,6 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
 
     var tipParts = ['agy-soul · ' + buildPairTitle(resolved, snap)];
     if (isPaused) tipParts.push(tr(snap, 'tipPaused'));
-    else if (isActive) tipParts.push(isImmersive ? tr(snap, 'tipImmersive') : tr(snap, 'tipCompanion'));
     tipParts.push(tr(snap, 'tipSourcePrefix') + sourceLabel(resolved && resolved.source, snap));
     if (ds && ds.label) tipParts.push(ds.label);
     if (mem && mem.pendingReflection) tipParts.push(tr(snap, 'tipReflect'));
@@ -1772,10 +1727,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     var hasActiveUserOverride = Boolean(
       activeBinding && Object.prototype.hasOwnProperty.call(activeBinding, 'userId')
     );
-    var currentCharId = resolved ? resolved.characterId : null;
     var isActive = Boolean(resolved && resolved.active);
     var isPaused = Boolean(resolved && resolved.paused);
-    var isImmersive = Boolean(resolved && resolved.mode === 'immersive');
 
     function applyCurrentScopePatch(patch) {
       if (isDraftMode) {
@@ -2093,13 +2046,11 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       : sourceLabel(resolved && resolved.source, snap);
     subEl.appendChild(srcPill);
 
-    var stateText = document.createElement('span');
-    stateText.textContent = isPaused
-      ? tr(snap, 'statusPaused')
-      : isActive
-        ? (isImmersive ? tr(snap, 'statusImmersive') : tr(snap, 'statusCompanion'))
-        : tr(snap, 'vanillaAssistant');
-    subEl.appendChild(stateText);
+    if (!isActive) {
+      var stateText = document.createElement('span');
+      stateText.textContent = isPaused ? tr(snap, 'statusPaused') : tr(snap, 'vanillaAssistant');
+      subEl.appendChild(stateText);
+    }
 
     var ds = (snap && snap.deliveryStatus) || null;
     if (ds && (ds.shortLabel || ds.label)) {
@@ -2180,27 +2131,6 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     // Quick action buttons
     var actionsRow = document.createElement('div');
     actionsRow.className = 'pop-quick-actions';
-
-    var modeBtn = document.createElement('button');
-    modeBtn.type = 'button';
-    modeBtn.className = 'act-btn' + (isImmersive ? ' is-active' : '');
-    modeBtn.disabled = popoverBusy || !currentCharId;
-    modeBtn.textContent = isImmersive ? tr(snap, 'btnImmersive') : tr(snap, 'btnCompanion');
-    modeBtn.title = isImmersive ? tr(snap, 'tipToCompanion') : tr(snap, 'tipToImmersive');
-    modeBtn.addEventListener('click', function () {
-      var nextMode = isImmersive ? 'companion' : 'immersive';
-      runPopoverMutation(
-        entry,
-        function () {
-          return applyCurrentScopePatch({ mode: nextMode });
-        },
-        function (data) {
-          var lbl = nextMode === 'immersive' ? tr(data || snap, 'actionModeImmersive') : tr(data || snap, 'actionModeCompanion');
-          return buildMutationHint(lbl, data, snap);
-        }
-      );
-    });
-    actionsRow.appendChild(modeBtn);
 
     var pauseBtn = document.createElement('button');
     pauseBtn.type = 'button';

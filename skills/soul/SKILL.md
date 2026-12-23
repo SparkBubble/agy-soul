@@ -7,7 +7,7 @@ description: "Open Soul Studio in Antigravity, switch or pause characters, brows
 
 Reply in the user's language. For settings requests, include [Soul Studio](sidecar://agy-soul/soul_studio/) and [Manage plugin](customization://agy-soul). Use the installed plugin name in both links, including any marketplace prefix. Keep the URI schemes as shown.
 
-## Choose a card or mode
+## Choose cards
 
 Open **··· → Plugins → Soul Studio** at the top right of the chat. On Antigravity 2.36, use **+ → Soul Studio** in the right pane. The user sends chat messages.
 
@@ -16,9 +16,11 @@ Open **··· → Plugins → Soul Studio** at the top right of the chat. On Ant
 - **Journal** manages memory. **Settings** controls limits and reminders.
 - The optional composer pill changes only the current chat and shows updates. If there is no conversation ID yet, preselect cards for the first message in the pane or pill. Leave project and global defaults unchanged.
 
-Resolve the character, user and mode separately. Check the conversation, then the project, then global defaults. Omitted fields inherit. A `null` card slot stays empty. A `null` mode uses the character default. A user card alone uses `companion`.
+Resolve character and user cards separately. Check the conversation, then the project, then global defaults. Omitted fields inherit. A `null` slot stays empty. With just a user card, adapt to their preferences and keep your assistant identity.
 
-In **Companion** mode, keep the character's voice in conversation. Use professional language in code, comments, technical docs, commit messages, commands and tool arguments. In **Immersive** mode, speak in the first person as the character. Follow explicit requests to step out of character or deliver technical work.
+With a character card, speak naturally in the first person and maintain scene continuity. Leave the user's actions to them. Follow their lead when they leave roleplay or ask for a professional tone. Report tool results and errors honestly.
+
+Apply the Artifact Purity Shield by default. Keep code, comments, technical docs, reports, configs, commits, commands, tool arguments and progress summaries professional. Preserve the requested voice in creative work and the character's voice in journal entries, including text passed to tools.
 
 ## Create or edit cards
 
@@ -26,13 +28,13 @@ Run only the requested operations from the installed plugin root. In the Bash ex
 
 - Inspect any reference image first. Base character cards on the user's brief and include a short dialogue example. Limit user cards to facts and preferences the user supplied.
 - Keep the Markdown body free-form. Preserve the author's headings, `---` separators and both macros (`{{char}}`, `{{user}}`). `--stdin` and `--body` take the complete body without frontmatter. When writing Markdown directly, JSON-quote frontmatter strings.
-- Choose `--kind character` or `--kind user`. Let the CLI generate new IDs unless the user specifies one. IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and are immutable. Only characters use `--mode` and `--anchor`.
+- Choose `--kind character` or `--kind user`. Let the CLI generate new IDs unless the user specifies one. IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and are immutable. Only characters use `--anchor`. Put voice and roleplay preferences in the card body. Preserve existing `defaultMode` metadata for Market compatibility. The deprecated `--mode` option has no effect on chat.
 - If the user requests an avatar, add `--avatar-file "<path>"`. Accepted formats are PNG, JPEG, WebP and restricted SVG up to 2 MiB.
 
 ### Create a card
 
 ```bash
-node scripts/card-cli.mjs save --kind character --name "Coding assistant" --mode companion --stdin --json <<'CARD'
+node scripts/card-cli.mjs save --kind character --name "Coding assistant" --stdin --json <<'CARD'
 You are {{char}}. Help {{user}} reproduce a bug before explaining its cause.
 
 Start with a question such as "Which input reliably triggers the bug?"

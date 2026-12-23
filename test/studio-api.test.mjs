@@ -902,7 +902,7 @@ describe('Soul Studio API business endpoints', () => {
     assert.equal(w.status, 200);
     assert.equal(w.json.resolved.characterId, 'immersive-char');
     assert.equal(w.json.resolved.userId, 'example-user');
-    assert.equal(w.json.resolved.mode, 'immersive'); // immersive-char's defaultMode
+    assert.equal(w.json.resolved.mode, undefined);
     assert.equal(w.json.resolved.source, 'workspace');
 
     // 3. Explicit null on conversation overrides characterId & userId to vanilla
@@ -1031,7 +1031,7 @@ describe('Soul Studio API business endpoints', () => {
     assert.equal(applied.status, 200);
     assert.equal(applied.json.resolved.characterId, 'example-character');
     assert.equal(applied.json.resolved.userId, 'example-user');
-    assert.equal(applied.json.resolved.mode, 'companion');
+    assert.equal(applied.json.resolved.mode, undefined);
 
     // Fill up to 12 favorites, then verify 13th is rejected with 400
     for (let i = 2; i <= 12; i += 1) {
@@ -1175,7 +1175,7 @@ describe('Soul Studio API business endpoints', () => {
     assert.match(preview.json.badgeMarkdown, /星野·改 × 示例用户/);
     assert.ok(preview.json.badgeView);
     assert.equal(preview.json.badgeView.pair, '星野·改 × 示例用户');
-    assert.equal(preview.json.badgeView.modeLabel, 'Companion');
+    assert.equal(preview.json.badgeView.modeLabel, undefined);
     assert.equal(preview.json.badgeView.description, '观测星空的工程师');
     assert.ok(Array.isArray(preview.json.badgeView.avatars));
     assert.ok(preview.json.charCount > 0);
@@ -2863,7 +2863,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(setRes.status, 200);
     assert.ok(setRes.json.pendingDraft);
     assert.equal(setRes.json.resolved.characterId, 'example-character');
-    assert.equal(setRes.json.resolved.mode, 'immersive');
+    assert.equal(setRes.json.resolved.mode, undefined);
     assert.equal(setRes.json.resolved.isDraft, true);
     assert.equal(setRes.json.resolved.source, 'draft');
     assert.equal(setRes.json.bindings.global.characterId, null);
@@ -2902,7 +2902,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(claimRes.json.claimed, true);
     assert.equal(claimRes.json.pendingDraft, null);
     assert.equal(claimRes.json.resolved.characterId, 'example-character');
-    assert.equal(claimRes.json.resolved.mode, 'immersive');
+    assert.equal(claimRes.json.resolved.mode, undefined);
     assert.equal(claimRes.json.resolved.source, 'conversation');
     assert.equal(claimRes.json.resolved.isDraft, false);
 
@@ -3479,9 +3479,12 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-ja').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, 'Vanilla AGY');
+      for (const id of ['scope-mode-selector', 'btn-scope-mode-companion', 'btn-scope-mode-immersive',
+        'editor-default-mode-seg', 'field-card-default-mode']) {
+        assert.equal(elements.has(id), false, id);
+      }
       assert.equal(elements.has('btn-mode-companion'), false, 'Duplicate Hero #btn-mode-companion must not exist');
       assert.equal(elements.has('btn-mode-immersive'), false, 'Duplicate Hero #btn-mode-immersive must not exist');
-      assert.equal(elements.get('btn-scope-mode-companion').textContent, 'Companion');
       assert.equal(elements.get('pill-status-badge').textContent, 'Standby (CDP not detected)');
       assert.equal(elements.get('editor-kind-tag').textContent, 'Character Card');
       for (const id of [
@@ -3490,8 +3493,6 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
         'header-subline',
         'pause-btn-label',
         'reanchor-btn-label',
-        'btn-scope-mode-companion',
-        'btn-scope-mode-immersive',
         'scope-caption',
         'pill-status-badge',
         'editor-kind-tag',
@@ -3526,7 +3527,6 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-ja').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, '原版 AGY');
-      assert.equal(elements.get('btn-scope-mode-companion').textContent, '伴生');
       assert.equal(elements.get('pill-status-badge').textContent, '待机（未检测到 CDP）');
       assert.equal(elements.get('editor-kind-tag').textContent, '模型人格卡');
 
@@ -3551,7 +3551,6 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       assert.equal(elements.get('btn-lang-zh').classList.contains('is-active'), false);
       assert.equal(elements.get('btn-lang-en').classList.contains('is-active'), false);
       assert.equal(elements.get('header-pair-name').textContent, 'バニラ AGY');
-      assert.equal(elements.get('btn-scope-mode-companion').textContent, '相棒');
       assert.equal(elements.get('pill-status-badge').textContent, '待機中（CDP 未検出）');
       assert.equal(elements.get('editor-kind-tag').textContent, 'キャラクターカード');
 
@@ -5164,7 +5163,7 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       assert.match(guideEl.innerHTML, /Personality &amp; vibe/);
       assert.match(guideEl.innerHTML, /2–3 sample voice lines/);
       assert.match(guideEl.innerHTML, /Artifact Purity Shield/);
-      assert.match(guideEl.innerHTML, /Companion mode/);
+      assert.doesNotMatch(guideEl.innerHTML, /Companion mode/);
       assert.equal(h.elements.get('field-card-body').getAttribute('aria-describedby'), 'editor-ghost-guide');
 
       // Typing a single character immediately hides Ghost Guide

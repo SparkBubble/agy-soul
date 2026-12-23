@@ -26,6 +26,7 @@ import {
 } from '../core/paths.mjs';
 import { computeConfigHash, resolveEffectiveConfig } from '../core/resolver.mjs';
 import {
+  hasConversationBinding,
   isPendingDraftValid,
   pruneRuntimeFiles,
   readBindings,
@@ -516,12 +517,7 @@ export function runPreInvocation(payload, options = {}) {
       dbInspectedForCompact = true;
     }
 
-    const hasExplicitConvBinding = Boolean(
-      bindings.conversations &&
-      Object.prototype.hasOwnProperty.call(bindings.conversations, convId) &&
-      bindings.conversations[convId] &&
-      typeof bindings.conversations[convId] === 'object',
-    );
+    const hasExplicitConvBinding = hasConversationBinding(bindings.conversations?.[convId]);
 
     if (isSubagent && settings.applyToSubagents === false && !hasExplicitConvBinding) {
       return {};
@@ -620,7 +616,6 @@ export function runPreInvocation(payload, options = {}) {
               ...resolved,
               hash: computeConfigHash({
                 active: true,
-                mode: resolved.mode,
                 charId: resolved.character?.id ?? null,
                 charName: resolved.character?.name ?? '',
                 charBody: resolved.character?.body ?? '',
@@ -728,7 +723,6 @@ export function runPreInvocation(payload, options = {}) {
         active: true,
         characterId: resolved.characterId,
         userId: resolved.userId,
-        mode: resolved.mode,
         lastStepCount: nextStepCount,
         lastInvocationNum: invocationNum,
         userTurnCount: nextUserTurnCount,
@@ -773,7 +767,6 @@ export function runPreInvocation(payload, options = {}) {
         active: false,
         characterId: null,
         userId: null,
-        mode: 'companion',
         lastStepCount: nextStepCount,
         lastInvocationNum: invocationNum,
         userTurnCount: nextUserTurnCount,
@@ -866,7 +859,6 @@ export function runPreInvocation(payload, options = {}) {
           active: false,
           characterId: null,
           userId: null,
-          mode: 'companion',
           lastStepCount: nextStepCount,
           lastInvocationNum: invocationNum,
           userTurnCount: nextUserTurnCount,
@@ -1009,7 +1001,6 @@ export function runPreInvocation(payload, options = {}) {
         active: true,
         characterId: resolved.characterId,
         userId: resolved.userId,
-        mode: resolved.mode,
         lastStepCount: nextStepCount,
         lastInvocationNum: invocationNum,
         userTurnCount: nextUserTurnCount,

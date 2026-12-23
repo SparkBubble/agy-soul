@@ -57,7 +57,7 @@ describe('core/resolver', () => {
     assert.equal(res.character, null);
     assert.equal(res.user, null);
     assert.equal(res.pair, null);
-    assert.equal(res.mode, 'companion');
+    assert.equal(res.mode, undefined);
     assert.equal(res.source, 'none');
   });
 
@@ -65,15 +65,15 @@ describe('core/resolver', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, opts);
     setBindingScope({ scope: 'workspace', workspacePath: '/ws/a/', patch: { characterId: 'sora' } }, opts);
 
-    // Workspace overrides character, inherits user from global; mode falls back to sora.defaultMode ('immersive')
+    // Workspace overrides character, inherits user from global
     const wsRes = resolveEffectiveConfig({ conversationId: 'c1', workspacePath: '/ws/a', opts });
     assert.equal(wsRes.active, true);
     assert.equal(wsRes.characterId, 'sora');
     assert.equal(wsRes.userId, 'traveler');
-    assert.equal(wsRes.mode, 'immersive');
+    assert.equal(wsRes.mode, undefined);
     assert.equal(wsRes.sources.character, 'workspace');
     assert.equal(wsRes.sources.user, 'global');
-    assert.equal(wsRes.sources.mode, 'card');
+    assert.equal(wsRes.sources.mode, undefined);
     assert.equal(wsRes.source, 'workspace');
     assert.equal(wsRes.pair, null); // no sora__traveler pair
 
@@ -82,9 +82,9 @@ describe('core/resolver', () => {
     const convRes = resolveEffectiveConfig({ conversationId: 'c1', workspacePath: '/ws/a', opts });
     assert.equal(convRes.characterId, 'luna');
     assert.equal(convRes.userId, 'traveler');
-    assert.equal(convRes.mode, 'immersive');
+    assert.equal(convRes.mode, undefined);
     assert.equal(convRes.sources.character, 'conversation');
-    assert.equal(convRes.sources.mode, 'conversation');
+    assert.equal(convRes.sources.mode, undefined);
     assert.equal(convRes.source, 'conversation');
     assert.equal(convRes.pair?.body, '彼此互称搭档。');
   });
@@ -114,8 +114,8 @@ describe('core/resolver', () => {
     assert.equal(res.character, null);
     assert.equal(res.characterId, null);
     assert.equal(res.userId, 'traveler');
-    // User-only mode MUST be fixed 'companion' even though bindings requested 'immersive'
-    assert.equal(res.mode, 'companion');
+    // A legacy mode must not change a user-only selection.
+    assert.equal(res.mode, undefined);
     assert.equal(res.warnings.length, 1);
     assert.equal(res.warnings[0].code, 'MISSING_CHARACTER_CARD');
 
@@ -145,7 +145,7 @@ describe('core/resolver', () => {
     assert.equal(res.sources.character, 'global');
   });
 
-  it('computes deterministic SHA-256 hash that responds to content/mode/memorySnapshotHash but ignores timestamps', () => {
+  it('computes deterministic SHA-256 hash that responds to content and memory but ignores legacy mode and timestamps', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, opts);
     const r1 = resolveEffectiveConfig({ conversationId: 'c1', opts });
     const r2 = resolveEffectiveConfig({ conversationId: 'c1', opts });
@@ -160,6 +160,13 @@ describe('core/resolver', () => {
     );
     const r3 = resolveEffectiveConfig({ conversationId: 'c1', opts });
     assert.equal(r3.hash, r1.hash);
+
+    setBindingScope({ scope: 'conversation', conversationId: 'c1', patch: { mode: 'immersive' } }, opts);
+    saveCard('character', { id: 'luna', meta: { defaultMode: 'immersive' } }, opts);
+    const legacy = resolveEffectiveConfig({ conversationId: 'c1', opts });
+    assert.equal(legacy.hash, r1.hash);
+    assert.equal(legacy.source, 'global');
+    assert.equal(computeConfigHash({ active: true, mode: 'immersive' }), computeConfigHash({ active: true }));
 
     // Changing body changes hash
     saveCard('character', { id: 'luna', meta: { name: '露娜' }, body: '全新正文内容。' }, opts);
@@ -192,7 +199,7 @@ describe('core/resolver', () => {
     assert.equal(blankRes.active, true);
     assert.equal(blankRes.characterId, 'sora');
     assert.equal(blankRes.userId, 'traveler');
-    assert.equal(blankRes.mode, 'immersive');
+    assert.equal(blankRes.mode, undefined);
     assert.equal(blankRes.source, 'draft');
     assert.equal(blankRes.sources.character, 'draft');
     assert.equal(blankRes.sources.user, 'global');
@@ -226,7 +233,7 @@ describe('core/resolver', () => {
     assert.equal(vanillaDraftRes.isDraft, true);
     assert.equal(vanillaDraftRes.draftToken, 'draft_vanilla');
 
-    // 4. Mode-only draftOverride inherits cards from global and tags mode source as 'draft'
+    // 4. Mode-only draftOverride is inert and cannot claim a new chat
     const modeDraftRes = resolveEffectiveConfig({
       conversationId: '',
       workspacePath: '/ws/a',
@@ -235,12 +242,12 @@ describe('core/resolver', () => {
     });
     assert.equal(modeDraftRes.active, true);
     assert.equal(modeDraftRes.characterId, 'luna');
-    assert.equal(modeDraftRes.mode, 'immersive');
-    assert.equal(modeDraftRes.source, 'draft');
+    assert.equal(modeDraftRes.mode, undefined);
+    assert.equal(modeDraftRes.source, 'global');
     assert.equal(modeDraftRes.sources.character, 'global');
-    assert.equal(modeDraftRes.sources.mode, 'draft');
-    assert.equal(modeDraftRes.isDraft, true);
-    assert.equal(modeDraftRes.draftToken, 'draft_mode');
+    assert.equal(modeDraftRes.sources.mode, undefined);
+    assert.equal(modeDraftRes.isDraft, false);
+    assert.equal(modeDraftRes.draftToken, '');
 
     // 5. Conversation with explicit binding ignores draftOverride
     setBindingScope({ scope: 'conversation', conversationId: 'conv-bound', patch: { characterId: 'luna' } }, opts);

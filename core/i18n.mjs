@@ -49,12 +49,6 @@ export const MESSAGES = {
     'lang.ja': '日本語',
     'lang.toggle': '中/EN',
 
-    // Modes
-    'mode.companion': 'Companion',
-    'mode.companion.full': 'Companion Mode',
-    'mode.immersive': 'Immersive',
-    'mode.immersive.full': 'Immersive Roleplay Mode',
-
     // Scopes & Sources
     'scope.conversation': 'This Chat',
     'scope.workspace': 'Project',
@@ -137,7 +131,7 @@ export const MESSAGES = {
     'delivery.draftReady.detail': 'Pre-selected for new chat; auto-injects on your first message',
     'delivery.pendingInject.short': 'Pending',
     'delivery.pendingInject.label': 'Pending · Next message',
-    'delivery.pendingInject.detailSwitch': 'Cards or mode changed; full soul package injects on next message',
+    'delivery.pendingInject.detailSwitch': 'Context changed. The next message will refresh the full prompt.',
     'delivery.pendingInject.detailInit': 'Persona selected; injects into model context on next message',
     'delivery.verified.short': 'Injected',
     'delivery.verified.label': 'Injected · Verified',
@@ -180,12 +174,6 @@ export const MESSAGES = {
     'lang.zhCN': '中文',
     'lang.ja': '日本語',
     'lang.toggle': '中/EN',
-
-    // Modes
-    'mode.companion': '伴生',
-    'mode.companion.full': '伴生工作模式',
-    'mode.immersive': '沉浸',
-    'mode.immersive.full': '沉浸扮演模式',
 
     // Scopes & Sources
     'scope.conversation': '当前对话',
@@ -269,7 +257,7 @@ export const MESSAGES = {
     'delivery.draftReady.detail': '已保存预选配置，打开或发送首条消息时将自动注入',
     'delivery.pendingInject.short': '待注入',
     'delivery.pendingInject.label': '待注入 · 下条消息生效',
-    'delivery.pendingInject.detailSwitch': '卡片或模式已变更，发送下一条消息时将重注完整灵魂包',
+    'delivery.pendingInject.detailSwitch': '上下文已变更，发送下一条消息时将重新注入完整提示词',
     'delivery.pendingInject.detailInit': '已选中人格卡，发送下一条消息时将自动注入模型上下文',
     'delivery.verified.short': '已注入',
     'delivery.verified.label': '已注入 · 已核验',
@@ -312,12 +300,6 @@ export const MESSAGES = {
     'lang.zhCN': '中文',
     'lang.ja': '日本語',
     'lang.toggle': '中/EN',
-
-    // Modes
-    'mode.companion': '相棒',
-    'mode.companion.full': '相棒モード',
-    'mode.immersive': '没入',
-    'mode.immersive.full': '没入モード',
 
     // Scopes & Sources
     'scope.conversation': 'このチャット',
@@ -401,7 +383,7 @@ export const MESSAGES = {
     'delivery.draftReady.detail': '新規チャット用に予約済みです。最初のメッセージ送信時に自動注入されます',
     'delivery.pendingInject.short': '注入待ち',
     'delivery.pendingInject.label': '注入待ち · 次の発言で反映',
-    'delivery.pendingInject.detailSwitch': 'カードまたはモードが変更されました。次のメッセージ送信時に魂パックを再注入します',
+    'delivery.pendingInject.detailSwitch': 'コンテキストが変わりました。次の送信時にプロンプト全体を更新します',
     'delivery.pendingInject.detailInit': 'ペルソナを選択しました。次のメッセージ送信時にコンテキストへ自動注入されます',
     'delivery.verified.short': '注入済み',
     'delivery.verified.label': '注入済み · 確認完了',

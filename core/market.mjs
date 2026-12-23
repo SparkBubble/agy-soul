@@ -2381,18 +2381,17 @@ function resolveAdoptionTarget({
   };
 }
 
-function applyOptionalBindNow({ bindNow, localId, mode, conversationId = '', workspacePath = '', storeOpts = {} }) {
+function applyOptionalBindNow({ bindNow, localId, conversationId = '', workspacePath = '', storeOpts = {} }) {
   if (!bindNow) {
     return { bound: false, boundScope: '', binding: null };
   }
-  const effectiveMode = mode === 'immersive' ? 'immersive' : 'companion';
   const convId = typeof conversationId === 'string' ? conversationId.trim() : '';
   if (convId) {
     const bindings = setBindingScope(
       {
         scope: 'conversation',
         conversationId: convId,
-        patch: { characterId: localId, mode: effectiveMode },
+        patch: { characterId: localId },
       },
       storeOpts,
     );
@@ -2401,7 +2400,7 @@ function applyOptionalBindNow({ bindNow, localId, mode, conversationId = '', wor
   const draftResult = setPendingDraft(
     {
       workspacePath: typeof workspacePath === 'string' ? workspacePath : '',
-      patch: { characterId: localId, mode: effectiveMode },
+      patch: { characterId: localId },
     },
     storeOpts,
   );
@@ -2550,7 +2549,6 @@ export async function adoptMarketCard(params = {}, extraOpts = {}) {
   const bindResult = applyOptionalBindNow({
     bindNow: Boolean(params.bindNow),
     localId: targetId,
-    mode: savedCard.defaultMode || defaultMode,
     conversationId: params.conversationId,
     workspacePath: params.workspacePath,
     storeOpts: opts,
@@ -3217,7 +3215,6 @@ export async function importMarketUrl(params = {}, extraOpts = {}) {
   const bindResult = applyOptionalBindNow({
     bindNow: Boolean(params.bindNow),
     localId: targetId,
-    mode: savedCard.defaultMode || preflight.defaultMode,
     conversationId: params.conversationId,
     workspacePath: params.workspacePath,
     storeOpts: opts,

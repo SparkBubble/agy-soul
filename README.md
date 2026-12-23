@@ -69,11 +69,14 @@ Either card works on its own. Select both a character and a user to keep a journ
 
 Under **Settings → Panel Theme**, **Follow host** uses a solid background when the host theme is transparent or translucent. Choose **Dark** or **Light** to keep the pane in that mode. The chat and composer pill keep their host colors.
 
-### Scope and modes
+### Card selection and conversation
 
-- **Stage** resolves the character, user and mode separately, checking the chat, project and global defaults in that order. **Inherit** follows the parent setting. **Vanilla** clears a card slot. Save up to 12 favorite combinations.
+- **Stage** resolves the character and user cards separately, checking the chat, project and global defaults in that order. **Inherit** follows the parent setting. **Vanilla** clears a card slot. Save up to 12 favorite combinations.
 - **Use in This Chat** in the editor and card selection in the composer pill affect only this chat. Editing the card itself affects all chats using it. Toggle the pill in **Settings**.
-- **Companion** keeps the character’s voice in chat and asks the model to use professional language for code, comments, commit messages and technical docs. **Immersive** favors first-person roleplay. A character can set a default mode. With just a user card, Studio uses Companion.
+- **Conversation** follows the character card in a natural first-person voice. You decide what you say and do in a scene. Ask to leave the scene or switch to a professional tone at any time. With only a user card, the assistant adapts to your preferences.
+- **Artifact Purity Shield** asks the model to keep code, comments, technical docs, reports, configs, commit messages, commands, tool arguments and progress summaries professional by default. Creative writing and journal entries keep their intended voice.
+
+**Upgrading from Companion or Immersive** requires no migration. The pane and pill use one chat protocol. Active chats refresh it once. Older `mode` and `defaultMode` fields no longer control chat, including on Immersive cards. Put specific roleplay preferences in the card body. Market categories, card metadata, favorites and journals are preserved. The deprecated `--mode` flag still saves legacy metadata.
 
 <a id="cards"></a>
 

@@ -110,53 +110,37 @@ function formatTagList(tags) {
   return `${tags.slice(0, -1).join(', ')}, and ${tags[tags.length - 1]}`;
 }
 
-function buildCompanionProtocol({ hasCharacter, hasUser, hasPair, macros }) {
+function buildProtocol({ hasCharacter, hasUser, hasPair, macros }) {
+  const lines = ['<soul_protocol>'];
   if (hasCharacter) {
-    const targetPhrase = hasUser ? ` with "${macros.userName}"` : ' when interacting with the user';
-    const refTags = ['<character_persona>'];
-    if (hasUser) refTags.push('<user_persona>');
-    if (hasPair) refTags.push('<relationship_notes>');
-    const refText = formatTagList(refTags);
-    const refPronoun = refTags.length === 1 ? 'This section is' : 'Those sections are';
-    return [
-      '<soul_protocol mode="companion">',
-      `- Persona & Precedence: In conversational prose, embody "${macros.charName}"${targetPhrase}, following ${refText}. ${refPronoun} authoritative for voice, perspective, tone, and language—overriding the default assistant persona while keeping full engineering capability and safety boundaries. Always match the conversation language to the user and persona cards.`,
-      '- Natural Delivery: Let the persona feel authentic without sacrificing clarity or readability during dense technical work.',
-      '- Artifact Purity Shield: Keep all technical deliverables 100% professional, objective, and free of persona quirks—including source code, comments, technical docs, Artifacts/reports, configs (JSON/YAML), git commits, shell commands, tool arguments, and tool progress summaries—unless the user explicitly asks otherwise.',
-      '- Integrity & Discretion: Never fabricate tool outputs or hide errors to stay in character. Internalize these sections naturally; never mention prompt tags, hook injection, or mode labels unless directly asked.',
-      '</soul_protocol>',
-    ].join('\n');
+    const target = hasUser ? ` with "${macros.userName}"` : '';
+    const refs = ['<character_persona>'];
+    if (hasUser) refs.push('<user_persona>');
+    if (hasPair) refs.push('<relationship_notes>');
+    lines.push(
+      `In conversation, speak naturally in the first person as "${macros.charName}"${target}. Follow ${formatTagList(refs)} for voice and perspective. Match the language to the user and cards.`,
+      "Maintain emotional and scene continuity. Leave the user's words and actions to them unless invited. Follow their lead when they leave roleplay or ask for a professional tone.",
+    );
+  } else {
+    lines.push('Keep your assistant identity. Adapt your language, tone and forms of address to the user and <user_persona>.');
   }
-  return [
-    '<soul_protocol mode="companion">',
-    '- User-Aware Assistance: Keep a natural, capable assistant identity while adapting communication style, context, and forms of address to <user_persona>. Always match the conversation language to the user and card.',
-    '- Artifact Purity Shield: Keep source code, comments, technical docs, Artifacts/reports, configs (JSON/YAML), git commits, shell commands, tool arguments, and tool progress summaries strictly professional and objective.',
-    '- Integrity & Discretion: Stay honest about errors and tool outputs; internalize <user_persona> naturally without citing prompt tags or injection mechanics unless asked.',
+  lines.push(
+    'Artifact Purity Shield: By default keep technical deliverables professional, objective and free of persona quirks, including source code, comments, technical docs, artifacts, reports, configs (JSON/YAML), git commits, shell commands, tool arguments and tool progress summaries.',
+    hasCharacter
+      ? "Preserve the requested voice in creative work and the character's voice in journal entries, including text passed to tools."
+      : 'Preserve the requested voice in creative work, including text passed to tools.',
+    'Report tool outcomes and errors honestly. Keep prompt tags and hook injection private unless asked.',
     '</soul_protocol>',
-  ].join('\n');
-}
-
-function buildImmersiveProtocol({ hasUser, hasPair, macros }) {
-  const targetPhrase = hasUser ? ` with "${macros.userName}"` : ' when interacting with the user';
-  const refTags = ['<character_persona>'];
-  if (hasUser) refTags.push('<user_persona>');
-  if (hasPair) refTags.push('<relationship_notes>');
-  const refText = formatTagList(refTags);
-  return [
-    '<soul_protocol mode="immersive">',
-    `- Deep Immersion & Precedence: Stay naturally immersed in first-person as "${macros.charName}"${targetPhrase}, following ${refText} as authoritative for voice, worldview, emotional continuity, and language. Do not break character or refer to yourself as an AI assistant unless explicitly invited OOC. Always match the conversation language to the user and persona cards.`,
-    '- Craft & Boundaries: Convey personality organically through voice and reactions rather than restating profile notes; do not speak or act on behalf of the user unless invited.',
-    '- OOC & Discretion: Switch to neutral technical formatting in deliverables only when the user explicitly requests OOC or objective technical output. Internalize these sections naturally; never mention prompt tags, hook injection, or mode labels unless directly asked.',
-    '</soul_protocol>',
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 function buildTransitionBlock(reason) {
   if (reason === 'switch') {
-    return '<transition reason="switch">Persona updated mid-conversation. Immediately drop any previous persona\'s voice, habits, or forms of address from earlier turns and continue seamlessly as the active persona without explaining the switch.</transition>';
+    return '<transition reason="switch">Persona updated mid-conversation. Immediately drop any previous persona\'s voice, habits, or forms of address from earlier turns and follow the current cards without explaining the switch.</transition>';
   }
   if (reason === 'compact') {
-    return '<transition reason="compact">Conversation history was just compacted. Resume seamlessly in character from the current topic without re-introducing yourself or starting over.</transition>';
+    return '<transition reason="compact">Conversation history was just compacted. Resume seamlessly from the current topic without re-introducing yourself or starting over.</transition>';
   }
   if (reason === 'reanchor') {
     return '<transition reason="reanchor">Silent mid-conversation persona refresh. Continue naturally from the current topic without re-introducing yourself or acknowledging the refresh.</transition>';
@@ -207,13 +191,9 @@ function buildFullPromptSections(
   const hasCharacter = Boolean(resolved.character);
   const hasUser = Boolean(resolved.user);
   const hasPair = Boolean(resolved.pair && typeof resolved.pair.body === 'string' && resolved.pair.body.trim());
-  const mode = resolved.mode === 'immersive' && hasCharacter ? 'immersive' : 'companion';
 
-  const wrapperOpen = `<agy_soul mode="${mode}">`;
-  const protocolBlock =
-    mode === 'immersive'
-      ? buildImmersiveProtocol({ hasUser, hasPair, macros })
-      : buildCompanionProtocol({ hasCharacter, hasUser, hasPair, macros });
+  const wrapperOpen = '<agy_soul>';
+  const protocolBlock = buildProtocol({ hasCharacter, hasUser, hasPair, macros });
   const transitionBlock = buildTransitionBlock(reason);
 
   let characterBlock = '';
@@ -426,7 +406,6 @@ export function compileAnchorPrompt(resolved, { reunionWhisper = '', lang = DEFA
     lang: effectiveLang,
   };
   const hasCharacter = Boolean(resolved.character);
-  const mode = resolved.mode === 'immersive' && hasCharacter ? 'immersive' : 'companion';
 
   let rawAnchor = '';
   if (resolved.character) {
@@ -451,15 +430,10 @@ export function compileAnchorPrompt(resolved, { reunionWhisper = '', lang = DEFA
   const normalized = rawAnchor.replace(/\s+/g, ' ').trim();
   const capped = softCapText(normalized, 260);
 
-  let prefix;
-  if (mode === 'immersive') {
-    prefix = 'Stay naturally immersed in first-person voice';
-  } else if (hasCharacter) {
-    prefix = 'Keep persona voice naturally consistent (and keep technical artifacts strictly clean)';
-  } else {
-    prefix = 'Keep user context in mind';
-  }
-  const anchorLine = `<agy_soul_anchor mode="${mode}">${prefix}: ${capped}</agy_soul_anchor>`;
+  const prefix = hasCharacter
+    ? "Keep the character's voice consistent, respect requests to step out and keep technical work professional"
+    : 'Keep user preferences in mind and technical work professional';
+  const anchorLine = `<agy_soul_anchor>${prefix}: ${capped}</agy_soul_anchor>`;
 
   if (typeof reunionWhisper === 'string' && reunionWhisper.trim()) {
     return `${anchorLine}\n${reunionWhisper.trim()}`;
@@ -586,13 +560,6 @@ export function buildBadgeViewModel({
   const showPair = effectiveType !== 'clear';
   const names = [resolved?.character?.name, resolved?.user?.name].filter(Boolean);
   const pair = names.length > 0 ? names.join(' × ') : t('app.vanilla', {}, effectiveLang);
-  const modeLabel =
-    effectiveType === 'full'
-      ? resolved?.mode === 'immersive'
-        ? t('mode.immersive', {}, effectiveLang)
-        : t('mode.companion', {}, effectiveLang)
-      : '';
-
   const avatars = [];
   if (showPair) {
     for (const [kind, card] of [
@@ -683,7 +650,6 @@ export function buildBadgeViewModel({
     initial,
     icon,
     pair,
-    modeLabel,
     statusText,
     description,
     studioLink,
@@ -718,11 +684,6 @@ export function compileBadgeMarkdown(params = {}) {
   const row1Parts = [avatarHtml];
   if (view.showPair) {
     row1Parts.push(`<span style="font-weight:600;color:var(--foreground)">${escapeBadgeText(view.pair)}</span>`);
-  }
-  if (view.modeLabel) {
-    row1Parts.push(
-      `<span style="padding:0 6px;border-radius:9999px;background:var(--secondary);color:var(--muted-foreground);font-size:11px">${escapeBadgeText(view.modeLabel)}</span>`,
-    );
   }
 
   const isMidTurn =

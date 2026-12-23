@@ -275,7 +275,7 @@ describe('hooks/inject', () => {
     );
     assert.equal(outNative.injectSteps.length, 1);
     const msgNative = outNative.injectSteps[0].systemMessage;
-    assert.match(msgNative.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(msgNative.systemMessage, /<agy_soul>/);
     assert.match(msgNative.systemMessage, /露娜/);
     assert.match(msgNative.systemMessage, /旅人/);
     assert.match(msgNative.systemMessage, /彼此互称搭档/);
@@ -299,7 +299,7 @@ describe('hooks/inject', () => {
 
     assert.equal(out1.injectSteps.length, 1);
     const msg1 = out1.injectSteps[0].systemMessage;
-    assert.match(msg1.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(msg1.systemMessage, /<agy_soul>/);
     assert.match(msg1.metadata.user_markdown, /露娜 × 旅人/);
     assert.match(msg1.metadata.user_markdown, /Active/);
 
@@ -404,6 +404,42 @@ describe('hooks/inject', () => {
     assert.equal(rt2.lastUserInput, '继续下一步');
   });
 
+  it('refreshes old prompts once and ignores legacy mode changes even with memory', () => {
+    const conversationId = 'old-protocol';
+    setBindingScope({ scope: 'global', patch: { characterId: 'sora', userId: 'traveler' } }, storeOpts);
+    saveSharedMemory('traveler', 'Prefer concise replies.', storeOpts);
+    writeRuntime(conversationId, {
+      active: true, characterId: 'sora', userId: 'traveler', hash: 'legacy-hash', userTurnCount: 1,
+    }, storeOpts);
+    const payload = { conversationId, invocationNum: 0, initialNumSteps: 4 };
+    const msg = invoke(payload).injectSteps[0].systemMessage.systemMessage;
+    assert.match(msg, /<transition reason="switch">/);
+    assert.match(msg, /Artifact Purity Shield/);
+    assert.match(msg, /Prefer concise replies/);
+    assert.doesNotMatch(msg, /mode=/);
+    const before = fs.readFileSync(runtimeFilePath(conversationId), 'utf8');
+    setBindingScope({ scope: 'conversation', conversationId, patch: { mode: 'companion' } }, storeOpts);
+    saveCard('character', { id: 'sora', meta: { defaultMode: 'companion' } }, storeOpts);
+    assert.deepEqual(invoke({ ...payload, invocationNum: 1 }), {});
+    assert.equal(fs.readFileSync(runtimeFilePath(conversationId), 'utf8'), before);
+    assert.deepEqual(invoke({ ...payload, initialNumSteps: 6 }), {});
+  });
+
+  it('ignores mode-only conversation records for subagents and draft claims', () => {
+    const conversationId = 'legacy-binding';
+    setBindingScope({ scope: 'global', patch: { characterId: 'luna' } }, storeOpts);
+    setBindingScope({ scope: 'conversation', conversationId, patch: { mode: 'immersive' } }, storeOpts);
+    assert.deepEqual(invoke({ conversationId, isSubagent: true, invocationNum: 0 }), {});
+    const { draft } = setPendingDraft({ patch: { characterId: 'sora' } }, storeOpts);
+    const first = invoke({ conversationId, invocationNum: 0, initialNumSteps: 1 });
+    assert.match(first.injectSteps[0].systemMessage.systemMessage, /<character_persona id="sora"/);
+    assert.equal(readRuntime(conversationId, storeOpts).claimedDraftToken, draft.token);
+    const result = claimPendingDraft({ conversationId, expectedToken: draft.token }, storeOpts);
+    assert.equal(result.claimed, true);
+    assert.equal(result.bindings.conversations[conversationId].characterId, 'sora');
+    assert.equal(result.bindings.conversations[conversationId].mode, 'immersive');
+  });
+
   it('re-injects full prompt when card body is edited or binding changes, and emits clear on pause or switch to vanilla', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     saveSettings({ chatBadgeStyle: 'inline_badge' }, storeOpts);
@@ -432,7 +468,7 @@ describe('hooks/inject', () => {
     const hash2 = readRuntime(convId, storeOpts).hash;
     assert.notEqual(hash2, hash1);
 
-    // 2. Switch conversation binding to sora -> fresh full inject (immersive)
+    // 2. Switch conversation binding to sora -> fresh full inject with legacy metadata
     setBindingScope(
       { scope: 'conversation', conversationId: convId, patch: { characterId: 'sora' } },
       storeOpts,
@@ -442,7 +478,7 @@ describe('hooks/inject', () => {
       { now: '2026-11-29T01:04:00.000Z' },
     );
     assert.equal(switchOut.injectSteps.length, 1);
-    assert.match(switchOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="immersive">/);
+    assert.match(switchOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
     assert.match(switchOut.injectSteps[0].systemMessage.systemMessage, /<transition reason="switch">/);
     assert.match(switchOut.injectSteps[0].systemMessage.systemMessage, /茶馆掌柜苍/);
 
@@ -472,7 +508,7 @@ describe('hooks/inject', () => {
       { now: '2026-11-29T01:10:00.000Z' },
     );
     assert.equal(resumeOut.injectSteps.length, 1);
-    assert.match(resumeOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="immersive">/);
+    assert.match(resumeOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
 
     // 4. Switch explicitly to vanilla (null/null) -> emits clear exit message (default badge)
     setBindingScope(
@@ -514,7 +550,7 @@ describe('hooks/inject', () => {
       { now: '2026-11-29T01:04:00.000Z' },
     );
     assert.equal(reOut.injectSteps.length, 1);
-    assert.match(reOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(reOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
     assert.match(reOut.injectSteps[0].systemMessage.systemMessage, /<transition reason="reanchor">/);
     assert.match(reOut.injectSteps[0].systemMessage.metadata.user_markdown, /Re-anchored/);
 
@@ -563,7 +599,7 @@ describe('hooks/inject', () => {
       { now: '2026-11-29T01:05:00.000Z' },
     );
     assert.equal(compactA1.injectSteps.length, 1);
-    assert.match(compactA1.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(compactA1.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
     assert.match(compactA1.injectSteps[0].systemMessage.systemMessage, /<transition reason="compact">/);
     assert.match(compactA1.injectSteps[0].systemMessage.metadata.user_markdown, /Re-injected after compact/);
     assert.equal(readRuntime(convSqlite, storeOpts).lastCompactMarker, 'checkpoint:12');
@@ -905,7 +941,7 @@ describe('hooks/inject', () => {
       { now: '2026-11-29T01:07:00.000Z', memoryHook },
     );
     assert.equal(out4.injectSteps.length, 1);
-    assert.match(out4.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(out4.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
   });
 
   it('prunes runtime directory when exceeding maxRuntimeFiles and obeys Single-Writer (never writes bindings/settings)', () => {
@@ -1205,7 +1241,7 @@ describe('hooks/inject', () => {
       { now: t1, hostVersion: '2.37.0' },
     );
     assert.equal(outDirect.injectSteps.length, 1);
-    assert.match(outDirect.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(outDirect.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
     assert.equal('metadata' in outDirect.injectSteps[0].systemMessage, false);
     assert.equal(readRuntime('conv-237-direct', storeOpts).lastDeliveryMode, 'plain');
 
@@ -1302,7 +1338,7 @@ describe('hooks/inject', () => {
       { now: '2026-12-01T08:10:00.000Z', hostVersion: '2.37.0' },
     );
     assert.equal(healed.injectSteps.length, 1);
-    assert.match(healed.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(healed.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
     assert.match(healed.injectSteps[0].systemMessage.systemMessage, /<transition reason="recover">/);
     assert.equal('metadata' in healed.injectSteps[0].systemMessage, false);
     assert.equal(readRuntime(convId, storeOpts).lastDeliveryMode, 'plain');
@@ -1345,13 +1381,13 @@ describe('hooks/inject', () => {
       { now: '2026-12-01T10:01:00.000Z' },
     );
     assert.equal(out1.injectSteps.length, 1);
-    assert.match(out1.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="immersive">/);
+    assert.match(out1.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
     assert.match(out1.injectSteps[0].systemMessage.systemMessage, /茶馆掌柜苍/);
     assert.equal(fs.readFileSync(bindingsFile, 'utf8'), rawBindingsBefore); // Strictly read-only on bindings.json!
 
     const rt1 = readRuntime('conv-draft-1', storeOpts);
     assert.equal(rt1.characterId, 'sora');
-    assert.equal(rt1.mode, 'immersive');
+    assert.equal(rt1.mode, undefined);
     assert.equal(rt1.claimedDraftToken, draft.token);
 
     // Turn 2 before Sidecar promotes draft: stays on sora via runtime.claimedDraftToken (steady state {})
@@ -1505,7 +1541,7 @@ describe('hooks/inject', () => {
       { now: '2026-12-01T09:05:00.000Z', hostVersion: '2.36.0', platform: 'linux' },
     );
     assert.equal(retryOut.injectSteps.length, 1);
-    assert.match(retryOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul mode="companion">/);
+    assert.match(retryOut.injectSteps[0].systemMessage.systemMessage, /<agy_soul>/);
     assert.equal('metadata' in retryOut.injectSteps[0].systemMessage, false);
     const rtAfterRetry = readRuntime(convId, storeOpts);
     assert.equal(rtAfterRetry.dropRetryCount, 1);

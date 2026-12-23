@@ -15,7 +15,7 @@ import {
 import { getPairStorageKeys, getPaths, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
 import { getLegacyPairNotice } from '../core/pairs.mjs';
 import { resolveEffectiveConfig } from '../core/resolver.mjs';
-import { getCard, listCards, readBindings, readRuntime, readSettings } from '../core/store.mjs';
+import { getCard, hasConversationBinding, listCards, readBindings, readRuntime, readSettings } from '../core/store.mjs';
 
 const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
 
@@ -188,7 +188,7 @@ export function resolveConversationMemoryState({
   const workspacePath = rawWs ? normalizeWorkspacePath(rawWs) : '';
 
   const explicitConvScope = convId ? bindings?.conversations?.[convId] ?? null : null;
-  const hasExplicitConvBinding = Boolean(explicitConvScope && typeof explicitConvScope === 'object');
+  const hasExplicitConvBinding = hasConversationBinding(explicitConvScope);
 
   // Mirror hooks/inject.mjs: if this conversation claimed pendingDraft in runtime before
   // Sidecar materialized it into bindings.conversations, honor that draft override.
@@ -226,7 +226,6 @@ export function resolveConversationMemoryState({
   let characterName = resolved.character?.name ?? null;
   let userId = resolved.userId ?? null;
   let userName = resolved.user?.name ?? null;
-  let mode = resolved.mode || 'companion';
   let source = resolved.source || 'none';
 
   // Only legacy ID-only records lack a resolved fingerprint. A normal runtime
@@ -255,7 +254,6 @@ export function resolveConversationMemoryState({
       characterName = charCard?.name ?? null;
       userId = userCard?.id ?? null;
       userName = userCard?.name ?? null;
-      mode = runtime.mode === 'immersive' && charCard ? 'immersive' : 'companion';
       source = 'runtime';
     }
   }
@@ -274,7 +272,6 @@ export function resolveConversationMemoryState({
     userId,
     memoryUserId,
     userName,
-    mode,
     source,
     pairKey,
   };
@@ -482,7 +479,7 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
     const statusText = state.paused
       ? 'paused (OOC)'
       : state.active
-        ? `active (${state.mode}, source: ${state.source})`
+        ? `active (source: ${state.source})`
         : `inactive (vanilla, source: ${state.source})`;
     const lines = [
       `conversationId: ${state.conversationId}`,

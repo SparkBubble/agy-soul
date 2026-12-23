@@ -665,7 +665,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       conversationId: convId,
     });
     assert.equal(favRes.status, 200);
-    assert.equal(favRes.json.resolved.mode, 'immersive');
+    assert.equal(favRes.json.resolved.mode, undefined);
+    assert.doesNotMatch(JSON.stringify(favRes.json), /"(?:mode|defaultMode)":/);
     assert.equal(favRes.json.resolved.userId, 'example-user');
     await evFavPromise;
 
@@ -921,7 +922,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       assert.equal(favDraftRes.json.isDraft, true);
       assert.equal(favDraftRes.json.pendingDraft?.characterId, 'example-character');
       assert.equal(favDraftRes.json.pendingDraft?.userId, 'example-user');
-      assert.equal(favDraftRes.json.pendingDraft?.mode, 'immersive');
+      assert.equal(favDraftRes.json.pendingDraft?.mode, undefined);
       await evFavDraftPromise;
 
       currentBindings = readBindings({ dataDir: tmpDir });
@@ -940,7 +941,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       assert.equal(claimRes.json.pendingDraft, null);
       assert.equal(claimRes.json.resolved?.characterId, 'example-character');
       assert.equal(claimRes.json.resolved?.userId, 'example-user');
-      assert.equal(claimRes.json.resolved?.mode, 'immersive');
+      assert.equal(claimRes.json.resolved?.mode, undefined);
       assert.equal(claimRes.json.resolved?.source, 'conversation');
       await evClaimPromise;
 
@@ -1473,7 +1474,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     const btn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
     assert.ok(btn);
     assert.ok(btn.textContent.includes('<img onerror=alert(1)>露娜'));
-    assert.ok(btn.textContent.includes('Imm'));
+    assert.doesNotMatch(btn.textContent, /Imm|Cmp/);
     assert.ok(btn.children.some((c) => c.className === 'pill-dot'));
 
     // Click pill -> opens popover -> click "⚙ Side Panel" -> Tier 1 clicks already-open Aux Soul Studio tab
@@ -1481,6 +1482,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     const popHost = fakeDoc.getElementById('agy-soul-pill-popover-host');
     assert.ok(popHost && popHost.shadowRoot);
     const popButtons = findButtons(popHost.shadowRoot);
+    assert.ok(popButtons.every((b) => !/Immersive|Companion/.test(b.textContent)));
     const editBtn = popButtons.find((b) => b.textContent.includes('Edit Card'));
     const addBtn = popButtons.find((b) => b.textContent.includes('New Card'));
     const openStudioBtn = popButtons.find((b) => b.textContent.includes('Side Panel'));
@@ -2603,8 +2605,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         const pillHost = fakeDoc.getElementById('agy-soul-pill-host');
         const pillBtn = pillHost.shadowRoot.children.find((c) => c.tagName === 'BUTTON');
         assert.ok(pillBtn.textContent.includes('ハナ'));
-        assert.ok(pillBtn.textContent.includes('没'), `Expected Japanese immersive badge for ${langTag}`);
-        assert.ok(pillBtn.title.includes('没入モード'));
+        assert.doesNotMatch(pillBtn.textContent, /没/);
+        assert.doesNotMatch(pillBtn.title, /没入モード|相棒モード/);
         assert.ok(pillBtn.title.includes('適用元：このチャット'));
         assert.ok(pillBtn.title.includes('新バージョン v1.0.0 あり'));
 

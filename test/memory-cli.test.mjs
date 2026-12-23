@@ -112,7 +112,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
     assert.equal(globalRes.userId, 'user-legacy');
     assert.equal(globalRes.memoryUserId, 'user-legacy');
     assert.equal(globalRes.userName, 'Legacy User');
-    assert.equal(globalRes.mode, 'immersive');
+    assert.equal(globalRes.mode, undefined);
     assert.equal(globalRes.source, 'global');
     assert.equal(globalRes.pairKey, 'char-legacy__user-legacy');
 
@@ -166,7 +166,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
     assert.equal(convRes.active, true);
     assert.equal(convRes.characterId, 'char-61442dd4');
     assert.equal(convRes.userId, 'user-active');
-    assert.equal(convRes.mode, 'immersive');
+    assert.equal(convRes.mode, undefined);
     assert.equal(convRes.source, 'conversation');
     assert.equal(convRes.pairKey, 'char-61442dd4__user-active');
 
@@ -241,7 +241,10 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
     assert.equal(pureVanillaRes.source, 'none');
     assert.equal(pureVanillaRes.pairKey, null);
 
-    // 9. Hook-claimed pendingDraft before Sidecar materialization
+    // 9. Hook-claimed pendingDraft before Sidecar materialization despite an old mode-only record
+    setBindingScope({
+      scope: 'conversation', conversationId: 'conv-draft-claimed', patch: { mode: 'immersive' },
+    }, storeOpts);
     const { draft } = setPendingDraft(
       { patch: { characterId: 'char-61442dd4', userId: 'user-active', mode: 'companion' } },
       storeOpts,
@@ -282,7 +285,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
     assert.equal(rtFallbackRes.active, true);
     assert.equal(rtFallbackRes.characterId, 'char-61442dd4');
     assert.equal(rtFallbackRes.userId, 'user-active');
-    assert.equal(rtFallbackRes.mode, 'immersive');
+    assert.equal(rtFallbackRes.mode, undefined);
     assert.equal(rtFallbackRes.source, 'runtime');
     assert.equal(rtFallbackRes.pairKey, 'char-61442dd4__user-active');
   });

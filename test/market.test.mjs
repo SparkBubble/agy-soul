@@ -959,7 +959,7 @@ test('adoptMarketCard: fresh adopt saves card + local avatar + receipt + bindNow
   // Verify conversation binding
   const bindings = readBindings({ dataDir });
   assert.equal(bindings.conversations['conv-abc-123'].characterId, 'gemineko');
-  assert.equal(bindings.conversations['conv-abc-123'].mode, 'companion');
+  assert.equal(bindings.conversations['conv-abc-123'].mode, undefined);
 
   // Test bindNow on blank chat (no conversationId) -> sets pendingDraft
   const dataDir2 = makeTempDir();
@@ -980,7 +980,7 @@ test('adoptMarketCard: fresh adopt saves card + local avatar + receipt + bindNow
   const bindings2 = readBindings({ dataDir: dataDir2 });
   assert.ok(bindings2.pendingDraft);
   assert.equal(bindings2.pendingDraft.characterId, 'gemineko');
-  assert.equal(bindings2.pendingDraft.mode, 'companion');
+  assert.equal(bindings2.pendingDraft.mode, undefined);
 });
 
 test('adoptMarketCard: clean update auto-backs up; locally modified triggers conflict -> copy vs overwrite_with_backup', async (t) => {

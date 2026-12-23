@@ -694,10 +694,16 @@ function compactCardForPill(card) {
     name: String(card.name || card.id || ''),
     tagline: String(card.tagline || ''),
     avatar: String(card.avatar || ''),
-    ...(card.kind === 'character' ? { defaultMode: card.defaultMode === 'immersive' ? 'immersive' : 'companion' } : {}),
     tags: Array.isArray(card.tags) ? card.tags : [],
     updatedAt: String(card.updatedAt || ''),
   };
+}
+
+// The pill edits only the current chat or draft. Keep obsolete metadata out of the bridge.
+function compactSelection(entry) {
+  if (!entry || (!Object.hasOwn(entry, 'characterId') && !Object.hasOwn(entry, 'userId'))) return null;
+  const { mode, ...selection } = entry;
+  return selection;
 }
 
 export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
@@ -709,9 +715,11 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
         workspacePath: String(snapshot.resolved.workspacePath || ''),
         characterId: snapshot.resolved.characterId ?? null,
         userId: snapshot.resolved.userId ?? null,
-        mode: snapshot.resolved.mode === 'immersive' ? 'immersive' : 'companion',
         source: String(snapshot.resolved.source || 'none'),
-        sources: snapshot.resolved.sources || { character: 'none', user: 'none', mode: 'none' },
+        sources: {
+          character: snapshot.resolved.sources?.character || 'none',
+          user: snapshot.resolved.sources?.user || 'none',
+        },
         isDraft: Boolean(snapshot.resolved.isDraft),
         draftToken: String(snapshot.resolved.draftToken || ''),
         character: compactCardForPill(snapshot.resolved.character),
@@ -726,10 +734,14 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
         ? fallbackRevision
         : 0;
 
-  const pendingDraft =
-    snapshot?.pendingDraft !== undefined
-      ? snapshot.pendingDraft
-      : (snapshot?.bindings?.pendingDraft ?? null);
+  const conversationId = String(snapshot?.conversationId || '');
+  const binding = compactSelection(snapshot?.bindings?.conversations?.[conversationId]);
+  const pendingDraft = compactSelection(
+    snapshot?.pendingDraft !== undefined ? snapshot.pendingDraft : snapshot?.bindings?.pendingDraft,
+  );
+  const favorites = Array.isArray(snapshot?.favorites)
+    ? snapshot.favorites.map(({ id, label, characterId, userId }) => ({ id, label, characterId, userId }))
+    : [];
   const isDraft = Boolean(
     snapshot?.isDraft !== undefined ? snapshot.isDraft : resolved?.isDraft,
   );
@@ -772,7 +784,7 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
     ok: true,
     stateRevision,
     language,
-    conversationId: String(snapshot?.conversationId || ''),
+    conversationId,
     workspacePath: String(snapshot?.workspacePath || ''),
     isDraft,
     pendingDraft,
@@ -780,7 +792,7 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
     deliveryStatus,
     updateStatus,
     resolved,
-    favorites: Array.isArray(snapshot?.favorites) ? snapshot.favorites : [],
+    favorites,
     cards: {
       characters: Array.isArray(snapshot?.cards?.characters)
         ? snapshot.cards.characters.map(compactCardForPill).filter(Boolean)
@@ -789,13 +801,9 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
         ? snapshot.cards.users.map(compactCardForPill).filter(Boolean)
         : [],
     },
-    bindings: snapshot?.bindings || {
-      version: 1,
-      global: {},
-      workspaces: {},
-      conversations: {},
-      favorites: [],
-      pendingDraft: null,
+    bindings: {
+      conversations: binding ? { [conversationId]: binding } : {},
+      pendingDraft,
     },
     memorySummary: snapshot?.memorySummary || { enabled: false, pendingReflection: false },
   };
@@ -1194,7 +1202,6 @@ export function createPillBridge({
           patch: {
             characterId: found.characterId ?? null,
             userId: found.userId ?? null,
-            mode: found.mode ?? null,
           },
         });
         if (res.status === 200) {

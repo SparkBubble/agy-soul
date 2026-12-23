@@ -613,6 +613,30 @@ describe('core/store', () => {
     assert.equal(sanitized.dropRetryCount, 0);
   });
 
+  it('preserves old metadata and duplicate card combinations while only applying card slots', () => {
+    const draft = { token: 'old', mode: 'immersive', expiresAt: '2099-01-01T00:00:00Z' };
+    const modes = ['companion', 'immersive'];
+    const favorites = modes.map((mode, i) => ({
+      id: 'fav' + i, label: 'Saved ' + i, characterId: 'guide', userId: null, mode,
+    }));
+    const bindings = storeModule.writeBindings({ favorites, pendingDraft: draft }, opts);
+    const file = getPaths(opts).bindingsFile;
+    const before = fs.readFileSync(file, 'utf8');
+    assert.equal(isPendingDraftValid(bindings.pendingDraft), false);
+    assert.equal(claimPendingDraft({ conversationId: 'new', allowOverwrite: true }, opts).claimed, false);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
+    manageFavorite({ action: 'apply', id: 'fav1', conversationId: 'old' }, opts);
+    const saved = readBindings(opts);
+    assert.deepEqual(saved.favorites, favorites);
+    assert.equal(saved.conversations.old.characterId, 'guide');
+    assert.equal(saved.conversations.old.mode, undefined);
+    assert.equal(saved.pendingDraft.mode, 'immersive');
+    assert.equal(setPendingDraft({ patch: { mode: 'immersive' } }, opts).draft, null);
+    const real = setPendingDraft({ patch: { characterId: 'guide' }, workspacePath: '/project/a' }, opts);
+    setPendingDraft({ patch: { mode: 'immersive' }, workspacePath: '/project/b' }, opts);
+    assert.deepEqual(readBindings(opts).pendingDraft, real.draft);
+  });
+
   it('manages pendingDraft lifecycle (tri-state, TTL, workspace match, atomic claim, anti-double-claim, deleteCard prune)', () => {
     assert.equal(DEFAULT_BINDINGS.pendingDraft, null);
     assert.equal(readBindings(opts).pendingDraft, null);
@@ -701,7 +725,7 @@ describe('core/store', () => {
     assert.equal(okClaim.draft.token, rActive.draft.token);
     assert.equal(okClaim.bindings.pendingDraft, null);
     assert.equal(okClaim.bindings.conversations['conv-new-1'].characterId, 'luna');
-    assert.equal(okClaim.bindings.conversations['conv-new-1'].mode, 'immersive');
+    assert.equal(okClaim.bindings.conversations['conv-new-1'].mode, undefined);
     assert.equal(okClaim.bindings.conversations['conv-new-1'].claimedDraftToken, rActive.draft.token);
 
     // Second claim attempt after promotion returns claimed: false

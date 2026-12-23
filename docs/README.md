@@ -14,7 +14,7 @@ For installation and everyday use, choose [English](../README.md), [简体中文
 
 ## Proposed for v1.1.0
 
-The [memory design and implementation plan](PLAN_V1.1.0.md) is a proposal in Chinese. Automatic journaling, an independent chat archive and the new CLI commands have **not shipped**. The [single prompt proposal](PLAN_V1.1.0.md#3-讨论中是否取消伴生和沉浸选择) is open for discussion. v1.0.2 still offers Companion and Immersive.
+The [memory design and implementation plan](PLAN_V1.1.0.md) is a proposal in Chinese. Automatic journaling, an independent chat archive and the new CLI commands have **not shipped**. The [original mode discussion](PLAN_V1.1.0.md#3-讨论中是否取消伴生和沉浸选择) describes the v1.0.2 baseline. v1.0.3 uses [one chat protocol](ARCHITECTURE.md#hook-decision-order).
 
 [体验样例](PLAN_V1.1.0.md#9-让用户感到被记得) · [实测开销](PLAN_V1.1.0.md#11-本机成本上限和减法) · [实施清单](PLAN_V1.1.0.md#12-给后续会话的实施清单) · [跨会话验收](PLAN_V1.1.0.md#跨新会话的体验验收)
 

@@ -35,6 +35,19 @@ describe('scripts/card-cli & card backup snapshots', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it('accepts legacy --mode bindings and warns that chat behavior is unchanged', async () => {
+    const cmd = ['bind', '--scope', 'conversation', '--conv', 'old', '--data-dir', tmpDir, '--mode'];
+    const json = JSON.parse((await runCardCli([...cmd, 'immersive', '--json'])).stdout);
+    assert.equal(json.ok, true);
+    assert.match(json.warning, /deprecated.*no effect on chat/);
+    assert.equal(readBindings(opts).conversations.old.mode, 'immersive');
+    const text = (await runCardCli([...cmd, '__inherit__'])).stdout;
+    assert.match(text, /deprecated.*no effect on chat/);
+    assert.doesNotMatch(text, /applies on next message/);
+    assert.equal(readBindings(opts).conversations.old.mode, undefined);
+    assert.match((await runCardCli(['--help'])).stdout, /--mode is deprecated/);
+  });
+
   it('creates, gets, backs up, updates without clobbering mode, restores, lists, attaches avatar, and binds cards', async () => {
     const imgPath = path.join(tmpDir, 'avatar-src.png');
     fs.writeFileSync(imgPath, Buffer.from(VALID_PNG_BASE64, 'base64'));
@@ -74,6 +87,7 @@ describe('scripts/card-cli & card backup snapshots', () => {
     assert.equal(created.created, true);
     assert.equal(created.card.id, 'guide');
     assert.equal(created.card.defaultMode, 'immersive');
+    assert.match(created.warning, /--mode is deprecated.*no effect on chat/);
     assert.equal(created.card.avatar, 'character-guide.png');
     assert.equal(created.avatar.fileName, 'character-guide.png');
     assert.equal(readBindings(opts).conversations['conv-cli-1'].characterId, 'guide');

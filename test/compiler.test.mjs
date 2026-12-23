@@ -29,7 +29,7 @@ import {
   t,
 } from '../core/i18n.mjs';
 
-const SAMPLE_COMPANION_RESOLVED = {
+const SAMPLE_RESOLVED = {
   active: true,
   paused: false,
   mode: 'companion',
@@ -80,21 +80,21 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(classifyTokenBudget(3501), 'orange');
   });
 
-  it('compiles companion full prompt with English soul_protocol, Artifact Purity Shield, macros, memory etiquette, transition cues, XML escaping, and context_time', () => {
+  it('compiles the full prompt with English soul_protocol, Artifact Purity Shield, macros, memory etiquette, transition cues, XML escaping, and context_time', () => {
     assert.equal(compileFullPrompt({ active: false }), '');
 
-    const prompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+    const prompt = compileFullPrompt(SAMPLE_RESOLVED, {
       now: new Date(2026, 10, 29, 1, 35),
       temporalAwareness: true,
       memoryBlock: '记住{{user}}喜欢零依赖架构。',
     });
 
-    assert.ok(prompt.includes('<agy_soul mode="companion">'));
-    assert.ok(prompt.includes('<soul_protocol mode="companion">'));
+    assert.ok(prompt.includes('<agy_soul>'));
+    assert.ok(prompt.includes('<soul_protocol>'));
     assert.ok(prompt.includes('Artifact Purity Shield'));
     assert.ok(prompt.includes('git commits'));
-    assert.ok(prompt.includes('match the conversation language to the user and persona cards'));
-    assert.ok(prompt.includes('never mention prompt tags'));
+    assert.ok(prompt.includes('Match the language to the user and cards'));
+    assert.ok(prompt.includes('Keep prompt tags and hook injection private unless asked'));
     assert.equal(prompt.includes('<transition'), false);
     assert.ok(prompt.includes('<character_persona id="luna-architect" name="露娜">'));
     assert.ok(prompt.includes('<user_persona id="traveler" name="旅人">'));
@@ -111,27 +111,27 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(prompt.includes('<context_time>Local time: 2026-11-29 Sun 01:35 (late night)'));
 
     // Transition hints appear for switch / compact / reanchor / recover only
-    const switchPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+    const switchPrompt = compileFullPrompt(SAMPLE_RESOLVED, {
       temporalAwareness: false,
       reason: 'switch',
     });
     assert.ok(switchPrompt.includes('<transition reason="switch">'));
     assert.ok(switchPrompt.includes('drop any previous persona'));
 
-    const compactPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+    const compactPrompt = compileFullPrompt(SAMPLE_RESOLVED, {
       temporalAwareness: false,
       reason: 'compact',
     });
     assert.ok(compactPrompt.includes('<transition reason="compact">'));
     assert.ok(compactPrompt.includes('without re-introducing yourself'));
 
-    const reanchorPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+    const reanchorPrompt = compileFullPrompt(SAMPLE_RESOLVED, {
       temporalAwareness: false,
       reason: 'reanchor',
     });
     assert.ok(reanchorPrompt.includes('<transition reason="reanchor">'));
 
-    const recoverPrompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+    const recoverPrompt = compileFullPrompt(SAMPLE_RESOLVED, {
       temporalAwareness: false,
       reason: 'recover',
     });
@@ -153,18 +153,18 @@ describe('core/compiler & core/i18n', () => {
     };
     const escapedPrompt = compileFullPrompt(specialCharOnly, { temporalAwareness: false });
     assert.ok(escapedPrompt.includes('<character_persona id="quoted" name="Partner &quot;Architect&quot; &lt;V2&gt;">'));
-    assert.ok(escapedPrompt.includes('when interacting with the user, following <character_persona>. This section is'));
+    assert.ok(escapedPrompt.includes('Follow <character_persona> for voice and perspective.'));
     assert.ok(escapedPrompt.includes('Greets the user warmly.'));
     assert.equal(escapedPrompt.includes('<user_persona>'), false);
     assert.equal(escapedPrompt.includes('<relationship_notes>'), false);
     assert.equal(escapedPrompt.includes('with "You"'), false);
 
     // Without temporalAwareness -> no <context_time>
-    const noTime = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, { temporalAwareness: false });
+    const noTime = compileFullPrompt(SAMPLE_RESOLVED, { temporalAwareness: false });
     assert.equal(noTime.includes('<context_time>'), false);
 
     // Pre-tagged <soul_memory> block is not double-wrapped and still expands macros
-    const preWrapped = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, {
+    const preWrapped = compileFullPrompt(SAMPLE_RESOLVED, {
       temporalAwareness: false,
       memoryBlock: '<soul_memory version="2">{{char}} remembers {{user}}</soul_memory>',
     });
@@ -214,30 +214,34 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(missingIdsPrompt.includes(' id='), false);
   });
 
-  it('compiles immersive mode prompt with card-first deep roleplay protocol', () => {
-    const immersive = {
-      ...SAMPLE_COMPANION_RESOLVED,
-      mode: 'immersive',
-    };
-    const prompt = compileFullPrompt(immersive, { temporalAwareness: false });
-    assert.ok(prompt.includes('<agy_soul mode="immersive">'));
-    assert.ok(prompt.includes('<soul_protocol mode="immersive">'));
-    assert.ok(prompt.includes('Deep Immersion & Precedence'));
-    assert.ok(prompt.includes('do not speak or act on behalf of the user'));
-    assert.equal(prompt.includes('Artifact Purity Shield'), false);
+  it('keeps roleplay natural and technical work professional regardless of legacy metadata', () => {
+    const legacy = { ...SAMPLE_RESOLVED, mode: 'immersive' };
+    const opts = { temporalAwareness: false };
+    const prompt = compileFullPrompt(legacy, opts);
+    assert.equal(prompt, compileFullPrompt(SAMPLE_RESOLVED, opts));
+    assert.doesNotMatch(prompt, /mode=/);
+    assert.match(prompt, /first person/);
+    assert.match(prompt, /emotional and scene continuity/);
+    assert.match(prompt, /Leave the user's words and actions to them unless invited/);
+    assert.match(prompt, /leave roleplay or ask for a professional tone/);
+    assert.match(prompt, /Artifact Purity Shield/);
+    assert.match(prompt, /source code, comments, technical docs, artifacts, reports, configs .*git commits, shell commands, tool arguments and tool progress summaries/);
+    assert.match(prompt, /creative work and the character's voice in journal entries/);
+    assert.match(prompt, /Report tool outcomes and errors honestly/);
 
-    // User-only persona (no character card) compiles cleanly in companion mode
     const userOnly = {
       active: true,
       paused: false,
       mode: 'companion',
       character: null,
-      user: SAMPLE_COMPANION_RESOLVED.user,
+      user: SAMPLE_RESOLVED.user,
       pair: null,
     };
     const userOnlyPrompt = compileFullPrompt(userOnly, { temporalAwareness: false });
-    assert.ok(userOnlyPrompt.includes('<agy_soul mode="companion">'));
-    assert.ok(userOnlyPrompt.includes('User-Aware Assistance'));
+    assert.ok(userOnlyPrompt.includes('<agy_soul>'));
+    assert.match(userOnlyPrompt, /Keep your assistant identity/);
+    assert.match(userOnlyPrompt, /Artifact Purity Shield/);
+    assert.doesNotMatch(userOnlyPrompt, /first person|character's voice|scene continuity/);
     assert.ok(userOnlyPrompt.includes('<user_persona id="traveler" name="旅人">'));
     assert.equal(userOnlyPrompt.includes('<character_persona'), false);
     assert.ok(compileAnchorPrompt(userOnly).includes('User profile: 旅人'));
@@ -260,14 +264,14 @@ describe('core/compiler & core/i18n', () => {
     });
     assert.ok(whisper.includes('<context_time>'));
 
-    const anchor1 = compileAnchorPrompt(SAMPLE_COMPANION_RESOLVED, { reunionWhisper: whisper });
-    assert.ok(anchor1.includes('<agy_soul_anchor mode="companion">'));
+    const anchor1 = compileAnchorPrompt(SAMPLE_RESOLVED, { reunionWhisper: whisper });
+    assert.ok(anchor1.includes('<agy_soul_anchor>'));
     assert.ok(anchor1.includes('露娜：干脆俏皮的架构师，称呼 旅人 为搭档。'));
     assert.ok(anchor1.includes(whisper));
 
-    // Immersive anchor carries immersive mode tag
-    const immersiveAnchor = compileAnchorPrompt({ ...SAMPLE_COMPANION_RESOLVED, mode: 'immersive' });
-    assert.ok(immersiveAnchor.includes('<agy_soul_anchor mode="immersive">'));
+    const legacy = { ...SAMPLE_RESOLVED, mode: 'immersive' };
+    assert.equal(compileAnchorPrompt(legacy), compileAnchorPrompt(SAMPLE_RESOLVED));
+    assert.match(anchor1, /respect requests to step out and keep technical work professional/);
 
     // Fallback when card.anchor is empty: strips markdown & respects strict 260-char cap
     const longResolved = {
@@ -283,7 +287,7 @@ describe('core/compiler & core/i18n', () => {
       user: null,
     };
     const anchor2 = compileAnchorPrompt(longResolved);
-    const innerMatch = /<agy_soul_anchor mode="companion">[^:]+: ([\s\S]*)<\/agy_soul_anchor>/.exec(anchor2);
+    const innerMatch = /<agy_soul_anchor>[^:]+: ([\s\S]*)<\/agy_soul_anchor>/.exec(anchor2);
     assert.ok(innerMatch);
     assert.ok(innerMatch[1].length <= 260, `Expected <= 260 chars, got ${innerMatch[1].length}`);
     assert.ok(innerMatch[1].endsWith('…'));
@@ -291,13 +295,13 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(innerMatch[1].includes('# '), false);
 
     // Flashback macro expansion (both raw and pre-tagged)
-    const fbRaw = compileFlashbackPrompt('{{char}}还记得和{{user}}的约定。', { resolved: SAMPLE_COMPANION_RESOLVED });
+    const fbRaw = compileFlashbackPrompt('{{char}}还记得和{{user}}的约定。', { resolved: SAMPLE_RESOLVED });
     assert.ok(fbRaw.startsWith('<soul_flashback>'));
     assert.ok(fbRaw.includes('(露娜)'));
     assert.ok(fbRaw.includes('露娜还记得和旅人的约定。'));
 
     const fbPre = compileFlashbackPrompt('<soul_flashback>\n- {{char}}与{{user}}\n</soul_flashback>', {
-      resolved: SAMPLE_COMPANION_RESOLVED,
+      resolved: SAMPLE_RESOLVED,
     });
     assert.equal(fbPre.match(/<soul_flashback>/g).length, 1);
     assert.ok(fbPre.includes('露娜与旅人'));
@@ -319,16 +323,19 @@ describe('core/compiler & core/i18n', () => {
     };
 
     // English default badges (A+B Fusion pill markup)
-    const enInit = compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'init' });
+    const enInit = compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_RESOLVED, reason: 'init' });
     assertSingleLine(enInit);
     assert.ok(enInit.includes('露娜 × 旅人'));
-    assert.ok(enInit.includes('>Companion<'));
+    assert.doesNotMatch(enInit, />(Companion|Immersive)</);
+    assert.equal(enInit, compileBadgeMarkdown({
+      type: 'full', resolved: { ...SAMPLE_RESOLVED, mode: 'immersive' }, reason: 'init',
+    }));
     assert.ok(enInit.includes('>Active<'));
     assert.ok(enInit.includes('[Soul Studio](sidecar://agy-soul/soul_studio/)'));
 
     const enCompact = compileBadgeMarkdown({
       type: 'full',
-      resolved: SAMPLE_COMPANION_RESOLVED,
+      resolved: SAMPLE_RESOLVED,
       reason: 'compact',
       extra: { memoryIncluded: true },
     });
@@ -336,29 +343,29 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(enCompact.includes('Re-injected after compact · with Soul Memory'));
 
     assert.ok(
-      compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'reanchor' }).includes(
+      compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_RESOLVED, reason: 'reanchor' }).includes(
         'Re-anchored',
       ),
     );
     assert.ok(
-      compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_COMPANION_RESOLVED, reason: 'recover' }).includes(
+      compileBadgeMarkdown({ type: 'full', resolved: SAMPLE_RESOLVED, reason: 'recover' }).includes(
         'Restored',
       ),
     );
     assert.ok(compileBadgeMarkdown({ type: 'clear', reason: 'paused' }).includes('Persona paused (OOC)'));
     assert.ok(compileBadgeMarkdown({ type: 'clear' }).includes('Switched to vanilla assistant'));
     assert.ok(
-      compileBadgeMarkdown({ type: 'anchor', resolved: SAMPLE_COMPANION_RESOLVED, extra: { withReunion: true } }).includes(
+      compileBadgeMarkdown({ type: 'anchor', resolved: SAMPLE_RESOLVED, extra: { withReunion: true } }).includes(
         '⚓ Anchor reinforced · Reunion',
       ),
     );
     assert.ok(
-      compileBadgeMarkdown({ type: 'reunion', resolved: SAMPLE_COMPANION_RESOLVED, extra: { gapLabel: '5 hours' } }).includes(
+      compileBadgeMarkdown({ type: 'reunion', resolved: SAMPLE_RESOLVED, extra: { gapLabel: '5 hours' } }).includes(
         '🕰️ Reunion (5 hours)',
       ),
     );
     assert.ok(
-      compileBadgeMarkdown({ type: 'flashback', resolved: SAMPLE_COMPANION_RESOLVED, extra: { count: 2 } }).includes(
+      compileBadgeMarkdown({ type: 'flashback', resolved: SAMPLE_RESOLVED, extra: { count: 2 } }).includes(
         '💭 Memory flashback (2)',
       ),
     );
@@ -366,19 +373,19 @@ describe('core/compiler & core/i18n', () => {
     // Chinese ('zh-CN') badges
     const zhInit = compileBadgeMarkdown({
       type: 'full',
-      resolved: SAMPLE_COMPANION_RESOLVED,
+      resolved: SAMPLE_RESOLVED,
       reason: 'init',
       lang: 'zh-CN',
     });
     assertSingleLine(zhInit);
     assert.ok(zhInit.includes('露娜 × 旅人'));
-    assert.ok(zhInit.includes('>伴生<'));
+    assert.doesNotMatch(zhInit, />伴生</);
     assert.ok(zhInit.includes('>已激活<'));
 
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         reason: 'compact',
         extra: { memoryIncluded: true },
         lang: 'zh-CN',
@@ -387,7 +394,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         reason: 'reanchor',
         lang: 'zh-CN',
       }).includes('已巩固灵魂'),
@@ -395,7 +402,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         reason: 'recover',
         lang: 'zh-CN',
       }).includes('兼容恢复已重注'),
@@ -405,7 +412,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'anchor',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         extra: { withReunion: true },
         lang: 'zh-CN',
       }).includes('⚓ 已补注轻锚点 · 久别重逢'),
@@ -413,7 +420,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'reunion',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         extra: { gapLabel: '约 5 小时' },
         lang: 'zh-CN',
       }).includes('🕰️ 久别重逢（约 5 小时）'),
@@ -421,7 +428,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'flashback',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         extra: { count: 2 },
         lang: 'zh-CN',
       }).includes('💭 闪回一段旧回忆（2 条）'),
@@ -430,28 +437,28 @@ describe('core/compiler & core/i18n', () => {
     // Japanese ('ja') badges
     const jaInit = compileBadgeMarkdown({
       type: 'full',
-      resolved: SAMPLE_COMPANION_RESOLVED,
+      resolved: SAMPLE_RESOLVED,
       reason: 'init',
       lang: 'ja',
     });
     assertSingleLine(jaInit);
     assert.ok(jaInit.includes('露娜 × 旅人'));
-    assert.ok(jaInit.includes('>相棒<'));
+    assert.doesNotMatch(jaInit, />相棒</);
     assert.ok(jaInit.includes('>有効化<'));
 
     const jaSwitch = compileBadgeMarkdown({
       type: 'full',
-      resolved: { ...SAMPLE_COMPANION_RESOLVED, mode: 'immersive' },
+      resolved: { ...SAMPLE_RESOLVED, mode: 'immersive' },
       reason: 'switch',
       lang: 'ja-JP',
     });
-    assert.ok(jaSwitch.includes('>没入<'));
+    assert.doesNotMatch(jaSwitch, />没入</);
     assert.ok(jaSwitch.includes('>切り替え完了<'));
 
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         reason: 'compact',
         extra: { memoryIncluded: true },
         lang: 'ja',
@@ -460,7 +467,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         reason: 'reanchor',
         lang: 'ja',
       }).includes('魂を再固定'),
@@ -468,7 +475,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         reason: 'recover',
         lang: 'ja',
       }).includes('互換復旧で再注入'),
@@ -476,7 +483,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         reason: 'retry',
         lang: 'ja',
       }).includes('安全に再注入'),
@@ -486,7 +493,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'anchor',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         extra: { withReunion: true },
         lang: 'ja',
       }).includes('⚓ アンカー補強済み · 久しぶりの再会'),
@@ -494,7 +501,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'reunion',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         extra: { gapLabel: '約 5 時間' },
         lang: 'ja',
       }).includes('🕰️ 久しぶりの再会（約 5 時間）'),
@@ -502,7 +509,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'flashback',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         extra: { count: 2 },
         lang: 'ja',
       }).includes('💭 記憶フラッシュバック（2 件）'),
@@ -523,9 +530,6 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(normalizeLanguage('jp'), 'ja');
     assert.equal(normalizeLanguage('fr-FR'), 'en');
 
-    assert.equal(t('mode.companion'), 'Companion');
-    assert.equal(t('mode.companion', {}, 'zh-CN'), '伴生');
-    assert.equal(t('mode.companion', {}, 'ja'), '相棒');
     assert.equal(t('source.draft'), 'Draft');
     assert.equal(t('source.draft', {}, 'zh-CN'), '新对话预选');
     assert.equal(t('source.draft', {}, 'ja'), '新規下書き');
@@ -534,10 +538,8 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(t('scope.draft', {}, 'ja'), '新規チャット下書き');
     assert.equal(t('unknown.key'), 'unknown.key');
     assert.equal(getDictionary()['app.brand'], 'agy-soul');
-    assert.equal(getDictionary('zh-CN')['mode.companion'], '伴生');
-    assert.equal(getDictionary('ja')['mode.companion'], '相棒');
-    assert.equal(getDictionary('en-US')['mode.companion'], 'Companion');
 
+    assert.ok(!Object.keys(MESSAGES.en).some((key) => key.startsWith('mode.')));
     // Full key parity across 'en', 'zh-CN', and 'ja'
     const enKeys = Object.keys(MESSAGES.en).sort();
     const zhKeys = Object.keys(MESSAGES['zh-CN']).sort();
@@ -580,16 +582,16 @@ describe('core/compiler & core/i18n', () => {
     assert.equal(inactiveDetailed.tokenLevel, 'green');
     assert.equal(inactiveDetailed.tokenBreakdown.total, 0);
 
-    // Full companion prompt with character + user + pair + memory + temporal
+    // Full prompt with character + user + pair + memory + temporal
     const fixedNow = new Date(2026, 10, 29, 1, 35);
     const opts = {
       now: fixedNow,
       temporalAwareness: true,
       memoryBlock: '记住{{user}}喜欢零依赖架构。',
     };
-    const prompt = compileFullPrompt(SAMPLE_COMPANION_RESOLVED, opts);
-    const breakdown = computePromptTokenBreakdown(SAMPLE_COMPANION_RESOLVED, opts);
-    const detailed = compileFullPromptDetailed(SAMPLE_COMPANION_RESOLVED, opts);
+    const prompt = compileFullPrompt(SAMPLE_RESOLVED, opts);
+    const breakdown = computePromptTokenBreakdown(SAMPLE_RESOLVED, opts);
+    const detailed = compileFullPromptDetailed(SAMPLE_RESOLVED, opts);
 
     assert.equal(detailed.prompt, prompt);
     assert.equal(detailed.charCount, prompt.length);
@@ -617,7 +619,7 @@ describe('core/compiler & core/i18n', () => {
         active: true,
         paused: false,
         mode: 'immersive',
-        character: SAMPLE_COMPANION_RESOLVED.character,
+        character: SAMPLE_RESOLVED.character,
         user: null,
         pair: null,
       },
@@ -637,7 +639,7 @@ describe('core/compiler & core/i18n', () => {
         paused: false,
         mode: 'companion',
         character: null,
-        user: SAMPLE_COMPANION_RESOLVED.user,
+        user: SAMPLE_RESOLVED.user,
         pair: null,
       },
       { temporalAwareness: false },
@@ -658,7 +660,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(
       compileBadgeMarkdown({
         type: 'full',
-        resolved: SAMPLE_COMPANION_RESOLVED,
+        resolved: SAMPLE_RESOLVED,
         pluginName: 'sparkbubble--agy-soul',
       }).includes('[Soul Studio](sidecar://sparkbubble--agy-soul/soul_studio/)'),
     );

@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) · [User guide](../README.md) · [Development and releases](WORKFLOW.md)
 
-This guide describes the v1.0.2 runtime. The [v1.1.0 design](PLAN_V1.1.0.md) is a proposal.
+This guide describes the v1.0.3 runtime. The [v1.1.0 design](PLAN_V1.1.0.md) is a proposal.
 
 ## Follow one message
 
@@ -79,9 +79,9 @@ The current relationship note takes precedence even when blank. If absent, use a
 
 ### Resolve a chat or blank-chat draft
 
-Resolve `characterId`, `userId` and `mode` independently, in order of conversation, normalized workspace and global default.
+Resolve `characterId` and `userId` independently, in order of conversation, normalized workspace and global default.
 
-- An omitted field inherits. A `null` card slot stays empty. A `null` mode uses the character default, then `companion`. Without a character, use `companion`.
+- An omitted field inherits. A `null` card slot stays empty. Legacy `mode` fields are inert. A mode-only draft cannot claim a chat. A conversation with only a legacy mode still inherits cards, accepts a valid draft and respects the subagent guard.
 - Warn about missing cards. Pause leaves the selection visible but inactive.
 - Before the first message, Studio stores one `pendingDraft` with a token, workspace and expiry (30 minutes by default). A new user turn may claim it if there is no conversation binding, the initial step count is missing or at most one, and the runtime has no previous user turns, hash or claim. Older conversations and tool calls cannot claim it.
 - The hook writes `claimedDraftToken` to its own runtime. Studio promotes only a matching token to `bindings.conversations`. The CLI honors a matching claim during this handoff. Live bindings take priority over legacy ID-only records. A previous injection cannot restore a cleared pair.
@@ -96,8 +96,8 @@ Resolve `characterId`, `userId` and `mode` independently, in order of conversati
 | 3 | Unchanged same-turn tool call (`invocationNum > 0`) | Return `{}` with zero disk writes. |
 | 4 | Unchanged new user turn (zero or missing invocation number) | Verify delivery, retry a confirmed drop once, consider an anchor, reunion or flashback, then update the runtime. |
 
-- **Fingerprint** — SHA-256 covers the active mode, card IDs, names, bodies, relationship and included memory digest. A change to the selected memory alone can trigger a full `switch` prompt, including after a tool call. Exclude timestamps, counters, avatars and time cues.
-- **Prompt** — XML-escape active card IDs and omit absent personas. Expand `{{char}}` and `{{user}}` with callback replacements. Companion keeps the character's voice in chat and applies the Artifact Purity Shield to technical work. Immersive asks for first-person roleplay and switches to neutral technical formatting on explicit request. Mode affects the protocol, periodic anchor and badge. It does not partition existing memories.
+- **Fingerprint** — SHA-256 covers the protocol version, card IDs, names, bodies, relationship and included memory digest. A change to the selected memory alone can trigger a full `switch` prompt, including after a tool call. Version 2 refreshes existing active chats once. Exclude legacy modes, timestamps, counters, avatars and time cues.
+- **Prompt** — XML-escape active card IDs and omit absent personas. Expand `{{char}}` and `{{user}}` with callback replacements. Use one protocol for natural first-person conversation and ongoing scenes. Let the user control their actions, leave roleplay or request a professional tone. With only a user card, adapt to their preferences as an assistant. Apply the Artifact Purity Shield to technical work by default. Preserve the requested voice in creative work and the character's voice in journal entries. Anchors and badges ignore old modes.
 - **Compaction** — Query SQLite for `steps.step_type = 23`. If unavailable, check the transcript for a checkpoint. A falling step count is a separate signal. Early Node 22 can run without `node:sqlite`.
 - **Delivery** — A transcript check returns `found`, `missing` or `unknown`. Only a confirmed miss triggers a retry without metadata. The check cannot verify individual diary entries, flashbacks or how the model responded.
 - **Errors** — Both hooks reserve stdout for one JSON payload and drain the pipe before exit. Invalid input and unexpected errors return `{}` with exit code 0.
@@ -150,7 +150,7 @@ The visible pane polls `/api/sync/status` every 1.5 seconds. `stateRevision` tra
 - The [bridge](../sidecars/soul_studio/cdp_pill_bridge.mjs) uses short-lived loopback CDP connections. Never call `Runtime.enable` or `Page.enable` or keep a WebSocket open. Local HTTP/SSE updates the [pill](../sidecars/soul_studio/host_pill_script.mjs). Stay in standby if unavailable. Leave host files untouched.
 - The pill changes only the current chat or pending selection. Project defaults and Market stay in the pane. Sync language, update alerts, dismissal and requests to open Studio. Use `resolveInstalledPluginName` and `buildSoulStudioBadgeLink` for prefixed installs.
 - [Core strings](../core/i18n.mjs), `UI_I18N` and the pill support `en` (default), `zh-CN` and `ja`. The header sets the initial Market language. Match the labels in all three manuals.
-- [Host detection](../core/host-compat.mjs) checks the language-server environment, nearby manifests, daemon records and `host-env.json`. The Electron version identifies another component. Native collapsible is the default. The [badge compatibility table](BUGFIX_PREINVOCATION_METADATA_PANIC.md#current-behavior) lists overrides. On supported builds the inline message and preview share `buildBadgeViewModel` for avatars, mode label, tagline and link. The composer pill is a separate surface.
+- [Host detection](../core/host-compat.mjs) checks the language-server environment, nearby manifests, daemon records and `host-env.json`. The Electron version identifies another component. Native collapsible is the default. The [badge compatibility table](BUGFIX_PREINVOCATION_METADATA_PANIC.md#current-behavior) lists overrides. On supported builds the inline message and preview share `buildBadgeViewModel` for avatars, tagline and link. The composer pill is a separate surface.
 - Panel Theme follows the host by default, with a solid fallback for transparent backgrounds. A fixed Dark or Light choice affects the pane only.
 
 ## Market, installation and updates
@@ -161,7 +161,8 @@ The visible pane polls `/api/sync/status` every 1.5 seconds. `stateRevision` tra
 2. Filter by the UI language. With all languages enabled, prefer that language, then `zh-CN`, `en`, `ja` and the first available variant. Official cards precede community cards in every sort order. Cache `index.json`, `index.meta.json`, `cards/<slug>/<lang>.md` and avatars under `market-cache/`.
 3. Import supported Markdown links or directories with `meta.json` and language variants. Verify any published digest. Review the instructions in the card separately.
 4. Store source information, the remote digest, `originalSha256` for the normalized body and `originalCardSha256` for editable fields and avatar bytes. Ignore timestamps. Older receipts can check only the body.
-5. If the user edited the card, offer a copy or backup before replacement. Deleting a character in Studio clears its receipt. Both card types export Markdown. Only characters offer a submission template.
+5. Retain `defaultMode` for the submission format, category inference and receipt comparison. New cards default to `companion` in this metadata. Adoption and favorites apply card slots only. The card CLI still reads and writes legacy mode fields with a deprecation warning on `--mode`. No migration rewrites old files or combines favorites.
+6. If the user edited the card, offer a copy or backup before replacement. Deleting a character in Studio clears its receipt. Both card types export Markdown. Only characters offer a submission template.
 
 ### Replacing the runtime
 

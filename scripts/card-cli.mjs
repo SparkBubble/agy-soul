@@ -20,6 +20,8 @@ import {
 
 const MAX_RESTORE_BYTES = 512 * 1024;
 
+const LEGACY_MODE_WARNING = '--mode is deprecated. It stores legacy metadata only and has no effect on chat behavior.';
+
 const HELP_TEXT = `agy-soul Card CLI (zero dependencies · single-writer safe)
 
 Usage:
@@ -31,7 +33,7 @@ Commands:
 
   save    Create or update a character or user card (optionally back up, attach avatar & bind)
           --kind <character|user> [--id <slug>] [--name <name>] [--tagline <text>]
-          [--mode <companion|immersive>] [--anchor <text>] [--tags "a,b"]
+          [--anchor <text>] [--tags "a,b"]
           [--avatar-file <path>] (--body <text> | --stdin) [--backup]
           [--bind <conversation|workspace|global>] [--conv <id>] [--ws <path>]
 
@@ -47,7 +49,10 @@ Commands:
   bind    Bind or switch persona cards on a scope
           [--scope <conversation|workspace|global>] [--conv <id>] [--ws <path>]
           [--char <id|null|__inherit__>] [--user <id|null|__inherit__>]
-          [--mode <companion|immersive|null|__inherit__>]
+
+Compatibility:
+  ${LEGACY_MODE_WARNING}
+  save accepts companion or immersive. bind also accepts null or __inherit__.
 
 Common options:
   --data-dir <dir>  Override data directory (default: AGY_SOUL_DATA_DIR or ~/.gemini/config/agy-soul)
@@ -216,6 +221,7 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
 
   const opts = flags['data-dir'] ? { dataDir: flags['data-dir'] } : {};
   const asJson = Boolean(flags.json);
+  const warning = flags.mode === undefined ? undefined : LEGACY_MODE_WARNING;
 
   if (command === 'get') {
     const { kind, id } = requireValidKindAndId(flags, 'get');
@@ -299,7 +305,7 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     const lines = [];
     if (!kind || kind === 'character') {
       lines.push(`Characters (${characters.length}):`);
-      for (const c of characters) lines.push(`  - ${c.id} (${c.name}) [${c.defaultMode}]`);
+      for (const c of characters) lines.push(`  - ${c.id} (${c.name})`);
     }
     if (!kind || kind === 'user') {
       lines.push(`Users (${users.length}):`);
@@ -325,12 +331,12 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, scope, conversationId, workspacePath, patch, bindings }, null, 2)}\n`,
+        stdout: `${JSON.stringify({ ok: true, scope, conversationId, workspacePath, patch, bindings, warning }, null, 2)}\n`,
       };
     }
     return {
       exitCode: 0,
-      stdout: `Updated ${scope} binding: ${JSON.stringify(patch)} (applies on next message).\n`,
+      stdout: `Updated ${scope} binding: ${JSON.stringify(patch)}.\n${warning ? warning + '\n' : ''}`,
     };
   }
 
@@ -446,7 +452,7 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     if (asJson) {
       return {
         exitCode: 0,
-        stdout: `${JSON.stringify({ ok: true, created: createNew, card, backup, avatar, bound }, null, 2)}\n`,
+        stdout: `${JSON.stringify({ ok: true, created: createNew, card, backup, avatar, bound, warning }, null, 2)}\n`,
       };
     }
 
@@ -454,7 +460,7 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     if (backup) parts.push(`backup saved (${backup.fileName})`);
     if (avatar) parts.push(`avatar set (${avatar.fileName})`);
     if (bound) parts.push(`bound to ${bound.scope} (injects on next message)`);
-    return { exitCode: 0, stdout: `${parts.join(', ')}.\n` };
+    return { exitCode: 0, stdout: `${parts.join(', ')}.\n${warning ? warning + '\n' : ''}` };
   }
 
   throw new Error(`Unknown subcommand: ${command} (run with --help for usage)`);
