@@ -295,6 +295,131 @@ test('checkForUpdates parses GitHub Latest Release, honors TTL cache, and respec
   }
 });
 
+test('a scheduled restart check revalidates a warm disk cache while preserving ETags and coalescing requests', async t => {
+  const tmp = makeTempDir();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const pluginRoot = path.join(tmp, 'agy-soul');
+  createFakePluginTree(pluginRoot, { version: '1.0.2' });
+  let nowMs = 1_700_000_000_000;
+  let checks = 0;
+  const options = {
+    pluginRoot,
+    cacheFile: path.join(tmp, 'update-cache.json'),
+    nowFn: () => nowMs,
+    fetchImpl: async (url, init) => {
+      if (url.endsWith('/releases.json')) return mockJsonResponse({}, { status: 404 });
+      checks++;
+      if (checks === 1) return mockJsonResponse({ tag_name: 'v1.0.2' }, { headers: { etag: '"v102"' } });
+      assert.equal(init.headers['If-None-Match'], '"v102"');
+      if (checks === 2) return mockJsonResponse('', { status: 304 });
+      return mockJsonResponse({ tag_name: 'v1.0.3' }, { headers: { etag: '"v103"' } });
+    },
+  };
+  await createUpdater(options).checkForUpdates();
+  nowMs += 3 * 60_000;
+  const restarted = createUpdater(options);
+  assert.equal((await restarted.checkForUpdates()).fromCache, true);
+  assert.equal(checks, 1);
+  const unchanged = await restarted.checkForUpdates({ revalidate: true });
+  assert.equal(unchanged.fromCache, false);
+  assert.equal(unchanged.updateAvailable, false);
+  nowMs += 30 * 60_000;
+  const results = await Promise.all([
+    restarted.checkForUpdates({ revalidate: true }),
+    restarted.checkForUpdates({ revalidate: true, lang: 'ja' }),
+    restarted.checkForUpdates({ force: true, lang: 'zh-CN' }),
+  ]);
+  assert.equal(checks, 3);
+  for (const status of results) {
+    assert.equal(status.latestVersion, '1.0.3');
+    assert.equal(status.updateAvailable, true);
+  }
+  assert.equal(createUpdater(options).getCachedStatus().latestVersion, '1.0.3');
+});
+
+test('a failed revalidation is visible through status polling and a later verified redirect recovers', async t => {
+  const tmp = makeTempDir();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const pluginRoot = path.join(tmp, 'agy-soul');
+  createFakePluginTree(pluginRoot, { version: '1.0.2' });
+  let state = 'available';
+  const updater = createUpdater({
+    pluginRoot,
+    fetchImpl: async (url, init) => {
+      if (url.endsWith('/releases.json')) return mockJsonResponse({}, { status: 404 });
+      if (state === 'available') return mockJsonResponse({ tag_name: 'v1.0.2' });
+      if (state === 'invalid') return mockJsonResponse({ message: 'temporarily unavailable' });
+      if (init.method === 'HEAD' && state !== 'offline') {
+        return mockJsonResponse('', { status: 302, headers: { location: state } });
+      }
+      throw new Error('ENOTFOUND api.github.com');
+    },
+  });
+  const original = await updater.checkForUpdates();
+  state = 'offline';
+  assert.equal((await updater.checkForUpdates({ revalidate: true })).offline, true);
+  const stale = updater.getCachedStatus();
+  assert.equal(stale.offline, true);
+  assert.equal(stale.checkedAt, original.checkedAt);
+  assert.match(stale.error, /ENOTFOUND/);
+  state = 'https://example.org/SparkBubble/agy-soul/releases/tag/v9.9.9';
+  assert.equal((await updater.checkForUpdates({ force: true })).updateAvailable, false);
+  state = 'https://github.com/other/project/releases/tag/v9.9.9';
+  assert.equal((await updater.checkForUpdates({ force: true })).updateAvailable, false);
+  state = 'https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.3';
+  const recovered = await updater.checkForUpdates({ revalidate: true });
+  assert.equal(recovered.latestVersion, '1.0.3');
+  assert.equal(recovered.updateAvailable, true);
+  assert.equal(updater.getCachedStatus().offline, false);
+  state = 'invalid';
+  const invalid = await updater.checkForUpdates({ revalidate: true });
+  assert.equal(invalid.offline, true);
+  assert.equal(invalid.latestVersion, '1.0.3');
+  assert.equal(invalid.checkedAt, recovered.checkedAt);
+  state = 'offline';
+  await updater.checkForUpdates({ revalidate: true });
+  assert.equal(updater.getCachedStatus().offline, true);
+  assert.equal(updater.getCachedStatus().updateAvailable, true);
+});
+
+test('restarting during Retry-After uses the web release, keeps API backoff and then refreshes metadata', async t => {
+  const tmp = makeTempDir();
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const pluginRoot = path.join(tmp, 'agy-soul');
+  createFakePluginTree(pluginRoot, { version: '1.0.2' });
+  let nowMs = 1_700_000_000_000;
+  let api = 0, web = 0;
+  const options = {
+    pluginRoot, cacheFile: path.join(tmp, 'update-cache.json'), nowFn: () => nowMs,
+    fetchImpl: async (url, init) => {
+      if (url.endsWith('/releases.json')) return mockJsonResponse({}, { status: 404 });
+      if (init.method === 'HEAD') {
+        web++;
+        if (web === 1) throw new Error('Offline');
+        return mockJsonResponse('', { status: 302, headers: { location: '/SparkBubble/agy-soul/releases/tag/v1.0.3' } });
+      }
+      api++;
+      if (api === 1) return mockJsonResponse({}, { status: 429, headers: { 'retry-after': '120' } });
+      return mockJsonResponse({ tag_name: 'v1.0.4', body: 'Patch release' });
+    },
+  };
+  const a = createUpdater(options);
+  assert.equal((await a.checkForUpdates()).rateLimited, true);
+  assert.equal(a.getCachedStatus().rateLimited, true);
+  nowMs += 60_000;
+  const b = createUpdater(options);
+  const r = await b.checkForUpdates({ revalidate: true });
+  assert.equal(r.latestVersion, '1.0.3');
+  assert.equal(api, 1);
+  assert.equal(web, 2);
+  nowMs += 61_000;
+  const fresh = await b.checkForUpdates({ revalidate: true });
+  assert.equal(fresh.latestVersion, '1.0.4');
+  assert.equal(fresh.rateLimited, false);
+  assert.equal(b.getCachedStatus().rateLimited, false);
+  assert.equal(api, 2);
+});
+
 test('checkForUpdates falls back to tags and then default branch plugin.json when no formal release exists', async () => {
   const tmp = makeTempDir();
   try {

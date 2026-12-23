@@ -478,13 +478,16 @@ export function createStudioController(opts = {}) {
         language: normalizeLanguage(rawSettings?.language),
       };
       const prevStatus = getCurrentUpdateStatus(settings);
-      const rawStatus = await activeUpdater.checkForUpdates({ force: false, lang: settings.language });
-      const nextStatus = enrichUpdateStatus(rawStatus, settings);
+      const rawStatus = await activeUpdater.checkForUpdates({
+        force: false, revalidate: true, lang: settings.language,
+      });
+      // Dismissals or language changes made during the request take precedence.
+      const nextStatus = enrichUpdateStatus(rawStatus);
       const changed =
         Boolean(nextStatus?.updateAvailable) !== Boolean(prevStatus?.updateAvailable) ||
         (nextStatus?.latestVersion || '') !== (prevStatus?.latestVersion || '') ||
         Boolean(nextStatus?.shouldNotify) !== Boolean(prevStatus?.shouldNotify) ||
-        nextStatus?.fromCache === false;
+        nextStatus?.releasesFetchedAt !== prevStatus?.releasesFetchedAt;
       if (changed && nextStatus && !nextStatus.offline) {
         bumpStateRevision();
         notifyPillBridge('/api/update/check', {
@@ -1919,7 +1922,7 @@ export function createStudioController(opts = {}) {
         };
         const force = body?.force !== false;
         const rawStatus = await activeUpdater.checkForUpdates({ force, lang: settings.language });
-        const status = enrichUpdateStatus(rawStatus, settings);
+        const status = enrichUpdateStatus(rawStatus);
         bumpStateRevision();
         notifyPillBridge('/api/update/check', {
           updateAvailable: Boolean(status?.updateAvailable),
@@ -2791,7 +2794,8 @@ export async function startManagedSidecar({
   selfReloadSettleMs,
   startSelfReloadWatcherImpl = startSelfReloadWatcher,
   disableAutoUpdateCheck = false,
-  autoUpdateCheckDelayMs = 10_000,
+  autoUpdateCheckDelayMs = 2_000,
+  autoUpdateRetryDelayMs = 60_000,
   autoUpdateCheckIntervalMs = 30 * 60 * 1000,
   serverBuildId,
   processRef = process,
@@ -2812,8 +2816,8 @@ export async function startManagedSidecar({
   const resolvedPluginRoot = path.resolve(String(pluginRoot || DEFAULT_PLUGIN_ROOT));
   let activePillBridge = null;
   let stopSelfReloadWatcher = null;
-  let autoUpdateStartupTimer = null;
-  let autoUpdateIntervalTimer = null;
+  let autoUpdateTimer = null;
+  let autoUpdateStopped = false;
   let detachSignals = null;
   let restartScheduled = false;
 
@@ -2829,14 +2833,9 @@ export async function startManagedSidecar({
   };
 
   const stopAutoUpdateTimers = () => {
-    if (autoUpdateStartupTimer) {
-      clearTimeout(autoUpdateStartupTimer);
-      autoUpdateStartupTimer = null;
-    }
-    if (autoUpdateIntervalTimer) {
-      clearInterval(autoUpdateIntervalTimer);
-      autoUpdateIntervalTimer = null;
-    }
+    autoUpdateStopped = true;
+    clearTimeout(autoUpdateTimer);
+    autoUpdateTimer = null;
   };
 
   const triggerManagedSelfRestart = (result) => {
@@ -3006,18 +3005,27 @@ export async function startManagedSidecar({
   }
 
   if (!disableAutoUpdateCheck && typeof controller.runBackgroundUpdateCheck === 'function') {
+    // Schedule after completion so a slow network cannot stack checks. Allow
+    // one early retry per interval when neither release endpoint was reachable.
+    const periodic = Number.isFinite(autoUpdateCheckIntervalMs) && autoUpdateCheckIntervalMs > 0;
+    const schedule = (delay, retry = false) => {
+      if (autoUpdateStopped) return;
+      autoUpdateTimer = setTimeout(async () => {
+        const status = await controller.runBackgroundUpdateCheck();
+        if (!periodic || autoUpdateStopped) return;
+        const failed = !status || status.offline || (status.rateLimited && !status.checkedViaWeb);
+        if (failed && !retry && autoUpdateRetryDelayMs > 0 && autoUpdateRetryDelayMs < autoUpdateCheckIntervalMs) {
+          schedule(autoUpdateRetryDelayMs, true);
+        } else {
+          schedule(autoUpdateCheckIntervalMs);
+        }
+      }, delay);
+      autoUpdateTimer.unref?.();
+    };
     if (Number.isFinite(autoUpdateCheckDelayMs) && autoUpdateCheckDelayMs >= 0) {
-      autoUpdateStartupTimer = setTimeout(() => {
-        autoUpdateStartupTimer = null;
-        void controller.runBackgroundUpdateCheck();
-      }, autoUpdateCheckDelayMs);
-      autoUpdateStartupTimer.unref?.();
-    }
-    if (Number.isFinite(autoUpdateCheckIntervalMs) && autoUpdateCheckIntervalMs > 0) {
-      autoUpdateIntervalTimer = setInterval(() => {
-        void controller.runBackgroundUpdateCheck();
-      }, autoUpdateCheckIntervalMs);
-      autoUpdateIntervalTimer.unref?.();
+      schedule(autoUpdateCheckDelayMs);
+    } else if (periodic) {
+      schedule(autoUpdateCheckIntervalMs);
     }
   }
 

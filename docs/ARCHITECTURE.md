@@ -165,12 +165,19 @@ The visible pane polls `/api/sync/status` every 1.5 seconds. `stateRevision` tra
 5. Retain `defaultMode` for the submission format, category inference and receipt comparison. New cards default to `companion` in this metadata. Adoption and favorites apply card slots only. The card CLI still reads and writes legacy mode fields with a deprecation warning on `--mode`. No migration rewrites old files or combines favorites.
 6. If the user edited the card, offer a copy or backup before replacement. Deleting a character in Studio clears its receipt. Both card types export Markdown. Only characters offer a submission template.
 
+### Checking for updates
+
+The managed sidecar checks two seconds after startup, then 30 minutes after each completed check. If neither GitHub endpoint responds successfully, it retries once after a minute. The [updater](../core/updater.mjs) revalidates even a warm disk cache on schedule, sending the previous ETag when available. Ordinary checks can reuse the six-hour cache. Manual checks bypass it. Concurrent requests share one network check.
+
+When the API fails, the updater checks the same repository’s latest release redirect on GitHub. It caches API rate-limit deadlines across restarts. Failed checks preserve the last known release. Settings shows the connection issue until the next successful check. The pane and pill share `dismissedUpdateVersion`. Installing requires a separate action.
+
+The updater reads [releases.json](../releases.json) via jsDelivr or GitHub Raw, falling back to the release body. `summarizeVersionSpan` selects up to four highlights across missed versions.
+
 ### Replacing the runtime
 
-1. The managed Sidecar schedules a check after 10 seconds and every 30 minutes thereafter. The [updater](../core/updater.mjs) normally reuses results for six hours. A check can notify the pane and pill. Installing requires a separate action. The updater reads [releases.json](../releases.json) via jsDelivr or GitHub Raw, falling back to the release body. `summarizeVersionSpan` selects up to four highlights across missed versions. Both surfaces share `dismissedUpdateVersion`.
-2. `RUNTIME_ENTRIES` lists installed files, including manuals and license. `REQUIRED_RUNTIME_ENTRIES` is the smaller validation subset. Exclude source-only release metadata, tests, contributor guides, `docs/` and promotional material.
-3. Verify the archive, staged manifest and available release digest or checksum. The updater refuses Git checkouts and symlink installs. It preserves marketplace prefixes in `plugin.json` and skill links. The standalone installer targets `agy-soul`. See [0.x upgrades](WORKFLOW.md#test-upgrades-from-0x).
-4. `syncDirectoryLockSafe` replaces files in place under Windows directory locks. Mark batches with `.update-in-progress`. The updater tracks recovery and cleanup. The installer temporarily backs up the previous copy.
-5. The [reload watcher](../sidecars/soul_studio/reload.mjs) skips Git checkouts. It compares paths, sizes and modification times for `plugin.json`, core, sidecar modules and manifest, and web files. It ignores documentation. After changes settle, the managed sidecar exits and restarts under `restart_policy: "always"`. A new `serverBuildId` signals reconnection. Unsaved drafts defer reload.
+1. `RUNTIME_ENTRIES` lists installed files, including manuals and license. `REQUIRED_RUNTIME_ENTRIES` is the smaller validation subset. Exclude source-only release metadata, tests, contributor guides, `docs/` and promotional material.
+2. Verify the archive, staged manifest and available release digest or checksum. The updater refuses Git checkouts and symlink installs. It preserves marketplace prefixes in `plugin.json` and skill links. The standalone installer targets `agy-soul`. See [0.x upgrades](WORKFLOW.md#test-upgrades-from-0x).
+3. `syncDirectoryLockSafe` replaces files in place under Windows directory locks. Mark batches with `.update-in-progress`. The updater tracks recovery and cleanup. The installer temporarily backs up the previous copy.
+4. The [reload watcher](../sidecars/soul_studio/reload.mjs) skips Git checkouts. It compares paths, sizes and modification times for `plugin.json`, core, sidecar modules and manifest, and web files. It ignores documentation. After changes settle, the managed sidecar exits and restarts under `restart_policy: "always"`. A new `serverBuildId` signals reconnection. Unsaved drafts defer reload.
 
 See the [release workflow](./WORKFLOW.md) for packaging and checks.

@@ -188,7 +188,9 @@ node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
 
 ## Update or uninstall
 
-Installing, updating and uninstalling preserve your data. Studio automatically checks for new versions while running. You choose when to install an update.
+Installing, updating and uninstalling preserve your data. Soul Studio checks for updates shortly after startup and every 30 minutes while running. It retries once after a minute if the check fails. You choose when to install.
+
+If you expected an update, open **Settings → Check Updates**. This also bypasses the six-hour cache on v1.0.2. Dismissing a version only silences notifications for that version.
 
 - For marketplace installs, use the same marketplace for updates and removal to avoid installing a second copy.
 - For script installs, select **Update now** in the pane or pill. To upgrade from v0.1.0 or restore files missing after an older update, [reinstall the release archive](#install).

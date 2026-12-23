@@ -6218,6 +6218,68 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     }
   });
 
+  it('refreshes warm update status across pane startup, network recovery, dismissal and a later release', async () => {
+    const dataDir = makeTempDir();
+    const token = 'cached-update-token';
+    const events = [];
+    let version = '1.0.2';
+    const options = {
+      dataDir, currentVersion: '1.0.2', cacheFile: path.join(dataDir, 'update-cache.json'),
+      fetchImpl: async (url) => {
+        if (!version) throw new Error('network unavailable');
+        if (url.endsWith('/releases.json')) return new Response('', { status: 404 });
+        return Response.json({ tag_name: 'v' + version });
+      },
+    };
+    await createUpdater(options).checkForUpdates();
+    const studio = createStudioServer({
+      dataDir, token, updater: createUpdater(options),
+      pillBridge: { notifyStateChanged: event => events.push(event) },
+    });
+    const pane = createStudioFrontend(studio, { token });
+    const banner = pane.elements.get('update-banner');
+    const detail = pane.elements.get('update-status-detail');
+    const runCheck = () => studio.controller.runBackgroundUpdateCheck();
+    let secondPane;
+    try {
+      await waitFor(() => /Already up to date/.test(detail.textContent));
+      assert.equal(banner.hidden, true);
+      version = '';
+      assert.equal((await runCheck()).offline, true);
+      pane.triggerWindowEvent('focus');
+      await waitFor(() => /Unable to reach GitHub/.test(detail.textContent));
+      assert.equal(banner.hidden, true);
+
+      version = '1.0.3';
+      assert.equal((await runCheck()).shouldNotify, true);
+      pane.triggerWindowEvent('focus');
+      await waitFor(() => !banner.hidden);
+      assert.match(pane.elements.get('update-banner-title').textContent, /v1\.0\.3/);
+      assert.ok(events.some(e => e.route === '/api/update/check' && e.latestVersion === version));
+      secondPane = createStudioFrontend(studio, { token });
+      await waitFor(() => !secondPane.elements.get('update-banner').hidden);
+
+      await studio.inject({
+        method: 'POST', url: '/api/update/dismiss', headers: { 'X-Sidecar-Token': token }, body: { version },
+      });
+      assert.equal((await runCheck()).shouldNotify, false);
+      pane.triggerWindowEvent('focus');
+      await waitFor(() => banner.hidden);
+      version = '1.0.4';
+      assert.equal((await runCheck()).shouldNotify, true);
+      pane.triggerWindowEvent('focus');
+      await waitFor(() => !banner.hidden);
+      assert.match(pane.elements.get('update-banner-title').textContent, /v1\.0\.4/);
+      assert.deepEqual(events.filter(e => e.route === '/api/update/check').map(e => e.latestVersion), [
+        '1.0.3', '1.0.4',
+      ]);
+    } finally {
+      secondPane?.cleanup();
+      pane.cleanup();
+      await studio.close();
+    }
+  });
+
   it('hides Aux Pane update banner immediately when dismissed from Composer Pill even after open_update intent (sync & bootstrap)', async () => {
     const dataDir = makeTempDir();
     let pendingIntent = { action: 'open_update' };
@@ -6868,11 +6930,39 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
     const countAtClose = checkCalls.length;
     await new Promise((r) => setTimeout(r, 90));
     assert.equal(checkCalls.length, countAtClose, 'Background update timers must stop cleanly on close()');
-    assert.ok(checkCalls.every((c) => c.force === false), 'Background update checks must never force-bypass TTL');
+    assert.ok(checkCalls.every(c => !c.force && c.revalidate), 'Scheduled checks revalidate with ETags');
     assert.equal(pillEvents.length, 1, 'Pill bridge should be notified once when update status changes (not on unchanged cache hits)');
     assert.equal(pillEvents[0].route, '/api/update/check');
     assert.equal(pillEvents[0].updateAvailable, true);
     assert.equal(pillEvents[0].latestVersion, '1.0.2');
+
+    // A temporarily offline startup gets one early retry, even when the
+    // normal check interval is much longer than the user's current session.
+    let attempts = 0;
+    const retryApp = await startManagedSidecar({
+      dataDir: makeTempDir(),
+      env: { ANTIGRAVITY_SIDECAR_WEB_PORT: '19915', ANTIGRAVITY_SIDECAR_UI_TOKEN: 'auto-upd-retry' },
+      loadSdk: async () => ({ SidecarApp: MockSidecarApp, Response: MockResponse }),
+      updater: {
+        getCachedStatus: () => null,
+        async checkForUpdates() {
+          attempts++;
+          return { offline: true };
+        },
+      },
+      disableSelfReload: true,
+      autoUpdateCheckDelayMs: 1,
+      autoUpdateRetryDelayMs: 10,
+      autoUpdateCheckIntervalMs: 5000,
+      pillBridge: null,
+    });
+    try {
+      await waitFor(() => attempts >= 2, 1000);
+      await new Promise(resolve => setTimeout(resolve, 60));
+      assert.equal(attempts, 2, 'Persistent outages must not trigger a rapid retry loop');
+    } finally {
+      await retryApp.close();
+    }
 
     // disableAutoUpdateCheck suppresses scheduling
     const disabledCalls = [];

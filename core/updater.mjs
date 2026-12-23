@@ -1586,7 +1586,7 @@ export function createUpdater({
 
   let memCache = null;
   let memReleasesCache = null;
-  let rateLimitResetAtMs = 0;
+  let lastCheckIssue = null;
   let inFlightCheck = null;
   let updateInProgress = false;
   let updatedVersionOverride = '';
@@ -2119,9 +2119,13 @@ export function createUpdater({
       });
       if (res.status !== 301 && res.status !== 302) return null;
       const loc = String(res.headers?.get?.('location') || '').trim();
-      const m = /\/releases\/tag\/([^/?#]+)/i.exec(loc);
-      if (!m) return null;
-      const tagName = decodeURIComponent(m[1]);
+      const source = new URL(url);
+      const target = new URL(loc, source);
+      const prefix = source.pathname.replace(/latest$/, 'tag/');
+      if (target.origin !== source.origin || !target.pathname.toLowerCase().startsWith(prefix.toLowerCase())) {
+        return null;
+      }
+      const tagName = decodeURIComponent(target.pathname.slice(prefix.length));
       const sem = parseSemver(tagName);
       if (!sem || sem.prerelease.length > 0) return null;
       return {
@@ -2289,7 +2293,7 @@ export function createUpdater({
   function getCachedStatus(opts = {}) {
     const lang = typeof opts === 'string' ? opts : opts?.lang || 'en';
     const cached = loadCache();
-    return formatStatus(cached, { fromCache: Boolean(cached), offline: false, rateLimited: false, lang });
+    return formatStatus(cached, { fromCache: Boolean(cached), ...lastCheckIssue, lang });
   }
 
   async function maybeFetchReleasesForRecord(record, { force = false, fetchReleases = true } = {}) {
@@ -2303,37 +2307,51 @@ export function createUpdater({
     }
   }
 
-  async function runCheckForUpdates({ force = false, lang = 'en', fetchReleases = true } = {}) {
+  async function runCheckForUpdates({ force = false, lang = 'en', forInstall = false } = {}) {
+    const fetchReleases = !forInstall;
     const nowMs = nowFn();
     const cached = loadCache();
     const repoInfo = resolveRepoInfo();
 
-    // 1. Serve valid TTL cache unless forced
-    if (!force && cached && Number.isFinite(cached.checkedAtMs) && nowMs - cached.checkedAtMs < effectiveTtlMs) {
-      return formatStatus(cached, { fromCache: true, offline: false, rateLimited: false, lang });
+    // The web redirect can still identify a release during API outages. Keep the
+    // last verified version and timestamp intact when neither source is available.
+    async function checkWebRelease({ rateLimitResetAtMs = 0, error = '' }) {
+      const rateLimited = rateLimitResetAtMs > nowMs;
+      const redirect = await probeLatestReleaseRedirect(repoInfo);
+      if (!redirect) {
+        if (rateLimited && cached?.rateLimitResetAtMs !== rateLimitResetAtMs) {
+          saveCache({ ...cached, rateLimitResetAtMs });
+        }
+        return formatStatus(cached, {
+          fromCache: Boolean(cached), offline: !rateLimited, rateLimited, error, lang,
+        });
+      }
+      const keepMetadata = cached?.release &&
+        compareSemver(cached.release.latestVersion, redirect.latestVersion) >= 0;
+      const record = {
+        checkedAt: new Date(nowMs).toISOString(),
+        checkedAtMs: nowMs,
+        etag: keepMetadata ? cached.etag : '',
+        release: keepMetadata ? cached.release : redirect,
+        rateLimitResetAtMs,
+      };
+      saveCache(record);
+      await maybeFetchReleasesForRecord(record, { force, fetchReleases });
+      return { ...formatStatus(record, { lang }), rateLimited, checkedViaWeb: true };
     }
 
-    // 2. Respect rate-limit backoff window unless forced
-    if (!force && rateLimitResetAtMs > nowMs) {
-      const redirectRel = await probeLatestReleaseRedirect(repoInfo);
-      const mergedRel =
-        redirectRel && (!cached?.release || compareSemver(redirectRel.latestVersion, cached.release.latestVersion) > 0)
-          ? redirectRel
-          : cached?.release || null;
-      const mergedRecord = {
-        checkedAt: cached?.checkedAt || new Date(nowMs).toISOString(),
-        checkedAtMs: cached?.checkedAtMs || nowMs,
-        etag: cached?.etag || '',
-        release: mergedRel,
-      };
-      if (redirectRel) saveCache(mergedRecord);
-      await maybeFetchReleasesForRecord(mergedRecord, { force: false, fetchReleases });
-      return formatStatus(mergedRecord, {
-        fromCache: Boolean(cached) && !redirectRel,
-        offline: false,
-        rateLimited: true,
-        lang,
-      });
+    function onRateLimit(res) {
+      return checkWebRelease({ rateLimitResetAtMs: computeRateLimitResetMs(res, nowMs) });
+    }
+
+    function onApiFailure(error) {
+      // Installation still requires its own metadata check.
+      if (!forInstall) return checkWebRelease({ error });
+      return formatStatus(cached, { offline: true, error, lang });
+    }
+
+    if (!forInstall && cached?.rateLimitResetAtMs > nowMs) {
+      return checkWebRelease({ rateLimitResetAtMs: cached.rateLimitResetAtMs });
     }
 
     const baseHeaders = {
@@ -2370,6 +2388,7 @@ export function createUpdater({
       if (res.status === 200) {
         const data = await res.json();
         const parsedRel = parseReleasePayload(data, repoInfo);
+        if (!forInstall && !parsedRel) return onApiFailure('GitHub returned invalid release metadata.');
         const record = {
           checkedAt: new Date(nowMs).toISOString(),
           checkedAtMs: nowMs,
@@ -2384,10 +2403,7 @@ export function createUpdater({
       if (res.status === 404) {
         // No formal GitHub Release yet -> fallback to tags, then default branch plugin.json
         const tagFallback = await fallbackCheckTags(repoInfo, baseHeaders);
-        if (tagFallback.rateLimited) {
-          rateLimitResetAtMs = computeRateLimitResetMs(tagFallback.res, nowMs);
-          return formatStatus(cached, { fromCache: false, offline: false, rateLimited: true, lang });
-        }
+        if (tagFallback.rateLimited) return onRateLimit(tagFallback.res);
         if (tagFallback.release) {
           const record = {
             checkedAt: new Date(nowMs).toISOString(),
@@ -2401,10 +2417,8 @@ export function createUpdater({
         }
 
         const branchFallback = await fallbackCheckDefaultBranchManifest(repoInfo, baseHeaders);
-        if (branchFallback.rateLimited) {
-          rateLimitResetAtMs = computeRateLimitResetMs(branchFallback.res, nowMs);
-          return formatStatus(cached, { fromCache: false, offline: false, rateLimited: true, lang });
-        }
+        if (branchFallback.rateLimited) return onRateLimit(branchFallback.res);
+        if (!forInstall && !branchFallback.release) return onApiFailure('No upstream version metadata found.');
         const record = {
           checkedAt: new Date(nowMs).toISOString(),
           checkedAtMs: nowMs,
@@ -2417,55 +2431,36 @@ export function createUpdater({
       }
 
       const bodyText = await res.text().catch(() => '');
-      if (isRateLimitResponse(res, bodyText)) {
-        rateLimitResetAtMs = computeRateLimitResetMs(res, nowMs);
-        const redirectRel = await probeLatestReleaseRedirect(repoInfo);
-        const mergedRel =
-          redirectRel && (!cached?.release || compareSemver(redirectRel.latestVersion, cached.release.latestVersion) > 0)
-            ? redirectRel
-            : cached?.release || null;
-        const record = {
-          checkedAt: new Date(nowMs).toISOString(),
-          checkedAtMs: nowMs,
-          etag: cached?.etag || '',
-          release: mergedRel,
-        };
-        if (redirectRel) saveCache(record);
-        await maybeFetchReleasesForRecord(record, { force, fetchReleases });
-        return formatStatus(record, { fromCache: false, offline: false, rateLimited: true, lang });
-      }
-
-      return formatStatus(cached, {
-        fromCache: false,
-        offline: true,
-        rateLimited: false,
-        error: `GitHub API returned HTTP ${res.status}`,
-        lang,
-      });
+      if (isRateLimitResponse(res, bodyText)) return onRateLimit(res);
+      return onApiFailure(`GitHub API returned HTTP ${res.status}`);
     } catch (err) {
-      return formatStatus(cached, {
-        fromCache: false,
-        offline: true,
-        rateLimited: false,
-        error: err instanceof Error ? err.message : String(err),
-        lang,
-      });
+      return onApiFailure(err instanceof Error ? err.message : String(err));
     }
   }
 
-  async function checkForUpdates({ force = false, lang = 'en' } = {}) {
-    if (!force && inFlightCheck) {
+  async function checkForUpdates({ force = false, revalidate = false, lang = 'en' } = {}) {
+    // A manual check can join a live request, but never a local TTL read.
+    if (inFlightCheck) {
       const status = await inFlightCheck;
-      return {
-        ...status,
-        summary: getUpdateSummary(lang),
-      };
+      return { ...status, summary: getUpdateSummary(lang) };
     }
-    const promise = runCheckForUpdates({ force, lang }).finally(() => {
-      if (inFlightCheck === promise) inFlightCheck = null;
-    });
-    if (!force) inFlightCheck = promise;
-    return promise;
+    if (updateInProgress) return getCachedStatus({ lang });
+    const checkedAtMs = loadCache()?.checkedAtMs;
+    const ageMs = Number.isFinite(checkedAtMs) ? nowFn() - checkedAtMs : Infinity;
+    if (!force && !revalidate && !lastCheckIssue && ageMs >= 0 && ageMs < effectiveTtlMs) {
+      return getCachedStatus({ lang });
+    }
+    inFlightCheck = runCheckForUpdates({ force, lang });
+    try {
+      const status = await inFlightCheck;
+      const { offline, rateLimited, error } = status;
+      // Surface the most recent failed attempt to polling clients without
+      // replacing known-good release data or persisting network error text.
+      lastCheckIssue = offline || (rateLimited && !status.checkedViaWeb) ? { offline, rateLimited, error } : null;
+      return status;
+    } finally {
+      inFlightCheck = null;
+    }
   }
 
   async function applyUpdate({ expectedVersion = '', targetTag = '', allowDowngrade = false } = {}) {
@@ -2519,7 +2514,7 @@ export function createUpdater({
 
     try {
       // 2. Resolve upstream metadata (zero client-supplied URLs)
-      const status = await runCheckForUpdates({ force: true, fetchReleases: false });
+      const status = await runCheckForUpdates({ force: true, forInstall: true });
       if (status.offline) {
         throw makeUpdaterError('ERR_UPDATE_OFFLINE', status.error || 'Unable to reach GitHub API', 502);
       }

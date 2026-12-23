@@ -9,6 +9,8 @@ const RESTART_RECONNECT_POLL_MS = 500;
 const RESTART_RECONNECT_TIMEOUT_MS = 20000;
 const WORKSPACE_URI_TIMEOUT_MS = 250;
 const API_TIMEOUT_MS = 12000;
+// A release check may need both GitHub endpoints and two summary mirrors.
+const UPDATE_CHECK_TIMEOUT_MS = 25_000;
 const MARKET_API_TIMEOUT_MS = 18000;
 const MAX_FAVORITES = 12;
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -2896,6 +2898,10 @@ function updateFingerprint(status) {
     status.shouldNotify ? '1' : '0',
     status.dismissedVersion || '',
     status.summary?.lang || '',
+    status.checkedAt || '',
+    status.releasesFetchedAt || '',
+    status.offline ? '1' : '0',
+    status.rateLimited ? '1' : '0',
   ].join('|');
 }
 
@@ -6228,15 +6234,14 @@ function renderUpdateControls() {
       detailEl.textContent = uiT('update.detailChecking');
     } else if (!status) {
       detailEl.textContent = uiT('update.detailDefault');
+    } else if (status.offline || (status.rateLimited && !status.checkedViaWeb)) {
+      const suffix = uiT(status.offline ? 'update.detailOffline' : 'update.detailRateLimited');
+      detailEl.textContent = hasUpdate ? uiT('update.detailAvailable', { latest: latestVer, suffix }) : suffix;
     } else if (hasUpdate) {
       const suffix = canAuto
         ? uiT('update.detailAvailableAuto')
         : status.reason || uiT('update.detailManualFallback');
       detailEl.textContent = uiT('update.detailAvailable', { latest: latestVer, suffix });
-    } else if (status.offline) {
-      detailEl.textContent = status.reason || uiT('update.detailOffline');
-    } else if (status.rateLimited) {
-      detailEl.textContent = status.reason || uiT('update.detailRateLimited');
     } else if (status.checkedAt) {
       const modeHint = !canAuto && status.reason ? ` · ${status.reason}` : '';
       detailEl.textContent = uiT('update.detailUpToDate', {
@@ -6277,7 +6282,7 @@ async function handleCheckForUpdates({ silent = false } = {}) {
   state.updateChecking = true;
   renderUpdateControls();
   try {
-    const res = await postApi('/api/update/check', { force: true });
+    const res = await postApi('/api/update/check', { force: true }, { timeoutMs: UPDATE_CHECK_TIMEOUT_MS });
     if (state.bootstrap && res.status) {
       state.bootstrap.updateStatus = res.status;
       if (res.status.dismissed === true || !res.status.updateAvailable) {
@@ -6289,16 +6294,16 @@ async function handleCheckForUpdates({ silent = false } = {}) {
     renderUpdateBanner();
     renderUpdateControls();
     if (!silent && res.status) {
-      if (res.status.updateAvailable && res.status.latestVersion) {
+      if (res.status.offline) {
+        showToast(uiT('update.toastOffline'), true);
+      } else if (res.status.rateLimited && !res.status.checkedViaWeb) {
+        showToast(uiT('update.toastRateLimited'), true);
+      } else if (res.status.updateAvailable && res.status.latestVersion) {
         showToast(
           res.status.canAutoUpdate
             ? uiT('update.toastAvailableAuto', { latest: res.status.latestVersion })
             : uiT('update.toastAvailableManual', { latest: res.status.latestVersion }),
         );
-      } else if (res.status.offline) {
-        showToast(res.status.reason || uiT('update.toastOffline'), true);
-      } else if (res.status.rateLimited) {
-        showToast(res.status.reason || uiT('update.toastRateLimited'), true);
       } else {
         showToast(uiT('update.toastUpToDate', { current: res.status.currentVersion || '' }));
       }
