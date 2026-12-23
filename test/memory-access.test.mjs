@@ -51,7 +51,7 @@ it('checks the exact read/write entry once per installation without creating an 
   assert.match(prompt, /Turbo/);
   assert.match(prompt, /repeated approvals, read the soul skill/);
   assert.match(prompt, /wait for consent before requesting the bare node \+ script prefix/);
-  assert.match(prompt, /Never Node alone.*Always Allow.*Stop on denial/);
+  assert.match(prompt, /Never Node alone.*bottom “Always Allow” option only for that exact prefix.*Stop on denial/);
   assert.doesNotMatch(prompt, /Settings → Permissions|Terminal commands|Windows shells/);
   assert.doesNotMatch(prompt, /card-cli\.mjs|write_file\(|prefix_rule/);
   assert.equal((prompt.match(/memory-cli\.mjs/g) || []).length, 3);
@@ -86,6 +86,7 @@ it('keeps repeated permission troubleshooting discoverable even after setup', ()
   assert.ok(Buffer.byteLength(body) < 24000);
   assert.match(body, /question alone is not consent.*repeat step 3 once/i);
   assert.match(body, /For a listed script, request the actual operation.*BypassSandbox: true/);
+  assert.match(body, /\*\*Always Allow\*\* option at the bottom.*full path of this script/);
   assert.match(body, /already reports a saved prefix.*Do not repeat setup/);
   assert.match(body, /migrations and deletions/);
   assert.match(body, /Settings → Permissions → Advanced → Tool permissions → Terminal commands/);

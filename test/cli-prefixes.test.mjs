@@ -104,7 +104,7 @@ it('routes first use in a new chat and the Studio preview by script, without lea
     const chat = ctx.chat(id);
     const text = prompt(chat.open('Hi'));
     assert.match(text, /Saved AGY prefix for this memory script.*BypassSandbox: true/);
-    assert.doesNotMatch(text, /standalone check|card-cli|private-setting|unrelated-private-rule/);
+    assert.doesNotMatch(text, /standalone check|Always Allow|card-cli|private-setting|unrelated-private-rule/);
     assert.ok(text.includes(ctx.commands.memory + ' recall'));
     assert.ok(text.includes(ctx.commands.memory + ' apply'));
     assert.ok(text.includes(chat.runtime().memoryTarget));

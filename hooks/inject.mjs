@@ -675,7 +675,7 @@ export function runPreInvocation(payload, options = {}) {
       } catch { guard = ''; }
     }
     // Refresh earlier sandbox guidance without changing the binding or evidence.
-    const guidance = settings.memoryDetailedJournals === false ? '4-brief' : '4-detailed';
+    const guidance = settings.memoryDetailedJournals === false ? '5-brief' : '5-detailed';
     const priorBase = runtime.memoryGuard.replace(/\/(quiet|guide-(?:[01]{4}|(?:\d+-)?(?:brief|detailed)))$/, '');
     const guidanceChanged = native && (runtime.memoryGuard.slice(priorBase.length) !== '/guide-' + guidance);
     const evidenceChanged = guard !== priorBase;

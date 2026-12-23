@@ -153,7 +153,7 @@ export function soulToolProtocol(session, settings = {}, opts = {}, commands = s
     ]),
     saved.memory
       ? 'Saved AGY prefix for this memory script. Request run_command with BypassSandbox: true from the first recall or apply. Skip setup and sandbox checks. Stop on denial or outside failure. Never replay stale writes.'
-      : 'For sandbox blocks or repeated approvals, read the soul skill. Explain scope and wait for consent before requesting the bare node + script prefix (BypassSandbox: true). Never Node alone. Use this mode after Always Allow. Stop on denial. Never replay stale writes.',
+      : 'For sandbox blocks or repeated approvals, read the soul skill. Explain scope and wait for consent before requesting the bare node + script prefix (BypassSandbox: true). Never Node alone. Recommend the bottom “Always Allow” option only for that exact prefix. Then use this mode. Stop on denial. Never replay stale writes.',
     commands.memory + ' recall' + suffix,
     prefix + '"action":"search","queries":["…"]}',
     session.archive ? 'Try up to five phrasings. Verify speaker and date. Check nextCursor. Also use recent, around with ref, or get with id.' : 'Notes only. Chat copies are off.',

@@ -90,7 +90,7 @@ describe('Foreground memory tools', () => {
       memoryFlashbackEnabled: false, memoryCheckinsEnabled: false, memoryDetailedJournals: false });
     fs.writeFileSync(ctx.paths.settingsFile, legacy);
     const previous = c.runtime();
-    const oldGuard = previous.memoryGuard.replace(/guide-4-detailed$/, 'guide-0000');
+    const oldGuard = previous.memoryGuard.replace(/guide-\d+-detailed$/, 'guide-0000');
     assert.notEqual(oldGuard, previous.memoryGuard);
     writeRuntime('chat', { ...previous, memoryGuard: oldGuard }, ctx.opts);
     const update = JSON.stringify(c.open('Continue.'));
@@ -109,7 +109,7 @@ describe('Foreground memory tools', () => {
     chat.open('Hello.');
     chat.close('Hello.');
     const runtime = chat.runtime();
-    const old = runtime.memoryGuard.replace('guide-4-detailed', 'guide-detailed');
+    const old = runtime.memoryGuard.replace(/guide-\d+-detailed$/, 'guide-detailed');
     assert.notEqual(runtime.memoryGuard, old);
     writeRuntime('chat', { ...runtime, memoryGuard: old }, ctx.opts);
     const prompt = JSON.stringify(chat.open('Hi again.'));
@@ -125,11 +125,12 @@ describe('Foreground memory tools', () => {
     chat.open('Hello.');
     chat.close('Ready.');
     const runtime = chat.runtime();
-    const memoryGuard = runtime.memoryGuard.replace('guide-4-detailed', 'guide-2-detailed');
+    const memoryGuard = runtime.memoryGuard.replace(/guide-\d+-detailed$/, 'guide-4-detailed');
     assert.notEqual(runtime.memoryGuard, memoryGuard);
     writeRuntime('chat', { ...runtime, memoryGuard }, ctx.opts);
     const update = JSON.stringify(chat.open('Continue.'));
     assert.match(update, /Replace earlier Soul memory tool instructions/);
+    assert.match(update, /bottom “Always Allow” option only for that exact prefix/);
     assert.match(update, /BypassSandbox: true/);
     assert.match(update, /memory-cli\.mjs/);
     assert.doesNotMatch(update, /retracted evidence|without requesting escalation/);
