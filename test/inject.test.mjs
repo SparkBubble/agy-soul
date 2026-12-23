@@ -249,7 +249,7 @@ describe('hooks/inject', () => {
     assert.deepEqual(buildHookOutput({ systemMessage: '   ' }), {});
   });
 
-  it('emits full inject on first turn for native_collapsible default and inline_badge on 2.36.0, and never pollutes runtime on brand-new vanilla', () => {
+  it('emits full inject on first turn for explicit native_collapsible and default inline_badge on 2.36.0, and never pollutes runtime on brand-new vanilla', () => {
     // Brand-new vanilla conversation -> {} and ZERO runtime file created
     const vanillaOut = invoke({
       conversationId: 'conv-vanilla',
@@ -261,8 +261,14 @@ describe('hooks/inject', () => {
     assert.deepEqual(vanillaOut, {});
     assert.equal(fs.existsSync(runtimeFilePath('conv-vanilla')), false);
 
-    // Activate global persona -> first turn full inject (native_collapsible default omits metadata)
+    // Activate a global persona with the default on a supported host.
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
+    const first = invoke({ conversationId: 'conv-default', cwd: '/ws/proj', invocationNum: 0,
+      initialNumSteps: 1, lastUserInput: 'hello' }, { hostVersion: '2.41.1', platform: 'linux' });
+    assert.ok(first.injectSteps[0].systemMessage.metadata?.user_markdown);
+
+    // Explicit native_collapsible still omits metadata.
+    saveSettings({ chatBadgeStyle: 'native_collapsible' }, storeOpts);
     const t1 = '2026-11-29T01:00:00.000Z';
     const outNative = invoke(
       {

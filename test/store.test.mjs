@@ -494,10 +494,10 @@ describe('core/store', () => {
     assert.equal(rt.claimedDraftToken, '');
   });
 
-  it('defaults chatBadgeStyle to native_collapsible and language to en while preserving legacy disk settings', () => {
-    assert.equal(DEFAULT_SETTINGS.chatBadgeStyle, 'native_collapsible');
+  it('uses inline_badge for new and legacy profiles, then respects an explicit choice', () => {
+    assert.equal(DEFAULT_SETTINGS.chatBadgeStyle, 'inline_badge');
     assert.equal(DEFAULT_SETTINGS.language, 'en');
-    assert.equal(readSettings(opts).chatBadgeStyle, 'native_collapsible');
+    assert.equal(readSettings(opts).chatBadgeStyle, 'inline_badge');
     assert.equal(readSettings(opts).language, 'en');
 
     // Existing 2.36.0 / zh-CN / legacy seededExamples user settings must be parsed tolerantly
@@ -505,12 +505,19 @@ describe('core/store', () => {
     atomicWriteJsonSync(path.join(tmpDir, 'settings.json'), {
       version: 1,
       language: 'zh-CN',
-      chatBadgeStyle: 'inline_badge',
+      chatBadgeStyle: 'native_collapsible',
       seededExamples: true,
     });
     const legacy = readSettings(opts);
     assert.equal(legacy.chatBadgeStyle, 'inline_badge');
     assert.equal(legacy.language, 'zh-CN');
+    const file = path.join(tmpDir, 'settings.json');
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).chatBadgeStyle, 'native_collapsible');
+    assert.equal(saveSettings({ temporalAwareness: false }, opts).chatBadgeStyle, 'inline_badge');
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).badgeStyleVersion, 2);
+    saveSettings({ chatBadgeStyle: 'native_collapsible' }, opts);
+    assert.equal(saveSettings({ reinjectOnCompact: false }, opts).chatBadgeStyle, 'native_collapsible');
+    assert.equal(readSettings(opts).chatBadgeStyle, 'native_collapsible');
     assert.equal('seededExamples' in legacy, false);
     assert.equal(legacy.dismissedUpdateVersion, '');
     assert.deepEqual(legacy.marketCustomFeeds, []);

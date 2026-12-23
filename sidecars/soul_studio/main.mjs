@@ -675,7 +675,7 @@ export function createStudioController(opts = {}) {
       ...(platformOverride ? { platform: platformOverride } : {}),
     });
     const configuredStyle =
-      settings?.chatBadgeStyle === 'inline_badge' ? 'inline_badge' : 'native_collapsible';
+      settings?.chatBadgeStyle === 'native_collapsible' ? 'native_collapsible' : 'inline_badge';
     const degraded = configuredStyle === 'inline_badge' && compat.allowMetadata === false;
     const effectiveChatBadgeStyle = degraded ? 'native_collapsible' : configuredStyle;
     return {

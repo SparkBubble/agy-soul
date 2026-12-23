@@ -18,8 +18,8 @@
 | --- | --- |
 | macOS `2.36.0` | Omit metadata even if the user selected inline badges. |
 | All `2.37.x`–`2.40.x` builds | Omit metadata. Refresh affected sessions with a plain prompt. |
-| `2.41.1+`, all platforms | Allow inline badges. Native collapsible remains the default. |
-| Other `2.36.x` builds (non-macOS `2.36.0`, `2.36.1+`) | Allow inline badges. Native collapsible remains the default. |
+| `2.41.1+`, all platforms | Use inline badges by default starting in v1.1.0. |
+| Other `2.36.x` builds (non-macOS `2.36.0`, `2.36.1+`) | Use inline badges by default starting in v1.1.0. |
 | Unknown or unverified version (e.g. `< 2.36.0`, unpublished `2.41.0`) | Keep the configured preference. |
 
 [PreInvocation](../hooks/inject.mjs) records the step, delivery mode, verification flag and retry count in `runtime/<convId>.json`. On a later user turn, [delivery verification](../core/delivery.mjs) checks the transcript.

@@ -30,6 +30,7 @@ import {
 } from '../core/paths.mjs';
 import { computeConfigHash, resolveEffectiveConfig } from '../core/resolver.mjs';
 import {
+  DEFAULT_SETTINGS,
   hasConversationBinding,
   isPendingDraftValid,
   pruneRuntimeFiles,
@@ -449,7 +450,7 @@ export function detectCompactMarker(payload, options = {}) {
 export function buildHookOutput({
   systemMessage = '',
   badgeMarkdown = '',
-  chatBadgeStyle = 'native_collapsible',
+  chatBadgeStyle = DEFAULT_SETTINGS.chatBadgeStyle,
   allowMetadata = true,
 } = {}) {
   if (typeof systemMessage !== 'string' || !systemMessage.trim()) {

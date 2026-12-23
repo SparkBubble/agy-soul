@@ -2738,7 +2738,7 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(cached237.version, '2.37.0');
     assert.equal(cached237.metadataSafe, false);
 
-    // Default chatBadgeStyle is native_collapsible -> not degraded
+    // Inline by default. Hosts affected by metadata failures must degrade safely.
     const bootDefault = await studio237.inject({
       method: 'POST',
       url: '/api/bootstrap',
@@ -2746,11 +2746,11 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
       body: {},
     });
     assert.equal(bootDefault.status, 200);
-    assert.equal(bootDefault.json.settings.chatBadgeStyle, 'native_collapsible');
+    assert.equal(bootDefault.json.settings.chatBadgeStyle, 'inline_badge');
     assert.equal(bootDefault.json.hostCompat.version, '2.37.0');
     assert.equal(bootDefault.json.hostCompat.metadataSafe, false);
     assert.equal(bootDefault.json.hostCompat.effectiveChatBadgeStyle, 'native_collapsible');
-    assert.equal(bootDefault.json.hostCompat.degraded, false);
+    assert.equal(bootDefault.json.hostCompat.degraded, true);
 
     // Switching to inline_badge on 2.37.0 -> degraded: true & effectiveChatBadgeStyle: 'native_collapsible'
     const save237 = await studio237.inject({

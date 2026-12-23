@@ -67,7 +67,8 @@ export { PAIR_FIELD_ORDER, getPair, savePair } from './pairs.mjs';
 export const DEFAULT_SETTINGS = Object.freeze({
   version: 1,
   language: DEFAULT_LANGUAGE,
-  chatBadgeStyle: 'native_collapsible',
+  badgeStyleVersion: 2,
+  chatBadgeStyle: 'inline_badge',
   reinjectOnCompact: true,
   periodicAnchorTurns: 0,
   temporalAwareness: true,
@@ -1679,10 +1680,11 @@ function normalizeSettings(raw) {
       typeof src.language === 'string' && src.language.trim()
         ? normalizeLanguage(src.language)
         : DEFAULT_SETTINGS.language,
-    chatBadgeStyle:
-      src.chatBadgeStyle === 'native_collapsible' || src.chatBadgeStyle === 'inline_badge'
-        ? src.chatBadgeStyle
-        : DEFAULT_SETTINGS.chatBadgeStyle,
+    // v1.1 changes the default for every existing profile. Hooks never rewrite
+    // settings. The next settings save persists the marker and any new choice.
+    badgeStyleVersion: DEFAULT_SETTINGS.badgeStyleVersion,
+    chatBadgeStyle: src.badgeStyleVersion === DEFAULT_SETTINGS.badgeStyleVersion
+      && src.chatBadgeStyle === 'native_collapsible' ? 'native_collapsible' : DEFAULT_SETTINGS.chatBadgeStyle,
     reinjectOnCompact: boolOr(src.reinjectOnCompact, DEFAULT_SETTINGS.reinjectOnCompact),
     periodicAnchorTurns: intOr(src.periodicAnchorTurns, DEFAULT_SETTINGS.periodicAnchorTurns, 0),
     temporalAwareness: boolOr(src.temporalAwareness, DEFAULT_SETTINGS.temporalAwareness),
