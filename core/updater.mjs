@@ -650,7 +650,7 @@ export function summarizeVersionSpan(
   const isMultiVersion = versionsSkipped > 1;
   const hasBreaking = matched.some((entry) => entry.breaking);
 
-  const MAX_HEADLINE_HIGHLIGHTS = 4;
+  const maxHeadlineHighlights = isMultiVersion ? 4 : 5;
   const headlineHighlights = [];
   const latestEntry = matched[0];
   const latestInitialCount = Math.min(2, latestEntry.highlights.length);
@@ -667,7 +667,7 @@ export function summarizeVersionSpan(
   // 2. Prioritized intermediate releases (breaking -> major -> minor -> patch; tie-break newest)
   const intermediates = matched.slice(1).sort(compareIntermediatePriority);
   for (const entry of intermediates) {
-    if (headlineHighlights.length >= MAX_HEADLINE_HIGHLIGHTS) break;
+    if (headlineHighlights.length >= maxHeadlineHighlights) break;
     if (entry.highlights.length === 0) continue;
     headlineHighlights.push({
       version: entry.version,
@@ -676,10 +676,10 @@ export function summarizeVersionSpan(
     });
   }
 
-  // 3. Fill remaining slots (< 4) from latestEntry's 3rd/4th highlights
+  // 3. Fill any remaining slots from the latest release.
   for (
     let i = latestInitialCount;
-    i < latestEntry.highlights.length && headlineHighlights.length < MAX_HEADLINE_HIGHLIGHTS;
+    i < latestEntry.highlights.length && headlineHighlights.length < maxHeadlineHighlights;
     i += 1
   ) {
     headlineHighlights.push({

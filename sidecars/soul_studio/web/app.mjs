@@ -3816,10 +3816,10 @@ function renderUpdateBanner() {
     breakingEl.hidden = !summary?.hasBreaking;
   }
 
-  // Headline highlights (<= 4 items)
+  // The updater reserves up to five lines for a single release.
   const listEl = $('update-banner-highlights');
   if (listEl) {
-    const items = Array.isArray(summary?.headlineHighlights) ? summary.headlineHighlights.slice(0, 4) : [];
+    const items = Array.isArray(summary?.headlineHighlights) ? summary.headlineHighlights.slice(0, 5) : [];
     if (items.length > 0) {
       listEl.innerHTML = items
         .map((item) => {

@@ -1710,7 +1710,7 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
     for (const lang of ['en', 'zh-CN', 'ja']) {
       const list = entry.highlights?.[lang];
       assert.ok(Array.isArray(list) && list.length >= 2, `Expected >=2 ${lang} highlights for ${ver}`);
-      if (ver === version) assert.ok(list.length <= 4, `Too many ${lang} highlights for ${ver}`);
+      if (ver === version) assert.ok(list.length <= 5, `Too many ${lang} highlights for ${ver}`);
       for (const item of list) {
         assert.equal(typeof item, 'string');
         assert.ok(item.trim().length > 0);
@@ -1758,6 +1758,16 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
     assert.ok(manual.includes(`release-v${version.replaceAll('-', '--')}-blue.svg`), file);
     assert.ok(manual.includes(`agy-soul-v${version}.tar.gz`), file);
   }
+});
+
+test('a single release can show five highlights while a multi-version summary stays at four', () => {
+  const highlights = { en: ['First', 'Migration', 'Third', 'Fourth', 'Fifth', 'Extra'] };
+  const releases = [{ version: '1.1.0-rc.1', highlights }, { version: '1.0.3', highlights }];
+  const single = summarizeVersionSpan(releases, '1.0.3', '1.1.0-rc.1');
+  assert.deepEqual(single.headlineHighlights.map(item => item.text), highlights.en.slice(0, 5));
+  const multi = summarizeVersionSpan(releases, '1.0.2', '1.1.0-rc.1');
+  assert.equal(multi.headlineHighlights.length, 4);
+  assert.deepEqual(multi.groupedDetails[0].highlights, highlights.en);
 });
 
 test('extractFallbackHighlightsFromBody strips markdown noise and caps cleanly', () => {

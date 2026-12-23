@@ -231,7 +231,7 @@ When the API fails, the updater checks the same repository’s latest release re
 
 Release discovery accepts stable versions only. It checks the latest GitHub release, validates redirect tags, and on a missing release tries tags and then the default branch manifest. Old cached preview offers lose their ETag and freshness while rate limits stay in effect. The archive must match the version found during a normal update check. A manually installed RC skips later previews and can update to the final release.
 
-The updater reads [releases.json](../releases.json) via jsDelivr or GitHub Raw, falling back to the release body. `summarizeVersionSpan` selects up to four highlights across missed versions. It skips intermediate previews, including their breaking flags. A maintainer can still preview an RC summary by specifying that exact version as the target.
+The updater reads [releases.json](../releases.json) via jsDelivr or GitHub Raw, falling back to the release body. `summarizeVersionSpan` selects up to five highlights for a single version or four across multiple versions. The pill shows the first two. The summary skips intermediate previews, including their breaking flags. A maintainer can still preview an RC summary by specifying that exact version as the target.
 
 A marketplace can own an installation even if the plugin name has no prefix. The self-updater preserves the active plugin name but leaves an AGY Market receipt unchanged. A standalone copy can remove that receipt. See the [RC3 channel comparison](AUDIT_V1.1.0_RC3.md#两条更新路径). Users should update through the original installer.
 
