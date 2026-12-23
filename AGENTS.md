@@ -2,7 +2,7 @@
 
 Soul Studio is a native Google Antigravity plugin for character cards and memory. It uses Node.js 22.5+ ESM built-ins only. No npm dependencies, frontend build, persistent MCP tools or changes to Layer 0 workspace rules.
 
-[User guide](./README.md) · [Architecture](./docs/ARCHITECTURE.md) · [Development and releases](./docs/WORKFLOW.md)
+[User guide](./README.md) · [Documentation index](./docs/README.md) · [Development and releases](./docs/WORKFLOW.md)
 
 ## Design
 
@@ -52,12 +52,12 @@ Before finishing a code change, run the suite, install a copy and validate it. E
   export AGY_SOUL_BRAIN_DIR="$QA_DIR/brain"
   mkdir -p "$AGY_SOUL_DB_DIR" "$AGY_SOUL_BRAIN_DIR"
   node --test
-  node scripts/install.mjs --copy --plugins-dir /tmp/agy-soul-val
-  agy plugin validate /tmp/agy-soul-val/agy-soul --strict --json
+  node scripts/install.mjs --copy --plugins-dir "$QA_DIR/plugins"
+  agy plugin validate "$QA_DIR/plugins/agy-soul" --strict --json
 )
 ```
 
-- Isolate tests with `fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-'))` and the three variables above. Never test against a real profile. For concurrent runs, use the [temporary plugin directory](./docs/WORKFLOW.md#verify-a-change).
+- Isolate tests with `fs.mkdtempSync(path.join(os.tmpdir(), 'agy-soul-'))` and the three variables above. Never test against a real profile.
 - The source root may trigger a warning for `AGENTS.md`. Keep it here. Moving it into `rules/` would inject contributor instructions into users’ Layer 0 context.
 - Discuss architecture changes, UX boundaries and public communications with the maintainer before acting.
 - Group changes by feature or fix using Conventional Commits. Respect configured commit and tag signing.
@@ -70,7 +70,6 @@ Read the relevant guide for the task.
 
 - [Architecture](./docs/ARCHITECTURE.md) covers modules, files, hooks, Studio and updates.
 - [Workflow](./docs/WORKFLOW.md) covers testing, previews, review and packaging.
-- [v1.0.0 release notes](./docs/releases/v1.0.0.md) contain the public text in three languages.
+- [Changelog](./CHANGELOG.md) records shipped behavior. [v1.1.0 memory plan](./docs/PLAN_V1.1.0.md) describes proposed work and open decisions.
 - [Metadata incident](./docs/BUGFIX_PREINVOCATION_METADATA_PANIC.md) covers delivery failures.
 - [Host observations](./docs/SPIKE_NOTES.md) record Antigravity 2.36.0, 2.37.0 and 2.41.1/2.42.0 behavior.
-- [v0.1.0 plan](./docs/PLAN.md) is historical. Use the architecture and host notes for current behavior.

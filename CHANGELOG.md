@@ -1,6 +1,6 @@
 # Changelog
 
-[User guide](./README.md) · [Release notes](./docs/releases/v1.0.0.md)
+[User guide](./README.md) · [All releases](https://github.com/SparkBubble/agy-soul/releases)
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 

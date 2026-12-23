@@ -2,7 +2,7 @@
 
 Run commands from the repository root in Bash. Use Git, Node.js 22.5 or later and the `agy` CLI. No dependency installation or build is needed.
 
-[Project conventions](../AGENTS.md) · [Architecture](./ARCHITECTURE.md) · [Release checklist](#prepare-a-release-candidate)
+[Documentation index](README.md) · [Project conventions](../AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Release checklist](#prepare-a-release-candidate)
 
 ## Verify a change
 
@@ -58,7 +58,7 @@ For a local installation, check `node scripts/install.mjs --status` first. Use `
 
 ## Review and commit
 
-- Stage related files by path. Inspect `git diff --cached` and run `git diff --cached --check`. Use Conventional Commits and keep the configured commit and tag signing settings. Leave unrelated drafts and promotional files alone.
+- Stage related files by path. Inspect `git diff --cached` and run `git diff --cached --check`. Use Conventional Commits and keep the configured commit and tag signing settings. Keep local planning and review records in `docs/archive/local/`. Leave promotional files alone.
 - Review external PRs in an isolated Git worktree. Compare the proposed revision with its target before running any contributor command. Run the [verification steps](#verify-a-change). Preserve any needed changes before removing the review worktree.
 - Check [storage ownership](./ARCHITECTURE.md#storage-ownership), the empty library, host compatibility, language parity, paths and package contents. Keep chat sending out of Studio.
 - Describe the impact, reproduction steps, expected result and evidence. Separate required fixes from suggestions. Get maintainer confirmation before posting. For Chinese-speaking contributors, consider a Chinese translation in `<details>` below the English review. Prefer a squash merge for a noisy history.
@@ -67,7 +67,7 @@ For a local installation, check `node scripts/install.mjs --status` first. Use `
 ## Prepare a release candidate
 
 1. Match the version in `plugin.json`, [CHANGELOG.md](../CHANGELOG.md) and [releases.json](../releases.json). Match dates in both release records. Preserve historical versions and add highlights in English, Simplified Chinese and Japanese.
-2. Check badges, filenames, install steps, button labels and examples in [English](../README.md), [简体中文](../README.zh-CN.md) and [日本語](../README.ja.md). Update the [skill](../skills/soul/SKILL.md) for CLI changes. Keep private notes and issue drafts out of the [release body](./releases/v1.0.0.md).
+2. Check badges, filenames, install steps, button labels and examples in [English](../README.md), [简体中文](../README.zh-CN.md) and [日本語](../README.ja.md). Update the [skill](../skills/soul/SKILL.md) for CLI changes. Check the [documentation index](README.md) and [architecture](ARCHITECTURE.md) against the tested runtime. Keep private notes and issue drafts out of the GitHub release body.
 3. Check `RUNTIME_ENTRIES` in [core/updater.mjs](../core/updater.mjs). Ship the three manuals and `LICENSE`. Exclude `releases.json`, `AGENTS.md`, tests, development files, `docs/` and `promo/`. Keep catalog metadata out of `plugin.json`.
 4. Commit the release files. Check `git status --short` and record `git rev-parse HEAD`.
 
@@ -138,14 +138,16 @@ Use a disposable profile and synthetic cards.
 | Test | Expected result |
 | --- | --- |
 | First message | A new library is empty. Select a card in a blank chat, visit an old chat and return. Only the intended new chat receives the selection. |
-| Delivery | The preview follows the active chat. The status changes from pending to verified when the transcript confirms delivery. Pause and re-anchor apply on the next message. |
+| Delivery | The preview follows the active chat. Verify the inline badge and native fallback on the appropriate builds. Check delivery separately. Pause and re-anchor apply on the next message. |
 | Card history | Edit in two windows, keep both versions and restore earlier text. The current avatar stays. Both card types export Markdown. Only characters offer a submission template. |
-| Memory | Write from chat and check Journal. Switch characters with the same user. Facts follow the user. Impressions and diaries stay with the pair. |
+| Memory | Write from chat and check Journal. Browsing another pair leaves Stage unchanged. Switch characters with the same user. Facts follow the user. Impressions and diaries stay with the pair. Check that relationship notes remain when memory is disabled. |
 | Drafts | Edit an entry, its date or a relationship note. Change the file elsewhere. The draft survives. Reload waits. Replacing text requires reviewing the latest version. |
-| Market and UI | Check `en`, `zh-CN` and `ja`, narrow panes, long names, both themes and keyboard navigation. Test a changed preview, a local avatar edit and offline access to cached cards. |
-| Update and removal | Dismiss an update in one surface and check the other. Update with a draft open. Save and check reconnection. Uninstall, reinstall and compare test data. |
+| Market and UI | Check `en`, `zh-CN` and `ja`, narrow panes, long names and keyboard navigation. Try Follow host with a transparent background, Dark and Light. Check official cards sort first, changed previews, local avatar edits and offline access to cached cards. |
+| Update and removal | Check background notifications in the pane and pill. Dismiss one and check the other. Update with a draft open. Save and check reconnection. Uninstall, reinstall and compare test data. |
 
 Run the suite on Node 22.5 with default flags, again with `node --experimental-sqlite --test` and on Node 24 or later. Record the OS, tool versions, passes, failures and skips. The Windows lock test needs Windows. Check live downloads after publication.
+
+Test an upgrade from the preceding stable release with existing cards, presets, pair notes, shared facts and diaries. Include an installation with a marketplace prefix. Check that an update preserves settings and user files.
 
 ### Test upgrades from 0.x
 

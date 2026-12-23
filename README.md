@@ -13,7 +13,7 @@ English · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
 
 A character card tells the AI how to respond. A user card holds your preferences. Each character and user pair has its own journal. Cards and memories are local Markdown files.
 
-[Install](#install) · [Quick start](#first-chat) · [Cards and Market](#cards) · [Memory](#memory) · [Update or uninstall](#upgrade) · [Troubleshooting](#help) · [1.0 release notes](https://github.com/SparkBubble/agy-soul/blob/main/docs/releases/v1.0.0.md)
+[Install](#install) · [Quick start](#first-chat) · [Cards and Market](#cards) · [Memory](#memory) · [Update or uninstall](#upgrade) · [Troubleshooting](#help) · [Changelog](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md)
 
 <a id="install"></a>
 
@@ -63,7 +63,7 @@ Use `--plugins-dir <path>` to set the parent directory. The installer can replac
 2. New libraries start empty. Choose one way to add a character.
    - In **Market**, preview a card and choose **Adopt & Use in This Chat**.
    - In **Cards**, create a **Character Card** with a name and body. Select **Save Card**, then **Use in This Chat**. For a blank chat, choose **Use on First Message**. The selection expires after 30 minutes by default.
-3. Send a message. Check the active cards on **Stage**. Click the token estimate in the header to see the prompt, estimated usage and delivery status.
+3. Send a message. Check the active cards on **Stage**. Click the token estimate in the header to see the prompt, estimated usage and delivery status. The preview shows what the current settings would send in a full prompt. Check the delivery status to see whether it reached the chat.
 
 Either card works on its own. Select both a character and a user to keep a journal.
 
@@ -72,14 +72,14 @@ Under **Settings → Panel Theme**, **Follow host** uses a solid background when
 ### Scope and modes
 
 - **Stage** resolves the character, user and mode separately, checking the chat, project and global defaults in that order. **Inherit** follows the parent setting. **Vanilla** clears a card slot. Save up to 12 favorite combinations.
-- The editor and the optional pill under the message box change only this chat. Toggle the pill in **Settings**.
+- **Use in This Chat** in the editor and card selection in the composer pill affect only this chat. Editing the card itself affects all chats using it. Toggle the pill in **Settings**.
 - **Companion** keeps the character’s voice in chat and asks the model to use professional language for code, comments, commit messages and technical docs. **Immersive** favors first-person roleplay. A character can set a default mode. With just a user card, Studio uses Companion.
 
 <a id="cards"></a>
 
 ## Cards and Market
 
-Browse the [community catalog](https://github.com/SparkBubble/agy-soul-cards) in **Market**. It shows cards in your interface language by default. Choose **All Languages** for more. Preview a GitHub Markdown file or a folder with `meta.json` and `card.<lang>.md`. Read the card before adopting it, since its text instructs the model. **Adopt to Library** saves it for later.
+**Market** shows [catalog cards](https://github.com/SparkBubble/agy-soul-cards) in your interface language, with official cards first. Choose **All Languages** to see more. You can also preview a GitHub Markdown file or a folder with `meta.json` and `card.<lang>.md`. Read the card before adopting it, since its text instructs the model. **Adopt to Library** saves it for later.
 
 - Edit Markdown in **Cards** or ask the assistant in chat to draft a card from a description or image. Avatars support PNG, JPEG, WebP and restricted SVG up to 2 MiB.
 - **History** stores up to 20 Markdown snapshots per card. Restoring one backs up the current text and keeps the current avatar. Back up images separately.
@@ -98,15 +98,20 @@ If someone changes the same file while you edit, compare both versions. Choose *
 
 ## Memory
 
-| Content | Scope |
-| --- | --- |
-| Shared User Facts | All characters using the same user card |
-| Core Impressions and the relationship note on Stage | One character and user pair |
-| First-Person Diary | The same pair across chats. Pin entries or filter by tag. |
+Selecting cards in **Journal** changes what you browse. Choose **Follow Active Chat** to return to the current pair. To change which cards the chat uses, open **Stage**.
 
-Write in **Journal** or ask the assistant in chat to add an entry. With memory enabled, the default reminder appears every 10 completed turns. It never calls the model or writes an entry.
+| What to save | Where to write it | Where it applies |
+| --- | --- | --- |
+| “I prefer a minimal example first” | Journal → Shared User Facts | Any chat using this user card, even without a character |
+| What the character has learned about you | Journal → Core Impressions | One character and user pair across chats |
+| A problem you solved together today | Journal → First-Person Diary | The same pair. Pin entries or filter by tag. |
+| How you address each other | Stage → Relationship Notes | The same pair, even when memory is off |
 
-The default memory limit is 3,200 characters per prompt. Pinned entries come first, then up to five recent unpinned entries. A keyword or tag can also bring back an older entry. Adjust limits and reminders in **Settings**.
+**Saving.** Write an entry yourself or ask the assistant in chat. With memory enabled, a reminder appears after 10 completed turns by default. If you choose **Copy Reflection Prompt**, paste it into the chat and send it. The reminder never calls a model. Studio does not automatically archive entire chats.
+
+**Recall.** Full prompts include up to 3,200 characters of memory text by default. Pinned entries come first, then up to five recent unpinned entries. Keywords or tags on later turns can bring back older entries. Adjust limits and reminders in **Settings**.
+
+**Turning memory off** stops Studio from adding shared facts, impressions and diary entries to prompts. Saved material stays on disk. Runtime files may still contain the last user message. Check for personal information before sharing a backup.
 
 **Save before closing the pane.** While it stays open, drafts stay with the original pair through refreshes and chat switches. If an entry changed elsewhere, choose **Save as new entry**. Relationship notes, shared facts and core impressions have no automatic history. Merge edits before replacing text.
 
@@ -180,10 +185,10 @@ node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
 
 ## Update or uninstall
 
-Installing, updating and uninstalling preserve your data.
+Installing, updating and uninstalling preserve your data. Studio automatically checks for new versions while running. You choose when to install an update.
 
-- For marketplace installs, update or uninstall through the same marketplace. For names like `sparkbubble--agy-soul`, the v0.2.0 updater can drop the prefix. The standalone script may create a second copy.
-- For script installs, use **Update Now** in the pane or pill. From v0.1.0, [install the new archive](#install). Reinstalling also restores missing files. The v0.2.x and v0.3.0 updaters may omit the Japanese manual. v0.2.0 may also omit the Chinese manual and license. All interface languages still work.
+- For marketplace installs, use the same marketplace for updates and removal to avoid installing a second copy.
+- For script installs, select **Update now** in the pane or pill. To upgrade from v0.1.0 or restore files missing after an older update, [reinstall the release archive](#install).
 - To remove a script install, run `node scripts/install.mjs --uninstall` from the unpacked archive or source checkout. Reuse your original `--plugins-dir` path if applicable.
 
 <a id="legacy-pairs"></a>
@@ -203,7 +208,8 @@ An old name like `dev__team__alpha` could refer to two pairs. Their new names ar
 
 ## Troubleshooting
 
-- **Card missing from chat** — Check the active cards and pause state on **Stage**. “Pending” means the change applies on your next message. “Verified” means the prompt appeared in the transcript. If it’s still missing after sending, choose **Native Collapsible** in **Settings**, click **Re-anchor** and send another message.
+- **Card missing from chat** — Check the active cards and pause state on **Stage**. “Pending” means the change applies on your next message. “Verified” means the full prompt appeared in the transcript. If it’s still missing after sending, choose **Native Collapsible** in **Settings**, click **Re-anchor** and send another message.
+- **Inline badge missing** — **Native Collapsible** is the default under **Settings → Chat Badge Style**. Studio also uses it automatically on host builds with known badge issues.
 - **Pill missing** — Check its switch in **Settings**. The pill needs a compatible local connection to Antigravity. The right pane works independently.
 - **Old version after an update** — Save your drafts, then toggle the plugin off and on in **Plugins Manager**. **Dismiss this version** hides both update notices.
 
@@ -218,24 +224,4 @@ Antigravity’s launcher may fail for some non-ASCII usernames. In PowerShell, r
 
 When [reporting a problem](https://github.com/SparkBubble/agy-soul/issues), include the OS, Antigravity, plugin and Node versions, reproduction steps and actual result. Remove card bodies, conversation IDs and personal paths.
 
-<details>
-<summary>Development and tests</summary>
-
-Run in Bash from the source root with the `agy` CLI available. The tests use temporary data. Expect `"findings": []` for the installed copy.
-
-```bash
-(
-  set -e
-  QA_DIR=$(mktemp -d)
-  export AGY_SOUL_DATA_DIR="$QA_DIR/data" AGY_SOUL_DB_DIR="$QA_DIR/db"
-  export AGY_SOUL_BRAIN_DIR="$QA_DIR/brain"
-  mkdir -p "$AGY_SOUL_DB_DIR" "$AGY_SOUL_BRAIN_DIR"
-  node --test
-  node scripts/install.mjs --copy --plugins-dir "$QA_DIR/plugins"
-  agy plugin validate "$QA_DIR/plugins/agy-soul" --strict --json
-)
-```
-
-</details>
-
-[Architecture](https://github.com/SparkBubble/agy-soul/blob/main/docs/ARCHITECTURE.md) · [Workflow](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md) · [Host notes](https://github.com/SparkBubble/agy-soul/blob/main/docs/SPIKE_NOTES.md) · [Changelog](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md) · [MIT](./LICENSE)
+[Developer docs](https://github.com/SparkBubble/agy-soul/blob/main/docs/README.md) · [Testing and releases](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md) · [MIT](./LICENSE)

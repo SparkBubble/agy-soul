@@ -12,13 +12,13 @@
 
 ## Current behavior
 
-[Host detection](../core/host-compat.mjs) chooses the message format.
+[Host detection](../core/host-compat.mjs) chooses the message format. The table describes the plugin's rules. The [test record](#upstream-resolution) lists builds checked directly.
 
 | Host | Treatment of `metadata.user_markdown` |
 | --- | --- |
 | macOS `2.36.0` | Omit metadata even if the user selected inline badges. |
-| `2.37.0`–`2.40.1` (`2.37.x`–`2.40.x`), all platforms | Omit metadata. Refresh affected sessions with a plain prompt. |
-| `2.41.1+` (and `> 2.x`), all platforms | Allow inline badges (verified fixed). Native collapsible remains the default. |
+| All `2.37.x`–`2.40.x` builds | Omit metadata. Refresh affected sessions with a plain prompt. |
+| `2.41.1+`, all platforms | Allow inline badges. Native collapsible remains the default. |
 | Other `2.36.x` builds (non-macOS `2.36.0`, `2.36.1+`) | Allow inline badges. Native collapsible remains the default. |
 | Unknown or unverified version (e.g. `< 2.36.0`, unpublished `2.41.0`) | Keep the configured preference. |
 
@@ -73,4 +73,4 @@ E1130 10:48:18.513784 17942 provider.go:34] pre-invocation hook "jsonhook__agy-s
 
 ## Regression checks
 
-In the [isolated test environment](./WORKFLOW.md#verify-a-change), run `node --test test/store.test.mjs test/inject.test.mjs test/delivery.test.mjs`. Cover both affected hosts, legacy sessions, missing transcripts, confirmed drops and the one-retry limit. An unchanged same-turn tool call must return `{}` without writing files.
+In the [isolated test environment](./WORKFLOW.md#verify-a-change), run `node --test test/store.test.mjs test/inject.test.mjs test/delivery.test.mjs test/studio-api.test.mjs`. Cover the affected and fixed ranges, unknown versions, legacy sessions, missing transcripts, confirmed drops and the one-retry limit. An unchanged same-turn tool call must return `{}` without writing files.

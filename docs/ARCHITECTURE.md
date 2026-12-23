@@ -1,12 +1,14 @@
 # Soul Studio architecture
 
-[User guide](../README.md) · [Development and releases](./WORKFLOW.md) · [Host observations](./SPIKE_NOTES.md)
+[Documentation index](README.md) · [User guide](../README.md) · [Development and releases](WORKFLOW.md)
+
+This guide describes the v1.0.2 runtime. The [v1.1.0 design](PLAN_V1.1.0.md) is a proposal.
 
 ## Follow one message
 
 1. Saving a card writes its Markdown file. Selecting it changes a binding. The user sends the message.
 2. [PreInvocation](../hooks/inject.mjs) resolves the selection and memory. It returns a full prompt, a short cue, a reset or `{}`.
-3. The runtime records what the hook sent. [Delivery verification](../core/delivery.mjs) checks what reached the transcript. The preview shows what a new full prompt would contain.
+3. The runtime records the hook's decision. [Delivery verification](../core/delivery.mjs) looks for the full prompt's opening tag in a system message at or after the expected step. The preview builds a new prompt from the current selection.
 4. [Stop](../hooks/reflect-signal.mjs) counts completed turns for reminders. Entries are written through Journal or the [skill](../skills/soul/SKILL.md) and [memory CLI](../scripts/memory-cli.mjs).
 
 ```mermaid
@@ -48,7 +50,7 @@ flowchart LR
 | --- | --- | --- |
 | `bindings.json` | Studio or CLI | Scopes, up to 12 favorites, `pendingDraft`, `reanchorToken` and `reflectionAckAt`. Both hooks read it. |
 | `settings.json`, `host-env.json` | Studio or CLI | Preferences and cached host version. Hooks only read them. |
-| `runtime/<convId>.json` | That chat’s hooks | Studio and the CLI only read it. Prune older records above 200. |
+| `runtime/<convId>.json` | That chat’s hooks | Injection hash, delivery state, last user input, counters and recalled IDs. Studio and the CLI only read it. Prune older records above 200 by default. |
 | `characters/<id>.md`, `users/<id>.md`, `avatars/` | Studio or CLI | Hooks use card text. Avatars are for display, up to 2 MiB. |
 | `pairs/<pairKey>.md` | Studio or CLI | Relationship note. Both cards must resolve. |
 | `memories/shared/<userId>.md` | Studio or CLI | Facts follow the user card, even without a character. |
@@ -94,19 +96,23 @@ Resolve `characterId`, `userId` and `mode` independently, in order of conversati
 | 3 | Unchanged same-turn tool call (`invocationNum > 0`) | Return `{}` with zero disk writes. |
 | 4 | Unchanged new user turn (zero or missing invocation number) | Verify delivery, retry a confirmed drop once, consider an anchor, reunion or flashback, then update the runtime. |
 
-- **Fingerprint** — SHA-256 covers the active mode, card IDs, names, bodies, relationship and included memory digest. Exclude timestamps, counters, avatars and time cues.
-- **Prompt** — XML-escape active card IDs and omit absent personas. Expand `{{char}}` and `{{user}}` with callback replacements. The English protocol requests professional technical output in Companion mode and first-person roleplay in Immersive mode.
+- **Fingerprint** — SHA-256 covers the active mode, card IDs, names, bodies, relationship and included memory digest. A change to the selected memory alone can trigger a full `switch` prompt, including after a tool call. Exclude timestamps, counters, avatars and time cues.
+- **Prompt** — XML-escape active card IDs and omit absent personas. Expand `{{char}}` and `{{user}}` with callback replacements. Companion keeps the character's voice in chat and applies the Artifact Purity Shield to technical work. Immersive asks for first-person roleplay and switches to neutral technical formatting on explicit request. Mode affects the protocol, periodic anchor and badge. It does not partition existing memories.
 - **Compaction** — Query SQLite for `steps.step_type = 23`. If unavailable, check the transcript for a checkpoint. A falling step count is a separate signal. Early Node 22 can run without `node:sqlite`.
-- **Delivery** — A transcript check returns `found`, `missing` or `unknown`. Only a confirmed miss triggers a retry without metadata. Verification confirms presence in the transcript. It cannot establish how the model used the prompt.
+- **Delivery** — A transcript check returns `found`, `missing` or `unknown`. Only a confirmed miss triggers a retry without metadata. The check cannot verify individual diary entries, flashbacks or how the model responded.
 - **Errors** — Both hooks reserve stdout for one JSON payload and drain the pipe before exit. Invalid input and unexpected errors return `{}` with exit code 0.
 
 ### Memory and reminders
 
-The default budget is 3,200 characters. Shared facts and core impressions each get at most 35%. Fill the rest with whole pinned entries, then up to five recent unpinned entries. Hash only included text. Keywords or tags on new user turns can recall up to two older entries, excluding IDs already included or recalled.
+The user card owns shared facts. A resolved pair owns core impressions and a journal across chats and workspaces. A character alone has no journal. Browsing another pair in Journal leaves the chat binding unchanged.
 
-`createMemoryReadScope` parses a journal once per prompt or initial pane load. Later requests and writes read the current file.
+| Path | When it runs | Result |
+| --- | --- | --- |
+| [Snapshot](../core/memory.mjs) | Resolving an active selection with memory enabled | Default budget of 3,200 JS string units before macro expansion. Shared facts and core each get up to 35% including headings. Take whole pinned entries, then up to five recent unpinned entries. Stop at the first entry that does not fit. Only included text affects the digest. |
+| [Flashback](../hooks/inject.mjs) | A later user turn with unchanged configuration and different input, if enabled | One matching tag or two keywords qualify. Exclude IDs in the snapshot or already recalled. Return at most two excerpts from the start of the entries. A full injection, including the first turn or compaction recovery, skips this search. |
+| [Reminder](../hooks/reflect-signal.mjs) | Active runtime, memory enabled, `NO_TOOL_CALL`, no continuation | Mark a reminder pending after ten completed turns by default. A later memory save or matching `reflectionAckAt` can clear it. The reminder never invokes a model or saves a diary entry. |
 
-A reminder requires enabled memory, an active runtime, `terminationReason === 'NO_TOOL_CALL'` and no continuation. The default is ten completed turns. A later memory save or matching `reflectionAckAt` satisfies the reminder.
+`createMemoryReadScope` parses a journal once per prompt or initial pane load. Later requests and writes read the current file. The plugin has no independent conversation archive. Disabling memory stops snapshot and flashback injection. Card text, relationship notes and the hook's last-input tracking remain separate.
 
 ## Studio and its optional pill
 
@@ -144,23 +150,24 @@ The visible pane polls `/api/sync/status` every 1.5 seconds. `stateRevision` tra
 - The [bridge](../sidecars/soul_studio/cdp_pill_bridge.mjs) uses short-lived loopback CDP connections. Never call `Runtime.enable` or `Page.enable` or keep a WebSocket open. Local HTTP/SSE updates the [pill](../sidecars/soul_studio/host_pill_script.mjs). Stay in standby if unavailable. Leave host files untouched.
 - The pill changes only the current chat or pending selection. Project defaults and Market stay in the pane. Sync language, update alerts, dismissal and requests to open Studio. Use `resolveInstalledPluginName` and `buildSoulStudioBadgeLink` for prefixed installs.
 - [Core strings](../core/i18n.mjs), `UI_I18N` and the pill support `en` (default), `zh-CN` and `ja`. The header sets the initial Market language. Match the labels in all three manuals.
-- Detect the host from the language-server environment, nearby executable manifests, a matching or live daemon record, then `host-env.json`. The Electron version identifies another component. Native collapsible is the default. Omit `metadata.user_markdown` on `2.37.0`–`2.40.1` (`2.37.x`–`2.40.x`) and macOS `2.36.0`. Inline badges are verified safe on `2.41.1+` and non-macOS `2.36.x`. Unknown versions retain the selected preference. See the [incident report](./BUGFIX_PREINVOCATION_METADATA_PANIC.md).
+- [Host detection](../core/host-compat.mjs) checks the language-server environment, nearby manifests, daemon records and `host-env.json`. The Electron version identifies another component. Native collapsible is the default. The [badge compatibility table](BUGFIX_PREINVOCATION_METADATA_PANIC.md#current-behavior) lists overrides. On supported builds the inline message and preview share `buildBadgeViewModel` for avatars, mode label, tagline and link. The composer pill is a separate surface.
+- Panel Theme follows the host by default, with a solid fallback for transparent backgrounds. A fixed Dark or Light choice affects the pane only.
 
 ## Market, installation and updates
 
 ### Reading and adopting cards
 
 1. Fetch the [catalog](https://github.com/SparkBubble/agy-soul-cards) from GitHub Pages with conditional requests, then try jsDelivr, GitHub Raw and the cache. Offline previews need cached files. Limits are 2 MiB for the index, 64 KiB for Markdown and 300 KiB for a remote avatar.
-2. Filter by the UI language. With all languages enabled, prefer that language, then `zh-CN`, `en`, `ja` and the first available variant. Cache `index.json`, `index.meta.json`, `cards/<slug>/<lang>.md` and avatars under `market-cache/`.
+2. Filter by the UI language. With all languages enabled, prefer that language, then `zh-CN`, `en`, `ja` and the first available variant. Official cards precede community cards in every sort order. Cache `index.json`, `index.meta.json`, `cards/<slug>/<lang>.md` and avatars under `market-cache/`.
 3. Import supported Markdown links or directories with `meta.json` and language variants. Verify any published digest. Review the instructions in the card separately.
 4. Store source information, the remote digest, `originalSha256` for the normalized body and `originalCardSha256` for editable fields and avatar bytes. Ignore timestamps. Older receipts can check only the body.
 5. If the user edited the card, offer a copy or backup before replacement. Deleting a character in Studio clears its receipt. Both card types export Markdown. Only characters offer a submission template.
 
 ### Replacing the runtime
 
-1. The [updater](../core/updater.mjs) caches GitHub checks for six hours by default. It reads [releases.json](../releases.json) via jsDelivr or GitHub Raw, falling back to the release body. `summarizeVersionSpan` covers versions after the installed version through the target, with up to four highlights. Both surfaces share `dismissedUpdateVersion`.
+1. The managed Sidecar schedules a check after 10 seconds and every 30 minutes thereafter. The [updater](../core/updater.mjs) normally reuses results for six hours. A check can notify the pane and pill. Installing requires a separate action. The updater reads [releases.json](../releases.json) via jsDelivr or GitHub Raw, falling back to the release body. `summarizeVersionSpan` selects up to four highlights across missed versions. Both surfaces share `dismissedUpdateVersion`.
 2. `RUNTIME_ENTRIES` lists installed files, including manuals and license. `REQUIRED_RUNTIME_ENTRIES` is the smaller validation subset. Exclude source-only release metadata, tests, contributor guides, `docs/` and promotional material.
-3. Verify the archive, staged manifest and available release digest or checksum. The updater refuses Git checkouts and symlink installs. It preserves marketplace prefixes in `plugin.json` and skill links. The standalone installer targets `agy-soul`. See [0.x upgrades](../README.md#upgrade).
+3. Verify the archive, staged manifest and available release digest or checksum. The updater refuses Git checkouts and symlink installs. It preserves marketplace prefixes in `plugin.json` and skill links. The standalone installer targets `agy-soul`. See [0.x upgrades](WORKFLOW.md#test-upgrades-from-0x).
 4. `syncDirectoryLockSafe` replaces files in place under Windows directory locks. Mark batches with `.update-in-progress`. The updater tracks recovery and cleanup. The installer temporarily backs up the previous copy.
 5. The [reload watcher](../sidecars/soul_studio/reload.mjs) skips Git checkouts. It compares paths, sizes and modification times for `plugin.json`, core, sidecar modules and manifest, and web files. It ignores documentation. After changes settle, the managed sidecar exits and restarts under `restart_policy: "always"`. A new `serverBuildId` signals reconnection. Unsaved drafts defer reload.
 

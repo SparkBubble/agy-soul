@@ -1,6 +1,6 @@
 # Antigravity host observations
 
-These notes record tests on Antigravity host builds. For current behavior, use [Architecture](./ARCHITECTURE.md) and the [development workflow](./WORKFLOW.md). The [original plan](./PLAN.md) predates the 2.37.0 tests.
+These observations apply to the builds listed below. For the plugin's current behavior, see [Architecture](ARCHITECTURE.md). Use the [workflow](WORKFLOW.md) for testing and packaging.
 
 | Date | Host | Environment |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ These notes record tests on Antigravity host builds. For current behavior, use [
 | 2026-12-01 | `hub-2.37.0` | Electron 44.9.1, Chrome 152.0.7977.167 |
 | 2026-12-20 | `hub-2.42.0` | Linux, `agy` 1.6.0, Node.js 26.15.0 (plus binary checks on `2.38.0`–`2.41.1`) |
 
-The initial 2.36.0 test accepted inline badges. The same metadata failed on macOS 2.36.0 and on 2.37.0–2.40.1, then recovered in Antigravity App 2.41.1+ (and CLI 1.5.29+). Soul Studio keeps native collapsible messages as the default and enables inline badges safely on verified hosts. See the [incident report](./BUGFIX_PREINVOCATION_METADATA_PANIC.md).
+See the [badge incident report](BUGFIX_PREINVOCATION_METADATA_PANIC.md) for the version table, failure trace and recovery procedure.
 
 ## Observations L1–L11
 
@@ -19,7 +19,7 @@ The initial 2.36.0 test accepted inline badges. The same metadata failed on macO
 | L1 | `invocationNum` starts at 0 on each user turn and increases after tool calls. | Live |
 | L2 | `/compact` adds a checkpoint, SQLite step type 23. Step numbers keep increasing. | Live |
 | L3 | The loader uses root `hooks.json` and relative command paths. | Live |
-| L4 | Prompt text belongs in `injectSteps[].systemMessage.systemMessage`. Badge metadata depends on the build. | Live, visual check pending |
+| L4 | Prompt text belongs in `injectSteps[].systemMessage.systemMessage`. Badge metadata depends on the build. | Live, inline rendering checked on 2.42.0 |
 | L5 | Hooks receive the conversation ID and plugin paths. The sidecar gets separate data paths. | Live |
 | L6 | A sampled child conversation had protobuf fields 5 and 8. The sampled coordinator and top-level chat had neither. | Live |
 | L7 | Strict validation checks version, logo, supported fields and the prompt count. | Live |
@@ -275,15 +275,9 @@ The host used `/opt/Antigravity/resources/bin/language_server`. Resources were p
 
 ### Delivery regression
 
-`systemMessage.metadata.user_markdown` triggered a panic in `utils.ScrubInternalFields`. The host discarded the entire step after the hook had already recorded an active hash. The default is now `native_collapsible`. [Host compatibility](../core/host-compat.mjs) omits metadata on all `2.37.0`–`2.40.1` (`2.37.x`–`2.40.x`) hosts and on macOS `2.36.0`. Builds `2.41.1+` and non-macOS `2.36.x` can use inline badges safely.
-
-The runtime tracks `lastDeliveryMode`, `lastFullInjectStep`, `lastFullInjectVerified` and `dropRetryCount`. A legacy session can switch to plain delivery (`recover`). A confirmed missing step gets one plain retry (`retry`). An unavailable transcript leaves verification pending.
+`systemMessage.metadata.user_markdown` triggered a panic in `utils.ScrubInternalFields`. The host discarded the entire step after the hook had already recorded an active hash. The [delivery check](ARCHITECTURE.md#hook-decision-order) handles this case.
 
 The checkpoint marker and child metadata fields remained unchanged. The injector’s `--no-warnings=ExperimentalWarning` flag only quiets the Node 22 SQLite warning.
-
-## Antigravity 2.41.1 and 2.42.0
-
-Binary inspection of published Linux `language_server` builds confirmed that `utils.scrubMessage` lacked a map-value type check across `2.37.0`, `2.38.0`, `2.39.0`, `2.40.0` and `2.40.1`. Starting in Antigravity App `2.41.1` (released 2026-12-15; CLI fix recorded in `1.5.29` on 2026-12-11), `utils.scrubMessage` guards map traversal with `fd.MapValue().Kind() == protoreflect.MessageKind` before calling `Value.Message()`. Live testing on `hub-2.42.0` (`agy` `1.6.0`) verified that `inline_badge` renders `metadata.user_markdown` inline while persisting both the metadata and the `<agy_soul>` system message in step 1 with zero host panics.
 
 ### UI selectors
 
@@ -295,3 +289,7 @@ Binary inspection of published Linux `language_server` builds confirmed that `ut
 | Plugins menu | Scope lookup to the open `[role="menu"]`. Exclude `[data-testid="overview-panel"]` and `[data-testid="conversation-view"]`, which may also contain the label. |
 | Composer | `.agy-composer-footer` and `[data-testid="conversation-view"][data-cascade-id]` |
 | Sidecar | `iframe[data-testid="sidecar-iframe"]` |
+
+## Antigravity 2.41.1 and 2.42.0
+
+Binary inspection showed a map-value type check in 2.41.1. On `hub-2.42.0` with `agy` 1.6.0, the badge rendered inline and step 1 contained both `metadata.user_markdown` and the `<agy_soul>` system message. See the [build comparison](BUGFIX_PREINVOCATION_METADATA_PANIC.md#upstream-resolution) for details.
