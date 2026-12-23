@@ -67,7 +67,7 @@ Use `--plugins-dir <path>` to set the parent directory. The installer can replac
 
 A character alone can keep a diary and remember past chats. With only a user card, Gemini can add and correct shared facts without writing diary entries, impressions or chat copies.
 
-Studio, the composer pill and its menu switch to the local Chinese or Japanese fonts for your selected interface language.
+Studio, the composer pill and its menu use Antigravity’s fonts first. When needed, they fall back to local fonts for the selected language.
 
 Under **Settings → Panel Theme**, **Follow host** uses a solid background when the host theme is transparent or translucent. Choose **Dark** or **Light** to keep the pane in that mode. The chat and composer pill keep their host colors.
 

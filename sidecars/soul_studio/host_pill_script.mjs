@@ -682,10 +682,10 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   }
 
   var FONT_CSS = [
-    ':host { --soul-zh: ${CJK_FONTS['zh-CN']}; --soul-ja: ${CJK_FONTS.ja}; font-family: var(--font-sans, system-ui), var(--soul-zh), var(--soul-ja), sans-serif; }',
+    ':host { --soul-zh: ${CJK_FONTS['zh-CN']}; --soul-ja: ${CJK_FONTS.ja}; --soul-ui: var(--font-family, var(--font-sans, -apple-system)), BlinkMacSystemFont, "Segoe UI", "Noto Sans"; font-family: var(--soul-ui), var(--soul-zh), var(--soul-ja), system-ui, sans-serif; }',
     'button, input, select, textarea { font-family: inherit; }',
-    '[lang|="zh"] { font-family: "Segoe UI", "SF Pro Text", var(--soul-zh), var(--soul-ja), system-ui, sans-serif; }',
-    '[lang|="ja"] { font-family: "Segoe UI", "SF Pro Text", var(--soul-ja), var(--soul-zh), system-ui, sans-serif; }',
+    '[lang|="zh"] { font-family: var(--soul-ui), var(--soul-zh), var(--soul-ja), system-ui, sans-serif; }',
+    '[lang|="ja"] { font-family: var(--soul-ui), var(--soul-ja), var(--soul-zh), system-ui, sans-serif; }',
   ].join(' ');
 
   var PILL_CSS = [

@@ -47,8 +47,10 @@
   --soul-zh: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC";
   --soul-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP";
   --soul-cjk: var(--soul-zh), var(--soul-ja);
-  --font-sans: var(--font-family, -apple-system, BlinkMacSystemFont, "Segoe UI"), var(--soul-cjk), sans-serif;
-  --font-mono: var(--editor-font-family, SFMono-Regular, Menlo, Monaco, Consolas), var(--soul-cjk), monospace;
+  /* Antigravity exports font-family in the pane and font-sans in the shell. */
+  --soul-ui: var(--font-family, var(--font-sans, -apple-system)), BlinkMacSystemFont, "Segoe UI", "Noto Sans";
+  --soul-sans: var(--soul-ui), var(--soul-cjk), system-ui, sans-serif;
+  --soul-mono: var(--editor-font-family, var(--font-mono, SFMono-Regular)), Menlo, Monaco, Consolas, "Liberation Mono", var(--soul-cjk), monospace;
 
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
   --accent-soft-hover: color-mix(in srgb, var(--accent) 19%, transparent);
@@ -135,20 +137,13 @@ html[data-theme="light"] {
   --shadow-seg: 0 1px 2.5px rgba(15, 23, 42, 0.09), 0 0.5px 1px rgba(15, 23, 42, 0.05);
 }
 
-/* A host font may already contain a different region's Han glyphs. Select
-   the UI language before generic fallbacks, including in editable text. */
+/* Locale changes the fallbacks only, including each language choice. */
 :root:lang(ja) {
   --soul-cjk: var(--soul-ja), var(--soul-zh);
 }
 
-:root:lang(zh),
-:root:lang(ja) {
-  --font-sans: "Segoe UI", "SF Pro Text", var(--soul-cjk), system-ui, sans-serif;
-  --font-mono: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", var(--soul-cjk), monospace;
-}
-
-button[lang|="zh"] { font-family: var(--soul-zh), var(--soul-ja), sans-serif; }
-button[lang|="ja"] { font-family: var(--soul-ja), var(--soul-zh), sans-serif; }
+button[lang|="zh"] { font-family: var(--soul-ui), var(--soul-zh), var(--soul-ja), system-ui, sans-serif; }
+button[lang|="ja"] { font-family: var(--soul-ui), var(--soul-ja), var(--soul-zh), system-ui, sans-serif; }
 
 *,
 *::before,
@@ -171,7 +166,7 @@ body,
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font-sans);
+  font-family: var(--soul-sans);
   font-size: 13px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -422,7 +417,7 @@ a {
   box-shadow: var(--specular-top);
   color: var(--fg-2);
   font-size: 11px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   cursor: pointer;
   transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
@@ -469,7 +464,7 @@ a {
 .legacy-files code {
   display: block;
   margin-bottom: 8px;
-  font: 11px/1.6 var(--font-mono);
+  font: 11px/1.6 var(--soul-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -732,7 +727,7 @@ a {
 }
 
 .update-highlight-ver {
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 10px;
   font-weight: 600;
   padding: 0.5px 5px;
@@ -789,7 +784,7 @@ a {
   gap: 6px;
   font-size: 11.5px;
   font-weight: 600;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   color: var(--fg);
   margin-bottom: 4px;
 }
@@ -1030,7 +1025,7 @@ a {
   border: 1px solid var(--hairline);
   padding: 3px 8px;
   font-size: 11px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
 }
 
 .btn-chip:hover {
@@ -1040,7 +1035,7 @@ a {
 }
 
 .btn-chip-accent {
-  font-family: var(--font-sans);
+  font-family: var(--soul-sans);
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 26%, transparent);
   color: var(--accent);
@@ -1118,7 +1113,7 @@ button:disabled,
   width: 72px;
   padding: 5px 8px;
   text-align: center;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 12px;
   border-radius: var(--radius-sm);
 }
@@ -1127,7 +1122,7 @@ button:disabled,
   resize: vertical;
   min-height: 168px;
   line-height: 1.65;
-  font-family: var(--font-sans);
+  font-family: var(--soul-sans);
 }
 
 .md-textarea-sm {
@@ -1136,7 +1131,7 @@ button:disabled,
 
 .md-textarea-raw {
   min-height: 280px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 12px;
   line-height: 1.55;
 }
@@ -2061,7 +2056,7 @@ button:disabled,
   gap: 7px;
   color: var(--fg-muted);
   font-size: 11px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
 }
 
 .lib-item-chevron {
@@ -2127,7 +2122,7 @@ button:disabled,
 }
 
 .editor-id-pill {
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 11px;
   color: var(--fg-muted);
   max-width: 220px;
@@ -2323,7 +2318,7 @@ button:disabled,
 
 .mini-metric {
   font-size: 11px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   color: var(--fg-muted);
 }
 
@@ -2669,7 +2664,7 @@ button:disabled,
   gap: 11px;
   font-size: 11px;
   color: var(--fg-muted);
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
 }
 
 .market-metric-item {
@@ -3249,7 +3244,7 @@ button:disabled,
 }
 
 .mem-stats-line.is-warn {
-  font-family: var(--font-sans);
+  font-family: var(--soul-sans);
   color: var(--warn);
   white-space: normal;
 }
@@ -3564,7 +3559,7 @@ button:disabled,
 }
 
 .journal-date {
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 11px;
   color: var(--fg-muted);
   letter-spacing: 0.01em;
@@ -3775,7 +3770,7 @@ button:disabled,
 
 .update-version-badge {
   flex: 0 0 auto;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 10.5px;
   font-weight: 600;
   padding: 1.5px 7.5px;
@@ -3907,7 +3902,7 @@ button:disabled,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 11px;
   background: var(--surface-well);
   border: 1px solid var(--hairline);
@@ -3975,7 +3970,7 @@ button:disabled,
 
 .modal-sub {
   font-size: 11px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   color: var(--fg-muted);
   margin-top: 2px;
 }
@@ -4096,7 +4091,7 @@ button:disabled,
 
 .volume-legend-val {
   margin-left: auto;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 10.5px;
   color: var(--fg-muted);
 }
@@ -4214,7 +4209,7 @@ button:disabled,
   border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
   padding: 11px 12px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 11.5px;
   line-height: 1.56;
   white-space: pre-wrap;
@@ -4262,7 +4257,7 @@ button:disabled,
 
 .history-item-meta {
   font-size: 11px;
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   color: var(--fg-muted);
 }
 
@@ -4286,7 +4281,7 @@ button:disabled,
 }
 
 .share-path-pill {
-  font-family: var(--font-mono);
+  font-family: var(--soul-mono);
   font-size: 11px;
   padding: 2px 7.5px;
   border-radius: 5px;

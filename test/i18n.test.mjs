@@ -10,6 +10,7 @@ import {
   normalizeLanguage,
   t,
 } from '../core/i18n.mjs';
+import { buildHostPillScript } from '../sidecars/soul_studio/host_pill_script.mjs';
 
 const CJK_OR_KANA_REGEX = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
 const INTENTIONAL_AUTONYM_KEYS = new Set(['lang.zhCN', 'lang.ja', 'lang.toggle']);
@@ -19,6 +20,15 @@ it('aligns regional font stacks and language choices in Studio and both pill sur
   const html = fs.readFileSync(new URL('../sidecars/soul_studio/web/index.html', import.meta.url), 'utf8');
   assert.ok(css.includes('--soul-zh: ' + CJK_FONTS['zh-CN']));
   assert.ok(css.includes('--soul-ja: ' + CJK_FONTS.ja));
+  const pill = buildHostPillScript();
+  for (const sheet of [css, pill]) {
+    assert.ok(sheet.includes('--soul-ui: var(--font-family, var(--font-sans,'));
+    assert.ok(sheet.includes('[lang|="zh"] { font-family: var(--soul-ui), var(--soul-zh), var(--soul-ja)'));
+    assert.ok(sheet.includes('[lang|="ja"] { font-family: var(--soul-ui), var(--soul-ja), var(--soul-zh)'));
+    assert.doesNotMatch(sheet, /--font-(?:sans|mono):/);
+  }
+  assert.ok(css.includes('--soul-sans: var(--soul-ui), var(--soul-cjk)'));
+  assert.ok(css.includes('--soul-mono: var(--editor-font-family, var(--font-mono,'));
   assert.match(css, /:root:lang\(ja\)\s*\{\s*--soul-cjk: var\(--soul-ja\), var\(--soul-zh\)/);
   for (const lang of SUPPORTED_LANGUAGES) {
     for (const key of ['choice', 'option']) assert.ok(html.includes('data-lang-' + key + '="' + lang + '" lang="' + lang + '"'));
