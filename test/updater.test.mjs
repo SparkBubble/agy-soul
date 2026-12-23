@@ -1487,7 +1487,7 @@ test('the copy installer restores omitted manuals and license with the same vers
     '# My Custom Soul\nKeep me forever!\n');
 });
 
-test('repo root releases.json conforms to schemaVersion 1 with trilingual highlights for 1.0.0 and history', () => {
+test('repo root releases.json conforms to schemaVersion 1 with trilingual highlights for the current version and history', () => {
   const releasesPath = path.join(REPO_ROOT, 'releases.json');
   assert.equal(fs.existsSync(releasesPath), true, 'releases.json must exist at repo root');
 
@@ -1495,7 +1495,7 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   assert.equal(raw.schemaVersion, 1);
   assert.ok(Array.isArray(raw.releases) && raw.releases.length >= 6);
 
-  const expectedVersions = ['1.0.2', '1.0.1', '1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
+  const expectedVersions = ['1.0.3', '1.0.2', '1.0.1', '1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
   const byVersion = new Map(raw.releases.map((r) => [r.version, r]));
   for (const ver of expectedVersions) {
     const entry = byVersion.get(ver);
@@ -1513,6 +1513,11 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
       }
     }
   }
+
+  const v103 = byVersion.get('1.0.3');
+  assert.equal(v103.date, '2026-12-23');
+  assert.equal(v103.breaking, false);
+  for (const lang of ['en', 'zh-CN', 'ja']) assert.equal(v103.highlights[lang].length, 3);
 
   const v102 = byVersion.get('1.0.2');
   assert.equal(v102.date, '2026-12-20');
@@ -1538,7 +1543,15 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   const normalized = normalizeReleasesManifest(raw);
   assert.ok(normalized);
   assert.equal(normalized.schemaVersion, 1);
-  assert.equal(normalized.releases[0].version, '1.0.2');
+  const { version } = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugin.json'), 'utf8'));
+  assert.equal(normalized.releases[0].version, version);
+  const changelog = fs.readFileSync(path.join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
+  assert.ok(changelog.includes(`## [${version}] - ${normalized.releases[0].date}`));
+  for (const file of ['README.md', 'README.zh-CN.md', 'README.ja.md']) {
+    const manual = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+    assert.ok(manual.includes(`release-v${version}-blue.svg`), file);
+    assert.ok(manual.includes(`agy-soul-v${version}.tar.gz`), file);
+  }
 });
 
 test('extractFallbackHighlightsFromBody strips markdown noise and caps cleanly', () => {

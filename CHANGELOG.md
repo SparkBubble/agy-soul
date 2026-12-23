@@ -4,6 +4,19 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-23
+
+### Changed
+
+- Combined Companion and Immersive into one chat protocol. Characters speak naturally in the first person and follow the user's lead when a scene ends or the conversation turns to work. A user card alone adapts the assistant's replies to the user's preferences.
+- Applied the Artifact Purity Shield to technical work by default. Creative writing and journal entries keep their own voice.
+- Removed mode controls and labels from Studio, the composer pill, previews and badges. Existing active chats refresh their prompt once.
+
+### Compatibility
+
+- Existing cards, favorites, journals and Market receipts need no migration. Legacy `mode` and `defaultMode` values no longer affect chat. Put specific roleplay preferences in the character card body. Market categories and submission fields remain compatible.
+- Old `--mode` calls still save metadata and return a deprecation warning. Mode-only overrides leave card inheritance and new-chat selection intact.
+
 ## [1.0.2] - 2026-12-20
 
 ### Added

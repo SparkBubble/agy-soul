@@ -2,6 +2,28 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "version": "1.0.3",
+      "date": "2026-12-23",
+      "breaking": false,
+      "highlights": {
+        "en": [
+          "Move from first-person conversation to technical work without switching modes in Studio or the composer pill.",
+          "Code, technical docs and commits stay professional by default. Creative work and journals keep their voice.",
+          "Cards, favorites and journals need no migration. Put specific roleplay preferences in the card body. Old mode fields no longer affect chat."
+        ],
+        "zh-CN": [
+          "从角色的第一人称交流转到技术工作时，无需再到面板或输入框胶囊切换模式。",
+          "代码、技术文档和提交说明默认保持专业，创作和角色日记保留相应文风。",
+          "卡片、收藏和日记无需迁移。旧模式字段不再影响聊天，对扮演方式的具体要求可写进卡片正文。"
+        ],
+        "ja": [
+          "キャラクターとの一人称の会話から技術作業に移る際、パネルや入力欄のピルでモードを切り替える必要がなくなりました。",
+          "コード、技術文書、コミットメッセージは既定で業務向けの文体になります。創作や日記はそれぞれの文体を保ちます。",
+          "カード、お気に入り、日記の移行は不要です。旧モード設定は会話に影響しません。守ってほしい演じ方はカード本文に記載してください。"
+        ]
+      }
+    },
+    {
       "version": "1.0.2",
       "date": "2026-12-20",
       "breaking": false,
