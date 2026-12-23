@@ -2,7 +2,7 @@
 
 # Soul Studio · agy-soul
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-rc.3.4-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0--rc.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases/tag/v1.1.0-rc.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
@@ -13,7 +13,7 @@ English · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
 
 A character card shapes how the AI responds. A user card holds your preferences. Characters can remember a promise, look up past conversations and keep a first-person diary. Cards, memory and chat copies live on your device.
 
-[Install](#install) · [Quick start](#first-chat) · [Cards and Market](#cards) · [Memory](#memory) · [Update or uninstall](#upgrade) · [Troubleshooting](#help) · [Changelog](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md)
+[Install](#install) · [Quick start](#first-chat) · [Cards and Market](#cards) · [Memory](#memory) · [Update or uninstall](#upgrade) · [Troubleshooting](#help) · [Changelog](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/CHANGELOG.md)
 
 <a id="install"></a>
 
@@ -21,7 +21,9 @@ A character card shapes how the AI responds. A user card holds your preferences.
 
 Requires **Node.js 22.5 or later** on Linux, macOS or Windows. We recommend Node 24 or newer. No npm dependencies or build step.
 
-This local review build uses `agy-soul-v1.1.0-rc.3.4.tar.gz` and its `.sha256` file. Published builds are on [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases). Verify the archive, extract it and run these commands in the folder containing `plugin.json`.
+**Public test build.** Back up `~/.gemini/config/agy-soul/` or your custom data directory first. If AGY Market manages your installation, keep using the marketplace for updates. Installing this archive over it can remove its receipt or create a second copy.
+
+Download `agy-soul-v1.1.0-rc.1.tar.gz` and its `.sha256` file from [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases/tag/v1.1.0-rc.1). Verify and extract the archive, then run these commands in the folder containing `plugin.json`.
 
 ```bash
 node scripts/install.mjs --copy
@@ -37,16 +39,16 @@ Run the check in the download folder. On Windows, compare the output with the ha
 
 | System | Command |
 | --- | --- |
-| Linux | `sha256sum -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
-| macOS | `shasum -a 256 -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
-| Windows PowerShell | `Get-FileHash .\agy-soul-v1.1.0-rc.3.4.tar.gz -Algorithm SHA256` |
+| Linux | `sha256sum -c agy-soul-v1.1.0-rc.1.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.1.0-rc.1.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.1.0-rc.1.tar.gz -Algorithm SHA256` |
 
 If you use [AGY Market](https://github.com/azwosile/agy-market), search for **agy-soul** there. Use the same marketplace for updates and removal.
 
-The default branch may include unreleased changes. To install from source, run the following commands.
+To install this exact test build from source, check out the RC tag.
 
 ```bash
-git clone https://github.com/SparkBubble/agy-soul.git
+git clone --branch v1.1.0-rc.1 --depth 1 https://github.com/SparkBubble/agy-soul.git
 cd agy-soul
 node scripts/install.mjs --copy
 ```
@@ -202,6 +204,8 @@ node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
 
 ## Update or uninstall
 
+**Testing and rollback.** Update checks offer stable releases only, even on an RC. Install later RCs manually from GitHub. Once v1.1.0 ships, use the in-plugin update to keep your new library. To go back, install the [v1.0.3 archive](https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.3) with the same script. Each version reads its own memories. Changes do not sync between libraries.
+
 Installing, updating and uninstalling preserve your data. Soul Studio checks for updates shortly after startup and every 30 minutes while running. It retries once after a minute if the check fails. You choose when to install.
 
 If you expected an update, open **Settings → Check Updates**. This also bypasses the six-hour cache on v1.0.2. Dismissing a version only silences notifications for that version.
@@ -243,4 +247,4 @@ Antigravity’s launcher may fail for some non-ASCII usernames. In PowerShell, r
 
 When [reporting a problem](https://github.com/SparkBubble/agy-soul/issues), include the OS, Antigravity, plugin and Node versions, reproduction steps and actual result. Remove card bodies, conversation IDs and personal paths.
 
-[Developer docs](https://github.com/SparkBubble/agy-soul/blob/main/docs/README.md) · [Testing and releases](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md) · [MIT](./LICENSE)
+[Developer docs](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/docs/README.md) · [Testing and releases](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/docs/WORKFLOW.md) · [MIT](./LICENSE)

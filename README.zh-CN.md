@@ -2,7 +2,7 @@
 
 # Soul Studio 灵魂人格 · agy-soul
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-rc.3.4-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0--rc.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases/tag/v1.1.0-rc.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
@@ -13,7 +13,7 @@
 
 角色卡设定 AI 如何回应，用户卡记录你的偏好。角色可以在聊天中记下约定、回看以前说过的话，用自己的口吻写日记。卡片、记忆和原文副本保存在本机。
 
-[安装](#install) · [快速开始](#first-chat) · [卡片与集市](#cards) · [记忆](#memory) · [升级与卸载](#upgrade) · [常见问题](#help) · [版本记录](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md)
+[安装](#install) · [快速开始](#first-chat) · [卡片与集市](#cards) · [记忆](#memory) · [升级与卸载](#upgrade) · [常见问题](#help) · [版本记录](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/CHANGELOG.md)
 
 <a id="install"></a>
 
@@ -21,7 +21,9 @@
 
 支持 Linux、macOS 和 Windows。需要 **Node.js 22.5 或更高版本**，推荐 Node 24 及以上。无需安装 npm 依赖或构建前端。
 
-本地验收包为 `agy-soul-v1.1.0-rc.3.4.tar.gz` 和对应的 `.sha256` 文件。公开版可在 [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) 获取。校验并解压后，在 `plugin.json` 所在目录运行以下命令。
+**公开测试版。** 建议先备份 `~/.gemini/config/agy-soul/` 或自定义数据目录。通过 AGY Market 安装的用户请继续使用市场更新。直接覆盖安装可能导致市场安装记录丢失，或出现两份插件。
+
+在 [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases/tag/v1.1.0-rc.1) 下载 `agy-soul-v1.1.0-rc.1.tar.gz` 和对应的 `.sha256` 文件。校验并解压后，在 `plugin.json` 所在目录运行以下命令。
 
 ```bash
 node scripts/install.mjs --copy
@@ -37,16 +39,16 @@ node scripts/install.mjs --status
 
 | 平台 | 校验命令 |
 | --- | --- |
-| Linux | `sha256sum -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
-| macOS | `shasum -a 256 -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
-| Windows PowerShell | `Get-FileHash .\agy-soul-v1.1.0-rc.3.4.tar.gz -Algorithm SHA256` |
+| Linux | `sha256sum -c agy-soul-v1.1.0-rc.1.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.1.0-rc.1.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.1.0-rc.1.tar.gz -Algorithm SHA256` |
 
 使用 [AGY Market](https://github.com/azwosile/agy-market) 的用户可以搜索 **agy-soul** 安装。更新和卸载请用同一市场。
 
-从源码安装会使用默认分支，可能包含未发布的改动。
+从源码安装本次测试版时，请指定对应的 RC 标签。
 
 ```bash
-git clone https://github.com/SparkBubble/agy-soul.git
+git clone --branch v1.1.0-rc.1 --depth 1 https://github.com/SparkBubble/agy-soul.git
 cd agy-soul
 node scripts/install.mjs --copy
 ```
@@ -202,6 +204,8 @@ node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
 
 ## 升级与卸载
 
+**测试版更新与回退。** 即使已安装 RC，插件也只提醒正式版更新。后续 RC 需从 GitHub 手动安装。v1.1.0 正式发布后可在插件内直接升级，试用期间的记忆会保留。需要回退时，下载 [v1.0.3 安装包](https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.3)，用相同的脚本安装。新旧版本分别读取各自的记忆库，两者不会自动同步。
+
 安装、升级和卸载均保留用户数据。Soul Studio 启动后会自动检查更新，随后每 30 分钟检查一次。检查失败时，1 分钟后会再试一次。何时安装由你决定。
 
 如果没看到预期的更新，打开 **设置 → 检查更新**。在 v1.0.2 中，这也能跳过 6 小时的缓存。忽略某个版本后，后续新版本仍会提醒。
@@ -243,4 +247,4 @@ Windows 用户名含中文等非 ASCII 字符时，Antigravity 的启动脚本�
 
 [反馈问题](https://github.com/SparkBubble/agy-soul/issues)时请附系统、Antigravity、插件和 Node 版本、复现步骤和实际结果。请隐去卡片正文、会话 ID 和个人路径。
 
-[开发文档](https://github.com/SparkBubble/agy-soul/blob/main/docs/README.md) · [测试与发版](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md) · [MIT](./LICENSE)
+[开发文档](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/docs/README.md) · [测试与发版](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/docs/WORKFLOW.md) · [MIT](./LICENSE)

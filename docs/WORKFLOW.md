@@ -68,16 +68,16 @@ For a local installation, check `node scripts/install.mjs --status` first. Use `
 
 ## Prepare a release candidate
 
-1. Match the version in `plugin.json`, [CHANGELOG.md](../CHANGELOG.md) and [releases.json](../releases.json). Match dates in both release records. Preserve historical versions and add highlights in English, Simplified Chinese and Japanese.
+1. Match the version in `plugin.json`, [CHANGELOG.md](../CHANGELOG.md) and [releases.json](../releases.json). Match dates in both release records. Keep all past stable versions. Keep only the current RC for its release line in candidate metadata. Replace that entry with one cumulative release entry before advancing the default branch to stable. Older installed updaters may include every intermediate RC in the summary. Add highlights in English, Simplified Chinese and Japanese.
 2. Check badges, filenames, install steps, button labels and examples in [English](../README.md), [简体中文](../README.zh-CN.md) and [日本語](../README.ja.md). Update the [skill](../skills/soul/SKILL.md) for CLI changes. Check the [documentation index](README.md) and [architecture](ARCHITECTURE.md) against the tested runtime. Keep private notes and issue drafts out of the GitHub release body.
 3. Check `RUNTIME_ENTRIES` in [core/updater.mjs](../core/updater.mjs). Ship the three manuals and `LICENSE`. Exclude `releases.json`, `AGENTS.md`, tests, development files, `docs/` and `promo/`. Keep catalog metadata out of `plugin.json`.
 4. Commit the release files. Check `git status --short` and record `git rev-parse HEAD`.
 
 ### Release writing style
 
-Use the [1.1.0 example](releases/v1.1.0.md) for both the GitHub body and the in-panel summary. Write for existing users in a concise, neutral tone. State what changed, which problem each fix resolves and what the user needs to do when upgrading. Omit marketing claims, conversational filler, emoticons, exaggerated apologies and decorative punctuation.
+Use the [stable example](releases/v1.1.0.md) or [RC example](releases/v1.1.0-rc.1.md) for both the GitHub body and the in-panel summary. Write for existing users in a concise, neutral tone. State what changed, which problem each fix resolves and what the user needs to do when upgrading. Omit marketing claims, conversational filler, emoticons, exaggerated apologies and decorative punctuation.
 
-- Start the GitHub body with `## Soul Studio vX.Y.Z · Short title`. Follow it with **新功能**, **修复** and, when needed, **从 X.Y.x 升级**. Omit empty sections. Provide English and Japanese in separate expandable sections. Skip the README links, install guide and asset list. Keep installation steps in the manuals.
+- Start the GitHub body with `## Soul Studio vX.Y.Z · Short title`. Follow it with **新功能**, **修复** and, when needed, **从 X.Y.x 升级**. Omit empty sections. Provide English and Japanese in separate expandable sections. Skip the README links, install guide and asset list. Keep installation steps in the manuals. For an opt-in RC, mention manual downloads and later updates briefly. Link the manuals to that tag and pin source installs to the same revision. Double hyphens in the version portion of static Shields badge URLs.
 - Use one concrete change or symptom per bullet. For a breaking change, include a brief apology for the disruption in both the release and the in-panel summary. State which data is preserved, which feature starts empty and how to restore access. Use the actual UI labels or a short request the user can send in chat.
 - Write the same message for `releases.json` in all three languages. Use up to four plain-text bullets with no headings or Markdown. The panel reserves two slots for the latest version when multiple releases are available. Put the main feature first and any essential upgrade action second. Fill the remaining slots with fixes. Check both a one-version and a multi-version update.
 - Check any changed default, permission and migration path against the candidate. Keep the changelog technical and complete. Keep the public text a draft until maintainer acceptance.
@@ -167,7 +167,7 @@ Use a disposable profile and synthetic cards.
 | Market and UI | Check `en`, `zh-CN` and `ja`, narrow panes, long names and keyboard navigation. Try Follow host with a transparent background, Dark and Light. Check official cards sort first, changed previews, local avatar edits and offline access to cached cards. |
 | Update and removal | Check background notifications in the pane and pill. Dismiss one and check the other. Update with a draft open. Save and check reconnection. Uninstall, reinstall and compare test data. |
 
-The local v1.1.0 candidate is for maintainer review only. Keep the candidate archive and checksum outside version control. Review the proposed GitHub page, changelog and in-panel text separately before preparing final metadata, pushing or tagging.
+Keep candidate archives and checksums outside version control. Present the GitHub page, changelog, in-panel text and tested build for maintainer approval before pushing, tagging or publishing.
 
 Run the suite on Node 22.5 with default flags, again with `node --experimental-sqlite --test` and on Node 24 or later. Record the OS, tool versions, passes, failures and skips. The Windows lock test needs Windows. Check live downloads after publication.
 
@@ -190,6 +190,8 @@ Compare install names, skill links, badges and test data before and after each u
 ### Publish after maintainer review
 
 1. Confirm the tested commit, version, date, notes and checksum. If the date changes, update both records and their tests, then rebuild.
-2. Create an annotated tag with `git tag -a vX.Y.Z <tested-commit> -m "Release vX.Y.Z"`. Keep signing enabled when configured. Verify the branch and tag point to the tested commit. Push only that branch and tag.
+2. Create an annotated tag with `git tag -a vX.Y.Z <tested-commit> -m "Release vX.Y.Z"`. Keep signing enabled when configured. Verify the tag points to the tested commit on the local main line.
+   - For an opt-in test such as `v1.1.0-rc.1`, review the history reachable from the tag. Push only that tag. Leave remote `main` on the stable version. Mark the GitHub release **Pre-release** and keep the stable release as **Latest**. Older clients and source installs can read the default branch directly.
+   - For a stable release, check that the public release summaries contain no RC entries. Fast-forward `main` and push the tested stable tag. Keep one linear history.
 3. Publish the reviewed GitHub Release with `agy-soul-vX.Y.Z.tar.gz` and `agy-soul-vX.Y.Z.tar.gz.sha256`. Download both files again. Verify the checksum, install in isolation and run strict validation.
-4. Check the published version and update summary. Confirm issue status before sending approved replies. Earlier commits may have closed issues.
+4. Check the published version and update summary. For a preview, verify that GitHub Latest, ordinary plugin update checks and the AGY Market catalog still offer the stable version. Test the stable upgrade from an RC as well as from the previous stable release. Confirm issue status before sending approved replies. Earlier commits may have closed issues.

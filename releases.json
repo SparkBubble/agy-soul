@@ -2,26 +2,26 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "version": "1.1.0-rc.3.4",
-      "date": "2026-12-23",
+      "version": "1.1.0-rc.1",
+      "date": "2026-12-24",
       "breaking": true,
       "highlights": {
         "en": [
-          "Gemini can now recall preferences and agreements in new chats and write first-person diary entries with a character card alone.",
+          "Characters can recall preferences and agreements across chats, follow up and write diary entries in their own voice.",
           "We’re sorry for the extra migration step from 1.0.x. The new library starts empty. Your cards and old memories are preserved. Select the original cards and ask Gemini to migrate their memories.",
-          "Fixed an issue where the first message could open a new chat without the selected cards.",
+          "Fixed missing cards on the first message in a new chat or after switching display styles.",
           "Fixed a startup cache issue that could hide an update notification."
         ],
         "zh-CN": [
-          "重新设计了记忆系统。只选角色卡，Gemini 也能在新对话中记住偏好和约定，并用角色的口吻写日记。",
-          "很抱歉，从 1.0.x 升级后，新记忆库会从空白开始。原有卡片和旧记忆完整保留。选好原来的卡片，让 Gemini 帮你迁移旧记忆即可。",
-          "修复了新对话中预选的卡片有时在第一轮不生效的问题。",
+          "角色可以在新对话中记起你的偏好和约定，主动关心近况，用自己的口吻写日记。",
+          "很抱歉，从 1.0.x 升级后，新记忆库会从空白开始。原有卡片和旧记忆都已保留。选好原来的卡片，让 Gemini 帮你迁移旧记忆即可。",
+          "修复了新对话首轮卡片不生效、切换显示方式后预选被清空的问题。",
           "修复了启动时可能因旧缓存漏掉更新提醒的问题。"
         ],
         "ja": [
-          "記憶の仕組みを刷新しました。キャラクターカードだけで、Gemini は新しい会話でも好みや約束を思い出し、一人称で日記を書けます。",
+          "キャラクターは新しい会話でも好みや約束を思い出し、近況を尋ねたり、自分の言葉で日記を書いたりできます。",
           "1.0.x からの移行にお手数をおかけして申し訳ありません。新しい記憶は空の状態で始まります。元のカードと記憶は保持されます。元のカードを選び、Gemini に移行を依頼してください。",
-          "最初の送信で新しい会話に移ると、選んだカードが反映されないことがある不具合を修正しました。",
+          "新しい会話の初回や表示形式の変更後に、選択したカードが反映されないことがある不具合を修正しました。",
           "古いキャッシュが原因で起動時に更新通知が表示されないことがある不具合を修正しました。"
         ]
       }

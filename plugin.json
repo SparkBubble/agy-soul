@@ -1,7 +1,7 @@
 {
   "name": "agy-soul",
   "displayName": "Soul Studio · 灵魂人格",
-  "version": "1.1.0-rc.3.4",
+  "version": "1.1.0-rc.1",
   "description": "在 Antigravity 中创建或领养角色，让角色在聊天中记住约定、回看共同经历、写下自己的日记。你可以随时查看、纠正和清理本机记忆。",
   "author": "SparkBubble",
   "homepage": "https://github.com/SparkBubble/agy-soul",

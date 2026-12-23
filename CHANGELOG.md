@@ -4,13 +4,14 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.0-rc.3.4] - 2026-12-23
+## [1.1.0-rc.1] - 2026-12-24
 
-Local candidate for maintainer review. The public release remains v1.0.3.
+First public release candidate for v1.1.0. Install RCs manually from GitHub. Regular update checks offer stable releases only, including the final v1.1.0 when available.
 
 ### Upgrade and privacy
 
 - Start a separate `memory-v2/` library. Existing `memories/` files stay intact. To copy earlier shared facts, impressions and diary entries, use the original cards and ask for migration in chat. Studio can copy the request. The migration skips conflicts and never overwrites the old library.
+- Going back to v1.0.3 restores access to the old library. The two libraries do not sync. Reinstalling the RC retains the new library. Back up the data directory before testing. Keep marketplace installs under their original installer.
 - With memory and a character active, Soul now saves verified visible turns as plain text on this device by default. Local copies can outlive Antigravity chats. Turn off copies separately, pause memory for a chat or delete local evidence and linked automatic memories. No historical transcripts are backfilled.
 
 ### Added
@@ -37,6 +38,10 @@ Local candidate for maintainer review. The public release remains v1.0.3.
 
 ### Fixed
 
+- Keep the composer pill, pane and opening message in sync when the badge style changes before the first send. Refresh delivery status after a chat opens in another window.
+- Handle mixed line endings in Windows delivery logs and retry an unconfirmed inline prompt when switching to the native display.
+- Use the host font first and regional system fonts for missing Chinese and Japanese glyphs in the pane and pill.
+- Ignore prereleases in default branch checks, old cached offers and stable update summaries. Verify the downloaded version against the selected update before replacing files.
 - Clear the previous project when Antigravity reports an empty workspace list. Ignore late responses and keep the previous project’s user card out of a new selection.
 - Carry a blank-chat selection to its new conversation when Antigravity changes scratch folders or leaves the old pane open.
 - Preserve pins beyond the first 192 KiB of migrated or edited handwritten diaries. Recognize common paraphrases in shared questions and skip ambiguous alternatives.

@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) · [User guide](../README.md) · [Development and releases](WORKFLOW.md)
 
-This guide follows the local v1.1.0 candidate. The [design and acceptance plan](PLAN_V1.1.0.md) records the tradeoffs. For the current public release, see the [v1.0.3 guide](https://github.com/SparkBubble/agy-soul/blob/v1.0.3/docs/ARCHITECTURE.md).
+This guide follows v1.1.0-rc.1. The [design and acceptance plan](PLAN_V1.1.0.md) records the tradeoffs. For the preceding stable release, see the [v1.0.3 guide](https://github.com/SparkBubble/agy-soul/blob/v1.0.3/docs/ARCHITECTURE.md).
 
 ## Follow one message
 

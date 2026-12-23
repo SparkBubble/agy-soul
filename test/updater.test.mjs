@@ -1686,7 +1686,6 @@ test('the copy installer restores omitted manuals and license with the same vers
   assert.equal(changelog.match(/^## \[[^\]]+\].*$/m)?.[0], '## [' + version + '] - ' + latest.date);
   for (const file of ['README.md', 'README.zh-CN.md', 'README.ja.md', 'LICENSE']) {
     assert.equal(read(file), fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'));
-    if (file !== 'LICENSE') assert.ok(read(file).includes('release-v' + version + '-'), file);
   }
   assert.equal(fs.readFileSync(path.join(opts.dataDir, 'characters', 'my-soul.md'), 'utf8'),
     '# My Custom Soul\nKeep me forever!\n');
@@ -1700,7 +1699,8 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   assert.equal(raw.schemaVersion, 1);
   assert.ok(Array.isArray(raw.releases) && raw.releases.length >= 6);
 
-  const expectedVersions = ['1.0.3', '1.0.2', '1.0.1', '1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0'];
+  const { version } = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugin.json'), 'utf8'));
+  const expectedVersions = new Set([version, '1.0.3', '1.0.2', '1.0.1', '1.0.0', '0.3.0', '0.2.2', '0.2.1', '0.2.0', '0.1.0']);
   const byVersion = new Map(raw.releases.map((r) => [r.version, r]));
   for (const ver of expectedVersions) {
     const entry = byVersion.get(ver);
@@ -1710,6 +1710,7 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
     for (const lang of ['en', 'zh-CN', 'ja']) {
       const list = entry.highlights?.[lang];
       assert.ok(Array.isArray(list) && list.length >= 2, `Expected >=2 ${lang} highlights for ${ver}`);
+      if (ver === version) assert.ok(list.length <= 4, `Too many ${lang} highlights for ${ver}`);
       for (const item of list) {
         assert.equal(typeof item, 'string');
         assert.ok(item.trim().length > 0);
@@ -1748,13 +1749,13 @@ test('repo root releases.json conforms to schemaVersion 1 with trilingual highli
   const normalized = normalizeReleasesManifest(raw);
   assert.ok(normalized);
   assert.equal(normalized.schemaVersion, 1);
-  const { version } = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'plugin.json'), 'utf8'));
   assert.equal(normalized.releases[0].version, version);
   const changelog = fs.readFileSync(path.join(REPO_ROOT, 'CHANGELOG.md'), 'utf8');
   assert.ok(changelog.includes(`## [${version}] - ${normalized.releases[0].date}`));
   for (const file of ['README.md', 'README.zh-CN.md', 'README.ja.md']) {
     const manual = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-    assert.ok(manual.includes(`release-v${version}-blue.svg`), file);
+    // A hyphen in the message part of a static Shields badge is doubled.
+    assert.ok(manual.includes(`release-v${version.replaceAll('-', '--')}-blue.svg`), file);
     assert.ok(manual.includes(`agy-soul-v${version}.tar.gz`), file);
   }
 });

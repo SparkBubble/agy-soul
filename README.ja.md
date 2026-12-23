@@ -2,7 +2,7 @@
 
 # Soul Studio ペルソナプラグイン · agy-soul
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-rc.3.4-blue.svg)](https://github.com/SparkBubble/agy-soul/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.0--rc.1-blue.svg)](https://github.com/SparkBubble/agy-soul/releases/tag/v1.1.0-rc.1)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.5-brightgreen.svg)](https://nodejs.org/)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-orange.svg)](#install)
@@ -13,7 +13,7 @@
 
 キャラクターカードで AI の振る舞いを指定し、ユーザーカードに自分の希望を書きます。キャラクターは約束を覚えたり、以前の会話を読み返して自分の言葉で日記を書いたりできます。カード、記憶、会話のコピーは端末に保存されます。
 
-[インストール](#install) · [使い始める](#first-chat) · [カードとマーケット](#cards) · [記憶](#memory) · [更新と削除](#upgrade) · [困ったときは](#help) · [変更履歴](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md)
+[インストール](#install) · [使い始める](#first-chat) · [カードとマーケット](#cards) · [記憶](#memory) · [更新と削除](#upgrade) · [困ったときは](#help) · [変更履歴](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/CHANGELOG.md)
 
 <a id="install"></a>
 
@@ -21,7 +21,9 @@
 
 Linux、macOS、Windows に対応しています。**Node.js 22.5 以降** が必要です。推奨は Node 24 以降です。npm パッケージのインストールやビルドは不要です。
 
-ローカル検証用には `agy-soul-v1.1.0-rc.3.4.tar.gz` と対応する `.sha256` を使います。公開版は [GitHub Releases](https://github.com/SparkBubble/agy-soul/releases) にあります。検証して展開し、`plugin.json` のあるフォルダで次のコマンドを実行します。
+**公開テスト版です。** 先に `~/.gemini/config/agy-soul/` または指定したデータフォルダをバックアップしてください。AGY Market から導入した場合は、引き続きマーケットで更新してください。直接上書きすると、インストール記録が失われたり、プラグインが二重にインストールされたりする場合があります。
+
+[GitHub Releases](https://github.com/SparkBubble/agy-soul/releases/tag/v1.1.0-rc.1) から `agy-soul-v1.1.0-rc.1.tar.gz` と対応する `.sha256` をダウンロードします。検証して展開し、`plugin.json` のあるフォルダで次のコマンドを実行します。
 
 ```bash
 node scripts/install.mjs --copy
@@ -37,16 +39,16 @@ node scripts/install.mjs --status
 
 | OS | コマンド |
 | --- | --- |
-| Linux | `sha256sum -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
-| macOS | `shasum -a 256 -c agy-soul-v1.1.0-rc.3.4.tar.gz.sha256` |
-| Windows PowerShell | `Get-FileHash .\agy-soul-v1.1.0-rc.3.4.tar.gz -Algorithm SHA256` |
+| Linux | `sha256sum -c agy-soul-v1.1.0-rc.1.tar.gz.sha256` |
+| macOS | `shasum -a 256 -c agy-soul-v1.1.0-rc.1.tar.gz.sha256` |
+| Windows PowerShell | `Get-FileHash .\agy-soul-v1.1.0-rc.1.tar.gz -Algorithm SHA256` |
 
 [AGY Market](https://github.com/azwosile/agy-market) をお使いの方は **agy-soul** を検索してインストールできます。更新や削除も同じマーケットで行います。
 
-ソースからのインストールでは、既定のブランチにあるリリース前の変更が含まれる場合があります。
+今回のテスト版をソースから導入する場合は、対応する RC タグを指定します。
 
 ```bash
-git clone https://github.com/SparkBubble/agy-soul.git
+git clone --branch v1.1.0-rc.1 --depth 1 https://github.com/SparkBubble/agy-soul.git
 cd agy-soul
 node scripts/install.mjs --copy
 ```
@@ -202,6 +204,8 @@ node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
 
 ## 更新とアンインストール
 
+**テスト版の更新と旧版への復帰。** RC を使用中でも更新通知の対象は正式版のみです。次の RC は GitHub から手動で導入してください。v1.1.0 正式版にはプラグイン内から更新でき、テスト中の記憶も保持されます。旧版に戻す場合は [v1.0.3](https://github.com/SparkBubble/agy-soul/releases/tag/v1.0.3) をダウンロードして同じスクリプトでインストールしてください。新旧の記憶は別々に保存され、自動では同期されません。
+
 インストール、更新、アンインストールのいずれでもユーザーデータは残ります。Soul Studio は起動直後と、その後 30 分ごとに更新を確認します。確認に失敗すると 1 分後にもう一度試します。インストールのタイミングは自分で選べます。
 
 更新の通知が届かない場合は **設定 → 更新を確認** を選んでください。v1.0.2 でも 6 時間のキャッシュを使わずに確認できます。あるバージョンの通知を非表示にしても、次のバージョンの通知は届きます。
@@ -243,4 +247,4 @@ node scripts/memory-cli.mjs resolve --conv "<conversationId>" --json
 
 [不具合の報告](https://github.com/SparkBubble/agy-soul/issues)には OS、Antigravity、プラグイン、Node のバージョンと再現手順、実際の結果をお書きください。カード本文、会話 ID、個人のパスは伏せてください。
 
-[開発者向け文書](https://github.com/SparkBubble/agy-soul/blob/main/docs/README.md) · [テストとリリース](https://github.com/SparkBubble/agy-soul/blob/main/docs/WORKFLOW.md) · [MIT](./LICENSE)
+[開発者向け文書](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/docs/README.md) · [テストとリリース](https://github.com/SparkBubble/agy-soul/blob/v1.1.0-rc.1/docs/WORKFLOW.md) · [MIT](./LICENSE)
