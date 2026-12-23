@@ -146,8 +146,9 @@ export function selectContext(owner, settings, now = new Date(), view = loadCont
   const diary = rows.filter(r => r.kind === 'journal');
   const facts = rows.filter(r => r.kind !== 'journal' && r.kind !== 'followup');
   const personal = lastingFacts(facts.filter(r => r.scope === 'relationship')).slice(0, 2);
+  const shared = lastingFacts(facts.filter(r => r.kind === 'fact')).slice(0, 2);
   const project = lastingFacts(facts.filter(r => r.scope === 'project')).slice(0, 2);
-  const topical = topicalFacts(facts, [...personal, ...project], topic);
+  const topical = topicalFacts(facts, [...personal, ...project, ...shared], topic);
   const recent = diary.slice(0, Math.min(30, settings.memoryRecentJournalCount ?? 5));
   const milestones = diary.filter(r => r.milestone && !recent.includes(r));
   const open = rows.filter(r => r.kind === 'followup' && (!r.notBefore || Date.parse(r.notBefore) <= time));
@@ -157,13 +158,16 @@ export function selectContext(owner, settings, now = new Date(), view = loadCont
     return [list[offset]];
   };
   const selected = [...new Set([
-    personal[0], project[0], facts[0], ...topical.slice(0, 1),
+    shared[0], personal[0], project[0], facts[0], ...topical.slice(0, 1),
     ...pick(open), ...pick(milestones),
-    personal[1], project[1], ...topical.slice(1),
+    shared[1], personal[1], project[1], ...topical.slice(1),
     ...recent.slice(0, 2), ...facts.slice(1, RECENT_FACTS), ...recent.slice(2),
   ].filter(Boolean))];
   return selected.map(r => {
-    const label = r.kind === 'followup' ? 'followup if welcome'
+    const label = r.kind === 'fact' ? 'shared user fact'
+      : r.kind === 'impression' ? 'subjective impression, tentative'
+      : r.kind === 'bond' ? 'relationship change, subjective'
+      : r.kind === 'followup' ? 'followup if welcome'
       : r.kind === 'journal' ? (r.milestone ? 'shared milestone, journal' : 'journal perspective') : r.kind;
     const scope = r.scope === 'project' ? ', project' : '';
     const written = formatLocalDate(r.writtenAt);

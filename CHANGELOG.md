@@ -15,6 +15,7 @@ Local candidate for maintainer review. The public release remains v1.0.3.
 
 ### Added
 
+- Share neutral facts across characters with the same user card. With only a user card active, Gemini can update facts without saving chat copies. Keep personal impressions and relationship changes with the original pair.
 - Report blocked memory access on the composer pill and in Studio. Settings shows the two installed commands for card and memory access. New chats recognize each installed script’s saved command prefix in the desktop global settings. Gemini requests that script outside the sandbox immediately. Without a match, first-use checks and consent still apply.
 - Show writing time and the date of a recalled event separately. Configure diary detail, follow-up timing and temporary lifetimes. Recall and shared milestones follow the main memory setting.
 - The active chat model can look up past exchanges, record a preference or agreement, follow up, correct a misunderstanding and revisit an older event in a first-person diary. Memory never starts a background model or a forced continuation.

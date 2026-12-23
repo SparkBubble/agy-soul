@@ -301,8 +301,10 @@ function getEditorMemory(ctx, opts) {
   }
   const library = editorLibrary(ctx, opts);
   const diaries = library.records.filter(row => row.kind === 'journal');
+  const factChars = library.records.reduce((n, row) => n + (row.kind === 'fact' ? row.text.length : 0), 0);
   return { ...bundle, journal: bundle.journal.map(decorateEntry), library,
-    stats: { ...bundle.stats, journalCount: bundle.journal.length + diaries.length,
+    stats: { ...bundle.stats, sharedChars: bundle.stats.sharedChars + factChars,
+      journalCount: bundle.journal.length + diaries.length,
       pinnedCount: bundle.stats.pinnedCount + diaries.filter(r => r.milestone).length } };
 }
 

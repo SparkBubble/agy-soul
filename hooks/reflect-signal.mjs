@@ -71,7 +71,7 @@ export function runStopHook(payload, options = {}) {
       return {};
     }
     const completion = finishTurn({ runtime, payload, settings, now: nowIso, opts: storeOpts });
-    if (!settings.reflectionSuggestTurns) {
+    if (!settings.reflectionSuggestTurns || !runtime.characterId) {
       if (completion.memoryTurn !== undefined || runtime.pendingReflection || runtime.turnsSinceReflection) {
         writeRuntime(convId, { ...runtime, ...completion, pendingReflection: false, pendingReflectionAt: '',
           turnsSinceReflection: 0, updatedAt: nowIso }, storeOpts);

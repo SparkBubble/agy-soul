@@ -135,11 +135,27 @@ export function identityEpoch(kind, id, opts) {
   return generation;
 }
 
-export function sharedMemoryFile(userId, opts) {
+function userMemoryFile(userId, suffix, opts) {
   if (!isValidId(userId)) throw new Error('Invalid userId.');
   const epoch = identityEpoch('user', userId, opts);
-  const name = userId + (epoch ? '.' + epoch : '') + '.md';
+  const name = userId + (epoch ? '.' + epoch : '') + suffix;
   return checkedPath(getPaths(opts).dataDir, 'memory-v2', 'shared', name);
+}
+
+export const sharedMemoryFile = (userId, opts) => userMemoryFile(userId, '.md', opts);
+export const sharedFactsFile = (userId, opts) => userMemoryFile(userId, '.facts.json', opts);
+export const SHARED_FACT_LIMIT = 512 * 1024;
+
+// Automatic facts are bounded, user-owned and independent of the manual note.
+// A damaged file must never be replaced by an empty library.
+export function readSharedFacts(userId, opts) {
+  const state = readMemoryJson(sharedFactsFile(userId, opts), { version: 1, records: [], receipts: [] }, SHARED_FACT_LIMIT);
+  if (state?.version !== 1 || !Array.isArray(state.records) || !Array.isArray(state.receipts)
+    || state.records.some(r => r?.kind !== 'fact' || r.scope !== 'shared' || r.basis !== 'explicit'
+      || !/^f_[a-f0-9]{16}$/.test(r.id) || typeof r.text !== 'string' || !Array.isArray(r.sources))) {
+    throw memoryError('MEMORY_STATE', 'Invalid user facts. No data was replaced.');
+  }
+  return state;
 }
 
 export function isMemoryPair(characterId, userId) {
@@ -162,11 +178,18 @@ export function workspaceKey(workspacePath, conversationId) {
 }
 
 // The owner is always computed locally. No tool may supply a path or select a different owner.
+export function userFactOwner({ userId, conversationId }, opts = {}) {
+  const identity = digest('user/' + userId + '/' + identityEpoch('user', userId, opts)).slice(0, 32);
+  return { characterId: null, userId, identity, workspace: '', conversationId: conversationId || '',
+    dataDir: getPaths(opts).dataDir };
+}
+
 export function memoryOwner({ characterId, userId = null, workspacePath, conversationId }, opts = {}) {
   const dir = resolvePairMemoryDir(characterId, userId, opts);
   const identity = digest(path.relative(getPaths(opts).memoriesDir, dir).split(path.sep).join('/')).slice(0, 32);
   const workspace = workspaceKey(workspacePath, conversationId);
-  return { characterId, userId, dir, identity, workspace, conversationId: conversationId || '' };
+  return { characterId, userId, dir, identity, workspace, conversationId: conversationId || '',
+    dataDir: getPaths(opts).dataDir };
 }
 
 export function hasMissingIdentity(resolved) {
@@ -185,7 +208,7 @@ function getFileMtimeMs(filePath) {
 }
 
 function memoryFiles({ characterId, userId }, opts) {
-  const files = isValidId(userId) ? [sharedMemoryFile(userId, opts)] : [];
+  const files = isValidId(userId) ? [sharedMemoryFile(userId, opts), sharedFactsFile(userId, opts)] : [];
   if (isMemoryPair(characterId, userId)) {
     const dir = resolvePairMemoryDir(characterId, userId, opts);
     files.push(checkedPath(dir, 'core.md'), checkedPath(dir, 'journal.md'),

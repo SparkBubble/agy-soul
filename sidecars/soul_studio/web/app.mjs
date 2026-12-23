@@ -566,6 +566,10 @@ const UI_I18N = {
     'journal.emptyCore': "No impressions",
     'journal.manualCore': "My notes",
     'journal.newCore': "+ Add",
+    'journal.newShared': "Add fact",
+    'journal.resumeShared': "Resume draft",
+    'journal.manualShared': "My facts",
+    'journal.emptyShared': "No facts yet",
     'memory.handwritten': "Manual entry",
     'memory.updated': "Updated {date}",
     'memory.written': "Written {date}",
@@ -603,10 +607,17 @@ const UI_I18N = {
     'memory.deleteTurn': "Delete this local copy and memories that cite it?",
     'memory.clearConfirm': "Delete this identity’s local archive and linked memories in this workspace? Manual notes and earlier files will stay.",
     'memory.deleteRecord': "Delete just this memory? The original chat copy stays searchable.",
+    'memory.deleteFact': "Delete this fact for all characters using this user card?",
     'memory.saved': "Memory updated",
     'memory.stale': "This item changed. Review the latest copy before trying again.",
     'memory.edit': "Edit memory",
     'memory.preference': "Preference",
+    'memory.habit': "Habit",
+    'memory.detail': "Personal detail",
+    'memory.impression': "Personal impression",
+    'memory.bond': "Relationship change",
+    'memory.fact': "Fact",
+    'memory.shared': "Shared across characters",
     'memory.agreement': "Agreement",
     'memory.progress': "Progress",
     'memory.followup': "Follow-up",
@@ -1176,7 +1187,7 @@ const UI_I18N = {
     'journal.followActive': '跟随当前对话',
     'pair.legacyHint': '有一份旧备注归属不明。请到「记忆」查看原文件位置。',
     'memory.local': "默认用户",
-    'journal.appendChanged': "手写印象有更新。请先核对下方最新内容，再追加这条印象。",
+    'journal.appendChanged': "内容已更新。请核对下方最新内容后再追加。",
     'memory.accessDismiss': "关闭",
     'memory.accessReview': "命令授权",
     'memory.accessHint': "记忆命令未能访问 Soul Studio 数据。",
@@ -1201,6 +1212,10 @@ const UI_I18N = {
     'journal.emptyCore': "暂无印象",
     'journal.manualCore': "手写印象",
     'journal.newCore': "+ 添加印象",
+    'journal.newShared': "补充事实",
+    'journal.resumeShared': "继续写事实",
+    'journal.manualShared': "手写事实",
+    'journal.emptyShared': "暂无事实",
     'memory.handwritten': "手写日记",
     'memory.updated': "更新于 {date}",
     'memory.written': "写于 {date}",
@@ -1238,10 +1253,17 @@ const UI_I18N = {
     'memory.deleteTurn': "删除这轮本地原文和引用它的记忆？",
     'memory.clearConfirm': "清空此身份在本工作区的本地原文和相关记忆？手写内容和旧版文件会保留。",
     'memory.deleteRecord': "只删除这条记忆？已保存的对话原文仍可检索。",
+    'memory.deleteFact': "删除这条事实？使用此用户卡的所有角色都将受到影响。",
     'memory.saved': "已更新记忆",
     'memory.stale': "内容已有变化，请核对最新记录后重试。",
     'memory.edit': "编辑记忆",
     'memory.preference': "偏好",
+    'memory.habit': "习惯",
+    'memory.detail': "个人信息",
+    'memory.impression': "主观印象",
+    'memory.bond': "关系变化",
+    'memory.fact': "事实",
+    'memory.shared': "跨角色共享",
     'memory.agreement': "约定",
     'memory.progress': "进展",
     'memory.followup': "跟进事项",
@@ -1810,7 +1832,7 @@ const UI_I18N = {
     'journal.followActive': '現在のチャットに追従',
     'pair.legacyHint': 'どのペアのものか不明な旧メモがあります。「記憶」で元のファイルの場所を確認できます。',
     'memory.local': "デフォルトユーザー",
-    'journal.appendChanged': "印象が変更されました。下の最新版を確認してから追記してください。",
+    'journal.appendChanged': "内容が変更されました。下の最新版を確認してから追記してください。",
     'memory.accessDismiss': "閉じる",
     'memory.accessReview': "コマンドの承認",
     'memory.accessHint': "記憶コマンドが Soul Studio のデータにアクセスできませんでした。",
@@ -1835,6 +1857,10 @@ const UI_I18N = {
     'journal.emptyCore': "印象はありません",
     'journal.manualCore': "手書きの印象",
     'journal.newCore': "+ 印象を追加",
+    'journal.newShared': "事実を追加",
+    'journal.resumeShared': "下書きを再開",
+    'journal.manualShared': "手書きの事実",
+    'journal.emptyShared': "事実はありません",
     'memory.handwritten': "手書きの日記",
     'memory.updated': "更新日 {date}",
     'memory.written': "記入日 {date}",
@@ -1872,10 +1898,17 @@ const UI_I18N = {
     'memory.deleteTurn': "このターンのコピーと、それを参照する記憶を削除しますか？",
     'memory.clearConfirm': "この組み合わせの現在のワークスペースの記録と関連する記憶を消去しますか？手書きの内容と旧ファイルは残ります。",
     'memory.deleteRecord': "この記憶だけを削除しますか？保存済みの元の会話は引き続き検索できます。",
+    'memory.deleteFact': "このユーザーカードを使うすべてのキャラクターから、この事実を削除しますか？",
     'memory.saved': "記憶を更新しました",
     'memory.stale': "内容が変更されました。最新版を確認してから再度お試しください。",
     'memory.edit': "記憶を編集",
     'memory.preference': "好み",
+    'memory.habit': "習慣",
+    'memory.detail': "個人情報",
+    'memory.impression': "主観的な印象",
+    'memory.bond': "関係の変化",
+    'memory.fact': "事実",
+    'memory.shared': "キャラクター間で共有",
     'memory.agreement': "約束",
     'memory.progress': "進捗",
     'memory.followup': "確認事項",
@@ -2319,7 +2352,7 @@ const state = {
     pendingReflection: false,
     tagFilter: 'all',
     showAddForm: false,
-    showCoreForm: false,
+    noteForms: { core: false, shared: false },
     composerInitialDate: '',
     adding: false,
     composerEntry: null,
@@ -5942,6 +5975,10 @@ function renderAccessNotice() {
   if (banner) banner.hidden = !issue || state.dismissedAccessIssue === issue;
 }
 
+function isImpressionRecord(record) {
+  return record.kind !== 'journal' && record.kind !== 'fact';
+}
+
 function renderMemoryControls({ reuseLists = false } = {}) {
   renderAccessNotice();
   const j = state.journal;
@@ -5954,11 +5991,15 @@ function renderMemoryControls({ reuseLists = false } = {}) {
     pause.textContent = uiT(info?.paused ? 'memory.resume' : 'memory.pause');
     if ($('memory-paused')) $('memory-paused').hidden = pause.hidden || !info?.paused;
   }
-  const records = $('memory-records');
-  if (records && !reuseLists) {
-    const facts = (j.bundle?.library?.records || []).filter(r => r.kind !== 'journal');
-    records.hidden = !facts.length;
-    records.innerHTML = facts.map(renderMemoryRecord).join('');
+  if (!reuseLists) {
+    const entries = j.bundle?.library?.records || [];
+    for (const [id, rows] of [['memory-records', entries.filter(isImpressionRecord)],
+      ['memory-facts', entries.filter(r => r.kind === 'fact')]]) {
+      const list = $(id);
+      if (!list) continue;
+      list.hidden = !rows.length;
+      list.innerHTML = rows.map(renderMemoryRecord).join('');
+    }
   }
   const editor = $('memory-editor');
   if (editor) {
@@ -6045,7 +6086,7 @@ function onMemoryAction(event) {
     if (source && j.bundle.library.hasWorkspace) void loadMemoryHistory({ source });
     else showToast(uiT('memory.sourceMissing'), true);
   } else if (op === 'forget') {
-    confirmMemoryChange('memory.deleteRecord', patch);
+    confirmMemoryChange(record.kind === 'fact' ? 'memory.deleteFact' : 'memory.deleteRecord', patch);
   } else if (['close', 'dismiss', 'restore'].includes(op)) {
     void changeMemory(memoryRequest(), patch);
   }
@@ -6123,7 +6164,7 @@ function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit =
     const { characterId, userId } = res.bundle;
     for (const kind of ['shared', 'core']) {
       const note = state.notes[kind];
-      if (preserveDrafts && (note.dirty || note.saving || (kind === 'core' && j.showCoreForm && note.target))) continue;
+      if (preserveDrafts && (note.dirty || note.saving || (j.noteForms[kind] && note.target))) continue;
       const valid = kind === 'shared' ? userId : characterId;
       state.notes[kind] = createNoteDraft(res.bundle[kind], valid ? { characterId, userId } : null);
     }
@@ -6385,7 +6426,7 @@ function setJournalTarget(target, manual) {
   j.fileFingerprint = '';
   state.notes.shared = createNoteDraft();
   state.notes.core = createNoteDraft();
-  j.showCoreForm = false;
+  j.noteForms = { core: false, shared: false };
   j.renderedEntries = [];
   j.editDraft = null;
   j.confirmDelete = null;
@@ -6676,7 +6717,7 @@ function renderJournalTab({ preserveInlineEdit = true, switchingView = false } =
         core: stats.coreChars,
         count: stats.journalCount,
       });
-      const records = j.bundle.library?.records.filter(r => r.kind !== 'journal').length || 0;
+      const records = j.bundle.library?.records.filter(isImpressionRecord).length || 0;
       if (records > 0) statsLine.textContent = uiT(stats.journalCount === 1 ? 'memory.statsOne' : 'memory.stats',
         { records, count: stats.journalCount });
       statsLine.title = uiT('journal.statsSummary', {
@@ -6710,14 +6751,16 @@ function renderJournalTab({ preserveInlineEdit = true, switchingView = false } =
 
   const newEntryBtn = $('btn-journal-new-toggle');
   if (newEntryBtn) {
-    const core = j.subview === 'core';
-    const open = core ? j.showCoreForm : j.showAddForm;
-    newEntryBtn.hidden = !hasCharacter || (!core && j.subview !== 'journal');
-    newEntryBtn.disabled = core && (!state.notes.core.target || state.notes.core.saving);
-    newEntryBtn.setAttribute('aria-controls', core ? 'mem-core-active' : 'journal-add-form');
+    const kind = j.subview;
+    const note = kind === 'core' || kind === 'shared' ? state.notes[kind] : null;
+    const open = note ? j.noteForms[kind] : j.showAddForm;
+    newEntryBtn.hidden = kind === 'shared' ? !hasUser : !hasCharacter || (!note && kind !== 'journal');
+    newEntryBtn.disabled = !!note && (!note.target || note.saving);
+    newEntryBtn.setAttribute('aria-controls', note ? 'mem-' + kind + '-active' : 'journal-add-form');
     newEntryBtn.setAttribute('aria-expanded', String(open));
     newEntryBtn.textContent = uiT(open ? 'journal.collapseDraft'
-      : core ? (state.notes.core.dirty ? 'journal.resumeCore' : 'journal.newCore')
+      : kind === 'core' ? (note.dirty ? 'journal.resumeCore' : 'journal.newCore')
+      : kind === 'shared' ? (note.dirty ? 'journal.resumeShared' : 'journal.newShared')
       : hasJournalComposerDraft() ? 'journal.resumeDraft' : 'journal.newEntryBtn');
   }
 
@@ -6738,41 +6781,34 @@ function renderJournalTab({ preserveInlineEdit = true, switchingView = false } =
     renderJournalEntries({ preserveInlineEdit });
   }
 
-  const emptyPairC = $('mem-core-empty-pair');
-  const activeC = $('mem-core-active');
-  if (emptyPairC) {
-    emptyPairC.hidden = hasCharacter;
-    if (!hasCharacter) emptyPairC.innerHTML = renderJournalEmptyHero('core');
+  for (const kind of ['core', 'shared']) {
+    const core = kind === 'core';
+    const available = core ? hasCharacter : hasUser;
+    const empty = $(core ? 'mem-core-empty-pair' : 'mem-shared-empty-user');
+    if (empty) {
+      empty.hidden = available;
+      if (!available) empty.innerHTML = renderJournalEmptyHero(kind);
+    }
+    const prefix = 'mem-' + kind + '-';
+    const open = j.noteForms[kind];
+    const manual = j.bundle?.[kind]?.content || '';
+    const note = state.notes[kind];
+    const active = $(prefix + 'active');
+    if (active) active.hidden = !available || !open;
+    const card = $(prefix + 'manual');
+    if (card) {
+      card.hidden = !available || !manual || (open && note.appendBase === undefined);
+      $(prefix + 'text').textContent = manual;
+      $('btn-edit-' + kind).hidden = open || note.dirty;
+    }
+    const hint = $(prefix + 'empty');
+    if (hint) hint.hidden = !available || !j.bundle || !!manual || open
+      || j.bundle.library?.records?.some(core ? isImpressionRecord : r => r.kind === 'fact') === true;
+    const label = $(core ? 'mem-core-pair-label' : 'mem-shared-user-label');
+    if (label && available) label.textContent = uiT(core ? 'journal.corePairLabel' : 'journal.sharedUserLabel',
+      { char: charName, user: userName });
+    renderNoteControls(kind);
   }
-  if (activeC) activeC.hidden = !hasCharacter || !j.showCoreForm;
-  const manual = j.bundle?.core?.content || '';
-  const manualCard = $('mem-core-manual');
-  if (manualCard) {
-    manualCard.hidden = !hasCharacter || !manual || (j.showCoreForm && state.notes.core.appendBase === undefined);
-    $('mem-core-text').textContent = manual;
-    $('btn-edit-core').hidden = j.showCoreForm || state.notes.core.dirty;
-  }
-  const emptyCore = $('mem-core-empty');
-  if (emptyCore) emptyCore.hidden = !hasCharacter || !j.bundle || !!manual || j.showCoreForm
-    || j.bundle.library?.records?.some(r => r.kind !== 'journal') === true;
-  if (hasCharacter) {
-    const coreLabel = $('mem-core-pair-label');
-    if (coreLabel) coreLabel.textContent = uiT('journal.corePairLabel', { char: charName, user: userName });
-  }
-  renderNoteControls('core');
-
-  const emptyUserS = $('mem-shared-empty-user');
-  const activeS = $('mem-shared-active');
-  if (emptyUserS) {
-    emptyUserS.hidden = hasUser;
-    if (!hasUser) emptyUserS.innerHTML = renderJournalEmptyHero('shared');
-  }
-  if (activeS) activeS.hidden = !hasUser;
-  if (hasUser) {
-    const sharedLabel = $('mem-shared-user-label');
-    if (sharedLabel) sharedLabel.textContent = uiT('journal.sharedUserLabel', { user: userName });
-  }
-  renderNoteControls('shared');
 
   updateMemoryTextMetrics();
 }
@@ -7440,21 +7476,21 @@ const NOTE_CONTROLS = {
   core: { input: 'mem-core-input', save: 'btn-mem-core-save', toast: 'toast.coreSaved' },
 };
 
-function toggleCoreComposer(edit = false) {
+function toggleNoteComposer(kind, edit = false) {
   const j = state.journal;
-  const note = state.notes.core;
+  const note = state.notes[kind];
   if (!note.target || note.saving || (edit && note.dirty)) return;
-  j.showCoreForm = !j.showCoreForm;
+  j.noteForms[kind] = !j.noteForms[kind];
   if (!note.dirty) {
-    const current = createNoteDraft(j.bundle.core, note.target);
-    if (j.showCoreForm && !edit) {
+    const current = createNoteDraft(j.bundle[kind], note.target);
+    if (j.noteForms[kind] && !edit) {
       current.appendBase = current.text;
       current.text = '';
     }
-    state.notes.core = current;
+    state.notes[kind] = current;
   }
   renderJournalTab();
-  if (j.showCoreForm) $('mem-core-input')?.focus();
+  if (j.noteForms[kind]) $(NOTE_CONTROLS[kind].input)?.focus();
 }
 
 function renderNoteControls(kind) {
@@ -7465,7 +7501,7 @@ function renderNoteControls(kind) {
   const panel = $(kind + '-note-conflict');
   if (input) {
     input.disabled = !note.target;
-    if (kind === 'core') input.readOnly = note.saving && note.appendBase !== undefined;
+    if (kind !== 'pair') input.readOnly = note.saving && note.appendBase !== undefined;
     if (input.value !== note.text) input.value = note.text;
   }
   if (save) {
@@ -7531,9 +7567,9 @@ async function saveNote(kind, { replace = false } = {}) {
     note.conflict = null;
     note.revision = (pair ? res.pair : res.bundle[kind]).revision;
     note.dirty = note.text !== text;
-    if (kind === 'core' && !note.dirty) {
-      state.journal.showCoreForm = false;
-      note.text = res.bundle.core.content;
+    if (!pair && !note.dirty) {
+      state.journal.noteForms[kind] = false;
+      note.text = res.bundle[kind].content;
       delete note.appendBase;
     }
     if (pair) {
@@ -7557,7 +7593,7 @@ async function saveNote(kind, { replace = false } = {}) {
     note.saving = false;
     if (state.notes[kind] === note) {
       renderNoteControls(kind);
-      if (kind === 'core' && state.journal.subview === 'core') $('btn-journal-new-toggle').disabled = !note.target;
+      if (!pair && state.journal.subview === kind) $('btn-journal-new-toggle').disabled = !note.target;
     }
   }
 }
@@ -7574,7 +7610,7 @@ function discardNote(kind) {
     renderStageTab();
     void fetchBootstrap({ silent: true });
   } else {
-    if (kind === 'core') state.journal.showCoreForm = false;
+    state.journal.noteForms[kind] = false;
     state.notes[kind] = createNoteDraft(latest, note.target);
     renderJournalTab();
     void fetchMemoryBundle({ silent: true });
@@ -8343,7 +8379,7 @@ function bindEvents() {
         if (status) status.textContent = uiT('pair.statusUnsaved');
         renderNoteControls(kind);
       } else {
-        if (kind === 'core' && note.appendBase !== undefined) {
+        if (note.appendBase !== undefined) {
           note.dirty = Boolean(note.text.trim());
           renderNoteControls(kind);
         }
@@ -8802,9 +8838,12 @@ function bindEvents() {
     renderJournalTab({ switchingView: true });
   });
 
-  $('btn-edit-core')?.addEventListener('click', () => toggleCoreComposer(true));
+  for (const kind of ['core', 'shared']) {
+    $('btn-edit-' + kind)?.addEventListener('click', () => toggleNoteComposer(kind, true));
+  }
   $('btn-journal-new-toggle')?.addEventListener('click', () => {
-    if (state.journal.subview === 'core') return toggleCoreComposer();
+    const kind = state.journal.subview;
+    if (kind === 'core' || kind === 'shared') return toggleNoteComposer(kind);
     setJournalComposerOpen(!state.journal.showAddForm);
   });
   const discardJournalDraft = () => {

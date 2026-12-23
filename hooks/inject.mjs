@@ -665,7 +665,7 @@ export function runPreInvocation(payload, options = {}) {
     const memoryHook = options?.memoryHook !== undefined ? options.memoryHook : defaultMemoryHook;
     const native = memoryHook === builtInMemoryHook;
     let guard = allowed ? memoryTarget || 'shared' : '';
-    if (native && session) {
+    if (native && session?.owner.characterId) {
       try {
         for (const name of ['revocations.json', 'restrictions']) {
           const file = checkedPath(session.owner.dir, name);
@@ -675,7 +675,7 @@ export function runPreInvocation(payload, options = {}) {
       } catch { guard = ''; }
     }
     // Refresh earlier sandbox guidance without changing the binding or evidence.
-    const guidance = settings.memoryDetailedJournals === false ? '5-brief' : '5-detailed';
+    const guidance = settings.memoryDetailedJournals === false ? '6-brief' : '6-detailed';
     const priorBase = runtime.memoryGuard.replace(/\/(quiet|guide-(?:[01]{4}|(?:\d+-)?(?:brief|detailed)))$/, '');
     const guidanceChanged = native && (runtime.memoryGuard.slice(priorBase.length) !== '/guide-' + guidance);
     const evidenceChanged = guard !== priorBase;

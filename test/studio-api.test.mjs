@@ -6109,6 +6109,56 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
     assert.equal(text.value, read());
   });
 
+  it('keeps shared facts out of impressions and opens the fact composer only on demand', async t => {
+    const ctx = memoryFixture(t, { pair: true });
+    const token = 'fact-draft';
+    const chat = ctx.chat();
+    chat.open('I speak French.');
+    runForegroundTool('apply', 'chat', {
+      source: 'current-user-turn', expectedTarget: chat.runtime().memoryTarget,
+      ops: [{ op: 'add', kind: 'fact', text: 'Speaks French.' },
+        { op: 'add', kind: 'impression', text: 'Seems eager to practice.' }],
+    }, ctx.opts);
+    chat.close('OK');
+    saveSharedMemory('reader', 'Manual note.', ctx.opts);
+    saveSettings({ language: 'zh-CN' }, ctx.opts);
+    const studio = createStudioServer({ ...ctx.opts, token });
+    const h = createStudioFrontend(studio, { token, conversationId: 'chat' });
+    t.after(() => h.cleanup());
+    const el = id => h.elements.get(id);
+    const click = id => el(id).dispatchEvent({ type: 'click' });
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.clickTab('journal');
+    await waitFor(() => el('mem-shared-text').textContent === 'Manual note.');
+    h.clickDelegated('journal-subview-bar', '[data-mem-subview]', { memSubview: 'shared' });
+    assert.match(el('memory-facts').innerHTML, /Speaks French/);
+    assert.doesNotMatch(el('memory-records').innerHTML, /Speaks French/);
+    assert.match(el('memory-records').innerHTML, /主观印象/);
+    assert.doesNotMatch(el('memory-facts').innerHTML, /eager to practice/);
+    const toggle = 'btn-journal-new-toggle';
+    assert.equal(el('mem-shared-active').hidden, true);
+    assert.equal(el(toggle).textContent, '补充事实');
+    assert.equal(el(toggle).getAttribute('aria-controls'), 'mem-shared-active');
+    click(toggle);
+    assert.equal(el('mem-shared-active').hidden, false);
+    const input = el('mem-shared-input');
+    assert.equal(input.value, '');
+    input.value = 'New fact.';
+    input.dispatchEvent({ type: 'input', target: input });
+    click(toggle);
+    assert.equal(el('mem-shared-active').hidden, true);
+    click(toggle);
+    assert.equal(input.value, 'New fact.');
+    saveSharedMemory('reader', 'From another window.', ctx.opts);
+    click('btn-mem-shared-save');
+    await waitFor(() => !el('shared-note-conflict').hidden);
+    h.clickDelegated('shared-note-conflict', '[data-note-choice]', { noteChoice: 'replace' });
+    await waitFor(() => el('mem-shared-active').hidden);
+    assert.equal(getSharedMemory('reader', ctx.opts).content, 'From another window.\n\nNew fact.');
+    click('btn-edit-shared');
+    assert.equal(input.value, getSharedMemory('reader', ctx.opts).content);
+  });
+
   it('escapes stored text and protects a foreground note draft from target changes and stale edits', async t => {
     const ctx = memoryFixture(t);
     const chat = ctx.chat();

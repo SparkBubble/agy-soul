@@ -3069,6 +3069,7 @@ button:disabled,
 }
 
 #memory-records .mini-pill,
+#memory-facts .mini-pill,
 .journal-card .journal-card-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -3535,7 +3536,8 @@ button:disabled,
 /* Preserve the full list for find-in-page and keyboard navigation while
    deferring layout for distant cards. Remember measured heights on scroll. */
 #journal-entry-list > .journal-card,
-#memory-records > .journal-card {
+#memory-records > .journal-card,
+#memory-facts > .journal-card {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 150px;
 }

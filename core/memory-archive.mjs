@@ -232,7 +232,7 @@ export function readEvidence(owner, ref, revision) {
 
 // Block first. Deletion must remain effective if a crash precedes physical cleanup.
 // The caller also purges state records that cite the affected source(s).
-export function revokeArchive(owner, { ref, through, revision, current = false }, opts = {}) {
+export function revokeArchive(owner, { ref, through, revision, current = false }, opts = {}, beforeRevoke) {
   return withMemoryLock(opts, () => {
     const dir = directory(owner);
     const policy = historyPolicy(owner);
@@ -249,6 +249,7 @@ export function revokeArchive(owner, { ref, through, revision, current = false }
       policy.cleared[owner.workspace] = [policy.cleared[owner.workspace] || '', through].sort().at(-1);
       keys = new Set(manifest.blocks.map(b => b.key));
     }
+    beforeRevoke?.(policy);
     atomicWriteFileSync(checkedPath(owner.dir, 'revocations.json'), encode(policy));
     const changed = [];
     for (const { key, hash, last } of manifest.blocks) {

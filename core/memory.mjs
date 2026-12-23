@@ -5,7 +5,8 @@ import { excerpt } from './memory-search.mjs';
 import { MARKDOWN_WINDOW, readLargeJournal, refreshJournalPins, repairJournalPins } from './journal-pins.mjs';
 import { formatLocalDate } from './temporal.mjs';
 import {
-  DEFAULT_MEMORY_MAX_CHARS, checkedPath, digest, hasMissingIdentity, isMemoryPair, memoryOwner, newestFirst, sharedMemoryFile as resolveSharedFilePath, withMemoryLock,
+  DEFAULT_MEMORY_MAX_CHARS, checkedPath, digest, hasMissingIdentity, isMemoryPair, memoryOwner, newestFirst, readSharedFacts,
+  sharedMemoryFile as resolveSharedFilePath, userFactOwner, withMemoryLock,
 } from './memory-storage.mjs';
 import {
   atomicWriteFileSync,
@@ -886,13 +887,16 @@ export function buildMemorySnapshot({
       : DEFAULT_RECENT_JOURNAL_COUNT;
 
   const pair = isMemoryPair(characterId, userId);
-  let rows = [];
-  if (pair) {
-    const owner = memoryOwner({ ...resolved, characterId, userId }, opts);
-    rows = selectContext(owner, settings || {}, now, readContextView(owner, opts), {
-      score: makeTopicScore(lastUserInput), previousParts,
-    });
+  const owner = pair ? memoryOwner({ ...resolved, characterId, userId }, opts)
+    : userFactOwner({ ...resolved, userId }, opts);
+  let view = pair ? readContextView(owner, opts) : [];
+  if (isValidId(userId)) {
+    // A damaged automatic facts file must not suppress the manual note or diary.
+    try { view = view.concat(readSharedFacts(userId, opts).records); } catch {}
   }
+  const rows = selectContext(owner, settings || {}, now, view, {
+    score: makeTopicScore(lastUserInput), previousParts,
+  });
   const notes = [];
   const note = (id, header, content) => {
     const body = normalizeBody(content);
@@ -959,7 +963,7 @@ export function buildMemorySnapshot({
     charCount: memoryBlock.length,
     truncated,
     stats: {
-      sharedIncluded: parts.some(r => r.id === 'shared'),
+      sharedIncluded: parts.some(r => r.id === 'shared' || r.id.startsWith('f_')),
       coreIncluded: parts.some(r => r.id === 'core'),
       pinnedIncluded,
       recentIncluded: lines.length - pinnedIncluded,

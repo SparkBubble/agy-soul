@@ -65,7 +65,7 @@ Use `--plugins-dir <path>` to set the parent directory. The installer can replac
    - In **Cards**, create a **Character Card** with a name and body. Select **Save Card**, then **Use in This Chat**. For a blank chat, choose **Use on First Message**. The selection expires after 30 minutes by default.
 3. Send a message. Check the active cards on **Stage**. Click the token estimate in the header to see the prompt, estimated usage and delivery status. The preview shows what the current settings would send in a full prompt. Check the delivery status to see whether it reached the chat.
 
-A character alone can keep a diary and remember past chats. A user card alone can supply shared facts.
+A character alone can keep a diary and remember past chats. With only a user card, Gemini can add and correct shared facts without writing diary entries, impressions or chat copies.
 
 Under **Settings → Panel Theme**, **Follow host** uses a solid background when the host theme is transparent or translucent. Choose **Dark** or **Light** to keep the pane in that mode. The chat and composer pill keep their host colors.
 
@@ -110,7 +110,7 @@ Selecting cards in **Journal** changes what you browse. Choose **Follow Active C
 | In Journal | Who can use it |
 | --- | --- |
 | **Diary and Impressions** hold personal reflections, preferences, agreements, progress and check-ins | The same character and user. Without a user card the character uses a separate “Default user” identity. Adding a user card keeps the two histories separate. |
-| **Facts** holds background you choose to share with all characters | Any chat with the same user card, even without a character |
+| **Facts** contains manual notes and personal details Gemini selects for sharing from your explicit statements | Any chat with the same user card, even without a character |
 | **History** lets you search, read and clear saved messages | The same identity and workspace. Without a reliable workspace, each conversation is separate. Project notes stay in their workspace. Relationship memories can follow you across projects. |
 
 **Local chat copies are on by default.** With memory and a character active, Soul tries to save verified visible user messages and final replies as plain text. Tool results, internal reasoning and system prompts are excluded. Filters can miss secrets. Saved copies survive deletion of a chat in Antigravity. The active model can retrieve excerpts. Missing, oversized or late logs can leave gaps.
@@ -183,7 +183,9 @@ We agreed to add a regression test for each fix.
 Today we fixed a pagination bug and added a test for a full page.
 ```
 
-Shared facts live in `memory-v2/shared/<userId>.md` and core impressions in `memory-v2/pairs/<pairKey>/core.md`.
+In **Facts**, select **Add fact** at the top right to append a manual note. Automatic facts can be edited and removed individually. Other characters see the neutral fact without the source conversation. Subjective impressions and relationship changes stay private to the pair. Review sensitive details as the model can misclassify them.
+
+Manual facts live in `memory-v2/shared/<userId>.md`, automatic facts in `memory-v2/shared/<userId>.facts.json` and core impressions in `memory-v2/pairs/<pairKey>/core.md`.
 
 Run these commands in the plugin folder with your conversation ID. Check `active`, `characterId`, `userId` and `pairKey`. Add `--workspace "<path>"` to `resolve` if it needs the project path. Remove personal details before sharing output.
 

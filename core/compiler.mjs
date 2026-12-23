@@ -143,6 +143,10 @@ export function soulToolProtocol(session, settings = {}, opts = {}, commands = s
   if (!session?.owner?.conversationId || !session.target) return cardHint;
   const suffix = ' --conv ' + quoteCommandPath(session.owner.conversationId) + ' --stdin --json';
   const prefix = '{"expectedTarget":"' + session.target + '",';
+  const hasUser = !!session.owner.userId;
+  const factsOnly = !session.owner.characterId;
+  const exampleKind = hasUser ? 'fact' : 'preference';
+  const facts = 'Use kind fact for stable self-descriptions explicitly stated this turn (e.g. gender). Shared with all characters on this user card. Write neutral standalone text without nicknames. Never infer or share private, fictional or project details.';
   return [
     ...(cardHint ? [cardHint] : []),
     '<soul_memory_tools>',
@@ -158,14 +162,19 @@ export function soulToolProtocol(session, settings = {}, opts = {}, commands = s
     prefix + '"action":"search","queries":["…"]}',
     session.archive ? 'Try up to five phrasings. Verify speaker and date. Check nextCursor. Also use recent, around with ref, or get with id.' : 'Notes only. Chat copies are off.',
     commands.memory + ' apply' + suffix,
-    prefix + '"source":"current-user-turn","ops":[{"op":"add","kind":"preference","text":"…"}]}',
-    'Batch preference, agreement, progress and followup. Keep decisions and reasons in scope project, transferable preferences in relationship. Use important:true sparingly, tags for synonyms, duration recent for temporary matters.',
-    'Use op journal for meaningful first-person entries, milestone:true for shared landmarks, scope story for fiction. Cite verified evidenceRefs for older events.',
-    settings.memoryDetailedJournals === false
-      ? 'Keep diary entries brief and personal.'
-      : 'In your own voice, linger on one real detail, your feelings and how your understanding changed. Keep impressions distinct from facts.',
-    'For replace, close, dismiss or mentioned, split id@revision into id and numeric ifRevision. Use exclude alone for “do not remember this”.',
-    'Consider a gentle check-in without a keyword. Use notBefore for known dates. Log only actual mentions. A reunion or celebration can warrant “I remember”. Quiet understanding also counts. Urgent work comes first.',
+    prefix + '"source":"current-user-turn","ops":[{"op":"add","kind":"' + exampleKind + '","text":"…"}]}',
+    hasUser ? facts : 'No user card. Keep personal information here as kind detail. Shared facts are unavailable.',
+    'Correct using replace with id, numeric ifRevision from id@revision and new text. Use exclude alone for “do not remember this”.',
+    ...(factsOnly ? ['User card only. Read and update shared facts only. No diary, impressions or chat copies.'] : [
+      'Batch preference, habit, detail (private), agreement, progress and followup. Use impression for tentative personal interpretations and bond for relationship changes. Neither is a user fact. Revise when corrected.',
+      'Keep decisions and reasons in scope project, transferable preferences in relationship. Use important:true sparingly, tags for synonyms, duration recent for temporary matters.',
+      'Use op journal for meaningful first-person entries, milestone:true for shared landmarks, scope story for fiction. Cite verified evidenceRefs for older events.',
+      settings.memoryDetailedJournals === false
+        ? 'Keep diary entries brief and personal.'
+        : 'In your own voice, linger on one real detail, your feelings and how your understanding changed. Keep impressions distinct from facts.',
+      'Use the same revision check for close, dismiss or mentioned.',
+      'Consider a gentle check-in without a keyword. Use notBefore for known dates. Log only actual mentions. A reunion or celebration can warrant “I remember”. Quiet understanding also counts. Urgent work comes first.',
+    ]),
     '</soul_memory_tools>',
   ].join('\n');
 }

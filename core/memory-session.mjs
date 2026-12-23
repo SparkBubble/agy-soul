@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { findWorkspaceBindingEntry, isSameWorkspacePath, resolveHookWorkspacePath, resolveTranscriptPath, safeConversationFilename } from './paths.mjs';
-import { archiveReceipts, checkedPath, digest, hasMissingIdentity, memoryError, memoryOwner } from './memory-storage.mjs';
+import { archiveReceipts, checkedPath, digest, hasMissingIdentity, memoryError, memoryOwner, userFactOwner } from './memory-storage.mjs';
 import { resolveEffectiveConfig } from './resolver.mjs';
 import { hasConversationBinding, readBindings, readRuntime, readSettings } from './store.mjs';
 
@@ -18,11 +18,11 @@ export function memoryAllowed(resolved, settings, bindings, isSubagent = false) 
 // A target detects stale context. It is deliberately independent of persona edits,
 // clock ticks, memory writes, mode metadata and a draft becoming a live binding.
 export function sessionFor(resolved, settings, bindings, opts, isSubagent = false) {
-  if (!memoryAllowed(resolved, settings, bindings, isSubagent) || !resolved.characterId) return null;
+  if (!memoryAllowed(resolved, settings, bindings, isSubagent) || (!resolved.characterId && !resolved.userId)) return null;
   const { conversationId } = resolved;
   if (!conversationId || safeConversationFilename(conversationId) !== conversationId + '.json'
     || !/^[a-zA-Z0-9_-]{1,160}$/.test(conversationId)) return null;
-  const owner = memoryOwner(resolved, opts);
+  const owner = resolved.characterId ? memoryOwner(resolved, opts) : userFactOwner(resolved, opts);
   const sources = Object.values(resolved.sources || {});
   const inheritWorkspace = sources.some(s => s !== 'conversation' && s !== 'draft');
   const inheritGlobal = sources.some(s => s === 'global' || s === 'none');
@@ -31,7 +31,7 @@ export function sessionFor(resolved, settings, bindings, opts, isSubagent = fals
     entry?.memoryRevision || 0, inheritGlobal && bindings.global?.memoryRevision || 0];
   const epoch = settings.memoryEpoch || 0;
   const target = digest(JSON.stringify([conversationId, owner.identity, owner.workspace, epoch, rev])).slice(0, 32);
-  return { owner, target, epoch, archive: settings.archiveEnabled !== false };
+  return { owner, target, epoch, archive: !!owner.characterId && settings.archiveEnabled !== false };
 }
 
 export function currentSession(conversationId, opts, { runtime, bindings, settings } = {}) {

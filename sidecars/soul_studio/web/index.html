@@ -1172,7 +1172,7 @@
           <!-- Subview A: Shared User Basic Facts -->
           <div class="mem-subview" id="mem-view-shared" hidden>
             <div class="journal-empty-hero" id="mem-shared-empty-user" hidden></div>
-            <div id="mem-shared-active" class="editor-card">
+            <div id="mem-shared-active" class="editor-card" hidden>
               <div class="editor-mini-bar">
                 <span class="mini-label" id="mem-shared-user-label" data-i18n="journal.sharedDefaultLabel">Cross-character shared facts (recommended ≤ 800 chars)</span>
                 <span class="mini-metric" id="mem-shared-metric">0 chars</span>
@@ -1180,10 +1180,10 @@
               <textarea
                 id="mem-shared-input"
                 data-i18n-aria-label="journal.subviewShared"
-                class="md-textarea"
+                class="md-textarea md-textarea-sm"
                 data-i18n-placeholder="journal.sharedPlaceholder"
                 placeholder="Background or preferences shared with every character using this card"
-                rows="10"
+                rows="4"
               ></textarea>
               <div class="inline-confirm is-warn note-conflict" id="shared-note-conflict" role="alert" hidden></div>
               <div class="editor-footer">
@@ -1193,6 +1193,15 @@
                 </button>
               </div>
             </div>
+            <article class="journal-card" id="mem-shared-manual" hidden>
+              <div class="journal-card-head">
+                <span class="mini-label" data-i18n="journal.manualShared">My facts</span>
+                <button type="button" class="btn-ghost btn-xs" id="btn-edit-shared" data-i18n="common.edit">Edit</button>
+              </div>
+              <p class="journal-card-body" id="mem-shared-text"></p>
+            </article>
+            <div id="memory-facts" class="journal-entry-list" hidden></div>
+            <p class="section-hint" id="mem-shared-empty" data-i18n="journal.emptyShared" hidden>No facts yet</p>
           </div>
         </section>
 
