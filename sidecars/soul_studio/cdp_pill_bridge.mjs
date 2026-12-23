@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { normalizeLanguage } from '../../core/i18n.mjs';
 import { resolveAppDataDir, resolveInstalledPluginName } from '../../core/paths.mjs';
+import { currentCardFields } from '../../core/card-compat.mjs';
 import { buildHostPillScript } from './host_pill_script.mjs';
 
 const DEFAULT_FALLBACK_CDP_PORT = 9339;
@@ -702,8 +703,7 @@ function compactCardForPill(card) {
 // The pill edits only the current chat or draft. Keep obsolete metadata out of the bridge.
 function compactSelection(entry) {
   if (!entry || (!Object.hasOwn(entry, 'characterId') && !Object.hasOwn(entry, 'userId'))) return null;
-  const { mode, ...selection } = entry;
-  return selection;
+  return currentCardFields(entry);
 }
 
 export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {

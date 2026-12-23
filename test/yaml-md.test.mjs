@@ -11,7 +11,7 @@ describe('core/yaml-md', () => {
       'name: "露娜"',
       'tags:',
       '  - "coding"',
-      '  - "companion"',
+      '  - "assistant"',
       '---',
       '',
       '# 露娜的人格档案',
@@ -35,7 +35,7 @@ describe('core/yaml-md', () => {
     assert.equal(parsed.meta.schemaVersion, 1);
     assert.equal(parsed.meta.id, 'luna-architect');
     assert.equal(parsed.meta.name, '露娜');
-    assert.deepEqual(parsed.meta.tags, ['coding', 'companion']);
+    assert.deepEqual(parsed.meta.tags, ['coding', 'assistant']);
 
     assert.ok(parsed.body.includes('\n---\n'));
     assert.ok(parsed.body.includes('id: "fake-id"'));

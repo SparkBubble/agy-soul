@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { catalogTags } from '../core/card-compat.mjs';
 import { assertPathInside } from '../core/atomic-fs.mjs';
 import { getPaths, isValidId } from '../core/paths.mjs';
 import {
@@ -12,6 +13,7 @@ import {
   getCard,
   listCardBackups,
   listCards,
+  readBindings,
   restoreCardMarkdown,
   saveAvatar,
   saveCard,
@@ -20,7 +22,7 @@ import {
 
 const MAX_RESTORE_BYTES = 512 * 1024;
 
-const LEGACY_MODE_WARNING = '--mode is deprecated. It stores legacy metadata only and has no effect on chat behavior.';
+const LEGACY_MODE_WARNING = '--mode is deprecated and ignored. It has no effect on chat behavior.';
 
 const HELP_TEXT = `agy-soul Card CLI (zero dependencies · single-writer safe)
 
@@ -49,10 +51,6 @@ Commands:
   bind    Bind or switch persona cards on a scope
           [--scope <conversation|workspace|global>] [--conv <id>] [--ws <path>]
           [--char <id|null|__inherit__>] [--user <id|null|__inherit__>]
-
-Compatibility:
-  ${LEGACY_MODE_WARNING}
-  save accepts companion or immersive. bind also accepts null or __inherit__.
 
 Common options:
   --data-dir <dir>  Override data directory (default: AGY_SOUL_DATA_DIR or ~/.gemini/config/agy-soul)
@@ -243,7 +241,6 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
       `kind: ${card.kind}`,
       `name: ${card.name}`,
     ];
-    if (card.kind === 'character') lines.push(`defaultMode: ${card.defaultMode}`);
     if (card.tagline) lines.push(`tagline: ${card.tagline}`);
     if (card.kind === 'character' && card.anchor) lines.push(`anchor: ${card.anchor}`);
     if (Array.isArray(card.tags) && card.tags.length > 0) lines.push(`tags: ${card.tags.join(', ')}`);
@@ -323,11 +320,9 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     const patch = {};
     if (flags.char !== undefined) patch.characterId = parseTriStateValue(flags.char);
     if (flags.user !== undefined) patch.userId = parseTriStateValue(flags.user);
-    if (flags.mode !== undefined) patch.mode = parseTriStateValue(flags.mode);
-    if (Object.keys(patch).length === 0) {
-      throw new Error('bind requires at least one of --char, --user, or --mode');
-    }
-    const bindings = setBindingScope({ scope, conversationId, workspacePath, patch }, opts);
+    const changed = Object.keys(patch).length > 0;
+    if (!changed && !warning) throw new Error('bind requires at least one of --char or --user');
+    const bindings = changed ? setBindingScope({ scope, conversationId, workspacePath, patch }, opts) : readBindings(opts);
     if (asJson) {
       return {
         exitCode: 0,
@@ -336,7 +331,7 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     }
     return {
       exitCode: 0,
-      stdout: `Updated ${scope} binding: ${JSON.stringify(patch)}.\n${warning ? warning + '\n' : ''}`,
+      stdout: !changed ? warning + '\n' : `Updated ${scope} binding: ${JSON.stringify(patch)}.\n${warning ? warning + '\n' : ''}`,
     };
   }
 
@@ -360,14 +355,11 @@ export async function runCardCli(argv, { readStdin = readStdinUtf8, env = proces
     const meta = {};
     if (flags.name !== undefined) meta.name = String(flags.name).trim();
     if (flags.tagline !== undefined) meta.tagline = String(flags.tagline);
-    if (flags.tags !== undefined) meta.tags = normalizeTags(flags.tags);
+    if (flags.tags !== undefined) {
+      const tags = normalizeTags(flags.tags);
+      meta.tags = flags.mode === undefined ? tags : catalogTags(tags);
+    }
     if (kind === 'character') {
-      if (flags.mode !== undefined) {
-        if (flags.mode !== 'companion' && flags.mode !== 'immersive') {
-          throw new Error(`Invalid --mode: ${flags.mode} (expected companion or immersive)`);
-        }
-        meta.defaultMode = flags.mode;
-      }
       if (flags.anchor !== undefined) meta.anchor = String(flags.anchor);
     }
 

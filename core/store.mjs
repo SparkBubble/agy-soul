@@ -24,10 +24,10 @@ import {
   safeConversationFilename,
   slugifyId,
 } from './paths.mjs';
+import { currentCardFields } from './card-compat.mjs';
 import { parseYamlMd, serializeYamlMd } from './yaml-md.mjs';
 
 export const CARD_KINDS = Object.freeze(['character', 'user']);
-export const VALID_MODES = Object.freeze(['companion', 'immersive']);
 export const MAX_FAVORITES = 12;
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export const MAX_CARD_BACKUPS = 20;
@@ -43,7 +43,6 @@ export const CHARACTER_FIELD_ORDER = Object.freeze([
   'name',
   'tagline',
   'avatar',
-  'defaultMode',
   'anchor',
   'tags',
   'createdAt',
@@ -205,7 +204,7 @@ function normalizeCard(kind, id, parsed, filePath, rawMarkdown) {
     name,
     tagline,
     avatar,
-    tags: normalizeTags(meta.tags),
+    tags: normalizeTags(currentCardFields(meta).tags),
     createdAt: typeof meta.createdAt === 'string' ? meta.createdAt : '',
     updatedAt: typeof meta.updatedAt === 'string' ? meta.updatedAt : '',
     body: typeof parsed?.body === 'string' ? parsed.body : '',
@@ -213,7 +212,6 @@ function normalizeCard(kind, id, parsed, filePath, rawMarkdown) {
     filePath,
   };
   if (kind === 'character') {
-    base.defaultMode = meta.defaultMode === 'immersive' ? 'immersive' : 'companion';
     base.anchor = typeof meta.anchor === 'string' ? meta.anchor : '';
   }
   return base;
@@ -423,7 +421,7 @@ export function saveCard(kind, input, opts = {}) {
     existing?.createdAt ||
     (typeof incomingMeta.createdAt === 'string' && incomingMeta.createdAt ? incomingMeta.createdAt : nowIso);
 
-  const cleanMeta = {
+  const cleanMeta = currentCardFields({
     // Form and avatar saves are patches. Only raw Markdown replaces the entire header.
     ...(existing && typeof input.rawMarkdown !== 'string' ? parseYamlMd(existing.rawMarkdown).meta : {}),
     ...incomingMeta,
@@ -436,16 +434,12 @@ export function saveCard(kind, input, opts = {}) {
     tags,
     createdAt,
     updatedAt: nowIso,
-  };
+  });
 
   if (kind === 'character') {
-    const modeInput =
-      incomingMeta.defaultMode !== undefined ? incomingMeta.defaultMode : existing?.defaultMode;
-    cleanMeta.defaultMode = modeInput === 'immersive' ? 'immersive' : 'companion';
     cleanMeta.anchor =
       typeof incomingMeta.anchor === 'string' ? incomingMeta.anchor : existing?.anchor || '';
   } else {
-    delete cleanMeta.defaultMode;
     delete cleanMeta.anchor;
   }
 
@@ -1029,7 +1023,7 @@ function normalizeWorkspaceScopeMap(rawMap) {
   }
   const out = {};
   for (const { key, entry } of byLookupKey.values()) {
-    out[key] = entry;
+    out[key] = currentCardFields(entry);
   }
   return out;
 }
@@ -1039,14 +1033,14 @@ function normalizeScopeMap(rawMap) {
   const out = {};
   for (const [k, v] of Object.entries(rawMap)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
-      out[k] = { ...v };
+      out[k] = currentCardFields(v);
     }
   }
   return out;
 }
 
 // Only a card slot (including explicit null) can select or clear a persona.
-// Retain obsolete metadata on disk for older clients without letting it claim a chat.
+// Obsolete keys alone never constitute a selection.
 export function hasCardOverride(entry) {
   return Boolean(entry && typeof entry === 'object' && !Array.isArray(entry) && (
     (Object.hasOwn(entry, 'characterId') && entry.characterId !== undefined) ||
@@ -1058,10 +1052,6 @@ export function hasConversationBinding(entry) {
   return hasCardOverride(entry) || Boolean(
     entry?.paused || entry?.reanchorToken || entry?.claimedDraftToken || entry?.reflectionAckAt,
   );
-}
-
-function legacyModeField(entry) {
-  return entry && (entry.mode === null || VALID_MODES.includes(entry.mode)) ? { mode: entry.mode } : {};
 }
 
 function normalizePendingDraft(raw) {
@@ -1090,8 +1080,7 @@ function normalizePendingDraft(raw) {
       draft.userId = raw.userId;
     }
   }
-  Object.assign(draft, legacyModeField(raw));
-  if (!hasCardOverride(draft) && !Object.hasOwn(draft, 'mode')) return null;
+  if (!hasCardOverride(draft)) return null;
   draft.updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt ? raw.updatedAt : null;
   draft.expiresAt = typeof raw.expiresAt === 'string' && raw.expiresAt ? raw.expiresAt : null;
   return draft;
@@ -1106,7 +1095,6 @@ function normalizeBindings(raw) {
   base.global = {
     characterId: typeof g.characterId === 'string' && isValidId(g.characterId) ? g.characterId : null,
     userId: typeof g.userId === 'string' && isValidId(g.userId) ? g.userId : null,
-    ...legacyModeField(g),
     ...(Number.isSafeInteger(g.memoryRevision) && g.memoryRevision > 0 ? { memoryRevision: g.memoryRevision } : {}),
   };
   base.workspaces = normalizeWorkspaceScopeMap(raw.workspaces);
@@ -1120,7 +1108,6 @@ function normalizeBindings(raw) {
           label: typeof f.label === 'string' ? f.label : '',
           characterId: typeof f.characterId === 'string' && isValidId(f.characterId) ? f.characterId : null,
           userId: typeof f.userId === 'string' && isValidId(f.userId) ? f.userId : null,
-          ...legacyModeField(f),
         }))
     : [];
   base.pendingDraft = normalizePendingDraft(raw.pendingDraft);
@@ -1179,20 +1166,14 @@ function applyTriStateField(target, key, value, isGlobal) {
     target[key] = value;
     return;
   }
-  if (key === 'mode') {
-    if (value !== 'companion' && value !== 'immersive') {
-      throw new Error(`Invalid mode: ${String(value)}`);
-    }
-    target.mode = value;
-  }
 }
 
 /**
  * Update a single binding scope (`global` | `workspace` | `conversation`) with tri-state patch semantics:
  * - Only keys present on `patch` are modified.
  * - Value `'__inherit__'` or `undefined` deletes the override on workspace/conversation (sets `null` on global).
- * - Value `null` explicitly overrides to vanilla (`characterId`/`userId`) or clears a legacy mode.
- * - String value sets the explicit card ID or legacy mode metadata.
+ * - Value `null` explicitly overrides to vanilla (`characterId`/`userId`).
+ * - String value sets the explicit card ID.
  *
  * @param {{ scope: 'global' | 'workspace' | 'conversation', conversationId?: string, workspacePath?: string, patch?: Record<string, unknown> }} params
  * @param {object} [opts]
@@ -1206,11 +1187,14 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
   }
 
   const bindings = readBindings(opts);
+  if (!Object.keys(patch).some(key => ['characterId', 'userId', 'paused', 'memoryPaused', 'reanchorToken', 'reflectionAckAt'].includes(key))) {
+    return bindings;
+  }
   const nowIso = new Date().toISOString();
 
   if (scope === 'global') {
     const before = { ...bindings.global };
-    for (const key of ['characterId', 'userId', 'mode']) {
+    for (const key of ['characterId', 'userId']) {
       if (Object.prototype.hasOwnProperty.call(patch, key)) {
         applyTriStateField(bindings.global, key, patch[key], true);
       }
@@ -1229,7 +1213,7 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
     if (matched && matched.key !== normalizedWs) {
       delete bindings.workspaces[matched.key];
     }
-    for (const key of ['characterId', 'userId', 'mode']) {
+    for (const key of ['characterId', 'userId']) {
       if (Object.prototype.hasOwnProperty.call(patch, key)) {
         applyTriStateField(entry, key, patch[key], false);
       }
@@ -1246,7 +1230,7 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
     throw new Error('conversationId is required for conversation scope');
   }
   const entry = bindings.conversations[convId] ? { ...bindings.conversations[convId] } : {};
-  for (const key of ['characterId', 'userId', 'mode']) {
+  for (const key of ['characterId', 'userId']) {
     if (Object.prototype.hasOwnProperty.call(patch, key)) {
       applyTriStateField(entry, key, patch[key], false);
     }
@@ -1391,8 +1375,8 @@ export function setPendingDraft(
   const normalizedWs = normalizeWorkspacePath(workspacePath || '');
 
   const prev = bindings.pendingDraft;
-  // A stale mode toggle from an older pane must not renew or replace a real selection.
-  if (Object.hasOwn(patch, 'mode') && !Object.hasOwn(patch, 'characterId') && !Object.hasOwn(patch, 'userId')) {
+  // An obsolete pane action must not renew or replace a real selection.
+  if (!Object.hasOwn(patch, 'characterId') && !Object.hasOwn(patch, 'userId')) {
     const draft = isPendingDraftValid(prev, { workspacePath: normalizedWs, now: nowMs }) ? prev : null;
     return { draft, bindings };
   }
@@ -1412,7 +1396,7 @@ export function setPendingDraft(
     draft.workspacePath = normalizedWs;
   }
 
-  for (const key of ['characterId', 'userId', 'mode']) {
+  for (const key of ['characterId', 'userId']) {
     if (Object.prototype.hasOwnProperty.call(patch, key)) {
       applyTriStateField(draft, key, patch[key], false);
     }
@@ -1553,15 +1537,11 @@ export function manageFavorite(
     }
     const charId = favorite.characterId ?? null;
     const userId = favorite.userId ?? null;
-    const mode = favorite.mode ?? null;
     if (charId !== null && !isValidId(charId)) {
       throw new Error(`Invalid favorite characterId: ${String(charId)}`);
     }
     if (userId !== null && !isValidId(userId)) {
       throw new Error(`Invalid favorite userId: ${String(userId)}`);
-    }
-    if (mode !== null && mode !== 'companion' && mode !== 'immersive') {
-      throw new Error(`Invalid favorite mode: ${String(mode)}`);
     }
 
     const favId =
@@ -1576,7 +1556,6 @@ export function manageFavorite(
       label,
       characterId: charId,
       userId,
-      ...legacyModeField(favorite),
     };
 
     const existingIdx = bindings.favorites.findIndex((f) => f.id === favId);

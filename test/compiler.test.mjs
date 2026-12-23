@@ -32,7 +32,6 @@ import {
 const SAMPLE_RESOLVED = {
   active: true,
   paused: false,
-  mode: 'companion',
   character: {
     id: 'luna-architect',
     name: '露娜',
@@ -141,7 +140,6 @@ describe('core/compiler & core/i18n', () => {
     const specialCharOnly = {
       active: true,
       paused: false,
-      mode: 'companion',
       character: {
         id: 'quoted',
         name: 'Partner "Architect" <V2>',
@@ -176,7 +174,6 @@ describe('core/compiler & core/i18n', () => {
       {
         active: true,
         paused: false,
-        mode: 'companion',
         character: {
           id: 'char-61442dd4&"<>',
           name: 'Sample Char',
@@ -202,7 +199,6 @@ describe('core/compiler & core/i18n', () => {
       {
         active: true,
         paused: false,
-        mode: 'companion',
         character: { id: '   ', name: 'NoIdChar', body: 'Body.' },
         user: { name: 'NoIdUser', body: 'User.' },
         pair: null,
@@ -232,7 +228,6 @@ describe('core/compiler & core/i18n', () => {
     const userOnly = {
       active: true,
       paused: false,
-      mode: 'companion',
       character: null,
       user: SAMPLE_RESOLVED.user,
       pair: null,
@@ -276,7 +271,6 @@ describe('core/compiler & core/i18n', () => {
     // Fallback when card.anchor is empty: strips markdown & respects strict 260-char cap
     const longResolved = {
       active: true,
-      mode: 'companion',
       character: {
         id: 'verbose',
         name: '长篇角色',
@@ -328,7 +322,7 @@ describe('core/compiler & core/i18n', () => {
     assert.ok(enInit.includes('露娜 × 旅人'));
     assert.doesNotMatch(enInit, />(Companion|Immersive)</);
     assert.equal(enInit, compileBadgeMarkdown({
-      type: 'full', resolved: { ...SAMPLE_RESOLVED, mode: 'immersive' }, reason: 'init',
+      type: 'full', resolved: { ...SAMPLE_RESOLVED }, reason: 'init',
     }));
     assert.ok(enInit.includes('>Active<'));
     assert.ok(enInit.includes('[Soul Studio](sidecar://agy-soul/soul_studio/)'));
@@ -448,7 +442,7 @@ describe('core/compiler & core/i18n', () => {
 
     const jaSwitch = compileBadgeMarkdown({
       type: 'full',
-      resolved: { ...SAMPLE_RESOLVED, mode: 'immersive' },
+      resolved: { ...SAMPLE_RESOLVED },
       reason: 'switch',
       lang: 'ja-JP',
     });
@@ -618,7 +612,6 @@ describe('core/compiler & core/i18n', () => {
       {
         active: true,
         paused: false,
-        mode: 'immersive',
         character: SAMPLE_RESOLVED.character,
         user: null,
         pair: null,
@@ -637,7 +630,6 @@ describe('core/compiler & core/i18n', () => {
       {
         active: true,
         paused: false,
-        mode: 'companion',
         character: null,
         user: SAMPLE_RESOLVED.user,
         pair: null,
@@ -691,7 +683,6 @@ describe('core/compiler & core/i18n', () => {
         type: 'full',
         resolved: {
           active: true,
-          mode: 'companion',
           character: {
             id: 'star',
             name: 'Star',
@@ -714,7 +705,6 @@ describe('core/compiler & core/i18n', () => {
         type: 'full',
         resolved: {
           active: true,
-          mode: 'immersive',
           character: {
             id: 'star',
             name: 'Star',
@@ -740,7 +730,6 @@ describe('core/compiler & core/i18n', () => {
         type: 'full',
         resolved: {
           active: true,
-          mode: 'companion',
           character: { id: 'missing', name: 'nova', avatar: 'character-missing.png', tagline: '' },
           user: null,
         },
@@ -757,7 +746,6 @@ describe('core/compiler & core/i18n', () => {
         type: 'full',
         resolved: {
           active: true,
-          mode: 'companion',
           character: null,
           user: { id: 'pilot', name: 'Pilot', tagline: longTagline },
         },
@@ -772,7 +760,6 @@ describe('core/compiler & core/i18n', () => {
         type: 'full',
         resolved: {
           active: true,
-          mode: 'companion',
           character: {
             id: 'safe',
             name: '<script>alert("x")</script> & *Hero*',

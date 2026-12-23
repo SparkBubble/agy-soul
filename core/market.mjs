@@ -22,6 +22,7 @@ import {
   ensureDirSync,
   safeReadJsonSync,
 } from './atomic-fs.mjs';
+import { catalogCategory, catalogTags, currentCardFields } from './card-compat.mjs';
 import { classifyTokenBudget, estimateTokens } from './compiler.mjs';
 import { getPaths, isSafeAvatarFilename, isValidId, slugifyId } from './paths.mjs';
 import {
@@ -72,10 +73,8 @@ export const LANGUAGE_FALLBACK_ORDER = Object.freeze(['zh-CN', 'en', 'ja']);
 export const MARKET_CATEGORIES = Object.freeze([
   'all',
   'featured',
-  'companion',
   'coding',
   'creative',
-  'immersive',
   'assistant',
 ]);
 export const MARKET_SORTS = Object.freeze(['recommended', 'likes', 'newest', 'lightweight']);
@@ -102,7 +101,7 @@ const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
 const GITHUB_IO_HOST_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.github\.io$/;
 const EXACT_ALLOWLIST_HOSTS = new Set(['github.com', 'raw.githubusercontent.com', 'cdn.jsdelivr.net']);
 const VALID_AVATAR_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'svg'];
-const VALID_EXPORT_CATEGORIES = new Set(['companion', 'coding', 'creative', 'immersive', 'assistant']);
+const VALID_EXPORT_CATEGORIES = new Set(MARKET_CATEGORIES.filter(key => !['all', 'featured'].includes(key)));
 
 function makeMarketError(code, message, statusCode = 400, extra = {}) {
   const err = new Error(message);
@@ -123,7 +122,7 @@ function withPreviewId(preview) {
   const variant = preview.variant || preview;
   const previewId = sha256Hex(JSON.stringify([
     preview.sourceKey || preview.key, preview.id, preview.lang, preview.rawSha256,
-    card.version, card.avatar?.sha256, card.defaultMode, card.tags, variant.name, variant.tagline,
+    card.version, card.avatar?.sha256, card.tags, variant.name, variant.tagline,
   ]));
   return { ...preview, previewId };
 }
@@ -834,8 +833,7 @@ function normalizeCatalogCard(rawCard, catalogMeta = {}) {
     tier,
     featured: !isCustomFeed && Boolean(rawCard.featured),
     version: typeof rawCard.version === 'string' && rawCard.version.trim() ? rawCard.version.trim() : '1.0.0',
-    category: typeof rawCard.category === 'string' && rawCard.category.trim() ? rawCard.category.trim().toLowerCase() : 'companion',
-    defaultMode: rawCard.defaultMode === 'immersive' ? 'immersive' : 'companion',
+    category: catalogCategory(rawCard.category),
     languages,
     defaultLanguage:
       typeof rawCard.defaultLanguage === 'string' && languages.includes(rawCard.defaultLanguage.trim())
@@ -847,9 +845,7 @@ function normalizeCatalogCard(rawCard, catalogMeta = {}) {
       url: typeof authorRaw.url === 'string' ? authorRaw.url : '',
     },
     license: typeof rawCard.license === 'string' ? rawCard.license : '',
-    tags: Array.isArray(rawCard.tags)
-      ? rawCard.tags.map((t) => String(t ?? '').trim()).filter(Boolean)
-      : [],
+    tags: catalogTags(rawCard.tags),
     avatar: avatarRaw && typeof avatarRaw.path === 'string' && avatarRaw.path.trim()
       ? {
           path: avatarRaw.path.trim(),
@@ -958,10 +954,8 @@ function normalizeCatalogPayload(raw, { isCustomFeed = false, feedUrl = '' } = {
       Array.isArray(raw.languageFallbackOrder) && raw.languageFallbackOrder.length > 0
         ? raw.languageFallbackOrder.map(String)
         : [...LANGUAGE_FALLBACK_ORDER],
-    categories:
-      Array.isArray(raw.categories) && raw.categories.length > 0
-        ? raw.categories.map(String)
-        : ['companion', 'coding', 'creative', 'immersive', 'assistant'],
+    categories: Array.isArray(raw.categories) && raw.categories.length > 0
+      ? [...new Set(raw.categories.map(catalogCategory))] : [...VALID_EXPORT_CATEGORIES],
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
     counts: {
       total: cards.length,
@@ -1482,7 +1476,7 @@ export async function fetchMarketCatalog(opts = {}) {
     cdnBaseUrl: DEFAULT_CDN_BASE_URL,
     rawBaseUrl: DEFAULT_RAW_BASE_URL,
     languageFallbackOrder: [...LANGUAGE_FALLBACK_ORDER],
-    categories: ['companion', 'coding', 'creative', 'immersive', 'assistant'],
+    categories: [...VALID_EXPORT_CATEGORIES],
     updatedAt: '',
     counts: { total: 0, official: 0, community: 0 },
     cards: [],
@@ -1615,7 +1609,7 @@ export function filterAndSortMarketCards(
 ) {
   if (!Array.isArray(cards) || cards.length === 0) return [];
 
-  const cat = String(category || 'all').trim().toLowerCase();
+  const cat = catalogCategory(category || 'all');
   const queryTokens = String(search || '')
     .trim()
     .toLowerCase()
@@ -1623,7 +1617,8 @@ export function filterAndSortMarketCards(
     .filter(Boolean);
 
   const matched = [];
-  for (const card of cards) {
+  for (const source of cards) {
+    const card = currentCardFields(source);
     const display = resolveDisplayVariant(card, uiLang, { allLanguages });
     if (!display) continue;
 
@@ -1642,7 +1637,6 @@ export function filterAndSortMarketCards(
         card.id,
         card.key,
         card.category,
-        card.defaultMode,
         card.tier,
         display.variant?.name,
         display.variant?.tagline,
@@ -1959,9 +1953,9 @@ export async function fetchMarketCardDetail(params = {}, extraOpts = {}) {
     id: card.id,
     lang: resolvedLang,
     availableLanguages,
-    card,
+    card: currentCardFields(card),
     variant,
-    meta: parsed.meta,
+    meta: currentCardFields(parsed.meta),
     body: parsed.body,
     rawMarkdown,
     rawSha256,
@@ -2476,8 +2470,6 @@ export async function adoptMarketCard(params = {}, extraOpts = {}) {
     action === 'update' || action === 'overwrite' ? getCard('character', targetId, opts) : null;
   const backup = needsBackup ? backupCard('character', targetId, opts) : null;
 
-  const defaultMode =
-    (meta?.defaultMode || card.defaultMode) === 'immersive' ? 'immersive' : 'companion';
   const name =
     typeof meta?.name === 'string' && meta.name.trim()
       ? meta.name.trim()
@@ -2500,9 +2492,8 @@ export async function adoptMarketCard(params = {}, extraOpts = {}) {
         name,
         tagline,
         avatar: initialAvatar,
-        defaultMode,
         anchor,
-        tags,
+        tags: catalogTags(tags),
       },
       body,
     },
@@ -2986,8 +2977,6 @@ async function preflightMarketUrlInternal(params = {}, extraOpts = {}) {
     const bodySha256 = computeCardBodyHash(parsed.body);
     const estimatedTokens = estimateTokens(parsed.body);
     const budgetLevel = classifyTokenBudget(estimatedTokens);
-    const defaultMode =
-      (parsed.meta?.defaultMode || metaJson?.defaultMode) === 'immersive' ? 'immersive' : 'companion';
     const tagline = typeof parsed.meta?.tagline === 'string' ? parsed.meta.tagline : '';
     const anchor = typeof parsed.meta?.anchor === 'string' ? parsed.meta.anchor : '';
     const tags = Array.isArray(parsed.meta?.tags) && parsed.meta.tags.length > 0
@@ -3012,16 +3001,15 @@ async function preflightMarketUrlInternal(params = {}, extraOpts = {}) {
         kind: 'character',
         name,
         tagline,
-        defaultMode,
         anchor,
-        tags,
+        tags: catalogTags(tags),
         version,
         lang: chosenLang,
         availableLanguages,
         author: metaJson?.author && typeof metaJson.author === 'object' ? metaJson.author : null,
         license: typeof metaJson?.license === 'string' ? metaJson.license : '',
-        meta: parsed.meta,
-        metaJson,
+        meta: currentCardFields(parsed.meta),
+        metaJson: currentCardFields(metaJson),
         body: parsed.body,
         rawMarkdown,
         rawSha256: mdRes.sha256,
@@ -3170,7 +3158,6 @@ export async function importMarketUrl(params = {}, extraOpts = {}) {
         name: preflight.name,
         tagline: preflight.tagline,
         avatar: preflight.avatar && existingTargetCard?.avatar ? existingTargetCard.avatar : '',
-        defaultMode: preflight.defaultMode,
         anchor: preflight.anchor,
         tags: preflight.tags,
       },
@@ -3302,10 +3289,7 @@ export function buildMarketExportBundle(card, opts = {}) {
   const nowIso = new Date().toISOString();
   const createdAt = typeof card.createdAt === 'string' && card.createdAt ? card.createdAt : nowIso;
   const updatedAt = typeof card.updatedAt === 'string' && card.updatedAt ? card.updatedAt : nowIso;
-  const tags = Array.isArray(card.tags)
-    ? card.tags.map((t) => String(t ?? '').trim()).filter(Boolean)
-    : [];
-  const defaultMode = card.defaultMode === 'immersive' ? 'immersive' : 'companion';
+  const tags = catalogTags(card.tags);
 
   const cleanMeta = {
     schemaVersion: 1,
@@ -3316,7 +3300,6 @@ export function buildMarketExportBundle(card, opts = {}) {
     avatar: avatarFilename,
     ...(kind === 'character'
       ? {
-          defaultMode,
           anchor: typeof card.anchor === 'string' ? card.anchor : '',
         }
       : {}),
@@ -3329,13 +3312,11 @@ export function buildMarketExportBundle(card, opts = {}) {
   const pureMarkdown = serializeYamlMd(cleanMeta, typeof card.body === 'string' ? card.body : '', fieldOrder);
 
   let category = '';
-  if (typeof opts.category === 'string' && VALID_EXPORT_CATEGORIES.has(opts.category.trim().toLowerCase())) {
-    category = opts.category.trim().toLowerCase();
-  } else if (defaultMode === 'immersive') {
-    category = 'immersive';
+  if (typeof opts.category === 'string' && opts.category.trim() && VALID_EXPORT_CATEGORIES.has(catalogCategory(opts.category))) {
+    category = catalogCategory(opts.category);
   } else {
     const matchedTag = tags.find((t) => VALID_EXPORT_CATEGORIES.has(t.toLowerCase()));
-    category = matchedTag ? matchedTag.toLowerCase() : 'companion';
+    category = matchedTag ? matchedTag.toLowerCase() : 'assistant';
   }
 
   const authorGithub =
@@ -3356,7 +3337,6 @@ export function buildMarketExportBundle(card, opts = {}) {
     featured: false,
     version: typeof opts.version === 'string' && opts.version.trim() ? opts.version.trim() : '1.0.0',
     category,
-    defaultMode,
     languages: [lang],
     defaultLanguage: lang,
     author: {

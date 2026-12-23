@@ -45,7 +45,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       'character',
       {
         id: 'char-61442dd4',
-        meta: { name: 'Guide Alpha', defaultMode: 'companion' },
+        meta: { name: 'Guide Alpha' },
         body: 'Primary test character.',
       },
       storeOpts,
@@ -54,7 +54,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       'character',
       {
         id: 'char-legacy',
-        meta: { name: 'Legacy Character', defaultMode: 'immersive' },
+        meta: { name: 'Legacy Character' },
         body: 'Older character card.',
       },
       storeOpts,
@@ -121,7 +121,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       {
         scope: 'workspace',
         workspacePath: wsPath,
-        patch: { characterId: 'char-61442dd4', userId: 'user-active', mode: 'companion' },
+        patch: { characterId: 'char-61442dd4', userId: 'user-active' },
       },
       storeOpts,
     );
@@ -158,7 +158,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       {
         scope: 'conversation',
         conversationId: 'conv-explicit',
-        patch: { characterId: 'char-61442dd4', userId: 'user-active', mode: 'immersive' },
+        patch: { characterId: 'char-61442dd4', userId: 'user-active' },
       },
       storeOpts,
     );
@@ -246,7 +246,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       scope: 'conversation', conversationId: 'conv-draft-claimed', patch: { mode: 'immersive' },
     }, storeOpts);
     const { draft } = setPendingDraft(
-      { patch: { characterId: 'char-61442dd4', userId: 'user-active', mode: 'companion' } },
+      { patch: { characterId: 'char-61442dd4', userId: 'user-active' } },
       storeOpts,
     );
     writeRuntime(

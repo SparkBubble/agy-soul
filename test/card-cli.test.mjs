@@ -40,19 +40,19 @@ describe('scripts/card-cli & card backup snapshots', () => {
     const json = JSON.parse((await runCardCli([...cmd, 'immersive', '--json'])).stdout);
     assert.equal(json.ok, true);
     assert.match(json.warning, /deprecated.*no effect on chat/);
-    assert.equal(readBindings(opts).conversations.old.mode, 'immersive');
+    assert.equal(readBindings(opts).conversations.old, undefined);
     const text = (await runCardCli([...cmd, '__inherit__'])).stdout;
     assert.match(text, /deprecated.*no effect on chat/);
     assert.doesNotMatch(text, /applies on next message/);
-    assert.equal(readBindings(opts).conversations.old.mode, undefined);
-    assert.match((await runCardCli(['--help'])).stdout, /--mode is deprecated/);
+    assert.equal(readBindings(opts).conversations.old, undefined);
+    assert.doesNotMatch((await runCardCli(['--help'])).stdout, /--mode|immersive|companion/);
   });
 
-  it('creates, gets, backs up, updates without clobbering mode, restores, lists, attaches avatar, and binds cards', async () => {
+  it('creates, gets, backs up, updates without obsolete fields, restores, lists, attaches avatar, and binds cards', async () => {
     const imgPath = path.join(tmpDir, 'avatar-src.png');
     fs.writeFileSync(imgPath, Buffer.from(VALID_PNG_BASE64, 'base64'));
 
-    // 1. Create new immersive character card with stdin body, avatar file, and conversation bind
+    // 1. Use an older CLI command to create a character card with stdin body, avatar file, and conversation bind
     const saveRes = await runCardCli(
       [
         'save',
@@ -86,7 +86,8 @@ describe('scripts/card-cli & card backup snapshots', () => {
     assert.equal(created.ok, true);
     assert.equal(created.created, true);
     assert.equal(created.card.id, 'guide');
-    assert.equal(created.card.defaultMode, 'immersive');
+    assert.equal(created.card.defaultMode, undefined);
+    assert.deepEqual(created.card.tags, ['writing']);
     assert.match(created.warning, /--mode is deprecated.*no effect on chat/);
     assert.equal(created.card.avatar, 'character-guide.png');
     assert.equal(created.avatar.fileName, 'character-guide.png');
@@ -97,7 +98,7 @@ describe('scripts/card-cli & card backup snapshots', () => {
     const gotJson = JSON.parse(getJsonRes.stdout);
     assert.equal(gotJson.ok, true);
     assert.equal(gotJson.card.id, 'guide');
-    assert.equal(gotJson.card.defaultMode, 'immersive');
+    assert.equal(gotJson.card.defaultMode, undefined);
     assert.match(gotJson.card.body, /Original body/);
 
     const getRawRes = await runCardCli(['get', '--kind', 'character', '--id', 'guide', '--raw', '--data-dir', tmpDir]);
@@ -105,10 +106,10 @@ describe('scripts/card-cli & card backup snapshots', () => {
     assert.match(getRawRes.stdout, /Original body/);
 
     const getTextRes = await runCardCli(['get', '--kind', 'character', '--id', 'guide', '--data-dir', tmpDir]);
-    assert.match(getTextRes.stdout, /defaultMode: immersive/);
+    assert.doesNotMatch(getTextRes.stdout + getRawRes.stdout, /defaultMode|immersive/);
     assert.match(getTextRes.stdout, /Original body/);
 
-    // 3. Update existing card by --id with --backup and WITHOUT --mode -> preserves immersive mode & saves backup
+    // 3. Back up and update an existing card by ID.
     const updateRes = await runCardCli([
       'save',
       '--kind',
@@ -128,7 +129,7 @@ describe('scripts/card-cli & card backup snapshots', () => {
     assert.equal(updated.created, false);
     assert.equal(updated.card.id, 'guide');
     assert.equal(updated.card.name, 'Guide v2');
-    assert.equal(updated.card.defaultMode, 'immersive');
+    assert.equal(updated.card.defaultMode, undefined);
     assert.ok(updated.backup && updated.backup.fileName.startsWith('character-guide.'));
     assert.equal(fs.existsSync(updated.backup.filePath), true);
     assert.equal(getCard('character', 'guide', opts).avatar, 'character-guide.png');
@@ -157,7 +158,7 @@ describe('scripts/card-cli & card backup snapshots', () => {
     assert.equal(restored.ok, true);
     assert.equal(restored.card.id, 'guide');
     assert.equal(restored.card.name, 'Guide');
-    assert.equal(restored.card.defaultMode, 'immersive');
+    assert.equal(restored.card.defaultMode, undefined);
     assert.match(restored.card.body, /Original body/);
     assert.equal(listCardBackups('character', 'guide', opts).length, beforeRestore + 1);
 
@@ -203,10 +204,6 @@ describe('scripts/card-cli & card backup snapshots', () => {
     await assert.rejects(
       () => runCardCli(['save', '--kind', 'other', '--name', 'x', '--data-dir', tmpDir]),
       /requires --kind character/,
-    );
-    await assert.rejects(
-      () => runCardCli(['save', '--kind', 'character', '--name', 'x', '--mode', 'bad', '--data-dir', tmpDir]),
-      /Invalid --mode/,
     );
     await assert.rejects(
       () => runCardCli(['bind', '--scope', 'global', '--data-dir', tmpDir]),

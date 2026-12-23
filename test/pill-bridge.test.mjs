@@ -49,7 +49,6 @@ function createFixtureCards(dataDir) {
       meta: {
         name: 'Fixture Companion',
         tagline: 'Calm coding partner for pill bridge tests',
-        defaultMode: 'companion',
         anchor: 'Stay concise and helpful.',
       },
       body: 'You are a calm coding companion for automated pill bridge verification.',
@@ -219,7 +218,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
   it('appends concise [Soul Studio](sidecar://agy-soul/soul_studio/) link on full and clear badges only', () => {
     const resolved = {
       active: true,
-      mode: 'companion',
       character: { id: 'example-character', name: '示例角色' },
       user: { id: 'example-user', name: '示例用户' },
     };
@@ -651,7 +649,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     const bindRes = await rpcCall('binding.set', {
       scope: 'conversation',
       conversationId: convId,
-      patch: { characterId: 'example-character', mode: 'companion' },
+      patch: { characterId: 'example-character' },
     });
     assert.equal(bindRes.status, 200);
     assert.equal(bindRes.json.resolved.characterId, 'example-character');
@@ -833,7 +831,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
           label: '草稿搭配',
           characterId: 'example-character',
           userId: 'example-user',
-          mode: 'immersive',
         },
       },
       { dataDir: tmpDir },
@@ -893,7 +890,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       const evDraftSetPromise = sse.waitForEvent((e) => e.type === 'state-changed' && e.action === 'draft.set');
       const draftSetRes = await rpcCall('draft.set', {
         workspacePath: '/tmp/ws-draft',
-        patch: { characterId: 'example-character', mode: 'companion' },
+        patch: { characterId: 'example-character' },
       });
       assert.equal(draftSetRes.status, 200);
       assert.equal(draftSetRes.json.ok, true);
@@ -1405,7 +1402,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               resolved: {
                 active: true,
                 paused: false,
-                mode: 'immersive',
                 source: 'conversation',
                 characterId: 'xss-char',
                 userId: null,
@@ -1553,14 +1549,13 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               resolved: {
                 active: Boolean(pendingDraft?.characterId),
                 paused: false,
-                mode: pendingDraft?.mode || 'companion',
                 source: isDraft ? 'draft' : 'none',
                 characterId: pendingDraft?.characterId || null,
                 userId: pendingDraft?.userId || null,
                 character: pendingDraft?.characterId ? { id: pendingDraft.characterId, name: '露娜', avatar: '' } : null,
                 user: null,
               },
-              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null, mode: 'immersive' }],
+              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null }],
               cards: {
                 characters: [{ id: 'luna', name: '露娜', avatar: '' }],
                 users: [],
@@ -1590,14 +1585,13 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               resolved: {
                 active: Boolean(pendingDraft.characterId),
                 paused: false,
-                mode: pendingDraft.mode || 'companion',
                 source: 'draft',
                 characterId: pendingDraft.characterId || null,
                 userId: null,
                 character: pendingDraft.characterId ? { id: pendingDraft.characterId, name: '露娜', avatar: '' } : null,
                 user: null,
               },
-              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null, mode: 'immersive' }],
+              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null }],
               cards: { characters: [{ id: 'luna', name: '露娜', avatar: '' }], users: [] },
               bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft },
               memorySummary: { pendingReflection: false },
@@ -1610,7 +1604,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
             workspacePath: parsed.payload.workspacePath || '/tmp/ws-new',
             characterId: 'luna',
             userId: null,
-            mode: 'immersive',
           };
           return {
             ok: true,
@@ -1625,14 +1618,13 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               resolved: {
                 active: true,
                 paused: false,
-                mode: 'immersive',
                 source: 'draft',
                 characterId: 'luna',
                 userId: null,
                 character: { id: 'luna', name: '露娜', avatar: '' },
                 user: null,
               },
-              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null, mode: 'immersive' }],
+              favorites: [{ id: 'fav_1', label: '露娜组合', characterId: 'luna', userId: null }],
               cards: { characters: [{ id: 'luna', name: '露娜', avatar: '' }], users: [] },
               bindings: { global: {}, workspaces: {}, conversations: {}, pendingDraft },
               memorySummary: { pendingReflection: false },
@@ -1665,7 +1657,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               resolved: {
                 active: true,
                 paused: false,
-                mode: prev?.mode || 'immersive',
                 source: 'conversation',
                 characterId: prev?.characterId || 'luna',
                 userId: null,
@@ -1789,7 +1780,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               ok: true,
               conversationId: parsed.payload.conversationId,
               workspacePath: '',
-              resolved: { active: false, paused: false, mode: 'companion', source: 'none', characterId: null, userId: null, character: null, user: null },
+              resolved: { active: false, paused: false, source: 'none', characterId: null, userId: null, character: null, user: null },
               favorites: [],
               cards: { characters: [], users: [] },
               bindings: { conversations: {} },
@@ -1903,7 +1894,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               ok: true,
               conversationId: parsed.payload.conversationId,
               workspacePath: '',
-              resolved: { active: false, paused: false, mode: 'companion', source: 'none', characterId: null, userId: null, character: null, user: null },
+              resolved: { active: false, paused: false, source: 'none', characterId: null, userId: null, character: null, user: null },
               favorites: [],
               cards: { characters: [], users: [] },
               bindings: { conversations: {} },
@@ -1974,7 +1965,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               ok: true,
               conversationId: parsed.payload.conversationId,
               workspacePath: '',
-              resolved: { active: false, paused: false, mode: 'companion', source: 'none', characterId: null, userId: null, character: null, user: null },
+              resolved: { active: false, paused: false, source: 'none', characterId: null, userId: null, character: null, user: null },
               favorites: [],
               cards: { characters: [], users: [] },
               bindings: { conversations: {} },
@@ -2055,7 +2046,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               resolved: {
                 active: false,
                 paused: false,
-                mode: 'companion',
                 source: 'none',
                 characterId: null,
                 userId: null,
@@ -2235,7 +2225,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         resolved: {
           active: false,
           paused: false,
-          mode: 'companion',
           source: 'none',
           characterId: null,
           userId: null,
@@ -2349,7 +2338,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         detail: 'Injects on next message',
         stepIndex: -1,
       },
-      resolved: { active: true, paused: false, mode: 'companion', source: 'conversation' },
+      resolved: { active: true, paused: false, source: 'conversation' },
       cards: { characters: [], users: [] },
       favorites: [],
       bindings: { version: 1, global: {}, workspaces: {}, conversations: {}, favorites: [] },
@@ -2408,7 +2397,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
               resolved: {
                 active: true,
                 paused: false,
-                mode: 'companion',
                 source: 'conversation',
                 characterId: 'guide',
                 userId: null,
@@ -2591,7 +2579,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
                 resolved: {
                   active: true,
                   paused: false,
-                  mode: 'immersive',
                   source: 'conversation',
                   characterId: 'hana',
                   userId: null,
@@ -2693,7 +2680,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       resolved: {
         active: false,
         paused: false,
-        mode: 'companion',
         source: 'none',
         characterId: null,
         userId: null,
@@ -2809,7 +2795,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       resolved: {
         active: true,
         paused: false,
-        mode: 'companion',
         source: 'conversation',
         characterId: 'guide',
         userId: null,
@@ -3072,7 +3057,6 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         resolved: {
           active: false,
           paused: false,
-          mode: 'companion',
           source: 'none',
           characterId: null,
           userId: null,

@@ -28,7 +28,7 @@ Run only the requested operations from the installed plugin root. In the Bash ex
 
 - Inspect any reference image first. Base character cards on the user's brief and include a short dialogue example. Limit user cards to facts and preferences the user supplied.
 - Keep the Markdown body free-form. Preserve the author's headings, `---` separators and both macros (`{{char}}`, `{{user}}`). `--stdin` and `--body` take the complete body without frontmatter. When writing Markdown directly, JSON-quote frontmatter strings.
-- Choose `--kind character` or `--kind user`. Let the CLI generate new IDs unless the user specifies one. IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and are immutable. Only characters use `--anchor`. Put voice and roleplay preferences in the card body. Preserve existing `defaultMode` metadata for Market compatibility. The deprecated `--mode` option has no effect on chat.
+- Choose `--kind character` or `--kind user`. Let the CLI generate new IDs unless the user specifies one. IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and are immutable. Only characters use `--anchor`. Put voice and roleplay preferences in the card body. The CLI accepts older cards without requiring conversion.
 - If the user requests an avatar, add `--avatar-file "<path>"`. Accepted formats are PNG, JPEG, WebP and restricted SVG up to 2 MiB.
 
 ### Create a card

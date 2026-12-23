@@ -144,7 +144,6 @@ describe('hooks/inject', () => {
         meta: {
           name: '露娜',
           tagline: '思路凌厉的系统架构师搭档',
-          defaultMode: 'companion',
           anchor: '露娜：称呼 {{user}} 为搭档，干脆利落又靠谱。',
         },
         body: '我是{{char}}，陪{{user}}一起把系统打磨漂亮。',
@@ -158,7 +157,6 @@ describe('hooks/inject', () => {
         meta: {
           name: '苍',
           tagline: '雨夜茶馆掌柜',
-          defaultMode: 'immersive',
           anchor: '苍：温润克制的茶馆掌柜，陪 {{user}} 喝茶聊心事。',
         },
         body: '我是雨夜茶馆掌柜{{char}}。',
@@ -437,7 +435,9 @@ describe('hooks/inject', () => {
   it('ignores mode-only conversation records for subagents and draft claims', () => {
     const conversationId = 'legacy-binding';
     setBindingScope({ scope: 'global', patch: { characterId: 'luna' } }, storeOpts);
-    setBindingScope({ scope: 'conversation', conversationId, patch: { mode: 'immersive' } }, storeOpts);
+    fs.writeFileSync(getPaths(storeOpts).bindingsFile, JSON.stringify({
+      ...readBindings(storeOpts), conversations: { [conversationId]: { mode: 'immersive' } },
+    }));
     assert.deepEqual(invoke({ conversationId, isSubagent: true, invocationNum: 0 }), {});
     const { draft } = setPendingDraft({ patch: { characterId: 'sora' } }, storeOpts);
     const first = invoke({ conversationId, invocationNum: 0, initialNumSteps: 1 });
@@ -446,7 +446,7 @@ describe('hooks/inject', () => {
     const result = claimPendingDraft({ conversationId, expectedToken: draft.token }, storeOpts);
     assert.equal(result.claimed, true);
     assert.equal(result.bindings.conversations[conversationId].characterId, 'sora');
-    assert.equal(result.bindings.conversations[conversationId].mode, 'immersive');
+    assert.equal(result.bindings.conversations[conversationId].mode, undefined);
   });
 
   it('re-injects full prompt when card body is edited or binding changes, and emits clear on pause or switch to vanilla', () => {
@@ -1506,7 +1506,7 @@ describe('hooks/inject', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     const t0 = '2026-12-01T10:00:00.000Z';
     const { draft } = setPendingDraft(
-      { patch: { characterId: 'sora', mode: 'immersive' }, workspacePath: '/ws/proj', ttlMs: 30 * 60 * 1000, now: t0 },
+      { patch: { characterId: 'sora' }, workspacePath: '/ws/proj', ttlMs: 30 * 60 * 1000, now: t0 },
       storeOpts,
     );
     const bindingsFile = getPaths(storeOpts).bindingsFile;
@@ -1708,7 +1708,7 @@ describe('hooks/inject', () => {
     // Turn 3b: once <agy_soul> appears at/after step 3, latches lastFullInjectVerified = true
     fs.appendFileSync(
       transcriptPath,
-      `${JSON.stringify({ step_index: 4, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">luna</agy_soul>' })}\n`,
+      `${JSON.stringify({ step_index: 4, type: 'SYSTEM_MESSAGE', content: '<agy_soul>luna</agy_soul>' })}\n`,
       'utf8',
     );
     const verifiedOut = invoke(
@@ -1745,7 +1745,7 @@ describe('hooks/inject', () => {
     assert.equal(t1.injectSteps.length, 1);
     fs.writeFileSync(
       brainTranscript,
-      `${JSON.stringify({ step_index: 1, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">luna</agy_soul>' })}\n`,
+      `${JSON.stringify({ step_index: 1, type: 'SYSTEM_MESSAGE', content: '<agy_soul>luna</agy_soul>' })}\n`,
       'utf8',
     );
 
@@ -1762,7 +1762,7 @@ describe('hooks/inject', () => {
     fs.writeFileSync(
       multiTranscript,
       [
-        JSON.stringify({ step_index: 0, type: 'SYSTEM_MESSAGE', content: '<agy_soul mode="companion">luna</agy_soul>' }),
+        JSON.stringify({ step_index: 0, type: 'SYSTEM_MESSAGE', content: '<agy_soul>luna</agy_soul>' }),
         JSON.stringify({ step_index: 3, type: 'USER_INPUT', content: 'after switch' }),
         JSON.stringify({ step_index: 4, type: 'PLANNER_RESPONSE', content: 'switched turn' }),
       ].join('\n') + '\n',

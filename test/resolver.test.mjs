@@ -19,7 +19,7 @@ describe('core/resolver', () => {
       'character',
       {
         id: 'luna',
-        meta: { name: '露娜', defaultMode: 'companion', anchor: '露娜锚点' },
+        meta: { name: '露娜', anchor: '露娜锚点' },
         body: '我是{{char}}，陪{{user}}写代码。',
       },
       opts,
@@ -28,7 +28,7 @@ describe('core/resolver', () => {
       'character',
       {
         id: 'sora',
-        meta: { name: '苍', defaultMode: 'immersive', anchor: '苍锚点' },
+        meta: { name: '苍', anchor: '苍锚点' },
         body: '我是茶馆掌柜{{char}}。',
       },
       opts,
@@ -78,7 +78,7 @@ describe('core/resolver', () => {
     assert.equal(wsRes.pair, null); // no sora__traveler pair
 
     // Conversation overrides character back to luna & loads pair luna__traveler
-    setBindingScope({ scope: 'conversation', conversationId: 'c1', patch: { characterId: 'luna', mode: 'immersive' } }, opts);
+    setBindingScope({ scope: 'conversation', conversationId: 'c1', patch: { characterId: 'luna' } }, opts);
     const convRes = resolveEffectiveConfig({ conversationId: 'c1', workspacePath: '/ws/a', opts });
     assert.equal(convRes.characterId, 'luna');
     assert.equal(convRes.userId, 'traveler');
@@ -104,7 +104,7 @@ describe('core/resolver', () => {
   it('degrades missing cards gracefully with warnings instead of throwing', () => {
     const bindings = {
       version: 1,
-      global: { characterId: 'deleted-char', userId: 'traveler', mode: 'immersive' },
+      global: { characterId: 'deleted-char', userId: 'traveler' },
       workspaces: {},
       conversations: {},
       favorites: [],
@@ -122,7 +122,7 @@ describe('core/resolver', () => {
     // Both missing -> inactive
     const bothMissing = resolveEffectiveConfig({
       conversationId: 'c2',
-      bindings: { ...bindings, global: { characterId: 'ghost-c', userId: 'ghost-u', mode: null } },
+      bindings: { ...bindings, global: { characterId: 'ghost-c', userId: 'ghost-u' } },
       opts,
     });
     assert.equal(bothMissing.active, false);

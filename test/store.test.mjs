@@ -233,7 +233,7 @@ describe('core/store', () => {
     // Explicit user-created cards still work normally
     const createdChar = saveCard(
       'character',
-      { id: 'custom-guide', meta: { name: 'Guide', defaultMode: 'companion', tags: ['custom'] }, body: 'Hello {{user}}.' },
+      { id: 'custom-guide', meta: { name: 'Guide', tags: ['custom'] }, body: 'Hello {{user}}.' },
       opts,
     );
     const createdUser = saveCard(
@@ -253,7 +253,7 @@ describe('core/store', () => {
       'character',
       {
         createNew: true,
-        meta: { name: 'Alpha Bot', tagline: 'First', defaultMode: 'companion', tags: ['dev'] },
+        meta: { name: 'Alpha Bot', tagline: 'First', tags: ['dev'] },
         body: 'Section 1\n\n---\n\nSection 2',
       },
       opts,
@@ -402,12 +402,12 @@ describe('core/store', () => {
 
     // Tri-state setBindingScope
     const demoKey = normalizeWorkspacePath('/work/demo');
-    setBindingScope({ scope: 'workspace', workspacePath: '/work/demo/', patch: { characterId: 'luna', mode: 'immersive' } }, opts);
+    setBindingScope({ scope: 'workspace', workspacePath: '/work/demo/', patch: { characterId: 'luna' } }, opts);
     assert.equal(readBindings(opts).workspaces[demoKey].characterId, 'luna');
     // Patching only mode leaves characterId untouched
     setBindingScope({ scope: 'workspace', workspacePath: '/work/demo', patch: { mode: null } }, opts);
     assert.equal(readBindings(opts).workspaces[demoKey].characterId, 'luna');
-    assert.equal(readBindings(opts).workspaces[demoKey].mode, null);
+    assert.equal(readBindings(opts).workspaces[demoKey].mode, undefined);
     // Clearing with INHERIT_SENTINEL deletes key
     setBindingScope({ scope: 'workspace', workspacePath: '/work/demo', patch: { characterId: INHERIT_SENTINEL } }, opts);
     assert.equal('characterId' in readBindings(opts).workspaces[demoKey], false);
@@ -425,7 +425,7 @@ describe('core/store', () => {
     // Favorites limit = 12 + apply + delete
     for (let i = 1; i <= MAX_FAVORITES; i += 1) {
       manageFavorite(
-        { action: 'add', favorite: { id: `fav_${i}`, label: `Preset ${i}`, characterId: 'luna', userId: 'traveler', mode: 'companion' } },
+        { action: 'add', favorite: { id: `fav_${i}`, label: `Preset ${i}`, characterId: 'luna', userId: 'traveler' } },
         opts,
       );
     }
@@ -621,24 +621,55 @@ describe('core/store', () => {
     assert.equal(sanitized.dropRetryCount, 0);
   });
 
-  it('preserves old metadata and duplicate card combinations while only applying card slots', () => {
+  it('reads a v1.0.x file verbatim and drops only obsolete metadata on explicit save and restore', () => {
+    const file = path.join(getPaths(opts).charactersDir, 'guide.md');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const raw = '---\nschemaVersion: 1\nid: "guide"\nkind: "character"\nname: "Guide"\ndefaultMode: "immersive"\n'
+      + 'anchor: "A quiet greeting"\ncustomKey: "keep"\ntags:\n  - "companion"\n  - "coding"\n---\nOne\n---\nTwo\n';
+    fs.writeFileSync(file, raw);
+    const card = getCard('character', 'guide', opts);
+    assert.equal(card.defaultMode, undefined);
+    assert.equal(card.anchor, 'A quiet greeting');
+    assert.deepEqual(card.tags, ['coding']);
+    assert.equal(fs.readFileSync(file, 'utf8'), raw);
+    const backup = storeModule.backupCard('character', 'guide', opts);
+    assert.equal(fs.readFileSync(backup.filePath, 'utf8'), raw);
+    const updated = saveCard('character', { id: 'guide', meta: { tagline: 'An edit' } }, opts);
+    assert.equal(updated.body, card.body);
+    assert.doesNotMatch(updated.rawMarkdown, /defaultMode|companion|immersive/);
+    const restored = storeModule.restoreCardBackup('character', 'guide', backup.fileName, opts).card;
+    assert.equal(restored.body, card.body);
+    assert.match(restored.rawMarkdown, /customKey: "keep"/);
+    assert.doesNotMatch(restored.rawMarkdown, /defaultMode|companion|immersive/);
+    assert.equal(fs.readFileSync(backup.filePath, 'utf8'), raw);
+  });
+
+  it('keeps old favorites, drops obsolete keys on a normal write and ignores stale pane actions', () => {
     const draft = { token: 'old', mode: 'immersive', expiresAt: '2099-01-01T00:00:00Z' };
     const modes = ['companion', 'immersive'];
     const favorites = modes.map((mode, i) => ({
       id: 'fav' + i, label: 'Saved ' + i, characterId: 'guide', userId: null, mode,
     }));
-    const bindings = storeModule.writeBindings({ favorites, pendingDraft: draft }, opts);
     const file = getPaths(opts).bindingsFile;
-    const before = fs.readFileSync(file, 'utf8');
+    const before = JSON.stringify({ favorites, pendingDraft: draft, global: { mode: 'immersive' },
+      workspaces: { [tmpDir]: { userId: 'reader', mode: 'companion' } },
+      conversations: { old: { mode: 'immersive', memoryPaused: true, memoryRevision: 17 } } });
+    fs.writeFileSync(file, before);
+    const bindings = readBindings(opts);
+    assert.equal(bindings.workspaces[normalizeWorkspacePath(tmpDir)].userId, 'reader');
+    assert.equal(bindings.conversations.old.memoryRevision, 17);
+    assert.equal(bindings.conversations.old.memoryPaused, true);
+    assert.doesNotMatch(JSON.stringify(bindings), /"mode"|defaultMode/);
     assert.equal(isPendingDraftValid(bindings.pendingDraft), false);
     assert.equal(claimPendingDraft({ conversationId: 'new', allowOverwrite: true }, opts).claimed, false);
     assert.equal(fs.readFileSync(file, 'utf8'), before);
     manageFavorite({ action: 'apply', id: 'fav1', conversationId: 'old' }, opts);
     const saved = readBindings(opts);
-    assert.deepEqual(saved.favorites, favorites);
+    assert.deepEqual(saved.favorites, favorites.map(({ mode, ...selection }) => selection));
     assert.equal(saved.conversations.old.characterId, 'guide');
     assert.equal(saved.conversations.old.mode, undefined);
-    assert.equal(saved.pendingDraft.mode, 'immersive');
+    assert.equal(saved.pendingDraft, null);
+    assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /"mode"|defaultMode/);
     assert.equal(setPendingDraft({ patch: { mode: 'immersive' } }, opts).draft, null);
     const real = setPendingDraft({ patch: { characterId: 'guide' }, workspacePath: '/project/a' }, opts);
     setPendingDraft({ patch: { mode: 'immersive' }, workspacePath: '/project/b' }, opts);
@@ -669,15 +700,15 @@ describe('core/store', () => {
     assert.equal(isPendingDraftValid(r1.draft, { workspacePath: '/ws/beta', now: t0 + 1000 }), false);
     assert.equal(isPendingDraftValid(r1.draft, { workspacePath: '/ws/alpha', now: t0 + 30 * 60 * 1000 }), false);
 
-    // 2. Merge additional field (mode) into active draft
+    // 2. Merge a user into the active draft, ignoring obsolete fields.
     const r2 = setPendingDraft(
-      { patch: { mode: 'immersive', userId: 'traveler' }, workspacePath: '/ws/alpha', now: t0 + 2000 },
+      { patch: { userId: 'traveler' }, workspacePath: '/ws/alpha', now: t0 + 2000 },
       opts,
     );
     assert.equal(r2.draft.token, r1.draft.token);
     assert.equal(r2.draft.characterId, 'luna');
     assert.equal(r2.draft.userId, 'traveler');
-    assert.equal(r2.draft.mode, 'immersive');
+    assert.equal(r2.draft.mode, undefined);
 
     // 3. Reverting all fields to inherit clears pendingDraft to null
     const rClearViaInherit = setPendingDraft(
@@ -705,7 +736,7 @@ describe('core/store', () => {
 
     // 5. Claim draft: rejects mismatched workspace without destroying draft; promotes on match
     const rActive = setPendingDraft(
-      { patch: { characterId: 'luna', mode: 'immersive' }, workspacePath: '/ws/alpha', now: t0 + 5000 },
+      { patch: { characterId: 'luna' }, workspacePath: '/ws/alpha', now: t0 + 5000 },
       opts,
     );
     const mismatchClaim = claimPendingDraft(
@@ -1024,7 +1055,7 @@ describe('core/host-compat', () => {
     ensureDataStore(opts);
     saveCard(
       'character',
-      { id: 'alpha', createNew: true, meta: { name: 'Alpha v1', tagline: 'First draft', defaultMode: 'immersive' }, body: 'Body v1' },
+      { id: 'alpha', createNew: true, meta: { name: 'Alpha v1', tagline: 'First draft' }, body: 'Body v1' },
       opts,
     );
     saveCard('user', { id: 'beta', createNew: true, meta: { name: 'Beta' }, body: 'Beta user body' }, opts);
@@ -1055,7 +1086,7 @@ describe('core/host-compat', () => {
     assert.ok(preview.size > 0);
     assert.ok(Number.isFinite(preview.mtimeMs));
     assert.equal(preview.card.name, 'Alpha v1');
-    assert.equal(preview.card.defaultMode, 'immersive');
+    assert.equal(preview.card.defaultMode, undefined);
     assert.equal(preview.card.body, 'Body v1');
 
     // Restore v1 -> automatically backs up current v2 first, then writes v1 atomically
@@ -1068,7 +1099,7 @@ describe('core/host-compat', () => {
     assert.match(fs.readFileSync(restored.backedUpCurrent.filePath, 'utf8'), /Body v2/);
     assert.equal(restored.card.id, 'alpha');
     assert.equal(restored.card.name, 'Alpha v1');
-    assert.equal(restored.card.defaultMode, 'immersive');
+    assert.equal(restored.card.defaultMode, undefined);
     assert.equal(restored.card.body, 'Body v1');
     assert.equal(getCard('character', 'alpha', opts)?.body, 'Body v1');
 
