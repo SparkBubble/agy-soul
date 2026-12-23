@@ -2721,6 +2721,123 @@ describe('Soul Studio 2.37.0 Compat, State Sync, Draft Pre-Selection & Auto-Upda
     assert.equal(blankResolve.resolved.source, 'workspace');
   });
 
+  it('keeps a blank composer on its own workspace through setting changes, other chat reads and first send', async t => {
+    const root = makeTempDir('agy-soul-');
+    const dataDir = path.join(root, 'data');
+    const env = { AGY_SOUL_DATA_DIR: dataDir, AGY_SOUL_DB_DIR: path.join(root, 'db'), AGY_SOUL_BRAIN_DIR: path.join(root, 'brain') };
+    const token = 'settings-sync';
+    const opts = { dataDir, env, appDataDir: root, token, platform: 'win32', hostVersion: '2.42.0' };
+    createFixtureCards(dataDir);
+    const oldProject = path.win32.join('C:\\', 'other');
+    const project = path.win32.join('C:\\', '测试 项目');
+    writeRuntime('other', { workspacePath: oldProject, userTurnCount: 3 }, opts);
+    const studio = createStudioServer(opts);
+    const resolve = conversationId => studio.controller.buildBootstrapSnapshot({ conversationId });
+    const h = createStudioFrontend(studio, { token, conversationId: '',
+      getWorkspaceUris: () => Promise.resolve(['file:///c%3A/测试%20项目']) });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    for (const kind of ['character', 'user']) {
+      h.clickDelegated('stage-' + kind + '-grid', '[data-bind-kind]', {
+        bindKind: kind, bindValue: 'example-' + kind,
+      });
+      await waitFor(() => readBindings(opts).pendingDraft?.[kind + 'Id'] === 'example-' + kind);
+    }
+    const original = readBindings(opts).pendingDraft;
+    assert.equal(original.workspacePath, project);
+    for (const id of ['btn-badge-native', 'btn-badge-inline', 'btn-badge-native']) {
+      const previous = h.apiCalls.filter(c => c.route === '/api/settings/save').length;
+      h.elements.get(id).dispatchEvent({ type: 'click' });
+      await waitFor(() => h.apiCalls.filter(c => c.route === '/api/settings/save').length > previous);
+      // A state-changed event refreshes every composer, in arbitrary order.
+      assert.equal(resolve('other').workspacePath, oldProject);
+      const pill = resolve('');
+      assert.equal(pill.workspacePath, project);
+      assert.equal(pill.resolved.characterId, 'example-character');
+      assert.equal(pill.resolved.userId, 'example-user');
+      assert.equal(pill.pendingDraft?.token, original.token);
+      assert.deepEqual(readBindings(opts).pendingDraft, original);
+    }
+    const conversationId = 'handoff';
+    const first = runPreInvocation({ conversationId, cwd: project, workspacePaths: [project],
+      lastUserInput: 'hello', initialNumSteps: 1, invocationNum: 0 }, opts);
+    const msg = first.injectSteps[0].systemMessage;
+    assert.match(msg.systemMessage, /<character_persona id="example-character"/);
+    assert.match(msg.systemMessage, /<user_persona id="example-user"/);
+    assert.equal(msg.metadata, undefined);
+    assert.equal(resolve(conversationId).resolved.userId, 'example-user');
+    assert.equal(resolve('').pendingDraft, null);
+    assert.equal(readBindings(opts).conversations[conversationId].claimedDraftToken, original.token);
+    assert.equal(readBindings(opts).conversations.other, undefined);
+  });
+
+  it('honors a live blank ID over a stale initial URL and keeps a completed draft out of the next selection', async t => {
+    const root = makeTempDir('agy-soul-');
+    const dataDir = path.join(root, 'data');
+    const env = { AGY_SOUL_DATA_DIR: dataDir, AGY_SOUL_DB_DIR: path.join(root, 'db'), AGY_SOUL_BRAIN_DIR: path.join(root, 'brain') };
+    const opts = { dataDir, env, appDataDir: root, token: 'new-chat' };
+    createFixtureCards(dataDir);
+    const studio = createStudioServer(opts);
+    const h = createStudioFrontend(studio, {
+      token: opts.token, conversationId: 'install-chat',
+      beforeBoot(ctx) { ctx.window.sidecar.conversationId = ''; },
+    });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    assert.equal(h.apiCalls.find(c => c.route === '/api/bootstrap').body.conversationId, '');
+    h.clickDelegated('stage-character-grid', '[data-bind-kind]', {
+      bindKind: 'character', bindValue: 'example-character',
+    });
+    await waitFor(() => readBindings(opts).pendingDraft?.characterId);
+    const first = readBindings(opts).pendingDraft;
+    const msg = runPreInvocation({ conversationId: 'first-chat', invocationNum: 0, initialNumSteps: 1,
+      lastUserInput: 'first' }, opts);
+    assert.match(msg.injectSteps[0].systemMessage.systemMessage, /<character_persona id="example-character"/);
+    // Reuse the same blank window before it sees the receipt from the first send.
+    const result = await studio.controller.dispatchPost('/api/draft/set', {
+      conversationId: '', workspacePath: null, patch: { userId: 'example-user' },
+    });
+    assert.equal(result.status, 200);
+    const bindings = readBindings(opts);
+    assert.equal(bindings.conversations['install-chat'], undefined);
+    assert.equal(bindings.conversations['first-chat'].claimedDraftToken, first.token);
+    assert.equal(bindings.conversations['first-chat'].userId, undefined);
+    assert.notEqual(bindings.pendingDraft.token, first.token);
+    assert.equal(bindings.pendingDraft.userId, 'example-user');
+    assert.equal(bindings.pendingDraft.characterId, undefined);
+  });
+
+  it('refreshes a pending pane if a hook completes between reading the old runtime and checking its file', async t => {
+    const dataDir = makeTempDir('agy-soul-');
+    const opts = { dataDir, token: 'read-race' };
+    createFixtureCards(dataDir);
+    const studio = createStudioServer(opts);
+    const id = 'sent';
+    const call = (route, body = {}) => studio.controller.dispatchPost(route, { conversationId: id, ...body });
+    const bound = await call('/api/binding/set', { scope: 'conversation', patch: { characterId: 'example-character' } });
+    const hash = bound.json.resolved.hash;
+    writeRuntime(id, { active: false }, opts);
+    const runtimeFile = path.join(getPaths(opts).runtimeDir, id + '.json');
+    const read = fs.readFileSync;
+    let replaced = false;
+    t.mock.method(fs, 'readFileSync', (file, ...args) => {
+      const value = read(file, ...args);
+      if (!replaced && file === runtimeFile) {
+        replaced = true;
+        writeRuntime(id, { active: true, hash, characterId: 'example-character', lastFullInjectVerified: true }, opts);
+      }
+      return value;
+    });
+    const pending = (await call('/api/bootstrap')).json;
+    assert.ok(replaced);
+    assert.equal(pending.deliveryStatus.state, 'pending_inject');
+    const sync = (await call('/api/sync/status')).json;
+    assert.notEqual(sync.deliveryFingerprint, pending.deliveryFingerprint);
+    const refreshed = (await call('/api/bootstrap')).json;
+    assert.equal(refreshed.deliveryStatus.state, 'verified');
+    assert.equal(sync.deliveryFingerprint, refreshed.deliveryFingerprint);
+  });
+
   it('detects host version on init, writes host-env.json, and exposes hostCompat degradation on 2.37.0 vs 2.36.0', async () => {
     // 2.37.0 with inline_badge -> degraded: true
     const dataDir237 = makeTempDir();

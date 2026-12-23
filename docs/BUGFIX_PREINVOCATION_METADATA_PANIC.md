@@ -38,6 +38,8 @@ A Windows user running Soul Studio 1.0.3 reported **Pending** after sending with
 - Replaying 1.0.3 with a nested Windows working directory or a host setup step before the first input reproduced a missed draft in both formats. The candidate covers these cases in [hook tests](../test/inject.test.mjs). These fixtures cannot establish native host behavior.
 - For a host comparison, use the same non-sensitive card in an existing chat. Re-anchor before each format, send a message and compare the delivery status and its tooltip. Test blank-chat selection separately. Record only the versions, format and statuses.
 
+A separate 2.43 report involved a plugin installed mid-conversation. The original chat stayed pending after re-anchoring. A new chat responded in character while the pane still showed Pending. Check the two chats separately. A matching receipt and a transcript entry establish delivery more reliably than the tone of the reply. [Pane tests](../test/studio-api.test.mjs) cover an old pane reading a file as a hook replaces it. This race can leave the status stale even when the prompt arrived. It does not establish whether the original chat ever invoked the hook.
+
 The SQLite warning setting in [hooks.json](../hooks.json) only affects logging.
 
 ## Upstream resolution

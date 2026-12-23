@@ -3040,16 +3040,11 @@ function readUiToken() {
   return params.get('token') || window.sidecar?.token || window.__SIDECAR_BOOT__?.token || '';
 }
 
-let hasLiveConversationId = false;
-
 function readActiveConversationId() {
   const hostId = window.sidecar?.conversationId;
-  if (typeof hostId === 'string') {
-    // The initial URL is a fallback for hosts without a live id. Once the
-    // host has given us an id, an explicit empty string means a blank chat.
-    if (hostId.trim()) hasLiveConversationId = true;
-    if (hasLiveConversationId) return hostId.trim();
-  }
+  // A reused pane can still have its original query on the very first read.
+  // Even then, an explicit empty live ID identifies a new chat.
+  if (typeof hostId === 'string') return hostId.trim();
   return (new URLSearchParams(window.location.search).get('conversationId') || '').trim();
 }
 
@@ -3096,7 +3091,7 @@ function startWorkspaceProbe() {
 }
 
 function currentWorkspacePath() {
-  if (state.workspaceEmpty && !readActiveConversationId()) return '';
+  if (state.workspaceEmpty) return '';
   return state.workspacePath || state.bootstrap?.workspacePath || '';
 }
 
@@ -3245,7 +3240,7 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   if (!data) return false;
   // Revisions are monotonic only within one sidecar process.
   if (data.serverBuildId && data.serverBuildId === state.bootstrap?.serverBuildId &&
-      Number.isInteger(data.stateRevision) && data.stateRevision < state.bootstrap.stateRevision) {
+      Number.isInteger(data.stateRevision) && data.stateRevision < state.lastStateRevision) {
     return false;
   }
   if (state.bootstrap && (data.conversationId !== state.bootstrap.conversationId ||
@@ -3285,7 +3280,7 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   }
   state.lastUpdateFingerprint = updateFingerprint(data?.updateStatus);
 
-  if (data.conversationId) {
+  if (typeof data.conversationId === 'string') {
     state.conversationId = data.conversationId;
   }
   if (typeof data.workspacePath === 'string') {
@@ -3947,7 +3942,8 @@ function getScopeEntry(scope) {
   if (!bindings) return {};
   if (scope === 'global') return bindings.global || {};
   if (scope === 'workspace') {
-    return (state.workspacePath && bindings.workspaces?.[state.workspacePath]) || {};
+    const key = state.bootstrap.workspaceBindingKey ?? state.workspacePath;
+    return (key && bindings.workspaces?.[key]) || {};
   }
   if (state.conversationId) {
     return bindings.conversations?.[state.conversationId] || {};
@@ -3973,7 +3969,7 @@ function getParentPreviewName(scope, kind) {
 
   let id = null;
   if (scope === 'conversation') {
-    const ws = state.workspacePath ? bindings.workspaces?.[state.workspacePath] : null;
+    const ws = getScopeEntry('workspace');
     if (ws && Object.prototype.hasOwnProperty.call(ws, key) && ws[key] !== undefined) {
       id = ws[key];
     } else {
@@ -7887,6 +7883,10 @@ async function saveSettingsPatch(patch) {
   }
   try {
     const res = await postApi('/api/settings/save', { patch });
+    if (Number.isInteger(res.stateRevision) && res.stateRevision < state.lastStateRevision) {
+      await fetchBootstrap({ silent: true });
+      return;
+    }
     if (state.bootstrap) {
       state.bootstrap.settings = res.settings;
       if (Number.isInteger(res.stateRevision)) {

@@ -2393,7 +2393,7 @@ function applyOptionalBindNow({ bindNow, localId, conversationId = '', workspace
   }
   const draftResult = setPendingDraft(
     {
-      workspacePath: typeof workspacePath === 'string' ? workspacePath : '',
+      workspacePath: workspacePath === null || typeof workspacePath === 'string' ? workspacePath : '',
       patch: { characterId: localId },
     },
     storeOpts,

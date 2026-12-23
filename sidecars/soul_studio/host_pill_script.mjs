@@ -467,7 +467,9 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   }
 
   function updateDraftTracker(snap) {
-    if (!snap || typeof snap !== 'object') return;
+    // Other chats filter pendingDraft by their own workspace. An empty
+    // result there says nothing about the selection in the blank pane.
+    if (!snap || typeof snap !== 'object' || snap.conversationId) return;
     var draft = extractValidPendingDraft(snap);
     if (draft) {
       lastPendingDraft = {
@@ -636,14 +638,14 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   function resolveConversationIdForEntry(item) {
     var fromView = extractConversationIdFromView(item.view);
     if (fromView) return fromView;
-    if (item.primary) {
-      var activeView = document.querySelector('[data-testid="conversation-view"][data-cascade-id]');
-      var fromActive = extractConversationIdFromView(activeView);
-      if (fromActive) return fromActive;
-      var fromPath = extractConversationIdFromPath();
-      if (fromPath) return fromPath;
+    if (!item.view && item.pane) {
+      var localViews = item.pane.querySelectorAll('[data-testid="conversation-view"]');
+      if (localViews.length === 1) return extractConversationIdFromView(localViews[0]);
     }
-    return '';
+    // A sibling or hidden view can still point to the last chat. The route
+    // is only a fallback for hosts with no per-view conversation marker.
+    if (!item.primary || document.querySelector('[data-testid="conversation-view"][data-cascade-id]')) return '';
+    return extractConversationIdFromPath();
   }
 
   function buildAvatarElement(card, sizePx, isVanilla) {
@@ -1049,6 +1051,27 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     btn.title = tipParts.join(' · ');
   }
 
+  function acceptEntrySnapshot(entry, data) {
+    if (!data || destroyed || mountedPills.get(entry.footer) !== entry) return false;
+    var id = entry.conversationId || '';
+    if (typeof data.conversationId === 'string' && data.conversationId !== id) return false;
+    // A popover mutation and its SSE refresh can finish in either order.
+    var previous = entry.snapshot;
+    if (previous && previous.serverBuildId === data.serverBuildId &&
+        data.stateRevision < previous.stateRevision) return false;
+    // A newly opened window may never have mounted the blank composer.
+    // Observe its pending handoff without claiming a draft for an old chat.
+    if (id && !previous && !data.resolved?.active && !data.bindings?.conversations?.[id]) {
+      var pending = extractValidPendingDraft(data);
+      if (pending && pending.token) entry.waitingDraftToken = pending.token;
+    }
+    entry.snapshot = data;
+    snapshotCache.set(id, data);
+    updateDraftTracker(data);
+    renderPillEntry(entry);
+    return true;
+  }
+
   function fetchEntryState(entry, force) {
     if (destroyed || !entry) return Promise.resolve(null);
     var convId = entry.conversationId || '';
@@ -1063,10 +1086,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       .then(function (data) {
         if (destroyed || entry.reqSeq !== seq) return null;
         entry.loading = false;
-        entry.snapshot = data;
-        snapshotCache.set(convId, data);
-        updateDraftTracker(data);
-        renderPillEntry(entry);
+        if (!acceptEntrySnapshot(entry, data)) return null;
         if (popoverOpen && popoverAnchorPill === entry) {
           renderPopover();
         }
@@ -1102,10 +1122,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         if (destroyed || entry.reqSeq !== seq) return null;
         entry.loading = false;
         if (data && data.resolved) {
-          entry.snapshot = data;
-          snapshotCache.set(newConvId, data);
-          updateDraftTracker(data);
-          renderPillEntry(entry);
+          if (!acceptEntrySnapshot(entry, data)) return null;
+          if (data.claimed && lastPendingDraft && lastPendingDraft.token === token) lastPendingDraft = null;
           if (popoverOpen && popoverAnchorPill === entry) {
             renderPopover();
           }
@@ -1708,11 +1726,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
           return;
         }
         if (data && data.resolved) {
-          var convId = entry.conversationId || '';
-          entry.snapshot = data;
-          snapshotCache.set(convId, data);
-          updateDraftTracker(data);
-          renderPillEntry(entry);
+          if (!acceptEntrySnapshot(entry, data)) return;
           if (typeof data.language === 'string' && data.language) {
             mountedPills.forEach(function (other) {
               if (other !== entry && other.snapshot) {
@@ -2557,6 +2571,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   }
 
   function removePillEntry(footer, entry) {
+    entry.reqSeq++;
     if (popoverAnchorPill === entry) {
       closePopover();
     }
@@ -2656,6 +2671,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
         entry.view = item.view;
         entry.primary = item.primary;
         if (entry.conversationId !== nextConvId) {
+          if (popoverAnchorPill === entry) closePopover();
           var prevConvId = entry.conversationId;
           var prevSnap = entry.snapshot;
           entry.conversationId = nextConvId;

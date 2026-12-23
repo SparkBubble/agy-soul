@@ -783,6 +783,7 @@ export function buildCompactStateSnapshot(snapshot, fallbackRevision = 0) {
   return {
     ok: true,
     stateRevision,
+    serverBuildId: snapshot?.serverBuildId || '',
     language,
     conversationId,
     workspacePath: String(snapshot?.workspacePath || ''),

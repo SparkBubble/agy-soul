@@ -1387,6 +1387,98 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
     };
   }
 
+  it('keeps the focused blank composer separate from another open conversation on refresh', async t => {
+    const otherId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const dom = createSyntheticHubDom({
+      pathname: '/c/' + otherId,
+      fetchHandler: async ({ payload }) => {
+        const conversationId = payload.conversationId || '';
+        const draft = { token: 'blank', characterId: 'guide', userId: 'author' };
+        return { ok: true, status: 200, json: async () => ({
+          ok: true, conversationId, language: 'en', stateRevision: 1,
+          pendingDraft: conversationId ? null : draft,
+          resolved: conversationId ? { active: false } : { ...draft, active: true, source: 'draft',
+            character: { name: 'Guide' }, user: { name: 'Author' } },
+        }) };
+      },
+    });
+    const { FakeNode, body, fakeWin, fakeDoc, rpcCalls } = dom;
+    const addPane = id => {
+      const pane = new FakeNode('DIV');
+      pane.setAttribute('data-pane-id', id || 'new');
+      if (id) pane.setAttribute('data-pane-unfocused', '');
+      const view = new FakeNode('DIV');
+      view.setAttribute('data-testid', 'conversation-view');
+      if (id) view.setAttribute('data-cascade-id', id);
+      const footer = new FakeNode('DIV');
+      footer.className = 'agy-composer-footer';
+      footer.appendChild(new FakeNode('DIV'));
+      view.appendChild(footer);
+      pane.appendChild(view);
+      body.appendChild(pane);
+    };
+    addPane(otherId);
+    addPane('');
+    dom.runScript();
+    t.after(() => fakeWin.__AGY_SOUL_PILL_CLEANUP__?.());
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    await tick();
+    for (const route of ['/api/settings/save', '/api/cards/save', '/api/update/check']) {
+      dom.getEventSource().onmessage({ data: JSON.stringify({ type: 'state-changed', route }) });
+      await tick();
+      const ids = rpcCalls.slice(-2).map(c => c.body.payload.conversationId);
+      assert.deepEqual(ids.sort(), ['', otherId]);
+      const btn = fakeDoc.getElementById('agy-soul-pill-host').shadowRoot.children.find(c => c.tagName === 'BUTTON');
+      assert.match(btn.title, /Guide.*Author/);
+    }
+  });
+
+  it('follows the first hook in a detached conversation window and ignores a stale refresh', async t => {
+    const conversationId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    const waiting = {
+      conversationId, stateRevision: 6, pendingDraft: { token: 'pending-first', characterId: 'guide' },
+      resolved: { active: false }, deliveryStatus: { state: 'inactive' },
+    };
+    const delivered = {
+      conversationId, stateRevision: 7, pendingDraft: null,
+      resolved: { active: true, source: 'conversation', characterId: 'guide', character: { name: 'Guide' } },
+      deliveryStatus: { state: 'verified' },
+    };
+    let result = waiting;
+    const dom = createSyntheticHubDom({
+      fetchHandler: async () => ({ ok: true, status: 200, json: async () => result }),
+    });
+    const { FakeNode, body, fakeDoc, fakeWin, rpcCalls } = dom;
+    const timers = new Map();
+    fakeWin.setInterval = (fn, ms) => { timers.set(ms, fn); return ms; };
+    fakeWin.clearInterval = ms => timers.delete(ms);
+    const view = new FakeNode('DIV');
+    view.setAttribute('data-testid', 'conversation-view');
+    view.setAttribute('data-cascade-id', conversationId);
+    const footer = new FakeNode('DIV');
+    footer.className = 'agy-composer-footer';
+    footer.appendChild(new FakeNode('DIV'));
+    view.appendChild(footer);
+    body.appendChild(view);
+    const tick = () => new Promise(resolve => setImmediate(resolve));
+    dom.runScript();
+    t.after(() => fakeWin.__AGY_SOUL_PILL_CLEANUP__?.());
+    await tick();
+    const btn = fakeDoc.getElementById('agy-soul-pill-host').shadowRoot.children.find(c => c.tagName === 'BUTTON');
+    assert.doesNotMatch(btn.title, /Guide/);
+    assert.ok(timers.has(2500));
+    result = delivered;
+    timers.get(2500)();
+    await tick();
+    assert.match(btn.title, /Guide/);
+    assert.equal(timers.has(2500), false);
+    result = waiting;
+    dom.getEventSource().onmessage({ data: JSON.stringify({ type: 'state-changed', route: '/api/settings/save' }) });
+    await tick();
+    assert.match(btn.title, /Guide/);
+    assert.ok(rpcCalls.every(c => c.body.action === 'state.resolve'));
+  });
+
   it('reports memory access separately from hook delivery with Studio closed and follows a successful retry', async t => {
     const timers = new Map();
     const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
