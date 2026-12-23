@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { describe, it } from 'node:test';
 import {
+  CJK_FONTS,
   DEFAULT_LANGUAGE,
   MESSAGES,
   SUPPORTED_LANGUAGES,
@@ -11,6 +13,17 @@ import {
 
 const CJK_OR_KANA_REGEX = /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
 const INTENTIONAL_AUTONYM_KEYS = new Set(['lang.zhCN', 'lang.ja', 'lang.toggle']);
+
+it('aligns regional font stacks and language choices in Studio and both pill surfaces', () => {
+  const css = fs.readFileSync(new URL('../sidecars/soul_studio/web/styles.css', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../sidecars/soul_studio/web/index.html', import.meta.url), 'utf8');
+  assert.ok(css.includes('--soul-zh: ' + CJK_FONTS['zh-CN']));
+  assert.ok(css.includes('--soul-ja: ' + CJK_FONTS.ja));
+  assert.match(css, /:root:lang\(ja\)\s*\{\s*--soul-cjk: var\(--soul-ja\), var\(--soul-zh\)/);
+  for (const lang of SUPPORTED_LANGUAGES) {
+    for (const key of ['choice', 'option']) assert.ok(html.includes('data-lang-' + key + '="' + lang + '" lang="' + lang + '"'));
+  }
+});
 
 function extractPlaceholders(str) {
   const found = new Set();

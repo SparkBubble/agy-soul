@@ -2349,6 +2349,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         assert.ok(popHost.shadowRoot.textContent.includes('角色卡'));
         langBtn = findButtons(popHost.shadowRoot).find((b) => b.getAttribute('data-testid') === 'pill-lang-toggle');
         assert.equal(langBtn.getAttribute('data-lang'), 'zh-CN');
+        assert.equal(pillBtn.getAttribute('lang'), 'zh-CN');
+        assert.equal(popHost.shadowRoot.querySelector('.pop-root').getAttribute('lang'), 'zh-CN');
 
         // Click #2: zh-CN -> ja
         langBtn.click();
@@ -2359,6 +2361,8 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
         assert.ok(popHost.shadowRoot.textContent.includes('キャラクター'));
         langBtn = findButtons(popHost.shadowRoot).find((b) => b.getAttribute('data-testid') === 'pill-lang-toggle');
         assert.equal(langBtn.getAttribute('data-lang'), 'ja');
+        assert.equal(pillBtn.getAttribute('lang'), 'ja');
+        assert.equal(popHost.shadowRoot.querySelector('.pop-root').getAttribute('lang'), 'ja');
 
         // Click #3: ja -> en
         langBtn.click();

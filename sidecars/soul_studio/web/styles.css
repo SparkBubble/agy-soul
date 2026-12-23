@@ -44,27 +44,11 @@
   --accent-fg: var(--soul-primary-foreground, #101b30);
   --danger: var(--soul-error, #ef4444);
 
-  --font-sans: var(
-    --font-family,
-    -apple-system,
-    BlinkMacSystemFont,
-    "SF Pro Text",
-    "Segoe UI",
-    "PingFang SC",
-    "Hiragino Sans",
-    "Yu Gothic UI",
-    "Microsoft YaHei",
-    sans-serif
-  );
-  --font-mono: var(
-    --editor-font-family,
-    ui-monospace,
-    SFMono-Regular,
-    Menlo,
-    Monaco,
-    Consolas,
-    monospace
-  );
+  --soul-zh: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC";
+  --soul-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP";
+  --soul-cjk: var(--soul-zh), var(--soul-ja);
+  --font-sans: var(--font-family, -apple-system, BlinkMacSystemFont, "Segoe UI"), var(--soul-cjk), sans-serif;
+  --font-mono: var(--editor-font-family, SFMono-Regular, Menlo, Monaco, Consolas), var(--soul-cjk), monospace;
 
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
   --accent-soft-hover: color-mix(in srgb, var(--accent) 19%, transparent);
@@ -151,6 +135,21 @@ html[data-theme="light"] {
   --shadow-seg: 0 1px 2.5px rgba(15, 23, 42, 0.09), 0 0.5px 1px rgba(15, 23, 42, 0.05);
 }
 
+/* A host font may already contain a different region's Han glyphs. Select
+   the UI language before generic fallbacks, including in editable text. */
+:root:lang(ja) {
+  --soul-cjk: var(--soul-ja), var(--soul-zh);
+}
+
+:root:lang(zh),
+:root:lang(ja) {
+  --font-sans: "Segoe UI", "SF Pro Text", var(--soul-cjk), system-ui, sans-serif;
+  --font-mono: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", var(--soul-cjk), monospace;
+}
+
+button[lang|="zh"] { font-family: var(--soul-zh), var(--soul-ja), sans-serif; }
+button[lang|="ja"] { font-family: var(--soul-ja), var(--soul-zh), sans-serif; }
+
 *,
 *::before,
 *::after {
@@ -191,7 +190,7 @@ body,
   vertical-align: middle;
 }
 
-button {
+button, input, select, textarea {
   font-family: inherit;
 }
 

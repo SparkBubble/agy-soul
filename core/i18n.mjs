@@ -1,6 +1,12 @@
 export const DEFAULT_LANGUAGE = 'en';
 export const SUPPORTED_LANGUAGES = Object.freeze(['en', 'zh-CN', 'ja']);
 
+// Keep the native fallback order in sync with Studio's first-paint CSS.
+export const CJK_FONTS = Object.freeze({
+  'zh-CN': '"PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC"',
+  ja: '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", "Source Han Sans JP"',
+});
+
 /**
  * Normalize any locale/language tag into a supported agy-soul language code:
  * - `ja` / `ja-*` / `ja_*` / `jp` / `jp-*` / `jp_*` -> `'ja'`

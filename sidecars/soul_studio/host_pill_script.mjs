@@ -2,7 +2,7 @@
 // Zero npm dependencies. Emits a self-contained classic-JS IIFE safe for `new vm.Script(...)`
 // and Antigravity Hub main-frame injection via ephemeral CDP micro-loader.
 
-import { t } from '../../core/i18n.mjs';
+import { CJK_FONTS, t } from '../../core/i18n.mjs';
 
 function safeJsonLiteral(value) {
   return JSON.stringify(value)
@@ -681,8 +681,16 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     return wrap;
   }
 
+  var FONT_CSS = [
+    ':host { --soul-zh: ${CJK_FONTS['zh-CN']}; --soul-ja: ${CJK_FONTS.ja}; font-family: var(--font-sans, system-ui), var(--soul-zh), var(--soul-ja), sans-serif; }',
+    'button, input, select, textarea { font-family: inherit; }',
+    '[lang|="zh"] { font-family: "Segoe UI", "SF Pro Text", var(--soul-zh), var(--soul-ja), system-ui, sans-serif; }',
+    '[lang|="ja"] { font-family: "Segoe UI", "SF Pro Text", var(--soul-ja), var(--soul-zh), system-ui, sans-serif; }',
+  ].join(' ');
+
   var PILL_CSS = [
-    ':host { all: initial; display: inline-flex; align-items: center; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Yu Gothic UI", "Microsoft YaHei", sans-serif); }',
+    ':host { all: initial; display: inline-flex; align-items: center; }',
+    FONT_CSS,
     '@keyframes agySoulUpdatePulse {',
     '  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55); transform: scale(1); }',
     '  50% { box-shadow: 0 0 0 4px rgba(14, 165, 233, 0); transform: scale(1.08); }',
@@ -696,7 +704,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     '  border: 1px solid var(--border, rgba(148, 163, 184, 0.28));',
     '  background: var(--secondary, rgba(127, 127, 145, 0.14));',
     '  color: var(--foreground, #e5e7eb);',
-    '  font-size: 11.5px; font-weight: 500; line-height: 1;',
+    '  font-size: 11.5px; font-weight: 500; line-height: 1.35;',
     '  cursor: pointer; user-select: none; white-space: nowrap;',
     '  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;',
     '}',
@@ -749,7 +757,8 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
   ].join('\\n');
 
   var POPOVER_CSS = [
-    ':host { all: initial; font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Yu Gothic UI", "Microsoft YaHei", sans-serif); color: var(--foreground, #e5e7eb); }',
+    ':host { all: initial; color: var(--foreground, #e5e7eb); }',
+    FONT_CSS,
     '.pop-card {',
     '  box-sizing: border-box; width: 316px; max-width: calc(100vw - 16px);',
     '  max-height: min(500px, calc(100vh - 28px));',
@@ -959,6 +968,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
     if (!entry || !entry.btn) return;
     var btn = entry.btn;
     var snap = entry.snapshot;
+    btn.setAttribute('lang', resolveLang(snap));
     var resolved = snap && snap.resolved ? snap.resolved : null;
     var mem = snap && snap.memorySummary ? snap.memorySummary : null;
 
@@ -1747,6 +1757,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
 
     var entry = popoverAnchorPill;
     var snap = entry.snapshot || null;
+    root.setAttribute('lang', resolveLang(snap));
     var resolved = (snap && snap.resolved) || null;
     var cards = (snap && snap.cards) || { characters: [], users: [] };
     var favorites = (snap && Array.isArray(snap.favorites) && snap.favorites) || [];
@@ -2135,6 +2146,7 @@ export function buildHostPillScript({ bridgeOrigin = '', capToken = '', rpcToken
       var langSeg = document.createElement('span');
       langSeg.className = 'lang-seg' + (curLang === langCode ? ' is-active' : '');
       langSeg.setAttribute('data-lang-opt', langCode);
+      langSeg.setAttribute('lang', langCode);
       langSeg.textContent = langLabels[langCode];
       langBtn.appendChild(langSeg);
     }
