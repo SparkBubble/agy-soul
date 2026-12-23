@@ -271,17 +271,36 @@ export function isSameWorkspacePath(a, b, options = {}) {
   return Boolean(ka && kb && ka === kb);
 }
 
+// Scratch belongs to one chat. Only recognize the host's own brain tree,
+// never a project whose name happens to be "scratch".
+export function scratchConversationId(workspacePath, env = process.env) {
+  if (!workspacePath || !/(?:^|[\\/])scratch(?:[\\/]|$)/i.test(workspacePath)) return '';
+  const brain = getWorkspaceLookupKey(env?.AGY_SOUL_BRAIN_DIR?.trim() || path.join(resolveAppDataDir({}, env), 'brain'));
+  const ws = getWorkspaceLookupKey(workspacePath);
+  const api = isWindowsPath(brain) ? path.win32 : path.posix;
+  if (!ws.startsWith(brain + api.sep)) return '';
+  const [id, dir] = ws.slice(brain.length + 1).split(api.sep);
+  return dir === 'scratch' && /^[a-zA-Z0-9_-]{1,160}$/.test(id) ? id : '';
+}
+
 /**
  * The host may run a hook in a subdirectory of a declared project. Use the
  * closest containing root, never a textual prefix or the pending draft's path.
  */
-export function resolveHookWorkspacePath(payload = {}, fallback = '') {
+export function resolveHookWorkspacePath(payload = {}, fallback = '', env = process.env) {
   const cwd = normalizeWorkspacePath(payload.cwd);
   const roots = Array.isArray(payload.workspacePaths)
     ? payload.workspacePaths.map((p) => normalizeWorkspacePath(p)).filter(Boolean)
     : [];
   const previous = normalizeWorkspacePath(fallback);
   if (!cwd) return roots[0] || previous;
+  // A scratch cwd can sit outside the only declared project. A real project
+  // wins here, but never infer which project to use from a pending draft.
+  if (payload.conversationId && scratchConversationId(cwd, env) === payload.conversationId) {
+    const projects = roots.filter(root => !scratchConversationId(root, env));
+    if (projects.length === 1) return projects[0];
+    if (!roots.length && previous && !scratchConversationId(previous, env)) return previous;
+  }
   // Some later invocations omit workspacePaths but retain the nested cwd.
   if (!roots.length && previous) roots.push(previous);
   const pathApi = isWindowsPath(cwd) ? path.win32 : path.posix;

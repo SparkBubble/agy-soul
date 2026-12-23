@@ -59,6 +59,7 @@ import {
   normalizeWorkspacePath,
   resolveTranscriptPath,
   safeConversationFilename,
+  scratchConversationId,
 } from '../../core/paths.mjs';
 import { createMemoryAccessProbe } from './memory_access.mjs';
 import { startArchivePump } from '../../core/memory-archive.mjs';
@@ -525,7 +526,7 @@ export function createStudioController(opts = {}) {
   const MAX_WORKSPACE_CACHE = 500;
   /** @type {Map<string, string>} */
   const workspaceByConv = new Map();
-  let lastKnownWorkspacePath = defaultWorkspacePath;
+  let lastKnownWorkspacePath = scratchConversationId(defaultWorkspacePath, env) ? '' : defaultWorkspacePath;
 
   function statTag(filePath) {
     try {
@@ -586,7 +587,7 @@ export function createStudioController(opts = {}) {
   // cached probe without assembling cards, previews, memory text or update data.
   function readComposerStatus({ conversationId = '', draftToken = '' } = {}) {
     if (!conversationId) {
-      const draft = draftToken && readBindings(storeOpts).pendingDraft;
+      const draft = draftToken && readChatBindings('', null).pendingDraft;
       return { refresh: Boolean(draftToken && (draft?.token !== draftToken || !isPendingDraftValid(draft))) };
     }
     if (!/^[a-zA-Z0-9_-]{1,160}$/.test(conversationId)) return { memoryAccessIssue: false };
@@ -638,8 +639,10 @@ export function createStudioController(opts = {}) {
   function rememberWorkspace(convId, rawWs) {
     const ws = normalizeWorkspacePath(typeof rawWs === 'string' ? rawWs : '');
     if (!ws) return '';
-    lastKnownWorkspacePath = ws;
     const cid = typeof convId === 'string' ? convId.trim() : '';
+    const scratchId = scratchConversationId(ws, env);
+    if (scratchId && scratchId !== cid) return '';
+    lastKnownWorkspacePath = scratchId ? '' : ws;
     if (cid) {
       if (workspaceByConv.has(cid)) {
         workspaceByConv.delete(cid);
@@ -655,6 +658,12 @@ export function createStudioController(opts = {}) {
   }
 
   function resolveEffectiveWorkspacePath(convId, rawWs, runtime = null) {
+    // Only a confirmed empty list on a blank pane clears the fallback.
+    // A pill without workspace information still inherits the pane's choice.
+    if (!convId && rawWs === null) {
+      lastKnownWorkspacePath = null;
+      return null;
+    }
     const explicit = rememberWorkspace(convId, rawWs);
     if (explicit) return explicit;
     const fromRuntime = rememberWorkspace(convId, runtime?.workspacePath || '');
@@ -666,7 +675,7 @@ export function createStudioController(opts = {}) {
       workspaceByConv.set(cid, cached);
       return cached;
     }
-    return lastKnownWorkspacePath || defaultWorkspacePath || '';
+    return cid ? lastKnownWorkspacePath || '' : lastKnownWorkspacePath;
   }
 
   function refreshHostEnvCache() {
@@ -784,12 +793,12 @@ export function createStudioController(opts = {}) {
           ? body.conversationId.trim()
           : '';
     const runtime = convId ? readRuntime(convId, storeOpts) : null;
-    const wsPath = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+    const wsPath = resolveEffectiveWorkspacePath(convId, body?.workspacePath, runtime);
     const settings = readSettings(storeOpts);
     const bindings = readBindings(storeOpts);
     const rawDraft = bindings.pendingDraft ?? null;
     const activeDraft =
-      !convId && rawDraft && isPendingDraftValid(rawDraft, { workspacePath: wsPath }) ? rawDraft : null;
+      !convId && rawDraft && isPendingDraftValid(rawDraft, { workspacePath: wsPath, env }) ? rawDraft : null;
     const resolved = resolveEffectiveConfig({
       conversationId: convId,
       workspacePath: wsPath,
@@ -820,6 +829,55 @@ export function createStudioController(opts = {}) {
     return { convId, wsPath, runtime, settings, bindings, resolved, characterId, userId };
   }
 
+  // The host may leave the blank pane mounted and create a separate view for
+  // the new chat. That pane never observes the ID transition. Check only
+  // recent, changed runtime descriptors and require the exact hook receipt.
+  let checkedDraftDirectory = '';
+  function readChatBindings(convId, runtime) {
+    const bindings = readBindings(storeOpts);
+    const draft = bindings.pendingDraft;
+    if (!draft?.token) return bindings;
+    try {
+      let receipt = runtime;
+      if (!convId) {
+        if (!isPendingDraftValid(draft)) return bindings;
+        const { runtimeDir } = getPaths(storeOpts);
+        const changedAt = fs.statSync(runtimeDir).mtimeMs;
+        const stamp = draft.token + '/' + changedAt;
+        if (stamp === checkedDraftDirectory) return bindings;
+        const recent = [];
+        for (const name of fs.readdirSync(runtimeDir)) {
+          if (!/^[a-zA-Z0-9_-]{1,160}\.json$/.test(name)) continue;
+          const stat = fs.lstatSync(path.join(runtimeDir, name), { throwIfNoEntry: false });
+          if (stat?.isFile() && stat.size <= 512 * 1024 && stat.mtimeMs + 2000 >= Date.parse(draft.updatedAt)) {
+            recent.push({ id: name.slice(0, -5), mtime: stat.mtimeMs });
+          }
+        }
+        for (const { id } of recent.sort((a, b) => b.mtime - a.mtime).slice(0, 8)) {
+          const rt = readRuntime(id, storeOpts);
+          if (rt.claimedDraftToken !== draft.token || rt.conversationId !== id) continue;
+          if (receipt) return bindings;
+          receipt = rt;
+        }
+        // A rename in the same filesystem tick can leave mtime unchanged.
+        // Cache a miss only after that tick has safely passed. No extra poll.
+        if (!receipt && Date.now() - changedAt > 2000) checkedDraftDirectory = stamp;
+      }
+      if (receipt?.claimedDraftToken !== draft.token) return bindings;
+      const conversationId = convId || receipt.conversationId;
+      const result = claimPendingDraft({
+        conversationId, workspacePath: receipt.workspacePath, expectedToken: draft.token, waitForHook: true,
+      }, storeOpts);
+      if (result.claimed) {
+        bumpStateRevision();
+        notifyPillBridge('/api/draft/claim', { conversationId });
+      }
+      return result.bindings;
+    } catch {
+      return bindings;
+    }
+  }
+
   function buildBootstrapSnapshot({ conversationId, workspacePath = '' } = {}) {
     const convId =
       conversationId === undefined
@@ -835,35 +893,11 @@ export function createStudioController(opts = {}) {
       ...rawSettings,
       language: normalizeLanguage(rawSettings?.language),
     };
-    let bindings = readBindings(storeOpts);
-
-    // Auto-materialize race-claimed drafts: if Hook used pendingDraft before draft.claim landed on disk,
-    // promote it into bindings.conversations[convId] and clear pendingDraft automatically.
-    if (
-      convId &&
-      runtime?.claimedDraftToken &&
-      bindings.pendingDraft?.token &&
-      runtime.claimedDraftToken === bindings.pendingDraft.token
-    ) {
-      try {
-        const claimedRes = claimPendingDraft(
-          { conversationId: convId, workspacePath: effWorkspacePath, expectedToken: runtime.claimedDraftToken },
-          storeOpts,
-        );
-        if (claimedRes?.bindings) {
-          bindings = claimedRes.bindings;
-        }
-        if (claimedRes?.claimed) {
-          bumpStateRevision();
-        }
-      } catch {
-        // Fail-open: never block bootstrap if draft cleanup fails
-      }
-    }
+    const bindings = readChatBindings(convId, runtime);
 
     const rawDraft = bindings.pendingDraft ?? null;
     const activeDraft =
-      rawDraft && isPendingDraftValid(rawDraft, { workspacePath: effWorkspacePath }) ? rawDraft : null;
+      rawDraft && isPendingDraftValid(rawDraft, { workspacePath: effWorkspacePath, conversationId: convId, env }) ? rawDraft : null;
     const draftOverride = convId ? null : activeDraft;
 
     let resolved = resolveEffectiveConfig({
@@ -956,7 +990,7 @@ export function createStudioController(opts = {}) {
       deliveryFingerprint,
       memoryFingerprint: getMemoryFileFingerprint(resolved, storeOpts),
       conversationId: convId,
-      workspacePath: effWorkspacePath,
+      workspacePath: effWorkspacePath || '',
       resolved: decoratedResolved,
       bindings,
       pendingDraft: activeDraft,
@@ -1014,10 +1048,10 @@ export function createStudioController(opts = {}) {
           ? payload.conversationId.trim()
           : '';
     const runtime = convId ? readRuntime(convId, storeOpts) : null;
-    const wsPath = resolveEffectiveWorkspacePath(convId, payload.workspacePath || '', runtime);
+    const wsPath = resolveEffectiveWorkspacePath(convId, payload.workspacePath, runtime);
     const rawDraft = bindings.pendingDraft ?? null;
     const activeDraft =
-      !convId && rawDraft && isPendingDraftValid(rawDraft, { workspacePath: wsPath }) ? rawDraft : null;
+      !convId && rawDraft && isPendingDraftValid(rawDraft, { workspacePath: wsPath, env }) ? rawDraft : null;
 
     const hasExplicitOverrides =
       payload.characterId !== undefined ||
@@ -1073,7 +1107,7 @@ export function createStudioController(opts = {}) {
     } else {
       resolved = resolveEffectiveConfig({
         conversationId: convId,
-        workspacePath: wsPath || defaultWorkspacePath,
+        workspacePath: wsPath || '',
         bindings,
         settings,
         draftOverride: activeDraft,
@@ -1192,11 +1226,11 @@ export function createStudioController(opts = {}) {
               ? body.conversationId.trim()
               : '';
         const runtime = convId ? readRuntime(convId, storeOpts) : null;
-        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
-        const bindings = readBindings(storeOpts);
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath, runtime);
+        const bindings = readChatBindings(convId, runtime);
         const settings = readSettings(storeOpts);
         const hasPendingDraft = Boolean(
-          bindings.pendingDraft && isPendingDraftValid(bindings.pendingDraft, { workspacePath: effWs }),
+          bindings.pendingDraft && isPendingDraftValid(bindings.pendingDraft, { workspacePath: effWs, conversationId: convId, env }),
         );
         let hasPendingIntent = false;
         try {
@@ -1257,7 +1291,7 @@ export function createStudioController(opts = {}) {
         if (!body || typeof body !== 'object' || !body.patch || typeof body.patch !== 'object' || Array.isArray(body.patch)) {
           throw Object.assign(new Error('patch object is required'), { status: 400 });
         }
-        const effWs = resolveEffectiveWorkspacePath('', body.workspacePath || '');
+        const effWs = resolveEffectiveWorkspacePath('', body.workspacePath);
         const res = setPendingDraft(
           {
             patch: body.patch,
@@ -1281,7 +1315,7 @@ export function createStudioController(opts = {}) {
     [
       '/api/draft/clear',
       (body = {}) => {
-        const effWs = resolveEffectiveWorkspacePath('', body?.workspacePath || '');
+        const effWs = resolveEffectiveWorkspacePath('', body?.workspacePath);
         const res = clearPendingDraft(storeOpts);
         bumpStateRevision();
         notifyPillBridge('/api/draft/clear', { workspacePath: effWs });
@@ -1303,7 +1337,7 @@ export function createStudioController(opts = {}) {
           throw Object.assign(new Error('conversationId is required for draft claim'), { status: 400 });
         }
         const runtime = readRuntime(convId, storeOpts);
-        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath, runtime);
         const res = claimPendingDraft(
           {
             conversationId: convId,
@@ -1356,7 +1390,7 @@ export function createStudioController(opts = {}) {
       '/api/favorites/save',
       (body = {}) => {
         const convId = typeof body?.conversationId === 'string' ? body.conversationId.trim() : '';
-        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '');
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath);
         if (body?.action === 'apply' && (body?.scope === 'draft' || (!body?.scope && !convId))) {
           const targetId = String(body?.id || body?.favorite?.id || '').trim();
           const bindings = readBindings(storeOpts);
@@ -2159,7 +2193,7 @@ export function createStudioController(opts = {}) {
               ? body.conversationId.trim()
               : '';
         const runtime = convId ? readRuntime(convId, storeOpts) : null;
-        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+        const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath, runtime);
         const settings = readSettings(storeOpts);
         const uiLang = normalizeLanguage(settings?.language);
 
@@ -2286,7 +2320,7 @@ export function createStudioController(opts = {}) {
                 ? body.conversationId.trim()
                 : '';
           const runtime = convId ? readRuntime(convId, storeOpts) : null;
-          const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath || '', runtime);
+          const effWs = resolveEffectiveWorkspacePath(convId, body?.workspacePath, runtime);
           const result = await marketApi.importMarketUrl(
             {
               url: rawUrl,

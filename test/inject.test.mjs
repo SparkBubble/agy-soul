@@ -1507,6 +1507,31 @@ describe('hooks/inject', () => {
     assert.ok(invoke({ conversationId: 'project', workspacePaths: [root], initialNumSteps: 1 }).injectSteps);
   });
 
+  it('recovers older scratch drafts without treating an unrelated project, sibling or workspace as scratch', () => {
+    const brain = hookEnv.AGY_SOUL_BRAIN_DIR;
+    const previous = path.join(brain, 'first', 'scratch');
+    const cwd = path.join(brain, 'second', 'scratch');
+    const project = path.join(tmpRoot, 'projects', 'scratch');
+    const { draft } = setPendingDraft({ workspacePath: previous, patch: { characterId: 'sora' } }, storeOpts);
+    const payload = { cwd, conversationId: 'second', invocationNum: 0, initialNumSteps: 1, lastUserInput: 'hi' };
+    for (const override of [{ cwd: project }, { cwd: cwd + '-copy' }, { cwd: path.join(tmpRoot, 'brain-copy', 'second', 'scratch') },
+      { conversationId: 'wrong' }, { workspacePaths: [project] }, { initialNumSteps: 3 }, { isSubagent: true }]) {
+      assert.deepEqual(invoke({ ...payload, ...override }), {});
+    }
+    assert.ok(invoke(payload).injectSteps);
+    assert.equal(readRuntime('second', storeOpts).claimedDraftToken, draft.token);
+    assert.ok(claimPendingDraft({ workspacePath: cwd, conversationId: 'second', expectedToken: draft.token,
+      waitForHook: true }, { ...storeOpts, env: hookEnv }).claimed);
+    setPendingDraft({ workspacePath: project, patch: { characterId: 'sora' } }, storeOpts);
+    const third = { ...payload, cwd: path.join(brain, 'third', 'scratch'), conversationId: 'third' };
+    assert.deepEqual(invoke(third), {});
+    assert.ok(invoke({ ...third, workspacePaths: [project] }).injectSteps);
+    assert.equal(readRuntime('third', storeOpts).workspacePath, project);
+    assert.equal(resolveHookWorkspacePath(third, project, hookEnv), project);
+    assert.equal(resolveHookWorkspacePath({ conversationId: 'fresh', cwd: 'd:\\brain\\fresh\\scratch',
+      workspacePaths: ['D:\\project'] }, '', { AGY_SOUL_BRAIN_DIR: 'D:\\Brain' }), 'D:\\project');
+  });
+
   it('does not claim the next blank chat draft for an older vanilla conversation or a tool loop', () => {
     const { draft } = setPendingDraft({ patch: { characterId: 'sora' }, workspacePath: '/ws/proj' }, storeOpts);
     for (const [conversationId, invocationNum, initialNumSteps] of [

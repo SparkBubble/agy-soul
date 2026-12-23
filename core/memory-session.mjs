@@ -130,7 +130,7 @@ export function finishTurn({ runtime, payload, settings, now, opts }) {
   const pending = runtime.memoryTurn;
   if (!pending || pending.closedAt) return {};
   const discard = { memoryTurn: null };
-  const workspace = resolveHookWorkspacePath(payload, runtime.workspacePath);
+  const workspace = resolveHookWorkspacePath(payload, runtime.workspacePath, opts?.env);
   if (payload.error || payload.isSubagent || payload.fullyIdle === false
     || (payload.lastUserInput && inputDigest(payload.lastUserInput) !== pending.input)
     || (workspace && !isSameWorkspacePath(workspace, runtime.workspacePath))) return discard;

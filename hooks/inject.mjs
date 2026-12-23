@@ -570,7 +570,7 @@ export function runPreInvocation(payload, options = {}) {
     }
 
     const runtime = readRuntime(convId, storeOpts);
-    const workspacePath = resolveHookWorkspacePath(payload, runtime.workspacePath);
+    const workspacePath = resolveHookWorkspacePath(payload, runtime.workspacePath, env);
 
     // Host version compatibility shield (Antigravity 2.37.0–2.40.1 & macOS 2.36.0 ScrubInternalFields panic protection)
     const appDataDir =
@@ -608,7 +608,7 @@ export function runPreInvocation(payload, options = {}) {
           runtime.userTurnCount === 0 && !runtime.active && runtime.lastStepCount <= 1 &&
           runtime.hash === '' && !runtime.claimedDraftToken &&
           (!pendingDraft.workspacePath || workspacePath) &&
-          isPendingDraftValid(pendingDraft, { workspacePath, now: nowDate }) &&
+          isPendingDraftValid(pendingDraft, { workspacePath, now: nowDate, conversationId: convId, env }) &&
           isFirstDraftTurn({ convId, env, initialNumSteps, lastUserInput, dbSignals })
         ) {
           draftOverride = pendingDraft;

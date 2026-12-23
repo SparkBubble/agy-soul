@@ -22,6 +22,7 @@ import {
   resolveConversationDbPath,
   resolveTranscriptPath,
   safeConversationFilename,
+  scratchConversationId,
   slugifyId,
 } from './paths.mjs';
 import { currentCardFields } from './card-compat.mjs';
@@ -1328,13 +1329,13 @@ function findConversationClaimingDraft(conversations, token) {
 
 /**
  * Check whether a pendingDraft object is non-null, structurally valid, unexpired,
- * and matches the requested workspacePath (empty or equal).
+ * and matches the requested workspace. An empty string is unknown, null confirms no project.
  *
  * @param {object | null | undefined} draft
- * @param {{ workspacePath?: string, now?: Date | string | number }} [params]
+ * @param {{ workspacePath?: string | null, now?: Date | string | number, conversationId?: string, env?: object }} [params]
  * @returns {boolean}
  */
-export function isPendingDraftValid(draft, { workspacePath = '', now } = {}) {
+export function isPendingDraftValid(draft, { workspacePath = '', now, conversationId = '', env } = {}) {
   const normalized = normalizePendingDraft(draft);
   if (!hasCardOverride(normalized)) return false;
   if (!normalized.expiresAt) return false;
@@ -1346,9 +1347,13 @@ export function isPendingDraftValid(draft, { workspacePath = '', now } = {}) {
   if (nowMs >= expiresMs) return false;
 
   const draftWs = normalized.workspacePath;
+  if (draftWs && workspacePath === null) return Boolean(scratchConversationId(draftWs, env));
   const targetWs = normalizeWorkspacePath(workspacePath || '');
   if (draftWs && targetWs && !isSameWorkspacePath(draftWs, targetWs)) {
-    return false;
+    // Older panes copied the preceding chat's scratch folder into a draft.
+    // Permit only a handoff to this chat's own scratch under the same brain.
+    return Boolean(conversationId && scratchConversationId(draftWs, env) &&
+      scratchConversationId(targetWs, env) === conversationId);
   }
 
   return true;
@@ -1359,7 +1364,7 @@ export function isPendingDraftValid(draft, { workspacePath = '', now } = {}) {
  * Uses tri-state semantics (`'__inherit__'` / `undefined` removes field, `null` forces vanilla/default,
  * string sets a card ID). When all override fields revert to inherit, clears `pendingDraft` to `null`.
  *
- * @param {{ patch?: Record<string, unknown>, workspacePath?: string, ttlMs?: number, now?: Date | string | number }} [params]
+ * @param {{ patch?: Record<string, unknown>, workspacePath?: string | null, ttlMs?: number, now?: Date | string | number }} [params]
  * @param {object} [opts]
  * @returns {{ draft: object | null, bindings: object }}
  */
@@ -1379,12 +1384,12 @@ export function setPendingDraft(
   const prev = bindings.pendingDraft;
   // An obsolete pane action must not renew or replace a real selection.
   if (!Object.hasOwn(patch, 'characterId') && !Object.hasOwn(patch, 'userId')) {
-    const draft = isPendingDraftValid(prev, { workspacePath: normalizedWs, now: nowMs }) ? prev : null;
+    const draft = isPendingDraftValid(prev, { workspacePath, now: nowMs, env: opts.env }) ? prev : null;
     return { draft, bindings };
   }
   const canMergePrev =
     prev &&
-    isPendingDraftValid(prev, { workspacePath: normalizedWs, now: nowMs }) &&
+    isPendingDraftValid(prev, { workspacePath, now: nowMs, env: opts.env }) &&
     !findConversationClaimingDraft(bindings.conversations, prev.token);
 
   const draft = canMergePrev
@@ -1394,7 +1399,7 @@ export function setPendingDraft(
         workspacePath: normalizedWs,
       };
 
-  if (normalizedWs) {
+  if (normalizedWs || workspacePath === null) {
     draft.workspacePath = normalizedWs;
   }
 
@@ -1464,7 +1469,7 @@ export function claimPendingDraft(
     return { claimed: false, draft: null, bindings };
   }
 
-  if (!isPendingDraftValid(draft, { workspacePath, now: nowMs })) {
+  if (!isPendingDraftValid(draft, { workspacePath, now: nowMs, conversationId: convId, env: opts.env })) {
     // If expired globally (not merely a workspace mismatch), tidy up the stale draft.
     if (!isPendingDraftValid(draft, { workspacePath: '', now: nowMs })) {
       bindings.pendingDraft = null;

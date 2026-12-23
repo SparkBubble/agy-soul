@@ -2359,6 +2359,7 @@ const state = {
   langSwitching: false,
   lastRenderedLang: '',
   workspaceReady: false,
+  workspaceEmpty: false,
   bootstrapError: '',
 };
 
@@ -3024,7 +3025,11 @@ let workspaceProbePromise = null;
 function applyWorkspaceUris(uris, { refreshIfChanged = false } = {}) {
   state.workspaceReady = true;
   const nextWs = Array.isArray(uris) && uris.length > 0 ? uriToPath(uris[0]) : '';
-  const changed = Boolean(nextWs && nextWs !== state.workspacePath);
+  const empty = Array.isArray(uris) && uris.length === 0;
+  // A missing or failed probe is inconclusive. An empty list explicitly leaves the project.
+  if (!nextWs && !empty) return '';
+  const changed = nextWs !== state.workspacePath || empty !== state.workspaceEmpty;
+  state.workspaceEmpty = empty;
   if (changed) {
     state.workspacePath = nextWs;
     if (refreshIfChanged && isPaneVisible()) {
@@ -3057,10 +3062,13 @@ function startWorkspaceProbe() {
   return workspaceProbePromise;
 }
 
+function currentWorkspacePath() {
+  if (state.workspaceEmpty && !readActiveConversationId()) return '';
+  return state.workspacePath || state.bootstrap?.workspacePath || '';
+}
+
 async function readActiveWorkspacePath({ timeoutMs = WORKSPACE_URI_TIMEOUT_MS } = {}) {
-  if (state.workspaceReady) {
-    return state.workspacePath || state.bootstrap?.workspacePath || '';
-  }
+  if (state.workspaceReady) return currentWorkspacePath();
   const fromQuery = new URLSearchParams(window.location.search).get('workspacePath');
   if (fromQuery?.trim()) {
     state.workspaceReady = true;
@@ -3068,7 +3076,7 @@ async function readActiveWorkspacePath({ timeoutMs = WORKSPACE_URI_TIMEOUT_MS } 
   }
   if (timeoutMs <= 0) {
     void startWorkspaceProbe();
-    return state.workspacePath || state.bootstrap?.workspacePath || '';
+    return currentWorkspacePath();
   }
   let timerId = null;
   try {
@@ -3082,7 +3090,7 @@ async function readActiveWorkspacePath({ timeoutMs = WORKSPACE_URI_TIMEOUT_MS } 
   } finally {
     if (timerId !== null) clearTimeout(timerId);
   }
-  return state.workspacePath || state.bootstrap?.workspacePath || '';
+  return currentWorkspacePath();
 }
 
 async function postApi(route, payload = {}, { timeoutMs = API_TIMEOUT_MS, allowSoftFail = false } = {}) {
@@ -3095,7 +3103,9 @@ async function postApi(route, payload = {}, { timeoutMs = API_TIMEOUT_MS, allowS
   const init = {
     method: 'POST',
     headers,
-    body: JSON.stringify(payload),
+    // Distinguish a confirmed blank workspace from the pill's unknown path ('').
+    body: JSON.stringify(state.workspaceEmpty && payload.conversationId === '' && payload.workspacePath === ''
+      ? { ...payload, workspacePath: null } : payload),
     ...(controller ? { signal: controller.signal } : {}),
   };
   let timerId = null;
@@ -3245,7 +3255,7 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   if (data.conversationId) {
     state.conversationId = data.conversationId;
   }
-  if (data.workspacePath) {
+  if (typeof data.workspacePath === 'string') {
     state.workspacePath = data.workspacePath;
   }
 
@@ -3329,10 +3339,12 @@ async function fetchBootstrap({ silent = false, preservePairDraft = true } = {})
       timeoutMs: state.bootstrap ? 100 : WORKSPACE_URI_TIMEOUT_MS,
     });
     state.conversationId = convId;
-    if (wsPath) state.workspacePath = wsPath;
-    const target = { conversationId: convId, workspacePath: state.workspacePath };
+    state.workspacePath = wsPath;
+    const workspaceEmpty = state.workspaceEmpty;
+    const target = { conversationId: convId, workspacePath: wsPath };
     const data = await postApi('/api/bootstrap', target);
-    if (isCurrentChat(target)) {
+    // An unknown path and a confirmed empty workspace both render as ''.
+    if (isCurrentChat(target) && workspaceEmpty === state.workspaceEmpty) {
       applyBootstrapData(data, { preservePairDraft });
     } else {
       state.pendingResync = true;
@@ -3470,7 +3482,7 @@ async function checkConversationSync() {
   });
   if (currentConv !== state.conversationId || (currentWs && currentWs !== state.workspacePath) || !isCurrentChat(state.bootstrap)) {
     state.conversationId = currentConv;
-    if (currentWs) state.workspacePath = currentWs;
+    state.workspacePath = currentWs;
     await fetchBootstrap({ silent: true, preservePairDraft: true });
     return;
   }
@@ -3516,6 +3528,7 @@ async function checkConversationSync() {
       sync.memoryFingerprint !== state.bootstrap.memoryFingerprint;
     if (
       memoryChanged ||
+      (typeof sync?.hasPendingDraft === 'boolean' && sync.hasPendingDraft !== Boolean(state.bootstrap.pendingDraft)) ||
       (Number.isInteger(sync?.stateRevision) && sync.stateRevision !== state.lastStateRevision) ||
       (typeof sync?.deliveryFingerprint === 'string' &&
         sync.deliveryFingerprint !== state.lastDeliveryFingerprint)

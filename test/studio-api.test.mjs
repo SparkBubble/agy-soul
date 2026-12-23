@@ -6,6 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
 
 import { readHostEnvCache } from '../core/host-compat.mjs';
@@ -4965,6 +4966,170 @@ describe('Soul Studio v1.0.0 Frontend VM: Zero-State, Ghost Guide, Volume Meter,
       assert.equal(writes().at(-1).body.conversationId, destination);
     });
   }
+
+  it('carries a blank Stage selection across two different host scratch folders and clears the old view', async t => {
+    const root = makeTempDir('agy-soul-');
+    const dataDir = path.join(root, 'data');
+    const token = 'scratch-switch';
+    const brain = path.join(root, 'brain');
+    const env = { AGY_SOUL_DATA_DIR: dataDir, AGY_SOUL_DB_DIR: path.join(root, 'db'), AGY_SOUL_BRAIN_DIR: brain };
+    const opts = { dataDir, env, appDataDir: root };
+    createFixtureCards(dataDir);
+    const old = path.join(brain, 'older-chat', 'scratch');
+    writeRuntime('older-chat', { workspacePath: old, userTurnCount: 6 }, opts);
+    const studio = createStudioServer({ ...opts, token });
+    const h = createStudioFrontend(studio, { token, conversationId: 'older-chat' });
+    t.after(() => h.cleanup());
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+    h.selectConversation('');
+    h.triggerWindowEvent('focus');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' && !c.body.conversationId));
+    h.clickDelegated('stage-character-grid', '[data-bind-kind]', {
+      bindKind: 'character', bindValue: 'example-character',
+    });
+    await waitFor(() => readBindings(opts).pendingDraft?.characterId === 'example-character');
+    const { pendingDraft } = readBindings(opts);
+    const conversationId = 'fresh-chat';
+    const cwd = path.join(brain, conversationId, 'scratch');
+    h.selectConversation(conversationId);
+    h.triggerWindowEvent('focus');
+    await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' && c.body.conversationId === conversationId));
+    const first = runPreInvocation({ conversationId, cwd, workspacePaths: [], lastUserInput: 'hello',
+      initialNumSteps: 1, invocationNum: 0 }, opts);
+    assert.match(first.injectSteps?.[0]?.systemMessage?.systemMessage ?? '', /<character_persona id="example-character"/);
+    assert.equal(pendingDraft.workspacePath, '');
+    assert.equal(readBindings(opts).pendingDraft.token, pendingDraft.token);
+    h.triggerWindowEvent('focus');
+    await waitFor(() => readBindings(opts).conversations[conversationId]?.claimedDraftToken === pendingDraft.token);
+    assert.equal(readBindings(opts).pendingDraft, null);
+    assert.equal(readBindings(opts).conversations['older-chat'], undefined);
+    assert.equal(studio.controller.buildBootstrapSnapshot({ conversationId, workspacePath: old }).workspacePath, cwd);
+    assert.equal(studio.controller.buildBootstrapSnapshot({ conversationId: '' }).workspacePath, '');
+    const seen = h.apiCalls.length;
+    h.selectConversation('');
+    h.triggerWindowEvent('focus');
+    await waitFor(() => h.apiCalls.slice(seen).some(c => c.route === '/api/bootstrap' && !c.body.conversationId));
+    await waitFor(() => h.elements.get('btn-clear-draft').hidden);
+  });
+
+  it('rejects a late project snapshot when the blank pane confirms no workspace during its first load', async t => {
+    const dataDir = makeTempDir();
+    const token = 'workspace-race';
+    const project = path.join(dataDir, 'project');
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({ dataDir, token, defaultWorkspacePath: project });
+    let release;
+    const h = createStudioFrontend(studio, {
+      token, conversationId: '', getWorkspaceUris: () => Promise.reject(new Error('API not ready')),
+      onAfterFetch: async (route, body, response) => {
+        if (route === '/api/bootstrap' && !release) {
+          assert.equal(response.json.workspacePath, project);
+          await new Promise(resolve => { release = resolve; });
+        }
+      },
+    });
+    t.after(() => { release?.(); h.cleanup(); });
+    await waitFor(() => Boolean(release));
+    h.triggerWorkspaceChange([]);
+    release();
+    await waitFor(() => h.apiCalls.filter(c => c.route === '/api/bootstrap').length === 2);
+    assert.equal(h.apiCalls.at(-1).json.workspacePath, '');
+    h.clickDelegated('stage-character-grid', '[data-bind-kind]', {
+      bindKind: 'character', bindValue: 'example-character',
+    });
+    await waitFor(() => readBindings({ dataDir }).pendingDraft?.characterId === 'example-character');
+    assert.equal(readBindings({ dataDir }).pendingDraft.workspacePath, '');
+  });
+
+  for (const clearFirst of [false, true]) {
+    it(`drops the previous project when the host clears its workspace ${clearFirst ? 'before' : 'after'} opening a blank chat`, async t => {
+      const root = makeTempDir('agy-soul-');
+      const dataDir = path.join(root, 'data');
+      const project = path.join(root, 'project');
+      const brain = path.join(root, 'brain');
+      const env = { AGY_SOUL_DATA_DIR: dataDir, AGY_SOUL_DB_DIR: path.join(root, 'db'), AGY_SOUL_BRAIN_DIR: brain };
+      const opts = { dataDir, env, appDataDir: root };
+      createFixtureCards(dataDir);
+      writeRuntime('old', { workspacePath: project, userTurnCount: 4 }, opts);
+      const token = 'left-project';
+      const studio = createStudioServer({ ...opts, token });
+      const post = (url, body) => studio.inject({ method: 'POST', url, headers: { 'X-Sidecar-Token': token }, body });
+      await post('/api/binding/set', { scope: 'workspace', workspacePath: project, patch: { userId: 'example-user' } });
+      await post('/api/draft/set', { workspacePath: project, patch: { userId: 'example-user' } });
+      const oldDraft = readBindings(opts).pendingDraft;
+      const h = createStudioFrontend(studio, {
+        token, conversationId: 'old', getWorkspaceUris: () => Promise.resolve([pathToFileURL(project).href]),
+      });
+      t.after(() => h.cleanup());
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap'));
+      if (clearFirst) {
+        h.triggerWorkspaceChange([]);
+        await waitFor(() => h.apiCalls.filter(c => c.route === '/api/bootstrap').length > 1);
+      }
+      h.selectConversation('');
+      h.triggerWindowEvent('focus');
+      if (!clearFirst) {
+        await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' && !c.body.conversationId));
+        h.triggerWorkspaceChange([]);
+      }
+      await waitFor(() => h.apiCalls.some(c => c.route === '/api/bootstrap' &&
+        !c.body.conversationId && c.body.workspacePath === null));
+      await waitFor(() => h.elements.get('btn-clear-draft').hidden);
+      const blank = studio.controller.buildBootstrapSnapshot({ conversationId: '', workspacePath: '' });
+      assert.equal(blank.workspacePath, '');
+      assert.equal(blank.resolved.userId, null);
+      assert.equal(blank.pendingDraft, null);
+      assert.equal(readBindings(opts).pendingDraft.token, oldDraft.token);
+      h.clickDelegated('stage-character-grid', '[data-bind-kind]', {
+        bindKind: 'character', bindValue: 'example-character',
+      });
+      await waitFor(() => readBindings(opts).pendingDraft?.characterId === 'example-character');
+      const draft = readBindings(opts).pendingDraft;
+      assert.equal(draft.workspacePath, '');
+      assert.notEqual(draft.token, oldDraft.token);
+      assert.equal(draft.userId, undefined);
+      const conversationId = 'fresh-chat';
+      const first = runPreInvocation({ conversationId, cwd: path.join(brain, conversationId, 'scratch'),
+        workspacePaths: [], lastUserInput: 'hello', initialNumSteps: 1, invocationNum: 0 }, opts);
+      assert.match(first.injectSteps?.[0]?.systemMessage?.systemMessage ?? '', /<character_persona id="example-character"/);
+      assert.equal(studio.controller.buildBootstrapSnapshot({ conversationId }).resolved.userId, null);
+      assert.equal(readBindings(opts).conversations[conversationId].claimedDraftToken, draft.token);
+      assert.equal(studio.controller.buildBootstrapSnapshot({ conversationId: 'old' }).resolved.userId, 'example-user');
+    });
+  }
+
+  it('settles only a matching hook receipt when a detached blank view never sees the conversation ID', async () => {
+    const root = makeTempDir('agy-soul-');
+    const dataDir = path.join(root, 'data');
+    const env = { AGY_SOUL_DATA_DIR: dataDir, AGY_SOUL_DB_DIR: path.join(root, 'db'),
+      AGY_SOUL_BRAIN_DIR: path.join(root, 'brain') };
+    const events = [];
+    const opts = { dataDir, env, appDataDir: root, pillBridge: { notifyStateChanged: e => events.push(e) } };
+    createFixtureCards(dataDir);
+    const studio = createStudioServer({ ...opts, token: 'blank' });
+    const post = (url, body = {}) => studio.inject({ method: 'POST', url, headers: { 'X-Sidecar-Token': 'blank' },
+      body: { conversationId: '', ...body } });
+    const pending = (await post('/api/draft/set', { patch: { characterId: 'example-character' } })).json.pendingDraft;
+    writeRuntime('other', { claimedDraftToken: 'unrelated', active: true }, opts);
+    // Simulate the same directory timestamp before/after an atomic rename,
+    // as on a filesystem with coarse timestamp resolution.
+    const folder = path.join(dataDir, 'runtime');
+    const rounded = Math.floor(Date.now() / 1000);
+    fs.utimesSync(folder, rounded, rounded);
+    assert.equal((await post('/api/sync/status')).json.hasPendingDraft, true);
+    assert.equal((await post('/api/bootstrap')).json.pendingDraft.token, pending.token);
+    const conversationId = 'other-view';
+    const cwd = path.join(env.AGY_SOUL_BRAIN_DIR, conversationId, 'scratch');
+    assert.ok(runPreInvocation({ conversationId, cwd, lastUserInput: 'hi', initialNumSteps: 1 }, opts).injectSteps);
+    assert.equal(readBindings(opts).pendingDraft.token, pending.token);
+    fs.utimesSync(folder, rounded, rounded);
+    assert.equal((await post('/api/sync/status')).json.hasPendingDraft, false);
+    const bindings = readBindings(opts);
+    assert.equal(bindings.conversations[conversationId].claimedDraftToken, pending.token);
+    assert.equal(bindings.conversations.other, undefined);
+    assert.equal((await post('/api/bootstrap')).json.resolved.active, false);
+    assert.equal(events.filter(e => e.route === '/api/draft/claim').length, 1);
+  });
 
   it('uses a Stage selection on message one even when the host allocates an ID before its hook', async (t) => {
     const root = makeTempDir('agy-soul-');
