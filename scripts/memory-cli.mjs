@@ -12,7 +12,11 @@ import {
   saveSharedMemory,
   togglePinJournalEntry,
 } from '../core/memory.mjs';
-import { getPairStorageKeys, getPaths, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
+import { migrateMemory, previewMigration } from '../core/memory-migration.mjs';
+import {
+  hasMissingIdentity, isMemoryPair, resolvePairMemoryDir, sharedMemoryFile, withMemoryLock,
+} from '../core/memory-storage.mjs';
+import { getPairStorageKeys, isValidId, normalizeWorkspacePath } from '../core/paths.mjs';
 import { getLegacyPairNotice } from '../core/pairs.mjs';
 import { resolveEffectiveConfig } from '../core/resolver.mjs';
 import { getCard, hasConversationBinding, listCards, readBindings, readRuntime, readSettings } from '../core/store.mjs';
@@ -23,6 +27,12 @@ const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
   node scripts/memory-cli.mjs <command> [options]
 
 子命令:
+  migration-preview  用户提出迁移时，检查当前身份的旧资料，不写入正文
+                  --conv <conversationId> --json
+  migrate         按预览版本复制旧资料，保留原件及新库编辑。stdin 输入 {"revision":"..."}
+                  --conv <conversationId> --stdin --json
+  仅有角色卡时，--conv 的核心印象和日记属于本地身份，不创建用户卡。
+
   resolve         解析当前会话实时生效的角色卡/用户卡绑定与记忆存储键（只读）
                   --conv <conversationId> [--workspace <path>] [--json]
 
@@ -31,11 +41,11 @@ const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
                   (--content <text> | --stdin)
                   [--tags "a,b"] [--pinned] [--date YYYY-MM-DD] [--force]
 
-  set-shared      覆盖或追加跨角色共享的用户基础事实 (memories/shared/<userId>.md)
+  set-shared      覆盖或追加跨角色共享的用户基础事实 (memory-v2/shared/<userId>.md)
                   (--conv <conversationId> [--workspace <path>] | --user <id>)
                   (--content <text> | --append <text> | --stdin) [--force]
 
-  set-core        覆盖或追加「角色 × 用户」核心印象 (memories/pairs/<pairKey>/core.md)
+  set-core        覆盖或追加「角色 × 用户」核心印象 (memory-v2/pairs/<pairKey>/core.md)
                   (--conv <conversationId> [--workspace <path>] | --char <id> --user <id>)
                   (--content <text> | --append <text> | --stdin) [--force]
 
@@ -135,6 +145,15 @@ async function readStdinUtf8() {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+async function readToolInput(flags, readStdin) {
+  if (flags.stdin !== true) throw createCliError('ERR_MEMORY_INPUT', 'Pass JSON through --stdin.');
+  const raw = await readStdin();
+  if (Buffer.byteLength(raw) > 64 * 1024) throw createCliError('ERR_MEMORY_INPUT', 'Input exceeds 64 KiB.');
+  const input = JSON.parse(raw);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw createCliError('ERR_MEMORY_INPUT', 'Expected an object.');
+  return input;
+}
+
 function requireFlag(flags, name, label) {
   const val = flags[name];
   if (typeof val !== 'string' || !val.trim()) {
@@ -166,7 +185,7 @@ function mergeAppendedText(existing, addition) {
  * Strictly read-only (Single-Writer safe: never writes runtime/, bindings.json, or settings.json).
  *
  * Note: `core/memory.mjs`, `hooks/inject.mjs`, and Soul Studio's Memory Journal tab all key
- * pair memories (`memories/pairs/<pairKey>/`) on raw valid `(characterId, userId)`
+ * pair memories (`memory-v2/pairs/<pairKey>/`) on raw valid `(characterId, userId)`
  * without a character-only sentinel, so `memoryUserId` is `null` when no user card is active.
  *
  * @param {{ conversationId?: string, workspacePath?: string, opts?: object }} [params]
@@ -271,6 +290,7 @@ export function resolveConversationMemoryState({
     characterName,
     userId,
     memoryUserId,
+    ...(hasMissingIdentity(resolved) ? { missingIdentity: true } : {}),
     userName,
     source,
     pairKey,
@@ -410,11 +430,8 @@ function resolveMemoryTarget(flags, opts, { kind = 'pair' } = {}) {
           `Conversation "${convId}" has no active character card (characterId=null, userId=${convState.userId ?? 'null'}); pair memory requires both an active character card and a user card.`,
         );
       }
-      if (!userId) {
-        throw createCliError(
-          'ERR_UNRESOLVED_PAIR',
-          `Conversation "${convId}" has active character "${charId}" but no active user card (character-only mode: userId=null). Pair memory (memories/pairs/<pairKey>/) requires both a character card and a user card in agy-soul.`,
-        );
+      if (convState.missingIdentity) {
+        throw createCliError('ERR_UNRESOLVED_PAIR', 'An assigned card is missing. Review the active cards.');
       }
     }
   } else {
@@ -452,7 +469,7 @@ function legacyPairLines(notice) {
 }
 
 export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
-  const { command, flags } = parseCliArgs(argv);
+  const { command, flags, positionals } = parseCliArgs(argv);
 
   if (flags.help || !command || command === 'help') {
     return { exitCode: 0, stdout: HELP_TEXT };
@@ -460,6 +477,23 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
 
   const opts = flags['data-dir'] ? { dataDir: flags['data-dir'] } : {};
   const asJson = Boolean(flags.json);
+
+  if (['migration-preview', 'migrate'].includes(command)) {
+    const convId = requireFlag(flags, 'conv', '会话 ID');
+    if (positionals.length !== 1 || Object.keys(flags).some(key => !['conv', 'json', 'stdin'].includes(key))) {
+      throw createCliError('ERR_MEMORY_FLAGS', 'Migration only accepts the active conversation.');
+    }
+    const input = command === 'migrate' ? await readToolInput(flags, readStdin) : {};
+    const run = () => {
+      const state = resolveConversationMemoryState({ conversationId: convId, opts });
+      if (!state.active || state.paused || state.source === 'runtime' || state.missingIdentity || !readSettings(opts).memoryEnabled) {
+        throw createCliError('ERR_CONVERSATION_INACTIVE', 'Select the original cards and enable memory first.');
+      }
+      return command === 'migrate' ? migrateMemory(state, input, opts) : previewMigration(state, opts);
+    };
+    const result = command === 'migrate' ? withMemoryLock(opts, run) : run();
+    return { exitCode: 0, stdout: JSON.stringify({ ok: true, command, ...result }) + '\n' };
+  }
 
   if (command === 'resolve') {
     const convId = requireFlag(flags, 'conv', '会话 ID');
@@ -665,13 +699,9 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
         )
       : bundle.journal;
 
-    const paths = getPaths(opts);
-    const targetFilePath =
-      isValidId(charId) && isValidId(userId)
-        ? path.join(paths.pairMemoriesDir, target.pairKey, 'journal.md')
-        : isValidId(userId)
-          ? path.join(paths.sharedMemoriesDir, `${userId}.md`)
-          : '';
+    const targetFilePath = isMemoryPair(charId, userId)
+      ? path.join(resolvePairMemoryDir(charId, userId, opts), 'journal.md')
+      : isValidId(userId) ? sharedMemoryFile(userId, opts) : '';
 
     if (asJson) {
       return {

@@ -166,14 +166,14 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 我们约好每次修复后都补一个回归测试。
 ```
 
-`memories/pairs/example-character__example-user/journal.md`
+`memory-v2/pairs/example-character__example-user/journal.md`
 
 ```markdown
 <!-- soul-entry id="m_20261213_1030_a1b2" date="2026-12-13" pinned="true" tags="调试" conv="example01" -->
 今天我和开发者修复了分页问题，补上了整页数据的测试。
 ```
 
-用户基础事实保存在 `memories/shared/<userId>.md`，核心印象保存在 `memories/pairs/<pairKey>/core.md`。
+用户基础事实保存在 `memory-v2/shared/<userId>.md`，核心印象保存在 `memory-v2/pairs/<pairKey>/core.md`。
 
 在插件目录下，将 `<conversationId>` 换成会话 ID，核对 `active`、`characterId`、`userId` 和 `pairKey`。缺少项目路径时给 `resolve` 加上 `--workspace "<path>"`。输出可能含个人信息，请勿原样公开。
 

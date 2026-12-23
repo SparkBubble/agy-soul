@@ -58,12 +58,7 @@ export function savePair(characterId, userId, body = '', opts = {}) {
   return { ...meta, body: bodyStr, rawMarkdown, filePath };
 }
 
-/** Old core and journal files have no ownership metadata. Never guess their pair. */
-export function resolvePairMemoryDir(characterId, userId, opts = {}) {
-  const { pairMemoriesDir } = getPaths(opts);
-  const { pairKey } = getPairStorageKeys(characterId, userId);
-  return assertPathInside(pairMemoriesDir, path.join(pairMemoriesDir, pairKey));
-}
+export { resolvePairMemoryDir } from './memory-storage.mjs';
 
 /**
  * Sidecar and CLI only. Report paths for review without returning the contents
@@ -74,7 +69,8 @@ export function getLegacyPairNotice(characterId, userId, opts = {}) {
   const { pairKey, legacyKey } = getPairStorageKeys(characterId, userId);
   if (!legacyKey) return null;
 
-  const { dataDir, pairsDir, pairMemoriesDir } = getPaths(opts);
+  const { dataDir, pairsDir, legacyMemoriesDir } = getPaths(opts);
+  const pairMemoriesDir = path.join(legacyMemoriesDir, 'pairs');
   const files = [];
   const note = notePath(pairsDir, `${legacyKey}.md`);
   const raw = safeReadTextSync(note, null);

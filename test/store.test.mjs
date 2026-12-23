@@ -106,8 +106,8 @@ describe('core/paths & core/atomic-fs', () => {
     assert.equal(p.usersDir, path.join(tmpDir, 'users'));
     assert.equal(p.pairsDir, path.join(tmpDir, 'pairs'));
     assert.equal(p.avatarsDir, path.join(tmpDir, 'avatars'));
-    assert.equal(p.sharedMemoriesDir, path.join(tmpDir, 'memories', 'shared'));
-    assert.equal(p.pairMemoriesDir, path.join(tmpDir, 'memories', 'pairs'));
+    assert.equal(p.sharedMemoriesDir, path.join(tmpDir, 'memory-v2', 'shared'));
+    assert.equal(p.pairMemoriesDir, path.join(tmpDir, 'memory-v2', 'pairs'));
     assert.equal(p.runtimeDir, path.join(tmpDir, 'runtime'));
     assert.equal(p.marketCacheDir, path.join(tmpDir, 'market-cache'));
     assert.equal(p.marketReceiptsFile, path.join(tmpDir, 'market-receipts.json'));

@@ -1,14 +1,15 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
 import {
-  assertPathInside,
+  checkedPath, hasMissingIdentity, isMemoryPair, sharedMemoryFile as resolveSharedFilePath, withMemoryLock,
+} from './memory-storage.mjs';
+import {
   atomicWriteFileSync,
   ensureDirSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
 import { getLegacyPairNotice, resolvePairMemoryDir } from './pairs.mjs';
-import { getPaths, isValidId } from './paths.mjs';
+import { isValidId } from './paths.mjs';
 
 const HEADER_LINE_REGEX = /^\s*<!--\s*soul-entry\b([\s\S]*?)-->\s*$/;
 const ATTR_REGEX = /([a-zA-Z0-9_-]+)=(?:"([^"]*)"|'([^']*)')/g;
@@ -133,19 +134,14 @@ function ensureMtimeNotBehindWrite(filePath, writeDate) {
   }
 }
 
-function resolveSharedFilePath(userId, opts = {}) {
-  const paths = getPaths(opts);
-  return assertPathInside(paths.sharedMemoriesDir, path.join(paths.sharedMemoriesDir, `${userId}.md`));
-}
-
 function resolvePairCoreFilePath(characterId, userId, opts = {}) {
   const pairDir = resolvePairMemoryDir(characterId, userId, opts);
-  return assertPathInside(pairDir, path.join(pairDir, 'core.md'));
+  return checkedPath(pairDir, 'core.md');
 }
 
 function resolvePairJournalFilePath(characterId, userId, opts = {}) {
   const pairDir = resolvePairMemoryDir(characterId, userId, opts);
-  return assertPathInside(pairDir, path.join(pairDir, 'journal.md'));
+  return checkedPath(pairDir, 'journal.md');
 }
 
 function sortJournalEntries(entries) {
@@ -267,7 +263,7 @@ export function serializeJournalMd(entries) {
 }
 
 /**
- * Read cross-character shared user facts (`memories/shared/<userId>.md`).
+ * Read cross-character shared user facts (`memory-v2/shared/<userId>.md`).
  * Fail-open on missing file or invalid ID.
  *
  * @param {string} userId
@@ -304,7 +300,7 @@ export function getSharedMemory(userId, opts = {}) {
 }
 
 /**
- * Atomically save cross-character shared user facts (`memories/shared/<userId>.md`).
+ * Atomically save cross-character shared user facts (`memory-v2/shared/<userId>.md`).
  * Validates `isValidId(userId)` and path confinement.
  *
  * @param {string} userId
@@ -312,11 +308,13 @@ export function getSharedMemory(userId, opts = {}) {
  * @param {object} [opts={}]
  */
 export function saveSharedMemory(userId, content, opts = {}) {
+  return withMemoryLock(opts, () => saveSharedMemoryLocked(userId, content, opts));
+}
+
+function saveSharedMemoryLocked(userId, content, opts) {
   if (!isValidId(userId)) {
     throw new Error(`Invalid userId: ${String(userId)}`);
   }
-  const paths = getPaths(opts);
-  ensureDirSync(paths.sharedMemoriesDir);
   const filePath = resolveSharedFilePath(userId, opts);
   const text = typeof content === 'string' ? content : '';
   const writeDate = new Date();
@@ -331,7 +329,7 @@ export function saveSharedMemory(userId, content, opts = {}) {
 }
 
 /**
- * Read character×user core impression memory (`memories/pairs/<pairKey>/core.md`).
+ * Read character×user core impression memory (`memory-v2/pairs/<pairKey>/core.md`).
  * Fail-open on missing file or invalid IDs.
  *
  * @param {string} characterId
@@ -339,7 +337,7 @@ export function saveSharedMemory(userId, content, opts = {}) {
  * @param {object} [opts={}]
  */
 export function getPairCoreMemory(characterId, userId, opts = {}) {
-  if (!isValidId(characterId) || !isValidId(userId)) {
+  if (!isMemoryPair(characterId, userId)) {
     return {
       characterId: typeof characterId === 'string' ? characterId : '',
       userId: typeof userId === 'string' ? userId : '',
@@ -372,7 +370,7 @@ export function getPairCoreMemory(characterId, userId, opts = {}) {
 }
 
 /**
- * Atomically save character×user core impression memory (`memories/pairs/<pairKey>/core.md`).
+ * Atomically save character×user core impression memory (`memory-v2/pairs/<pairKey>/core.md`).
  *
  * @param {string} characterId
  * @param {string} userId
@@ -380,10 +378,14 @@ export function getPairCoreMemory(characterId, userId, opts = {}) {
  * @param {object} [opts={}]
  */
 export function savePairCoreMemory(characterId, userId, content, opts = {}) {
+  return withMemoryLock(opts, () => savePairCoreMemoryLocked(characterId, userId, content, opts));
+}
+
+function savePairCoreMemoryLocked(characterId, userId, content, opts) {
   if (!isValidId(characterId)) {
     throw new Error(`Invalid characterId: ${String(characterId)}`);
   }
-  if (!isValidId(userId)) {
+  if (userId !== null && !isValidId(userId)) {
     throw new Error(`Invalid userId: ${String(userId)}`);
   }
   const pairDir = resolvePairMemoryDir(characterId, userId, opts);
@@ -411,7 +413,7 @@ export function savePairCoreMemory(characterId, userId, content, opts = {}) {
  * @param {object} [opts={}]
  */
 export function listJournalEntries(characterId, userId, opts = {}) {
-  if (!isValidId(characterId) || !isValidId(userId)) return [];
+  if (!isMemoryPair(characterId, userId)) return [];
   const filePath = resolvePairJournalFilePath(characterId, userId, opts);
   const raw = safeReadTextSync(filePath, null);
   if (raw === null) return [];
@@ -477,10 +479,14 @@ function writeJournalEntries(characterId, userId, entries, opts = {}) {
  * @param {object} [opts={}]
  */
 export function addJournalEntry(characterId, userId, input, opts = {}) {
+  return withMemoryLock(opts, () => addJournalEntryLocked(characterId, userId, input, opts));
+}
+
+function addJournalEntryLocked(characterId, userId, input, opts) {
   if (!isValidId(characterId)) {
     throw new Error(`Invalid characterId: ${String(characterId)}`);
   }
-  if (!isValidId(userId)) {
+  if (userId !== null && !isValidId(userId)) {
     throw new Error(`Invalid userId: ${String(userId)}`);
   }
   if (!input || typeof input !== 'object') {
@@ -539,7 +545,7 @@ export function updateJournalEntry(characterId, userId, id, patch = {}, opts = {
 
 function readJournalForEdit(characterId, userId, id, opts) {
   if (!isValidId(characterId)) throw new Error(`Invalid characterId: ${String(characterId)}`);
-  if (!isValidId(userId)) throw new Error(`Invalid userId: ${String(userId)}`);
+  if (userId !== null && !isValidId(userId)) throw new Error(`Invalid userId: ${String(userId)}`);
   const targetId = typeof id === 'string' ? id.trim() : '';
   if (!targetId) throw new Error('Journal entry id is required');
 
@@ -550,6 +556,10 @@ function readJournalForEdit(characterId, userId, id, opts) {
 }
 
 function patchJournalEntry(characterId, userId, id, getPatch, opts) {
+  return withMemoryLock(opts, () => patchJournalEntryLocked(characterId, userId, id, getPatch, opts));
+}
+
+function patchJournalEntryLocked(characterId, userId, id, getPatch, opts) {
   const { existing, idx, targetId } = readJournalForEdit(characterId, userId, id, opts);
   if (idx < 0) {
     throw new Error(`Journal entry not found: ${targetId}`);
@@ -603,6 +613,10 @@ function patchJournalEntry(characterId, userId, id, getPatch, opts) {
  * @param {object} [opts={}]
  */
 export function deleteJournalEntry(characterId, userId, id, opts = {}) {
+  return withMemoryLock(opts, () => deleteJournalEntryLocked(characterId, userId, id, opts));
+}
+
+function deleteJournalEntryLocked(characterId, userId, id, opts) {
   const { existing, targetId } = readJournalForEdit(characterId, userId, id, opts);
   const filtered = existing.filter((e) => e.id !== targetId);
   const deleted = filtered.length < existing.length;
@@ -674,14 +688,14 @@ export function getMemoryBundle({ characterId = null, userId = null } = {}, opts
     : { content: '', exists: false, updatedAt: null };
 
   const coreRes =
-    validCharId && validUserId
+    isMemoryPair(validCharId, userId)
       ? getPairCoreMemory(validCharId, validUserId, opts)
       : { content: '', exists: false, updatedAt: null };
 
   const journal =
-    validCharId && validUserId ? readJournalView(validCharId, validUserId, opts) : [];
+    isMemoryPair(validCharId, userId) ? readJournalView(validCharId, validUserId, opts) : [];
   const journalUpdatedAt =
-    validCharId && validUserId
+    isMemoryPair(validCharId, userId)
       ? getFileMtimeIso(resolvePairJournalFilePath(validCharId, validUserId, opts))
       : null;
 
@@ -729,9 +743,8 @@ function getFileMtimeMs(filePath) {
 }
 
 function memoryFiles({ characterId, userId }, opts) {
-  if (!isValidId(userId)) return [];
-  const files = [resolveSharedFilePath(userId, opts)];
-  if (isValidId(characterId)) {
+  const files = isValidId(userId) ? [resolveSharedFilePath(userId, opts)] : [];
+  if (isMemoryPair(characterId, userId)) {
     files.push(resolvePairCoreFilePath(characterId, userId, opts), resolvePairJournalFilePath(characterId, userId, opts));
   }
   return files;
@@ -849,8 +862,8 @@ function formatJournalSnapshotLine(entry) {
  * Build the budget-capped memory snapshot injected inside `<soul_memory>` on full prompt compilation.
  *
  * Budget policy (`settings.memoryMaxChars`, default 3200):
- * - Shared user facts (`memories/shared/<userId>.md`): <= 35% of budget
- * - Pair core impressions (`memories/pairs/<pairKey>/core.md`): <= 35% of budget
+ * - Shared user facts (`memory-v2/shared/<userId>.md`): <= 35% of budget
+ * - Pair core impressions (`memory-v2/pairs/<pairKey>/core.md`): <= 35% of budget
  * - Remaining budget: pinned journal entries first, then newest non-pinned entries up to
  *   `settings.memoryRecentJournalCount` (default 5), stopping cleanly at entry boundary
  *   without ever chopping mid-sentence.
@@ -866,7 +879,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
     recentIncluded: 0,
   };
 
-  if (!enabled || !resolved || !resolved.active) {
+  if (!enabled || !resolved || !resolved.active || hasMissingIdentity(resolved)) {
     return {
       enabled,
       memoryBlock: '',
@@ -942,7 +955,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
   }
 
   // 2. Pair core impressions (<= 35% budget)
-  if (isValidId(characterId) && isValidId(userId)) {
+  if (isMemoryPair(characterId, userId)) {
     const core = getPairCoreMemory(characterId, userId, opts);
     const coreClean = normalizeBody(core.content);
     if (coreClean) {
@@ -964,7 +977,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
   }
 
   // 3. Journal entries: pinned first, then recent non-pinned newest-first, strict entry-boundary cutoff
-  if (isValidId(characterId) && isValidId(userId)) {
+  if (isMemoryPair(characterId, userId)) {
     const allEntries = readJournalView(characterId, userId, opts);
     if (allEntries.length > 0) {
       const pinnedEntries = allEntries.filter((e) => e.pinned);
@@ -986,7 +999,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
           const lineSep = journalLines.length > 0 ? 1 : 0;
           if (journalChars + lineSep + formatted.length > availableForJournal) {
             truncated = true;
-            break;
+            continue;
           }
           journalLines.push(formatted);
           journalChars += lineSep + formatted.length;
@@ -1141,7 +1154,7 @@ export function findMemoryFlashback({
 
   const characterId = resolved.character?.id ?? resolved.characterId ?? null;
   const userId = resolved.user?.id ?? resolved.userId ?? null;
-  if (!isValidId(characterId) || !isValidId(userId)) {
+  if (!isMemoryPair(characterId, userId)) {
     return null;
   }
   if (typeof lastUserInput !== 'string' || !lastUserInput.trim()) {

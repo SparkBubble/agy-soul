@@ -117,7 +117,7 @@ describe('core/memory', () => {
     const savedShared = saveSharedMemory('traveler', '后端工程师，偏爱零依赖极简设计。', opts);
     assert.equal(savedShared.userId, 'traveler');
     assert.ok(savedShared.updatedAt);
-    assert.ok(savedShared.filePath.endsWith(path.join('memories', 'shared', 'traveler.md')));
+    assert.ok(savedShared.filePath.endsWith(path.join('memory-v2', 'shared', 'traveler.md')));
 
     const loadedShared = getSharedMemory('traveler', opts);
     assert.equal(loadedShared.exists, true);

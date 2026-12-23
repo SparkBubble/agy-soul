@@ -376,7 +376,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       (await execInProc(['set-shared', '--conv', convId, '--content', 'Uses Node 22+ ESM.', '--json'])).stdout,
     );
     assert.equal(sharedRes.userId, 'user-active');
-    assert.ok(sharedRes.filePath.endsWith(path.join('memories', 'shared', 'user-active.md')));
+    assert.ok(sharedRes.filePath.endsWith(path.join('memory-v2', 'shared', 'user-active.md')));
     await execInProc(['set-shared', '--conv', convId, '--append', 'Prefers English default UI.']);
     assert.match(getSharedMemory('user-active', storeOpts).content, /English default UI/);
 
@@ -555,7 +555,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
     assert.equal(listJournalEntries('char-legacy', 'user-legacy', storeOpts).length, 1);
   });
 
-  it('fails cleanly on inactive, paused, character-only, or user-only conversations without guessing', async () => {
+  it('uses local memory for a lone character and guards inactive, paused and user-only chats', async () => {
     // Inactive / unbound conversation
     await assert.rejects(
       () =>
@@ -594,7 +594,7 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       (err) => err.code === 'ERR_CONVERSATION_INACTIVE',
     );
 
-    // Character-only conversation (no user card active -> pair commands fail explicitly, never invent sentinel)
+    // Character-only conversation has a private local identity and no shared facts.
     setBindingScope(
       {
         scope: 'conversation',
@@ -603,17 +603,12 @@ describe('scripts/memory-cli (resolve, --conv auto-resolution, mismatch & card g
       },
       storeOpts,
     );
-    await assert.rejects(
-      () =>
-        execInProc([
-          'add-journal',
-          '--conv',
-          'conv-char-only',
-          '--content',
-          'No user card active.',
-        ]),
-      (err) => err.code === 'ERR_UNRESOLVED_PAIR',
-    );
+    await execInProc(['add-journal', '--conv', 'conv-char-only', '--content', 'No user card active.']);
+    const local = JSON.parse((await execInProc(['list', '--conv', 'conv-char-only', '--json'])).stdout);
+    assert.equal(local.userId, null);
+    assert.equal(local.pairKey, null);
+    assert.equal(local.journal[0].content, 'No user card active.');
+    assert.equal(local.filePath, path.join(dataDir, 'memory-v2', 'local', 'char-61442dd4', 'journal.md'));
     await assert.rejects(
       () =>
         execInProc([

@@ -41,7 +41,7 @@ function fixture(t) {
   const hook = (conversationId, invocationNum = 0) =>
     runPreInvocation({ conversationId, invocationNum, cwd: root, isSubagent: false, initialNumSteps: 1 }, opts);
   const prompt = (id) => hook(id).injectSteps[0].systemMessage.systemMessage;
-  const oldDir = path.join(paths.pairMemoriesDir, legacyKey);
+  const oldDir = path.join(paths.legacyMemoriesDir, 'pairs', legacyKey);
   const oldNote = path.join(paths.pairsDir, legacyKey + '.md');
   return { opts, paths, cli, hook, prompt, oldDir, oldNote };
 }

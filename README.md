@@ -166,14 +166,14 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 We agreed to add a regression test for each fix.
 ```
 
-`memories/pairs/example-character__example-user/journal.md`
+`memory-v2/pairs/example-character__example-user/journal.md`
 
 ```markdown
 <!-- soul-entry id="m_20261213_1030_a1b2" date="2026-12-13" pinned="true" tags="debugging" conv="example01" -->
 Today we fixed a pagination bug and added a test for a full page.
 ```
 
-Shared facts live in `memories/shared/<userId>.md` and core impressions in `memories/pairs/<pairKey>/core.md`.
+Shared facts live in `memory-v2/shared/<userId>.md` and core impressions in `memory-v2/pairs/<pairKey>/core.md`.
 
 Run these commands in the plugin folder with your conversation ID. Check `active`, `characterId`, `userId` and `pairKey`. Add `--workspace "<path>"` to `resolve` if it needs the project path. Remove personal details before sharing output.
 

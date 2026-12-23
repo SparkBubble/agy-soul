@@ -36,7 +36,7 @@ for (const [lang, file] of [['en', 'README.md'], ['zh-CN', 'README.zh-CN.md'], [
     const manual = fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
     // Read only the four example paths. Never execute commands from Markdown.
     const examples = new Map();
-    const pattern = /^`((?:characters|users|pairs|memories\/pairs)\/[a-z0-9_@/-]+\.md)`\n\n```markdown\n([\s\S]+?)^```$/gm;
+    const pattern = /^`((?:characters|users|pairs|memory-v2\/pairs)\/[a-z0-9_@/-]+\.md)`\n\n```markdown\n([\s\S]+?)^```$/gm;
     for (const [, relative, source] of manual.matchAll(pattern)) {
       const dest = path.join(opts.dataDir, relative);
       fs.mkdirSync(path.dirname(dest), { recursive: true });

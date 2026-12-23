@@ -86,7 +86,7 @@ export function getDataDir(opts = {}) {
  */
 export function getPaths(opts = {}) {
   const dataDir = getDataDir(opts);
-  const memoriesDir = path.join(dataDir, 'memories');
+  const memoriesDir = path.join(dataDir, 'memory-v2');
   return {
     dataDir,
     charactersDir: path.join(dataDir, 'characters'),
@@ -95,6 +95,8 @@ export function getPaths(opts = {}) {
     avatarsDir: path.join(dataDir, 'avatars'),
     cardBackupsDir: path.join(dataDir, 'backups', 'cards'),
     memoriesDir,
+    legacyMemoriesDir: path.join(dataDir, 'memories'),
+    localMemoriesDir: path.join(memoriesDir, 'local'),
     sharedMemoriesDir: path.join(memoriesDir, 'shared'),
     pairMemoriesDir: path.join(memoriesDir, 'pairs'),
     runtimeDir: path.join(dataDir, 'runtime'),

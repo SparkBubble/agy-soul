@@ -9,6 +9,7 @@ import {
   safeReadJsonSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
+import { retireIdentity } from './memory-storage.mjs';
 import { DEFAULT_LANGUAGE, normalizeLanguage } from './i18n.mjs';
 import {
   findWorkspaceBindingEntry,
@@ -515,7 +516,7 @@ export function deleteCard(kind, id, opts = {}) {
   const existed = fs.existsSync(filePath);
 
   if (existed) {
-    fs.unlinkSync(filePath);
+    retireIdentity(kind, id, opts, () => fs.unlinkSync(filePath));
   }
 
   // Remove owned avatar if no remaining card references it

@@ -7272,9 +7272,9 @@ describe('Soul Studio Hot-Restart, Self-Reload Watcher & Smart UI Auto-Reload', 
 
   it('only shows unresolved legacy paths to the selected pair without loading the old contents', async (t) => {
     const dataDir = makeTempDir();
-    const { pairsDir, pairMemoriesDir } = getPaths({ dataDir });
+    const { pairsDir, legacyMemoriesDir } = getPaths({ dataDir });
     const oldKey = 'dev__team__alpha';
-    const dir = path.join(pairMemoriesDir, oldKey);
+    const dir = path.join(legacyMemoriesDir, 'pairs', oldKey);
     fs.mkdirSync(dir, { recursive: true });
     fs.mkdirSync(pairsDir, { recursive: true });
     fs.writeFileSync(path.join(pairsDir, oldKey + '.md'), 'Private old note');

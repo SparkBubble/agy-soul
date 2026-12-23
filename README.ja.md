@@ -166,14 +166,14 @@ updatedAt: "2026-12-13T00:00:00.000Z"
 不具合を修正するたびに回帰テストを追加する。
 ```
 
-`memories/pairs/example-character__example-user/journal.md`
+`memory-v2/pairs/example-character__example-user/journal.md`
 
 ```markdown
 <!-- soul-entry id="m_20261213_1030_a1b2" date="2026-12-13" pinned="true" tags="デバッグ" conv="example01" -->
 今日はページ数の計算を修正し、ちょうど 1 ページ分のデータでテストした。
 ```
 
-ユーザー基本情報は `memories/shared/<userId>.md`、コア印象は `memories/pairs/<pairKey>/core.md` に保存されます。
+ユーザー基本情報は `memory-v2/shared/<userId>.md`、コア印象は `memory-v2/pairs/<pairKey>/core.md` に保存されます。
 
 プラグインのフォルダで `<conversationId>` を会話 ID に置き換え、`active`、`characterId`、`userId`、`pairKey` を確認します。必要なら `resolve` に `--workspace "<path>"` を追加してください。結果を共有する前に個人情報を取り除いてください。
 
