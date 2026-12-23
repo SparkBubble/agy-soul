@@ -73,12 +73,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   temporalAwareness: true,
   reunionGapMinutes: 240,
   applyToSubagents: false,
-  // Phase 2 defaults
   memoryEnabled: true,
-  memoryMaxChars: 3200,
+  archiveEnabled: true,
+  memoryEpoch: 0,
+  memoryMaxChars: 6400,
   memoryRecentJournalCount: 5,
   memoryFlashbackEnabled: true,
-  reflectionSuggestTurns: 10,
+  reflectionSuggestTurns: 0,
   // Composer status bar pill (Option B)
   composerPillEnabled: true,
   // v1.0.0 updates & Soul Market
@@ -137,7 +138,12 @@ export function createDefaultRuntime(conversationId = '', workspacePath = '') {
     lastReanchorToken: 0,
     lastInteractionAt: null,
     lastCompactMarker: '',
-    lastUserInput: '',
+    lastInputHash: '',
+    memoryTarget: '',
+    memoryDigest: '',
+    memoryTurn: null,
+    memoryQueue: [],
+    memoryDropped: 0,
     lastDeliveryMode: '',
     lastFullInjectStep: -1,
     lastFullInjectVerified: false,
@@ -1228,6 +1234,14 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
       applyTriStateField(entry, key, patch[key], false);
     }
   }
+  if (Object.hasOwn(patch, 'memoryPaused')) {
+    if (patch.memoryPaused) entry.memoryPaused = true;
+    else delete entry.memoryPaused;
+  }
+  if (['memoryPaused', 'paused', 'characterId', 'userId'].some(key =>
+    Object.hasOwn(patch, key) && patch[key] !== bindings.conversations[convId]?.[key])) {
+    entry.memoryRevision = Math.max(Date.now(), (Number(entry.memoryRevision) || 0) + 1);
+  }
   if (Object.prototype.hasOwnProperty.call(patch, 'paused')) {
     if (patch.paused === INHERIT_SENTINEL || patch.paused === undefined) {
       delete entry.paused;
@@ -1661,12 +1675,15 @@ function normalizeSettings(raw) {
     temporalAwareness: boolOr(src.temporalAwareness, DEFAULT_SETTINGS.temporalAwareness),
     reunionGapMinutes: intOr(src.reunionGapMinutes, DEFAULT_SETTINGS.reunionGapMinutes, 1),
     applyToSubagents: boolOr(src.applyToSubagents, DEFAULT_SETTINGS.applyToSubagents),
-    // Phase 2 settings
     memoryEnabled: boolOr(src.memoryEnabled, DEFAULT_SETTINGS.memoryEnabled),
+    archiveEnabled: boolOr(src.archiveEnabled, DEFAULT_SETTINGS.archiveEnabled),
+    memoryEpoch: intOr(src.memoryEpoch, 0, 0),
     memoryMaxChars: intOr(src.memoryMaxChars, DEFAULT_SETTINGS.memoryMaxChars, 200),
     memoryRecentJournalCount: intOr(src.memoryRecentJournalCount, DEFAULT_SETTINGS.memoryRecentJournalCount, 0),
     memoryFlashbackEnabled: boolOr(src.memoryFlashbackEnabled, DEFAULT_SETTINGS.memoryFlashbackEnabled),
-    reflectionSuggestTurns: intOr(src.reflectionSuggestTurns, DEFAULT_SETTINGS.reflectionSuggestTurns, 1),
+    // Retire the original default nudge. Preserve deliberately configured intervals.
+    reflectionSuggestTurns: src.memoryEpoch === undefined && src.reflectionSuggestTurns === 10
+      ? 0 : intOr(src.reflectionSuggestTurns, DEFAULT_SETTINGS.reflectionSuggestTurns, 0),
     composerPillEnabled: boolOr(src.composerPillEnabled, DEFAULT_SETTINGS.composerPillEnabled),
     // v1.0.0 updates & Soul Market
     dismissedUpdateVersion: normalizeDismissedVersion(src.dismissedUpdateVersion),
@@ -1695,6 +1712,8 @@ export function saveSettings(patch = {}, opts = {}) {
   const paths = getPaths(opts);
   const current = readSettings(opts);
   const merged = normalizeSettings({ ...current, ...(patch && typeof patch === 'object' ? patch : {}) });
+  const changed = merged.memoryEnabled !== current.memoryEnabled || merged.archiveEnabled !== current.archiveEnabled;
+  merged.memoryEpoch = changed ? Math.max(Date.now(), current.memoryEpoch + 1) : current.memoryEpoch;
   atomicWriteJsonSync(paths.settingsFile, merged);
   return merged;
 }
@@ -1720,7 +1739,14 @@ function normalizeRuntime(conversationId, raw) {
     lastReanchorToken: numOr(raw.lastReanchorToken, 0),
     lastInteractionAt: typeof raw.lastInteractionAt === 'string' ? raw.lastInteractionAt : null,
     lastCompactMarker: typeof raw.lastCompactMarker === 'string' ? raw.lastCompactMarker : '',
-    lastUserInput: typeof raw.lastUserInput === 'string' ? raw.lastUserInput : '',
+    lastInputHash: typeof raw.lastInputHash === 'string' ? raw.lastInputHash
+      : raw.lastUserInput && typeof raw.lastUserInput === 'string'
+        ? crypto.createHash('sha256').update(raw.lastUserInput.trim().replace(/\r\n?/g, '\n')).digest('hex') : '',
+    memoryTarget: typeof raw.memoryTarget === 'string' ? raw.memoryTarget : '',
+    memoryDigest: typeof raw.memoryDigest === 'string' ? raw.memoryDigest : '',
+    memoryTurn: raw.memoryTurn && typeof raw.memoryTurn === 'object' ? raw.memoryTurn : null,
+    memoryQueue: Array.isArray(raw.memoryQueue) ? raw.memoryQueue.slice(-64) : [],
+    memoryDropped: numOr(raw.memoryDropped, 0),
     lastDeliveryMode:
       raw.lastDeliveryMode === 'plain' || raw.lastDeliveryMode === 'metadata'
         ? raw.lastDeliveryMode

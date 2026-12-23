@@ -244,6 +244,7 @@ describe('hooks/reflect-signal & scripts/memory-cli', () => {
 
   it('fails open via CLI subprocess and completes in < 20ms in-process', () => {
     const convId = 'conv-perf-stop';
+    saveSettings({ reflectionSuggestTurns: 10 }, storeOpts);
     writeRuntime(
       convId,
       { active: true, characterId: 'luna', userId: 'traveler', turnsSinceReflection: 0 },

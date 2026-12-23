@@ -458,7 +458,8 @@ describe('core/store', () => {
     const defRt = createDefaultRuntime('conv-0', '/work/demo/');
     assert.equal(defRt.workspacePath, normalizeWorkspacePath('/work/demo'));
     assert.equal(defRt.lastCompactMarker, '');
-    assert.equal(defRt.lastUserInput, '');
+    assert.equal(defRt.lastInputHash, '');
+    assert.equal(Object.hasOwn(defRt, 'lastUserInput'), false);
     assert.deepEqual(defRt.flashedMemoryIds, []);
 
     for (let i = 0; i < 5; i += 1) {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { finishTurn } from '../core/memory-session.mjs';
 import { isPendingReflectionEffective } from '../core/memory.mjs';
 import {
   readBindings,
@@ -41,10 +42,8 @@ export function runStopHook(payload, options = {}) {
       return {};
     }
 
-    // Lock L11 guard: act only on clean turn completion without continuation.
-    if (payload.terminationReason !== 'NO_TOOL_CALL' || Boolean(payload.continuationActive)) {
-      return {};
-    }
+    // Continuations are still the same user turn.
+    if (payload.continuationActive || payload.isSubagent) return {};
 
     const env = options?.env ?? process.env;
     const convId = String(payload.conversationId || env?.ANTIGRAVITY_CONVERSATION_ID || '').trim();
@@ -64,6 +63,21 @@ export function runStopHook(payload, options = {}) {
     }
 
     const nowIso = coerceDate(options?.now).toISOString();
+
+    if (payload.terminationReason !== 'NO_TOOL_CALL' || payload.error) {
+      if (runtime.memoryTurn && !runtime.memoryTurn.closedAt) {
+        writeRuntime(convId, { ...runtime, memoryTurn: null, updatedAt: nowIso }, storeOpts);
+      }
+      return {};
+    }
+    const completion = finishTurn({ runtime, payload, settings, now: nowIso, opts: storeOpts });
+    if (!settings.reflectionSuggestTurns) {
+      if (completion.memoryTurn !== undefined || runtime.pendingReflection || runtime.turnsSinceReflection) {
+        writeRuntime(convId, { ...runtime, ...completion, pendingReflection: false, pendingReflectionAt: '',
+          turnsSinceReflection: 0, updatedAt: nowIso }, storeOpts);
+      }
+      return {};
+    }
 
     let turnsSinceReflection = Number.isFinite(runtime.turnsSinceReflection)
       ? runtime.turnsSinceReflection
@@ -105,6 +119,7 @@ export function runStopHook(payload, options = {}) {
       convId,
       {
         ...runtime,
+        ...completion,
         conversationId: convId,
         turnsSinceReflection,
         pendingReflection,

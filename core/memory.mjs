@@ -17,7 +17,7 @@ const ENGLISH_WORD_REGEX = /[a-z0-9][a-z0-9_-]{1,}/g;
 const CJK_RUN_REGEX = /[\u4e00-\u9fff]+/g;
 const CJK_PARTICLE_SPLIT_REGEX = /[的了吗呢吧啊呀哦嘛啦哈嗯]+/;
 
-const DEFAULT_MEMORY_MAX_CHARS = 3200;
+const DEFAULT_MEMORY_MAX_CHARS = 6400;
 const DEFAULT_RECENT_JOURNAL_COUNT = 5;
 const SHARED_BUDGET_RATIO = 0.35;
 const CORE_BUDGET_RATIO = 0.35;

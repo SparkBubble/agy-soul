@@ -327,7 +327,8 @@ describe('hooks/inject', () => {
     assert.equal(rt1.turnsSinceAnchor, 0);
     assert.equal(rt1.lastStepCount, 1);
     assert.equal(rt1.lastInteractionAt, t1);
-    assert.equal(rt1.lastUserInput, '帮我设计状态机');
+    assert.match(rt1.lastInputHash, /^[0-9a-f]{64}$/);
+    assert.doesNotMatch(JSON.stringify(rt1), /帮我设计状态机/);
     assert.equal(rt1.lastDeliveryMode, 'metadata');
   });
 
@@ -402,7 +403,8 @@ describe('hooks/inject', () => {
     assert.equal(rt2.lastStepCount, 8);
     assert.equal(rt2.lastInvocationNum, 0);
     assert.equal(rt2.lastInteractionAt, t2);
-    assert.equal(rt2.lastUserInput, '继续下一步');
+    assert.match(rt2.lastInputHash, /^[0-9a-f]{64}$/);
+    assert.doesNotMatch(JSON.stringify(rt2), /继续下一步/);
   });
 
   it('refreshes old prompts once and ignores legacy mode changes even with memory', () => {

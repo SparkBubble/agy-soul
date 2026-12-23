@@ -10,6 +10,7 @@ import {
   compileReunionPrompt,
 } from '../core/compiler.mjs';
 import { verifyFullInjectionInTranscript } from '../core/delivery.mjs';
+import { beginTurn, inputDigest, memoryAllowed, sessionFor } from '../core/memory-session.mjs';
 import { resolveHostCompat } from '../core/host-compat.mjs';
 import { normalizeLanguage } from '../core/i18n.mjs';
 import {
@@ -628,6 +629,21 @@ export function runPreInvocation(payload, options = {}) {
       ? resolved.draftToken
       : runtime.claimedDraftToken || '';
 
+    // A verified user turn belongs to one identity until Stop. Tool loops cannot
+    // transfer it to another persona or revive a paused identity.
+    const allowed = memoryAllowed(resolved, settings, bindings, isSubagent);
+    const input = inputDigest(lastUserInput);
+    let session = null;
+    try { session = sessionFor(resolved, settings, bindings, storeOpts, isSubagent); } catch {}
+    const memoryTurn = beginTurn({ session, runtime, isNewUserTurn, input, initialNumSteps, now: nowIso, opts: storeOpts });
+    const memoryTarget = session?.target || '';
+    const sessionFields = {
+      memoryTarget, memoryTurn,
+      memoryQueue: settings.memoryEnabled && settings.archiveEnabled
+        ? runtime.memoryQueue.filter(item => item?.epoch === settings.memoryEpoch) : [],
+      lastInputHash: allowed ? (input || (!isNewUserTurn ? runtime.lastInputHash : '')) : '',
+    };
+
     // Phase 2 memory snapshot + hash binding
     const memoryHook = options?.memoryHook !== undefined ? options.memoryHook : defaultMemoryHook;
     const memoryOpts = memoryHook === builtInMemoryHook ? createMemoryReadScope(storeOpts) : storeOpts;
@@ -635,8 +651,7 @@ export function runPreInvocation(payload, options = {}) {
     let memoryIncluded = false;
     let snapshotIncludedIds = [];
     if (
-      resolved.active &&
-      settings.memoryEnabled !== false &&
+      allowed &&
       memoryHook &&
       typeof memoryHook.getSnapshot === 'function'
     ) {
@@ -685,7 +700,6 @@ export function runPreInvocation(payload, options = {}) {
 
     const nextStepCount = Number.isFinite(initialNumSteps) ? initialNumSteps : runtime.lastStepCount;
     const nextUserTurnCount = isNewUserTurn ? runtime.userTurnCount + 1 : runtime.userTurnCount;
-    const nextLastUserInput = lastUserInput || runtime.lastUserInput;
     const pairChanged =
       resolved.characterId !== runtime.characterId || resolved.userId !== runtime.userId;
 
@@ -762,7 +776,7 @@ export function runPreInvocation(payload, options = {}) {
         lastReanchorToken: resolved.reanchorToken,
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
-        lastUserInput: nextLastUserInput,
+        ...sessionFields,
         lastDeliveryMode: usedMetadata ? 'metadata' : 'plain',
         lastFullInjectStep: Number.isFinite(initialNumSteps) ? initialNumSteps : -1,
         lastFullInjectVerified: false,
@@ -806,7 +820,7 @@ export function runPreInvocation(payload, options = {}) {
         lastReanchorToken: resolved.reanchorToken,
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
-        lastUserInput: nextLastUserInput,
+        ...sessionFields,
         lastDeliveryMode: usedMetadata ? 'metadata' : 'plain',
         lastFullInjectStep: -1,
         lastFullInjectVerified: false,
@@ -898,7 +912,7 @@ export function runPreInvocation(payload, options = {}) {
           lastReanchorToken: resolved.reanchorToken,
           lastInteractionAt: nowIso,
           lastCompactMarker: effectiveCompactMarker,
-          lastUserInput: nextLastUserInput,
+          ...sessionFields,
           claimedDraftToken: nextClaimedDraftToken,
           updatedAt: nowIso,
         });
@@ -949,9 +963,9 @@ export function runPreInvocation(payload, options = {}) {
     let flashbackText = '';
     let flashbackIds = [];
     let flashbackCount = 0;
-    const isFreshUserInput = Boolean(lastUserInput && lastUserInput !== runtime.lastUserInput);
+    const isFreshUserInput = Boolean(input && input !== runtime.lastInputHash);
     if (
-      settings.memoryEnabled &&
+      allowed &&
       settings.memoryFlashbackEnabled &&
       isFreshUserInput &&
       memoryHook &&
@@ -1040,7 +1054,7 @@ export function runPreInvocation(payload, options = {}) {
         lastReanchorToken: resolved.reanchorToken,
         lastInteractionAt: nowIso,
         lastCompactMarker: effectiveCompactMarker,
-        lastUserInput: nextLastUserInput,
+        ...sessionFields,
         lastDeliveryMode: nextDeliveryMode,
         lastFullInjectVerified: nextLastFullInjectVerified,
         claimedDraftToken: nextClaimedDraftToken,

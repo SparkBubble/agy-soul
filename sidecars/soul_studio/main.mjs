@@ -58,6 +58,7 @@ import {
   resolveTranscriptPath,
   safeConversationFilename,
 } from '../../core/paths.mjs';
+import { startArchivePump } from '../../core/memory-archive.mjs';
 import { computeConfigHash, resolveEffectiveConfig } from '../../core/resolver.mjs';
 import {
   bumpReanchorToken,
@@ -2816,6 +2817,7 @@ export async function startManagedSidecar({
   const resolvedPluginRoot = path.resolve(String(pluginRoot || DEFAULT_PLUGIN_ROOT));
   let activePillBridge = null;
   let stopSelfReloadWatcher = null;
+  let stopArchive = null;
   let autoUpdateTimer = null;
   let autoUpdateStopped = false;
   let detachSignals = null;
@@ -2833,6 +2835,8 @@ export async function startManagedSidecar({
   };
 
   const stopAutoUpdateTimers = () => {
+    stopArchive?.();
+    stopArchive = null;
     autoUpdateStopped = true;
     clearTimeout(autoUpdateTimer);
     autoUpdateTimer = null;
@@ -3003,6 +3007,8 @@ export async function startManagedSidecar({
       // Fail-open: never delay or fail sidecar startup
     }
   }
+
+  stopArchive = startArchivePump({ dataDir, env });
 
   if (!disableAutoUpdateCheck && typeof controller.runBackgroundUpdateCheck === 'function') {
     // Schedule after completion so a slow network cannot stack checks. Allow
