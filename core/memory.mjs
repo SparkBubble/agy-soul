@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { isCurrent, loadContextRows, selectContext } from './memory-context.mjs';
+import { excerpt } from './memory-search.mjs';
 import {
-  checkedPath, hasMissingIdentity, isMemoryPair, sharedMemoryFile as resolveSharedFilePath, withMemoryLock,
+  checkedPath, digest, hasMissingIdentity, isMemoryPair, memoryOwner, newestFirst, sharedMemoryFile as resolveSharedFilePath, withMemoryLock,
 } from './memory-storage.mjs';
 import {
   atomicWriteFileSync,
@@ -14,7 +16,7 @@ import { isValidId } from './paths.mjs';
 const HEADER_LINE_REGEX = /^\s*<!--\s*soul-entry\b([\s\S]*?)-->\s*$/;
 const ATTR_REGEX = /([a-zA-Z0-9_-]+)=(?:"([^"]*)"|'([^']*)')/g;
 const ENGLISH_WORD_REGEX = /[a-z0-9][a-z0-9_-]{1,}/g;
-const CJK_RUN_REGEX = /[\u4e00-\u9fff]+/g;
+const CJK_RUN_REGEX = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]+/gu;
 const CJK_PARTICLE_SPLIT_REGEX = /[的了吗呢吧啊呀哦嘛啦哈嗯]+/;
 
 const DEFAULT_MEMORY_MAX_CHARS = 6400;
@@ -144,12 +146,34 @@ function resolvePairJournalFilePath(characterId, userId, opts = {}) {
   return checkedPath(pairDir, 'journal.md');
 }
 
+// The prompt path has a fixed I/O budget. Manual management and explicit
+// searches can still read an entire large Markdown document.
+function readMarkdown(file, opts) {
+  if (opts?.boundedMarkdown) {
+    const max = 192 * 1024;
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (stat?.size > max) {
+      const fd = fs.openSync(file, 'r');
+      try {
+        const buf = Buffer.alloc(max);
+        const raw = buf.subarray(0, fs.readSync(fd, buf, 0, max, 0)).toString('utf8');
+        if (!file.endsWith('journal.md')) return raw;
+        const boundary = raw.lastIndexOf('\n<!-- soul-entry');
+        return boundary > 0 ? raw.slice(0, boundary) : '';
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+  }
+  return safeReadTextSync(file, null);
+}
+
 function sortJournalEntries(entries) {
   return [...entries].sort((a, b) => {
     const dateA = String(a?.date || '');
     const dateB = String(b?.date || '');
     if (dateA !== dateB) {
-      return dateB.localeCompare(dateA);
+      return newestFirst(dateA, dateB);
     }
     return 0;
   });
@@ -280,7 +304,7 @@ export function getSharedMemory(userId, opts = {}) {
     };
   }
   const filePath = resolveSharedFilePath(userId, opts);
-  const raw = safeReadTextSync(filePath, null);
+  const raw = readMarkdown(filePath, opts);
   if (raw === null) {
     return {
       userId,
@@ -348,7 +372,7 @@ export function getPairCoreMemory(characterId, userId, opts = {}) {
     };
   }
   const filePath = resolvePairCoreFilePath(characterId, userId, opts);
-  const raw = safeReadTextSync(filePath, null);
+  const raw = readMarkdown(filePath, opts);
   if (raw === null) {
     return {
       characterId,
@@ -415,7 +439,7 @@ function savePairCoreMemoryLocked(characterId, userId, content, opts) {
 export function listJournalEntries(characterId, userId, opts = {}) {
   if (!isMemoryPair(characterId, userId)) return [];
   const filePath = resolvePairJournalFilePath(characterId, userId, opts);
-  const raw = safeReadTextSync(filePath, null);
+  const raw = readMarkdown(filePath, opts);
   if (raw === null) return [];
   return sortJournalEntries(parseJournalMd(raw));
 }
@@ -426,6 +450,17 @@ const JOURNAL_VIEW = Symbol('journalView');
 
 export function createMemoryReadScope(opts) {
   return { ...opts, [JOURNAL_VIEW]: {} };
+}
+
+function readContextView(owner, opts) {
+  const view = opts[JOURNAL_VIEW];
+  if (!view) return loadContextRows(owner);
+  const key = owner.identity + '/' + owner.workspace;
+  if (view.key !== key) {
+    view.rows = loadContextRows(owner);
+    view.key = key;
+  }
+  return view.rows;
 }
 
 function readJournalView(characterId, userId, opts) {
@@ -732,97 +767,8 @@ export function getMemoryBundle({ characterId = null, userId = null } = {}, opts
   };
 }
 
-function getFileMtimeMs(filePath) {
-  try {
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return Number.NaN;
-    return stat.mtimeMs;
-  } catch {
-    return Number.NaN;
-  }
-}
-
-function memoryFiles({ characterId, userId }, opts) {
-  const files = isValidId(userId) ? [resolveSharedFilePath(userId, opts)] : [];
-  if (isMemoryPair(characterId, userId)) {
-    files.push(resolvePairCoreFilePath(characterId, userId, opts), resolvePairJournalFilePath(characterId, userId, opts));
-  }
-  return files;
-}
-
-// Sidecar polling only. Do not include file times in the prompt or its configuration hash.
-export function getMemoryFileFingerprint(target, opts = {}) {
-  return memoryFiles(target, opts).map((file) => {
-    try {
-      const st = fs.statSync(file, { throwIfNoEntry: false });
-      return st?.isFile() ? [st.mtimeMs, st.size, st.ino].join(':') : '-';
-    } catch {
-      return '-';
-    }
-  }).join('|');
-}
-
-function getLatestMemoryMtimeMs(target, opts) {
-  const times = memoryFiles(target, opts).map(getFileMtimeMs).filter(Number.isFinite);
-  return times.length ? Math.max(...times) : Number.NaN;
-}
-
-/**
- * Determine whether a conversation's pending reflection prompt is still active
- * under the Single-Writer boundary:
- * - `hooks/reflect-signal.mjs` sets `runtime.pendingReflection = true` + `runtime.pendingReflectionAt`
- * - Sidecar/CLI never write `runtime/`; instead Sidecar writes `bindings.conversations[convId].reflectionAckAt`
- *   and memory writes advance memory files' `latestUpdatedAt`.
- *
- * Returns `true` ONLY when `runtime?.pendingReflection === true` AND neither `reflectionAckAt`
- * nor any of the up to 3 memory files' `mtimeMs` (`statSync` only, zero file reads) is `>= pendingAt`.
- *
- * @param {{ runtime?: object | null, bindings?: object | null, characterId?: string | null, userId?: string | null, opts?: object }} [params={}]
- * @returns {boolean}
- */
-export function isPendingReflectionEffective({
-  runtime = null,
-  bindings = null,
-  characterId = null,
-  userId = null,
-  opts = {},
-} = {}) {
-  if (!runtime || runtime.pendingReflection !== true) {
-    return false;
-  }
-
-  const pendingAtIso =
-    (typeof runtime.pendingReflectionAt === 'string' && runtime.pendingReflectionAt) ||
-    (typeof runtime.updatedAt === 'string' && runtime.updatedAt) ||
-    '';
-  const pendingAtMs = pendingAtIso ? Date.parse(pendingAtIso) : Number.NaN;
-
-  const convId = typeof runtime.conversationId === 'string' ? runtime.conversationId.trim() : '';
-  const convBinding = convId && bindings?.conversations ? bindings.conversations[convId] : null;
-  const ackIso =
-    typeof convBinding?.reflectionAckAt === 'string' ? convBinding.reflectionAckAt : '';
-  const ackMs = ackIso ? Date.parse(ackIso) : Number.NaN;
-
-  if (Number.isFinite(ackMs)) {
-    if (!Number.isFinite(pendingAtMs) || ackMs >= pendingAtMs) {
-      return false;
-    }
-  }
-
-  const effectiveCharId = characterId ?? runtime.characterId ?? null;
-  const effectiveUserId = userId ?? runtime.userId ?? null;
-  if ((effectiveCharId || effectiveUserId) && Number.isFinite(pendingAtMs)) {
-    const latestMs = getLatestMemoryMtimeMs(
-      { characterId: effectiveCharId, userId: effectiveUserId },
-      opts,
-    );
-    if (Number.isFinite(latestMs) && latestMs >= pendingAtMs) {
-      return false;
-    }
-  }
-
-  return true;
-}
+// Keep the Stop hook free of journal parsing, full-text search and prompt rendering.
+export { getMemoryFileFingerprint, isPendingReflectionEffective } from './memory-storage.mjs';
 
 function trimTextToCap(text, maxLen) {
   if (maxLen <= 0) return { text: '', truncated: text.length > 0 };
@@ -861,7 +807,7 @@ function formatJournalSnapshotLine(entry) {
 /**
  * Build the budget-capped memory snapshot injected inside `<soul_memory>` on full prompt compilation.
  *
- * Budget policy (`settings.memoryMaxChars`, default 3200):
+ * Budget policy (`settings.memoryMaxChars`, default 6400):
  * - Shared user facts (`memory-v2/shared/<userId>.md`): <= 35% of budget
  * - Pair core impressions (`memory-v2/pairs/<pairKey>/core.md`): <= 35% of budget
  * - Remaining budget: pinned journal entries first, then newest non-pinned entries up to
@@ -870,7 +816,7 @@ function formatJournalSnapshotLine(entry) {
  *
  * @param {{ resolved?: object | null, settings?: object | null, opts?: object }} [params={}]
  */
-export function buildMemorySnapshot({ resolved = null, settings = null, opts = {} } = {}) {
+export function buildMemorySnapshot({ resolved = null, settings = null, opts = {}, now = new Date() } = {}) {
   const enabled = settings?.memoryEnabled !== false;
   const emptyStats = {
     sharedIncluded: false,
@@ -925,12 +871,29 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
   let pinnedIncluded = 0;
   let recentIncluded = 0;
   const includedIds = [];
+  const fragments = [];
+  const addFragment = (id, text) => fragments.push({ id, text, hash: digest(text).slice(0, 16) });
 
-  const appendSection = (sectionText) => {
+  const appendSection = (sectionText, key) => {
+    if (key) addFragment(key, sectionText);
     const sep = sections.length > 0 ? 2 : 0;
     sections.push(sectionText);
     usedChars += sep + sectionText.length;
   };
+
+  if (isMemoryPair(characterId, userId)) {
+    const owner = memoryOwner({ ...resolved, characterId, userId }, opts);
+    const rows = selectContext(owner, settings || {}, now, readContextView(owner, opts));
+    const cap = Math.max(140, Math.floor(maxChars * 0.60));
+    for (const row of rows) {
+      const available = cap - usedChars - (sections.length ? 2 : 0);
+      if (available < 100) { truncated = true; break; }
+      const fit = trimTextToCap(row.text, available);
+      appendSection(fit.text, row.id);
+      includedIds.push(row.id);
+      if (fit.truncated) truncated = true;
+    }
+  }
 
   // 1. Shared user facts (<= 35% budget)
   if (isValidId(userId)) {
@@ -945,7 +908,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
         const fitted = trimTextToCap(sharedClean, bodyCap);
         if (fitted.truncated) truncated = true;
         if (fitted.text) {
-          appendSection(`${header}${fitted.text}`);
+          appendSection(`${header}${fitted.text}`, 'shared');
           sharedIncluded = true;
         }
       } else {
@@ -967,7 +930,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
         const fitted = trimTextToCap(coreClean, bodyCap);
         if (fitted.truncated) truncated = true;
         if (fitted.text) {
-          appendSection(`${header}${fitted.text}`);
+          appendSection(`${header}${fitted.text}`, 'core');
           coreIncluded = true;
         }
       } else {
@@ -1002,6 +965,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
             continue;
           }
           journalLines.push(formatted);
+          addFragment('journal-' + digest(entry.id).slice(0, 16), 'Journal ' + formatted);
           journalChars += lineSep + formatted.length;
           includedIds.push(entry.id);
           if (isPinned) {
@@ -1028,6 +992,7 @@ export function buildMemorySnapshot({ resolved = null, settings = null, opts = {
     memoryBlock,
     memorySnapshotHash,
     includedIds,
+    fragments,
     charCount: memoryBlock.length,
     truncated,
     stats: {
@@ -1075,7 +1040,9 @@ function tokenizeText(text) {
       if (seg.length < 2) continue;
       for (let i = 0; i <= seg.length - 2; i += 1) {
         const bigram = seg.slice(i, i + 2);
-        if (!ZH_STOP_BIGRAMS.has(bigram)) {
+        // Prevent common Japanese particles and auxiliary endings from serving
+        // as independent evidence for an otherwise unrelated topic.
+        if (!ZH_STOP_BIGRAMS.has(bigram) && !/^[はがをのにでとへも]|[はがをのにでとへも]$|^(して|した|する|ます|です|って|いる|ない)$/.test(bigram)) {
           tokens.add(bigram);
         }
       }
@@ -1096,7 +1063,21 @@ function doesTagMatchInput(tag, inputLower, queryRawWords) {
   return inputLower.includes(t);
 }
 
-function formatFlashbackBlock(entries) {
+// Adjacent CJK bigrams can all describe one short noun. A shared word in
+// a general task is weaker evidence than two independent details or a user
+// asking about a shared experience. Preserve longer, more specific phrases.
+function singleShortPhrase(matches, input, content) {
+  if (matches.length < 2 || matches.length > 4) return false;
+  if (!matches.every((token, i) => /^[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{2}$/u.test(token)
+    && (!i || token[0] === matches[i - 1][1]))) return false;
+  const phrase = matches[0][0] + matches.map(token => token[1]).join('');
+  // A shared activity with a time qualifier carries more context than
+  // the noun alone (for example, “while travelling” vs “travel”).
+  if (/(?:时|时候|以来|之后|之前|の時|の後)$/.test(phrase)) return false;
+  return input.includes(phrase) && content.includes(phrase);
+}
+
+function formatFlashbackBlock(entries, tokens) {
   const lines = [
     '<soul_flashback>',
     'Related memories from past journal entries surfaced naturally—echo them lightly only if relevant to the moment, never recite them like a database:',
@@ -1107,11 +1088,9 @@ function formatFlashbackBlock(entries) {
       Array.isArray(entry.tags) && entry.tags.length > 0
         ? ` (${entry.tags.map((tag) => `#${tag}`).join(' ')})`
         : '';
-    const snippet =
-      entry.content.length > MAX_FLASHBACK_ENTRY_CHARS
-        ? trimTextToCap(entry.content, MAX_FLASHBACK_ENTRY_CHARS).text
-        : entry.content;
-    lines.push(`- ${datePart}${tagPart} ${snippet}`);
+    const snippet = excerpt(entry.content, tokens, MAX_FLASHBACK_ENTRY_CHARS);
+    const source = entry.revision && entry.automatic ? ' [diary ' + entry.id + '@' + entry.revision + ']' : '';
+    lines.push('- ' + datePart + source + tagPart + ' ' + snippet);
   }
   lines.push('</soul_flashback>');
   return lines.join('\n');
@@ -1121,9 +1100,9 @@ function formatFlashbackBlock(entries) {
  * Zero-dependency flashback retrieval over unloaded historical journal entries.
  *
  * Scoring:
- * - Exact tag match: +3 each (qualifies when `tagMatches >= 1`)
+ * - Exact tag match: +3 each. A single tag needs a personal, standalone or corroborating cue.
  * - Distinct keyword token hit (English word len >= 2 excl. stopwords, or Chinese 2-gram): +1 each
- *   (qualifies when `keywordMatches >= 2`)
+ *   (two independent cues, or one unambiguous topic in an explicit recall question)
  *
  * Excludes entries already in `alreadyLoadedIds` or `runtime.flashedMemoryIds`.
  * Returns top <= 2 entries wrapped in `<soul_flashback>...</soul_flashback>`, or `null`.
@@ -1143,12 +1122,13 @@ export function findMemoryFlashback({
   runtime = null,
   lastUserInput = '',
   alreadyLoadedIds = [],
+  now = new Date(),
   opts = {},
 } = {}) {
   if (settings?.memoryEnabled === false || settings?.memoryFlashbackEnabled === false) {
     return null;
   }
-  if (!resolved || !resolved.active) {
+  if (!resolved || !resolved.active || hasMissingIdentity(resolved)) {
     return null;
   }
 
@@ -1173,15 +1153,27 @@ export function findMemoryFlashback({
     }
   }
 
-  const allEntries = readJournalView(characterId, userId, opts);
-  const candidates = allEntries.filter((entry) => !excluded.has(entry.id));
+  const owner = memoryOwner({ ...resolved, characterId, userId }, opts);
+  const automatic = readContextView(owner, opts)
+    .filter(row => row.kind === 'journal' && row.scope !== 'story' && isCurrent(row, new Date(now).getTime()))
+    .map(row => ({ ...row, automatic: true, content: row.text, date: row.writtenAt.slice(0, 10) }));
+  const candidates = [...automatic, ...readJournalView(characterId, userId, opts)]
+    .filter(entry => !excluded.has(entry.id));
   if (candidates.length === 0) {
     return null;
   }
 
+  lastUserInput = lastUserInput.slice(0, 4096);
   const inputLower = lastUserInput.toLowerCase();
+  // One topic often appears in unrelated work. A lone tag is meaningful
+  // when the user gives it as the entire cue or asks about shared experience.
+  const personal = /之前|上次|那次|当初|约好|记得|我们|咱们|一起|我喜欢|还记|来着|意思|是什么|覚え|前回|いつも|一緒|っけ|には何|\b(?:we|our|my|remember|last time)\b/i.test(inputLower);
+  const cue = inputLower.replace(/^[\s#]+|[。？！.!?\s]+$/g, '');
   const { tokens: queryTokens, rawWords: queryRawWords } = tokenizeText(lastUserInput);
 
+  const askingAboutPast = /上次|那次|当初|约好|还记得|来着|覚えて|前回|っけ|\b(?:last time|do you remember|what did we|how did we)\b/i;
+  const explicitRecall = askingAboutPast.test(inputLower);
+  const singleHits = [];
   const scored = [];
   for (let index = 0; index < candidates.length; index += 1) {
     const entry = candidates[index];
@@ -1196,38 +1188,48 @@ export function findMemoryFlashback({
       }
     }
 
-    let keywordMatches = 0;
+    const matched = [];
     if (queryTokens.size > 0) {
       const { tokens: entryTokens } = tokenizeText(
         `${entry.content}\n${(entry.tags || []).join(' ')}`,
       );
       for (const tok of queryTokens) {
         if (entryTokens.has(tok)) {
-          keywordMatches += 1;
+          matched.push(tok);
         }
       }
     }
 
-    if (tagMatches >= 1 || keywordMatches >= 2) {
-      const score = tagMatches * 3 + keywordMatches;
-      scored.push({ entry, score, index });
+    const strongTag = tagMatches >= 2 || (tagMatches && (personal || seenMatchedTags.has(cue)));
+    const matchedTags = [...seenMatchedTags];
+    const body = tagMatches && !strongTag ? entry.content.toLowerCase() : '';
+    const corroborated = body && [...queryTokens].some(q => body.includes(q)
+      && !matchedTags.some(tag => tag.includes(q)));
+    const independent = matched.length >= 2 && (personal || !singleShortPhrase(matched, inputLower, entry.content));
+    if (strongTag || corroborated || (!tagMatches && independent)) {
+      scored.push({ entry, score: tagMatches * 3 + matched.length, index });
+    } else if (!tagMatches && explicitRecall && matched.length === 1
+        && /[a-z\p{Script=Han}\p{Script=Katakana}]/u.test(matched[0])
+        && !askingAboutPast.test(matched[0]) && !/^(?:remember|last|time|did|覚え|喜欢|爱好|偏好|以前|过去|习惯|还记|记得|厌恶|当时)$/.test(matched[0])) {
+      singleHits.push({ entry, score: 1, index });
     }
   }
 
+  if (!scored.length && singleHits.length === 1) scored.push(singleHits[0]);
   if (scored.length === 0) {
     return null;
   }
 
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
-    const dateCmp = String(b.entry.date || '').localeCompare(String(a.entry.date || ''));
+    const dateCmp = newestFirst(String(a.entry.date || ''), String(b.entry.date || ''));
     if (dateCmp !== 0) return dateCmp;
     return a.index - b.index;
   });
 
   const selected = scored.slice(0, MAX_FLASHBACK_ENTRIES).map((item) => item.entry);
   const ids = selected.map((e) => e.id);
-  const text = formatFlashbackBlock(selected);
+  const text = formatFlashbackBlock(selected, [...queryTokens]);
 
   return {
     entries: selected,

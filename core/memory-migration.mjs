@@ -69,7 +69,7 @@ function journalBlocks(raw) {
   const ids = new Set();
   return blocks.map(block => {
     const entries = parseJournalMd(block);
-    if (entries.length !== 1 || !/^\s*<!--\s*soul-entry\b[^>\n]*\bid="[^"\n]+"/.test(block)
+    if (entries.length !== 1 || !/^\s*<!--\s*soul-entry\b[^>\n]*\sid=(?:"[^"\n]+"|'[^'\n]+')/.test(block)
       || ids.has(entries[0].id)) {
       throw memoryError('MIGRATION_JOURNAL', 'Unrecognized journal or duplicate ID. Review it manually.');
     }
@@ -99,10 +99,10 @@ export function previewMigration(target, opts = {}) {
   const { paths, parts, revision } = inspect(target, opts);
   const summary = {};
   for (const [part, { raw }] of Object.entries(parts)) {
-    const current = readOptional(paths.targets[part], { fallback: '' });
+    const current = readOptional(paths.targets[part]);
     if (part === 'journal') {
       try {
-        const existing = new Map(journalBlocks(current).map(({ entry }) => [entry.id, journalEntryRevision(entry)]));
+        const existing = new Map(journalBlocks(current ?? '').map(({ entry }) => [entry.id, journalEntryRevision(entry)]));
         const blocks = journalBlocks(raw);
         const conflicts = blocks.filter(({ entry }) => existing.has(entry.id)
           && existing.get(entry.id) !== journalEntryRevision(entry)).length;
@@ -112,7 +112,7 @@ export function previewMigration(target, opts = {}) {
         summary[part] = { reviewRequired: true };
       }
     } else {
-      summary[part] = { chars: raw.length, conflict: Boolean(current.trim() && current !== raw) };
+      summary[part] = { chars: raw.length, conflict: current !== null && current !== raw };
     }
   }
   return { revision, characterId: target.characterId, userId: target.userId, parts: summary };
@@ -135,15 +135,17 @@ export function migrateMemory(target, input, opts = {}) {
       const { raw, stamp, hash } = parts[part];
       const record = part === 'shared' ? shared : receipt;
       if (record[part + 'Hash'] === hash) {
+        // A backup tool can touch an unchanged source. Refresh only its marker.
+        record[part] = stamp;
         result.skipped.push(part);
         continue;
       }
       const file = paths.targets[part];
-      const current = readOptional(file, { fallback: '' });
+      const current = readOptional(file);
       if (part === 'journal') {
         try {
           const prior = new Set(receipt.journalIds || []);
-          const existing = new Map(journalBlocks(current).map(({ entry }) => [entry.id, journalEntryRevision(entry)]));
+          const existing = new Map(journalBlocks(current ?? '').map(({ entry }) => [entry.id, journalEntryRevision(entry)]));
           const additions = [];
           for (const { entry, block } of journalBlocks(raw)) {
             const id = digest(entry.id);
@@ -168,7 +170,7 @@ export function migrateMemory(target, input, opts = {}) {
         }
       } else if (current === raw) {
         result.skipped.push(part);
-      } else if (current.trim() || record[part + 'Hash']) {
+      } else if (current !== null || record[part + 'Hash']) {
         result.conflicts.push(part);
         continue;
       } else {

@@ -3,21 +3,21 @@ import { checkedPath } from './memory-storage.mjs';
 
 // A rebuildable, contentless index. Queries are translated to quoted terms,
 // then checked against the authoritative, permission-filtered text in each block.
-const WORDS = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]+|(?:(?![\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー])[\p{L}\p{N}_])+/gu;
+const WORDS = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]+|(?:(?![\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー])[\p{L}\p{N}])+/gu;
 const EAST_ASIAN = /^[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]/u;
-const INDEX_VERSION = '1';
+const INDEX_VERSION = '2/';
 
 export const foldText = text => text.normalize('NFKC').toLowerCase();
 
 export function terms(text) {
   const set = new Set();
   for (const token of foldText(text).match(WORDS) || []) {
-    if (EAST_ASIAN.test(token)) {
-      const chars = [...token];
-      for (let i = 1; i < chars.length; i++) set.add(chars[i - 1] + chars[i]);
-    } else {
-      if (token.length <= 100) set.add(token);
-      for (const part of token.split('_')) if (part && part.length <= 100) set.add(part);
+    // Preserve substring matches inside paths, identifiers and inflections.
+    // Very short queries fall back to the same bounded plaintext matcher.
+    const width = EAST_ASIAN.test(token) ? 2 : 3;
+    const chars = [...token];
+    for (let i = width; i <= chars.length; i++) {
+      set.add(chars.slice(i - width, i).join(''));
     }
   }
   return [...set];
@@ -94,6 +94,9 @@ export function updateIndex(dir, previous, next, blocks, opts = {}) {
     const remove = db.prepare('DELETE FROM loc WHERE block=?');
     const put = db.prepare('INSERT INTO loc(block,at) VALUES (?,?)');
     const index = db.prepare('INSERT INTO hits(rowid,terms) VALUES (?,?)');
+    // FTS shadow-table writes can leave a 64-bit rowid in the connection.
+    // Even DELETE.run() returns lastInsertRowid and can throw on conversion.
+    for (const statement of [clear, remove, put, index]) statement.setReadBigInts(true);
     for (const { key, turns } of blocks) {
       clear.run(key);
       remove.run(key);
@@ -113,20 +116,37 @@ export function updateIndex(dir, previous, next, blocks, opts = {}) {
   }
 }
 
-export function indexedBlocks(dir, revision, queries, opts) {
+// A partial index is deliberately invisible to queries. Its progress survives
+// short-lived CLI invocations so the next repair can resume at a block boundary.
+export function indexRevision(dir, opts) {
+  let db;
+  try {
+    db = open(dir, true, opts);
+    const v = db && version(db);
+    return v && v.startsWith(INDEX_VERSION) ? v.slice(INDEX_VERSION.length) : '';
+  } finally {
+    try { db?.close(); } catch {}
+  }
+}
+
+export function indexedBlocks(dir, revision, queries, opts, onLag) {
   // Single characters, emoji and punctuation use bounded literal scans.
   const groups = queries.map(q => terms(q).slice(0, 12));
   if (groups.some(group => !group.length)) return null;
   let db;
   try {
     db = open(dir, true, opts);
-    if (!db || version(db) !== INDEX_VERSION + revision) return null;
+    if (!db || version(db) !== INDEX_VERSION + revision) {
+      onLag?.();
+      return null;
+    }
     const match = groups.map(group => '(' + group.map(t => '"' + t + '"').join(' AND ') + ')').join(' OR ');
     const rows = db.prepare(`SELECT DISTINCT loc.block AS block FROM hits
       JOIN loc ON loc.id=hits.rowid WHERE hits MATCH ? LIMIT 4097`).all(match);
     if (rows.length > 4096) return null;
     return new Set(rows.map(row => row.block));
   } catch {
+    onLag?.();
     return null;
   } finally {
     try { db?.close(); } catch {}

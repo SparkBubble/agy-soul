@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { finishTurn } from '../core/memory-session.mjs';
-import { isPendingReflectionEffective } from '../core/memory.mjs';
+import { isPendingReflectionEffective } from '../core/memory-storage.mjs';
 import {
   readBindings,
   readRuntime,
@@ -79,6 +79,13 @@ export function runStopHook(payload, options = {}) {
       return {};
     }
 
+    // A per-chat pause also freezes opt-in reminders. Leave earlier counts
+    // alone and invalidate a turn that was open when the user paused.
+    if (runtime.memoryPaused || completion.memoryTurn === null) {
+      if (completion.memoryTurn !== undefined) writeRuntime(convId, { ...runtime, ...completion, updatedAt: nowIso }, storeOpts);
+      return {};
+    }
+
     let turnsSinceReflection = Number.isFinite(runtime.turnsSinceReflection)
       ? runtime.turnsSinceReflection
       : 0;
@@ -91,7 +98,6 @@ export function runStopHook(payload, options = {}) {
       pendingReflection &&
       !isPendingReflectionEffective({
         runtime,
-        // Most turns only increment the counter. Skip parsing every chat's binding on those turns.
         bindings: readBindings(storeOpts),
         characterId: runtime.characterId,
         userId: runtime.userId,

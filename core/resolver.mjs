@@ -35,7 +35,7 @@ export function computeConfigHash(payload) {
   if (!payload?.active) return '';
   const canonical = {
     active: true,
-    protocolVersion: 2, // Refresh pre-1.0.3 conversations once, regardless of legacy mode.
+    protocolVersion: 3, // Refresh old conversations once and retire their previous memory context.
     charId: payload.charId ?? null,
     charName: String(payload.charName ?? ''),
     charBody: String(payload.charBody ?? ''),

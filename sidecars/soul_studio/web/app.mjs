@@ -534,14 +534,74 @@ const UI_I18N = {
     'market.communityCta': 'Submission Guide',
 
     // Journal Tab
-    'journal.pendingDotAria': 'Pending memories to organize',
-    'journal.reflectionTitle': 'Several turns accumulated — a good moment to log a memory',
-    'journal.reflectionDesc': 'Ask the character in chat to record a first-person entry, or write and organize memories directly here.',
+    'journal.pendingDotAria': "Journal reminder",
+    'journal.reflectionTitle': "A moment to look back",
+    'journal.reflectionDesc': "You can add a diary entry yourself or ask the character to reflect in chat.",
     'journal.copyReflectionBtn': 'Copy Reflection Prompt',
     'journal.dismissReflectionBtn': 'Later',
     'journal.contextTitle': 'Journal Perspective',
     'journal.followActive': 'Follow Active Chat',
     'pair.legacyHint': 'An older note has no confirmed owner. Open Journal to find the original file.',
+    'memory.local': "This device",
+    'memory.migrateTitle': "Your earlier memories are safe",
+    'memory.migrateHint': "The new library starts empty. To bring these cards’ memories over, copy the request and send it in their chat. The originals stay in place.",
+    'memory.migratePrompt': "Use the soul skill to migrate the earlier memories for the active cards. Keep the originals, skip conflicts and tell me what moved.",
+    'memory.copyPrompt': "Copy request",
+    'memory.copied': "Request copied. Paste it in the chat when you’re ready.",
+    'memory.hide': "Dismiss",
+    'memory.pause': "Pause memory in this chat",
+    'memory.resume': "Resume memory in this chat",
+    'memory.paused': "Paused. Earlier messages may remain in the current model context.",
+    'memory.history': "Chat archive",
+    'memory.shortHistory': "Chats",
+    'memory.archiveHint': "Local copies for this identity and workspace. Clearing them leaves Antigravity chat history in place.",
+    'memory.archiveOff': "New chats are not being archived. You can still review existing copies.",
+    'memory.noWorkspace': "Open a workspace with a character to see saved chats.",
+    'memory.terms': "Search saved messages",
+    'memory.search': "Search",
+    'memory.more': "Continue search",
+    'memory.empty': "No matching messages here.",
+    'memory.archiveSize': "{count} turns · text {size} · index {index}",
+    'memory.queue': "This chat · {pending} waiting · {skipped} skipped",
+    'memory.you': "You",
+    'memory.answer': "Character",
+    'memory.redacted': "Sensitive text removed",
+    'memory.read': "Full turn",
+    'memory.source': "Source",
+    'memory.sourceMissing': "This turn was not archived or is no longer available.",
+    'memory.clear': "Clear local archive",
+    'memory.deleteTurn': "Delete this local copy and memories that cite it?",
+    'memory.clearConfirm': "Delete this identity’s local archive and linked memories in this workspace? Manual notes and earlier files will stay.",
+    'memory.deleteRecord': "Delete just this memory? The original chat copy stays searchable.",
+    'memory.saved': "Memory updated",
+    'memory.stale': "This item changed. Review the latest copy before trying again.",
+    'memory.edit': "Edit memory",
+    'memory.preference': "Preference",
+    'memory.agreement': "Agreement",
+    'memory.progress': "Progress",
+    'memory.followup': "Check-in",
+    'memory.journal': "Diary",
+    'memory.milestone': "Milestone",
+    'memory.relationship': "Across workspaces",
+    'memory.project': "This workspace",
+    'memory.story': "Fiction",
+    'memory.dismissed': "Muted",
+    'memory.closed': "Concluded",
+    'memory.expired': "Expired",
+    'memory.dismiss': "Don’t bring up",
+    'memory.close': "Mark done",
+    'memory.restore': "Reactivate",
+    'memory.date': "About {date}",
+    'memory.after': "After {date}",
+    'memory.until': "Until {date}",
+    'settings.archiveTitle': "Keep local copies of chats",
+    'settings.archiveDesc': "Visible turns are saved as plain text on this device, independently of Antigravity history. Relevant excerpts can reach the active model. Manage copies in Journal.",
+    'memory.archiveNotice': "Soul saves visible chat turns as local plain text, even if you later delete a chat in Antigravity. Your active model can recall excerpts.",
+    'memory.archiveDisable': "Turn off chat copies",
+    'memory.archiveGotIt': "Got it",
+    'memory.stats': "{records} notes · {count} diary entries",
+    'memory.statsOne': "{records} notes · 1 diary entry",
+    'memory.returnHistory': "Back to all chats",
     'journal.legacyTitle': 'Review older files that may belong to this pair',
     'journal.legacyHint': 'Several pairs could share this filename. The originals are untouched and excluded from prompts. Check each entry before copying it into the right pair.',
     'journal.copyDataDir': 'Copy data folder path',
@@ -549,7 +609,7 @@ const UI_I18N = {
     'journal.selectCharAria': 'Select Character Card',
     'journal.selectUserAria': 'Select User Card',
     'journal.noCharOption': '(No character selected)',
-    'journal.noUserOption': '(No user selected)',
+    'journal.noUserOption': "This device (no user card)",
     'journal.loadingStats': 'Loading soul memory…',
     'journal.statsDisabled': 'Soul memory injection is currently turned off in Settings (you can still edit entries here)',
     'journal.statsSummary': 'Shared {shared} chars · Core {core} chars · Diary {count} ({pinned} pinned)',
@@ -559,10 +619,10 @@ const UI_I18N = {
     'journal.subviewCore': 'Core Impressions',
     'journal.subviewShared': 'Shared User Facts',
     'journal.shortDiary': 'Diary',
-    'journal.shortCore': 'Impressions',
-    'journal.shortShared': 'Shared facts',
+    'journal.shortCore': "Notes",
+    'journal.shortShared': "Shared",
     'journal.draftHint': 'This draft stays in this pane until you save it. Closing the pane will discard it.',
-    'journal.emptyPairJournal': 'Select both a Character Card and a User Card to read or write this pair\'s first-person diary.',
+    'journal.emptyPairJournal': "Choose a character to open their diary. A user card is optional.",
     'journal.countLabel': '{count} entries',
     'journal.countOne': '1 entry',
     'journal.countPinnedSuffix': ' · {pinned} pinned',
@@ -581,7 +641,7 @@ const UI_I18N = {
     'journal.saveEntryBtn': 'Save Entry',
     'journal.filterAll': 'All ({count})',
     'journal.filterPinned': 'Pinned ({count})',
-    'journal.emptyEntries': 'This first-person diary is empty. Ask the character to "write this in your diary" or click "+ Write Entry" above.',
+    'journal.emptyEntries': "When something stays with your character, a first-person diary entry can appear here. You can also write one yourself.",
     'journal.emptyFiltered': 'No diary entries match the current filter.',
     'journal.editTitle': 'Edit Entry · {id}',
     'journal.entryConflict': 'This entry changed or was deleted elsewhere. You can save your draft as a new entry.',
@@ -592,11 +652,11 @@ const UI_I18N = {
     'journal.unpin': 'Unpin',
     'journal.pinTitle': 'Pin this entry',
     'journal.deleteEntryConfirm': 'Delete this diary entry?',
-    'journal.emptyPairCore': 'Select both a Character Card and a User Card to edit isolated core impressions for this pair.',
+    'journal.emptyPairCore': "Choose a character to see what they remember.",
     'journal.coreDefaultLabel': 'Core impressions of the user (recommended ≤ 1000 chars)',
     'journal.corePairLabel': '{char}\'s core impressions of {user} (recommended ≤ 1000 chars)',
     'journal.corePlaceholder': 'Free-form Markdown: long-term impressions from the character\'s perspective, key agreements, shared projects, and relationship arc…',
-    'journal.coreStatusClean': 'Strictly isolated per Character × User pair',
+    'journal.coreStatusClean': "Saved for this character and identity",
     'journal.saveCoreBtn': 'Save Core Impressions',
     'journal.emptyUserShared': 'Select a User Card first to view or edit basic user facts shared across all characters.',
     'journal.sharedDefaultLabel': 'Cross-character shared facts (recommended ≤ 800 chars)',
@@ -608,11 +668,11 @@ const UI_I18N = {
     'journal.pickCharPlaceholder': 'Select Character',
     'journal.pickUserPlaceholder': 'Select User',
     'journal.statsCompact': 'Facts {shared} chars · Core {core} chars · Diary {count}',
-    'journal.emptyHeroTitle': 'Open a Shared Keepsake',
+    'journal.emptyHeroTitle': "Open a character’s memories",
     'journal.emptyHeroSharedTitle': 'Shared User Facts',
     'journal.emptyPickCharHint': 'Quick-open a character:',
     'journal.emptyPickUserHint': 'Quick-open a user profile:',
-    'journal.emptyNeedUserHint': 'Create a user card to unlock pair diaries & core impressions.',
+    'journal.emptyNeedUserHint': "A user card is optional.",
     'journal.createUserBtn': '+ Create User Card',
     'journal.writeFirstBtn': '+ Write First Entry',
     'journal.emptyEntriesTitle': 'No memories written yet',
@@ -657,11 +717,11 @@ const UI_I18N = {
     'settings.dataDirDesc': 'All Markdown cards, relationship notes, avatars, and configs live here; uninstalling code never deletes your data',
     'settings.copyPath': 'Copy Path',
     'settings.memoryEnabledTitle': 'Enable Soul Memory & First-Person Diary',
-    'settings.memoryEnabledDesc': 'Load shared user facts, core impressions, and pinned/recent diary entries within a hard budget on full injection',
+    'settings.memoryEnabledDesc': "Let your character remember and recall details during chat. You can review them in the journal.",
     'settings.memoryMaxChars': 'Memory injection character cap (hard budget)',
     'settings.memoryRecentCount': 'Recent diary entries loaded by default',
-    'settings.memoryFlashback': 'Keyword flashback of older diary entries (max once each)',
-    'settings.reflectionTurns': 'Reflection reminder turn threshold',
+    'settings.memoryFlashback': "Recall relevant diary entries from earlier chats",
+    'settings.reflectionTurns': "Remind me to reflect every N turns (0 off)",
 
     // Preview Modal & Visual Soul Volume Meter
     'preview.title': 'Soul Volume & Package Preview',
@@ -1081,14 +1141,74 @@ const UI_I18N = {
     'market.communityCta': '查看投稿指南',
 
     // Journal Tab
-    'journal.pendingDotAria': '有待整理回忆',
-    'journal.reflectionTitle': '已积累多轮互动，适合整理一笔新回忆',
-    'journal.reflectionDesc': '可在对话中让角色用第一人称记下近况，或直接在本手账中手动记录与整理。',
+    'journal.pendingDotAria': "日记提醒",
+    'journal.reflectionTitle': "回顾一下最近的对话",
+    'journal.reflectionDesc': "可以自己写下日记，或在聊天里让角色回顾最近的经历。",
     'journal.copyReflectionBtn': '复制整理指令',
     'journal.dismissReflectionBtn': '稍后再说',
     'journal.contextTitle': '手账视角',
     'journal.followActive': '跟随当前对话',
     'pair.legacyHint': '有一份旧备注归属不明。请到「记忆」查看原文件位置。',
+    'memory.local': "本机身份",
+    'memory.migrateTitle': "旧版记忆已保留",
+    'memory.migrateHint': "新版记忆从空白开始。想沿用当前卡片的旧记忆，可以复制迁移请求发到对话里。原文件会留在原处。",
+    'memory.migratePrompt': "请用 soul 技能把当前卡片的旧记忆迁入新版。保留原件，跳过冲突，告诉我迁移了哪些内容。",
+    'memory.copyPrompt': "复制迁移请求",
+    'memory.copied': "已复制，想迁移时粘贴到对话框里就好。",
+    'memory.hide': "不再提示",
+    'memory.pause': "暂停本次对话的记忆",
+    'memory.resume': "恢复本次对话的记忆",
+    'memory.paused': "记忆已暂停。当前模型上下文里可能仍有早先的信息。",
+    'memory.history': "对话原文",
+    'memory.shortHistory': "原文",
+    'memory.archiveHint': "这里只显示当前身份在此工作区的本地副本，清理副本不会删除 Antigravity 的聊天记录。",
+    'memory.archiveOff': "已停止保存新对话，仍可查看已有副本。",
+    'memory.noWorkspace': "请在有工作区的对话中选择角色查看原文。",
+    'memory.terms': "搜索已保存的消息",
+    'memory.search': "查找",
+    'memory.more': "继续查找",
+    'memory.empty': "这里还没有匹配的消息。",
+    'memory.archiveSize': "{count} 轮 · 正文 {size} · 索引 {index}",
+    'memory.queue': "当前会话 · {pending} 轮待保存 · {skipped} 轮已跳过",
+    'memory.you': "你",
+    'memory.answer': "角色",
+    'memory.redacted': "已遮盖部分敏感内容",
+    'memory.read': "展开原文",
+    'memory.source': "来源",
+    'memory.sourceMissing': "这一轮没有保存原文，或原文已不可用。",
+    'memory.clear': "清空本地原文",
+    'memory.deleteTurn': "删除这轮本地原文和引用它的记忆？",
+    'memory.clearConfirm': "清空此身份在本工作区的本地原文和相关记忆？手写内容和旧版文件会保留。",
+    'memory.deleteRecord': "只删除这条记忆？已保存的对话原文仍可检索。",
+    'memory.saved': "已更新记忆",
+    'memory.stale': "内容已有变化，请核对最新记录后重试。",
+    'memory.edit': "编辑记忆",
+    'memory.preference': "偏好",
+    'memory.agreement': "约定",
+    'memory.progress': "进展",
+    'memory.followup': "惦记的事",
+    'memory.journal': "角色日记",
+    'memory.milestone': "共同经历",
+    'memory.relationship': "跨工作区",
+    'memory.project': "本工作区",
+    'memory.story': "剧情",
+    'memory.dismissed': "已静默",
+    'memory.closed': "已结束",
+    'memory.expired': "已过期",
+    'memory.dismiss': "不再提起",
+    'memory.close': "已完成",
+    'memory.restore': "重新启用",
+    'memory.date': "回想 {date}",
+    'memory.after': "{date} 之后",
+    'memory.until': "截至 {date}",
+    'settings.archiveTitle': "保存对话原文副本",
+    'settings.archiveDesc': "可见对话以明文独立保存在本机，删除 Antigravity 历史后副本仍会保留。当前模型可以读取相关片段，副本可在手账管理。",
+    'memory.archiveNotice': "可见对话会以明文另存到本机，当前模型可以回看相关片段。删除 Antigravity 历史不会删除副本。",
+    'memory.archiveDisable': "关闭原文保存",
+    'memory.archiveGotIt': "知道了",
+    'memory.stats': "印象 {records} 条 · 日记 {count} 条",
+    'memory.statsOne': "印象 {records} 条 · 日记 1 条",
+    'memory.returnHistory': "查看全部原文",
     'journal.legacyTitle': '有旧文件需要确认归属',
     'journal.legacyHint': '多组搭档可能共用这个旧文件名。原件保留在数据目录中，不会自动载入。请核对后，只把属于这对搭档的内容复制到对应位置。',
     'journal.copyDataDir': '复制数据目录路径',
@@ -1096,7 +1216,7 @@ const UI_I18N = {
     'journal.selectCharAria': '选择模型人格卡',
     'journal.selectUserAria': '选择用户人格卡',
     'journal.noCharOption': '（未选角色）',
-    'journal.noUserOption': '（未选用户）',
+    'journal.noUserOption': "本机身份（不用用户卡）",
     'journal.loadingStats': '正在读取灵魂记忆…',
     'journal.statsDisabled': '灵魂记忆注入当前在「设置」中已关闭（仍可在此编辑手账）',
     'journal.statsSummary': '基础事实 {shared} 字 · 核心印象 {core} 字 · 日记 {count} 条（置顶 {pinned}）',
@@ -1106,10 +1226,10 @@ const UI_I18N = {
     'journal.subviewCore': '核心印象',
     'journal.subviewShared': '用户基础事实',
     'journal.shortDiary': '日记',
-    'journal.shortCore': '核心印象',
-    'journal.shortShared': '共享事实',
+    'journal.shortCore': "印象",
+    'journal.shortShared': "共享",
     'journal.draftHint': '草稿尚未保存，关闭面板会丢失内容。',
-    'journal.emptyPairJournal': '请同时选择「模型人格卡」与「用户人格卡」，即可翻阅或撰写该组合专属的角色第一人称日记本。',
+    'journal.emptyPairJournal': "选择一位角色就能翻阅日记，不需要用户卡。",
     'journal.countLabel': '共 {count} 条日记',
     'journal.countOne': '共 1 条日记',
     'journal.countPinnedSuffix': ' · {pinned} 条置顶',
@@ -1128,7 +1248,7 @@ const UI_I18N = {
     'journal.saveEntryBtn': '保存日记',
     'journal.filterAll': '全部 ({count})',
     'journal.filterPinned': '置顶 ({count})',
-    'journal.emptyEntries': '这本第一人称日记还是空白的。可以在对话里说「写进你的日记」，或点右上角「+ 写一条日记」。',
+    'journal.emptyEntries': "让角色惦念的时刻，可能会被写成一篇日记留在这里。你也可以亲手写下第一篇。",
     'journal.emptyFiltered': '当前筛选条件下没有匹配的日记条目。',
     'journal.editTitle': '编辑日记 · {id}',
     'journal.entryConflict': '这篇日记已在其他地方修改或删除。你的草稿还在，可以另存为新日记。',
@@ -1139,11 +1259,11 @@ const UI_I18N = {
     'journal.unpin': '取消置顶',
     'journal.pinTitle': '置顶该条目',
     'journal.deleteEntryConfirm': '确认删除这条日记？',
-    'journal.emptyPairCore': '请同时选择「模型人格卡」与「用户人格卡」，即可编辑这对组合隔离保存的羁绊核心印象。',
+    'journal.emptyPairCore': "选择一位角色，看看对方记得什么。",
     'journal.coreDefaultLabel': '角色对用户的核心印象（建议 ≤ 1000 字）',
     'journal.corePairLabel': '{char} 对 {user} 的核心印象（建议 ≤ 1000 字）',
     'journal.corePlaceholder': '自由 Markdown：角色视角下对用户的长期印象、重要约定、共同项目与关系演进……',
-    'journal.coreStatusClean': '按角色 × 用户严格隔离保存',
+    'journal.coreStatusClean': "仅供当前角色与身份使用",
     'journal.saveCoreBtn': '保存核心印象',
     'journal.emptyUserShared': '请先选择一张「用户人格卡」，即可查看或编辑跨角色共享的用户基础事实档案。',
     'journal.sharedDefaultLabel': '跨角色共享基础事实（建议 ≤ 800 字）',
@@ -1155,11 +1275,11 @@ const UI_I18N = {
     'journal.pickCharPlaceholder': '选择角色',
     'journal.pickUserPlaceholder': '选择用户',
     'journal.statsCompact': '事实 {shared} 字 · 印象 {core} 字 · 日记 {count} 条',
-    'journal.emptyHeroTitle': '翻开一段专属记忆手账',
+    'journal.emptyHeroTitle': "翻开角色的记忆",
     'journal.emptyHeroSharedTitle': '跨角色共享用户档案',
     'journal.emptyPickCharHint': '快速选择角色开启：',
     'journal.emptyPickUserHint': '快速选择用户卡：',
-    'journal.emptyNeedUserHint': '创建一张用户人格卡后，即可为角色开启专属日记与核心印象。',
+    'journal.emptyNeedUserHint': "用户卡可选。",
     'journal.createUserBtn': '+ 创建用户卡',
     'journal.writeFirstBtn': '+ 写下第一篇日记',
     'journal.emptyEntriesTitle': '这本手账还是空白的',
@@ -1204,11 +1324,11 @@ const UI_I18N = {
     'settings.dataDirDesc': '所有纯 Markdown 卡片、关系备注、头像与配置均存放于此，卸载代码不删数据',
     'settings.copyPath': '复制路径',
     'settings.memoryEnabledTitle': '启用灵魂记忆与第一人称日记',
-    'settings.memoryEnabledDesc': '完整注入时按硬预算载入用户基础事实、核心印象及角色置顶/近期日记',
+    'settings.memoryEnabledDesc': "让角色在聊天时自主记下、回想和修正记忆。你随时可以在手账里查看。",
     'settings.memoryMaxChars': '记忆注入字符上限（硬预算）',
     'settings.memoryRecentCount': '默认载入最近日记条数',
-    'settings.memoryFlashback': '稳态对话关键词闪回旧日记（每条最多 1 次）',
-    'settings.reflectionTurns': '沉淀回忆提醒轮次阈值',
+    'settings.memoryFlashback': "根据话题回想往日的日记",
+    'settings.reflectionTurns': "每隔几轮提示整理记忆（0 关闭）",
 
     // Preview Modal & Visual Soul Volume Meter
     'preview.title': '灵魂体量仪与完整包预览',
@@ -1627,14 +1747,74 @@ const UI_I18N = {
     'market.communityCta': '投稿ガイドを見る',
 
     // Journal Tab
-    'journal.pendingDotAria': '整理待ちの思い出あり',
-    'journal.reflectionTitle': 'やり取りが重なりました — 思い出を残すよいタイミングです',
-    'journal.reflectionDesc': 'チャットでキャラクターに一人称日記を書いてもらうか、ここで直接記録・整理できます。',
+    'journal.pendingDotAria': "日記のリマインダー",
+    'journal.reflectionTitle': "最近の出来事を振り返る",
+    'journal.reflectionDesc': "自分で日記を書くことも、チャットでキャラクターに振り返ってもらうこともできます。",
     'journal.copyReflectionBtn': '振り返り指示をコピー',
     'journal.dismissReflectionBtn': 'あとで',
     'journal.contextTitle': '思い出手帳の視点',
     'journal.followActive': '現在のチャットに追従',
     'pair.legacyHint': 'どのペアのものか不明な旧メモがあります。「記憶」で元のファイルの場所を確認できます。',
+    'memory.local': "この端末",
+    'memory.migrateTitle': "以前の記憶を保管しています",
+    'memory.migrateHint': "新しい記憶は空の状態から始まります。今のカードの記憶を引き継ぐには、依頼をコピーしてチャットで送ってください。元のファイルはそのまま残ります。",
+    'memory.migratePrompt': "soul スキルで現在のカードの古い記憶を新しい形式に移してください。元のファイルを残し、競合はスキップして、移行結果を教えてください。",
+    'memory.copyPrompt': "依頼をコピー",
+    'memory.copied': "コピーしました。移行したい時にチャットに貼り付けてください。",
+    'memory.hide': "今後は表示しない",
+    'memory.pause': "このチャットの記憶を一時停止",
+    'memory.resume': "このチャットの記憶を再開",
+    'memory.paused': "一時停止中です。過去の情報がモデルの現在の文脈に残っている場合があります。",
+    'memory.history': "会話の記録",
+    'memory.shortHistory': "会話",
+    'memory.archiveHint': "現在の組み合わせとワークスペースのローカルコピーです。削除しても Antigravity の履歴は残ります。",
+    'memory.archiveOff': "新しい会話の保存は停止中です。既存のコピーは引き続き閲覧できます。",
+    'memory.noWorkspace': "ワークスペースを開いてキャラクターを選ぶと記録を確認できます。",
+    'memory.terms': "保存したメッセージを検索",
+    'memory.search': "検索",
+    'memory.more': "続きを検索",
+    'memory.empty': "該当するメッセージはありません。",
+    'memory.archiveSize': "{count} ターン · 本文 {size} · 索引 {index}",
+    'memory.queue': "このチャット · 保留 {pending} 件 · スキップ {skipped} 件",
+    'memory.you': "あなた",
+    'memory.answer': "キャラクター",
+    'memory.redacted': "機密情報を一部非表示",
+    'memory.read': "全文を表示",
+    'memory.source': "出典",
+    'memory.sourceMissing': "このターンは未保存か、すでに削除されています。",
+    'memory.clear': "ローカルの記録を消去",
+    'memory.deleteTurn': "このターンのコピーと、それを参照する記憶を削除しますか？",
+    'memory.clearConfirm': "この組み合わせの現在のワークスペースの記録と関連する記憶を消去しますか？手書きの内容と旧ファイルは残ります。",
+    'memory.deleteRecord': "この記憶だけを削除しますか？保存済みの元の会話は引き続き検索できます。",
+    'memory.saved': "記憶を更新しました",
+    'memory.stale': "内容が変更されました。最新版を確認してから再度お試しください。",
+    'memory.edit': "記憶を編集",
+    'memory.preference': "好み",
+    'memory.agreement': "約束",
+    'memory.progress': "進捗",
+    'memory.followup': "気にかけていること",
+    'memory.journal': "日記",
+    'memory.milestone': "節目",
+    'memory.relationship': "ワークスペース共通",
+    'memory.project': "このワークスペース",
+    'memory.story': "物語",
+    'memory.dismissed': "ミュート中",
+    'memory.closed': "完了",
+    'memory.expired': "期限切れ",
+    'memory.dismiss': "話題にしない",
+    'memory.close': "完了にする",
+    'memory.restore': "再開",
+    'memory.date': "{date} の出来事",
+    'memory.after': "{date} 以降",
+    'memory.until': "{date} まで",
+    'settings.archiveTitle': "会話のコピーを端末に保存",
+    'settings.archiveDesc': "表示された会話のコピーを端末に平文で保存します。Antigravity の履歴を削除してもコピーは残ります。利用中のモデルは関連部分を参照できます。手帳で管理できます。",
+    'memory.archiveNotice': "会話の表示部分を端末に平文で保存し、利用中のモデルが関連部分を参照できます。Antigravity の履歴を消してもコピーは残ります。",
+    'memory.archiveDisable': "会話の保存をオフ",
+    'memory.archiveGotIt': "閉じる",
+    'memory.stats': "記憶 {records} 件 · 日記 {count} 件",
+    'memory.statsOne': "記憶 {records} 件 · 日記 1 件",
+    'memory.returnHistory': "会話一覧に戻る",
     'journal.legacyTitle': '旧ファイルの内容をご確認ください',
     'journal.legacyHint': '複数のペアが同じ旧ファイル名を使う可能性があります。元のファイルはそのまま残し、自動では読み込みません。内容を確認し、該当する記録だけを正しいペアにコピーしてください。',
     'journal.copyDataDir': 'データフォルダーのパスをコピー',
@@ -1642,7 +1822,7 @@ const UI_I18N = {
     'journal.selectCharAria': 'キャラクターカードを選択',
     'journal.selectUserAria': 'ユーザーカードを選択',
     'journal.noCharOption': '（キャラクター未選択）',
-    'journal.noUserOption': '（ユーザー未選択）',
+    'journal.noUserOption': "この端末（ユーザーカードなし）",
     'journal.loadingStats': 'ソウル記憶を読み込み中…',
     'journal.statsDisabled': '設定でソウル記憶の注入がオフになっています（ここでの編集は可能です）',
     'journal.statsSummary': '基本情報 {shared} 文字 · コア印象 {core} 文字 · 日記 {count} 件（ピン留め {pinned}）',
@@ -1652,10 +1832,10 @@ const UI_I18N = {
     'journal.subviewCore': 'コア印象',
     'journal.subviewShared': 'ユーザー基本情報',
     'journal.shortDiary': '日記',
-    'journal.shortCore': 'コア印象',
-    'journal.shortShared': '共有情報',
+    'journal.shortCore': "印象",
+    'journal.shortShared': "共有",
     'journal.draftHint': '下書きは未保存です。このパネルを閉じると失われます。',
-    'journal.emptyPairJournal': 'キャラクターカードとユーザーカードの両方を選ぶと、このペア専用の一人称日記を読み書きできます。',
+    'journal.emptyPairJournal': "キャラクターを選ぶと日記を開けます。ユーザーカードは任意です。",
     'journal.countLabel': '全 {count} 件',
     'journal.countOne': '全 1 件',
     'journal.countPinnedSuffix': ' · ピン留め {pinned} 件',
@@ -1674,7 +1854,7 @@ const UI_I18N = {
     'journal.saveEntryBtn': '日記を保存',
     'journal.filterAll': 'すべて ({count})',
     'journal.filterPinned': 'ピン留め ({count})',
-    'journal.emptyEntries': '一人称日記はまだ空です。チャットで「日記に書いて」と頼むか、右上の「+ 日記を書く」から追加できます。',
+    'journal.emptyEntries': "心に残った出来事をキャラクターが日記に綴ることがあります。自分でも書けます。",
     'journal.emptyFiltered': '現在の絞り込み条件に一致する日記はありません。',
     'journal.editTitle': '日記を編集 · {id}',
     'journal.entryConflict': 'この日記は別の場所で変更または削除されました。下書きは新しい日記として保存できます。',
@@ -1685,11 +1865,11 @@ const UI_I18N = {
     'journal.unpin': '解除',
     'journal.pinTitle': 'この日記をピン留め',
     'journal.deleteEntryConfirm': 'この日記を削除しますか？',
-    'journal.emptyPairCore': 'キャラクターカードとユーザーカードの両方を選ぶと、ペア専用のコア印象を編集できます。',
+    'journal.emptyPairCore': "キャラクターを選ぶと、その記憶を確認できます。",
     'journal.coreDefaultLabel': 'ユーザーへのコア印象（目安 ≤ 1000 文字）',
     'journal.corePairLabel': '{char} から {user} へのコア印象（目安 ≤ 1000 文字）',
     'journal.corePlaceholder': '自由記述 Markdown：キャラクター視点での長期的な印象、大切な約束、共同プロジェクトや関係の変化…',
-    'journal.coreStatusClean': 'キャラクター × ユーザーごとに厳密隔離して保存',
+    'journal.coreStatusClean': "このキャラクターと利用者の組み合わせに保存",
     'journal.saveCoreBtn': 'コア印象を保存',
     'journal.emptyUserShared': 'ユーザーカードを選ぶと、全キャラクターで共有するユーザー基本情報を編集できます。',
     'journal.sharedDefaultLabel': '全キャラクター共通の基本情報（目安 ≤ 800 文字）',
@@ -1701,11 +1881,11 @@ const UI_I18N = {
     'journal.pickCharPlaceholder': 'キャラクターを選択',
     'journal.pickUserPlaceholder': 'ユーザーを選択',
     'journal.statsCompact': '基本 {shared} 文字 · 印象 {core} 文字 · 日記 {count} 件',
-    'journal.emptyHeroTitle': 'ふたりの思い出帳を開く',
+    'journal.emptyHeroTitle': "キャラクターの記憶を開く",
     'journal.emptyHeroSharedTitle': '全キャラ共通のユーザー情報',
     'journal.emptyPickCharHint': 'キャラクターを選んで開く：',
     'journal.emptyPickUserHint': 'ユーザーカードを選ぶ：',
-    'journal.emptyNeedUserHint': 'ユーザーカードを作成すると、ペア日記やコア印象が利用できます。',
+    'journal.emptyNeedUserHint': "ユーザーカードは任意です。",
     'journal.createUserBtn': '+ ユーザーカードを作成',
     'journal.writeFirstBtn': '+ 最初の日記を書く',
     'journal.emptyEntriesTitle': 'まだ思い出は綴られていません',
@@ -1750,11 +1930,11 @@ const UI_I18N = {
     'settings.dataDirDesc': 'すべての Markdown カード・関係メモ・アバター・設定を保存。アンインストールしても削除されません',
     'settings.copyPath': 'パスをコピー',
     'settings.memoryEnabledTitle': 'ソウル記憶と一人称日記を有効化',
-    'settings.memoryEnabledDesc': '完全注入時に上限予算内で基本情報・コア印象・ピン留め/最近の日記を読み込みます',
+    'settings.memoryEnabledDesc': "会話中にキャラクターが自分で記憶し、思い出したり訂正したりできます。手帳で確認できます。",
     'settings.memoryMaxChars': '記憶注入の文字数上限（ハード予算）',
     'settings.memoryRecentCount': '既定で読み込む最近の日記件数',
-    'settings.memoryFlashback': '会話キーワードによる過去日記フラッシュバック（各1回まで）',
-    'settings.reflectionTurns': '振り返りリマインダーのターン閾値',
+    'settings.memoryFlashback': "話題に合う過去の日記を思い出す",
+    'settings.reflectionTurns': "振り返りを促す間隔（0 でオフ）",
 
     // Preview Modal & Visual Soul Volume Meter
     'preview.title': 'ソウル体量メーター・完全プレビュー',
@@ -2047,6 +2227,10 @@ const state = {
     characterId: '',
     userId: '',
     bundle: null,
+    history: null,
+    historySeq: 0,
+    recordDraft: null,
+    memoryConfirm: null,
     pendingReflection: false,
     tagFilter: 'all',
     showAddForm: false,
@@ -2235,7 +2419,7 @@ function hasJournalComposerDraft() {
 function hasActiveJournalEdit() {
   const j = state.journal;
   if (!j) return false;
-  return Boolean(j.editDraft || state.notes.shared.dirty || state.notes.core.dirty || hasJournalComposerDraft());
+  return Boolean(j.editDraft || j.recordDraft || state.notes.shared.dirty || state.notes.core.dirty || hasJournalComposerDraft());
 }
 
 function hasUnsavedDrafts() {
@@ -2938,6 +3122,10 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
   if (state.bootstrap && (data.conversationId !== state.bootstrap.conversationId ||
       data.workspacePath !== state.bootstrap.workspacePath)) {
     state.scope = 'conversation';
+    resetMemoryHistory();
+    state.journal.fetchSeq++;
+    state.journal.loading = false;
+    state.journal.bundle = null;
     closePreviewModal();
     closeConflictModal();
   }
@@ -2984,7 +3172,7 @@ function applyBootstrapData(data, { preservePairDraft = true } = {}) {
 
   // Sync journal target & pendingReflection dot
   const j = state.journal;
-  j.pendingReflection = Boolean(data.memorySummary?.pendingReflection);
+  j.pendingReflection = data.settings?.reflectionSuggestTurns !== 0 && Boolean(data.memorySummary?.pendingReflection);
   if (!j.manualTarget && !sameMemoryTarget(j, data.resolved)) {
     if (hasActiveJournalEdit()) {
       j.manualTarget = true;
@@ -5349,6 +5537,330 @@ function getCardName(kind, id) {
   return found ? found.name : id;
 }
 
+// The journal selector is a viewing target. Neither browsing nor copying a
+// migration request changes the active chat or sends a message to the model.
+function memoryRequest() {
+  const j = state.journal;
+  return { conversationId: state.conversationId, workspacePath: state.workspacePath,
+    characterId: j.characterId || null, userId: j.userId || null, libraryKey: j.bundle?.library?.key };
+}
+
+function resetMemoryHistory() {
+  const j = state.journal;
+  j.historySeq = (j.historySeq || 0) + 1;
+  j.history = null;
+  j.memoryConfirm = null;
+  if ($('memory-query')) $('memory-query').value = '';
+  if ($('memory-turns')) $('memory-turns').innerHTML = '';
+}
+
+function memoryDate(value) {
+  if (!value || !Number.isFinite(Date.parse(value))) return '';
+  return new Date(value).toLocaleDateString(state.bootstrap?.settings?.language || 'en');
+}
+
+function memoryButton(action, label, attrs = '') {
+  return `<button type="button" class="btn-ghost btn-xs" data-memory-action="${action}" ${attrs}>${escapeHtml(label)}</button>`;
+}
+
+function renderMemoryRecord(record) {
+  const { id, revision, kind, status, tags, notBefore, expiresAt, sources } = record;
+  const attrs = `data-record-id="${escapeHtml(id)}" data-memory-revision="${revision}"`;
+  const action = (op, key) => memoryButton(op, uiT(key), attrs);
+  const expired = expiresAt && Date.parse(expiresAt) <= Date.now();
+  const active = status === 'active' && !expired;
+  const details = [uiT('memory.' + record.scope), memoryDate(record.writtenAt)];
+  if (record.milestone) details.push(uiT('memory.milestone'));
+  if (record.eventAt && memoryDate(record.eventAt) !== memoryDate(record.writtenAt)) {
+    details.push(uiT('memory.date', { date: memoryDate(record.eventAt) }));
+  }
+  if (!active) details.push(uiT('memory.' + (status === 'active' ? 'expired' : status)));
+  if (active && notBefore) details.push(uiT('memory.after', { date: memoryDate(notBefore) }));
+  if (active && expiresAt) details.push(uiT('memory.until', { date: memoryDate(expiresAt) }));
+  const sourceLinks = (sources || []).map((source, i) =>
+    memoryButton('source', uiT('memory.source') + (sources.length > 1 ? ' ' + (i + 1) : ''),
+      attrs + ` data-source-index="${i}"`)).join('');
+  return `<article class="journal-card${record.milestone ? ' is-pinned' : ''}">
+    <div class="journal-card-meta">
+      <span class="journal-pin-badge">${escapeHtml(uiT('memory.' + kind))}</span>
+      <span class="journal-date">${escapeHtml(details.join(' · '))}</span>
+    </div>
+    <p class="journal-card-body">${escapeHtml(record.text)}</p>
+    ${tags?.length ? `<div class="journal-tags-row">${tags.map(t => `<span class="mini-pill">#${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+    <div class="memory-actions">
+      ${sourceLinks}
+      ${action('edit', 'common.edit')}
+      ${active && kind === 'followup' ? action('close', 'memory.close') : ''}
+      ${active ? action('dismiss', 'memory.dismiss') : action('restore', 'memory.restore')}
+      ${action('forget', 'common.delete')}
+    </div>
+  </article>`;
+}
+
+function renderMemoryTurn(turn) {
+  const attrs = `data-turn-ref="${escapeHtml(turn.ref)}" data-memory-revision="${escapeHtml(turn.revision)}"`;
+  const text = (key, value) => value
+    ? `<span class="mini-label">${escapeHtml(uiT(key))}</span><p class="journal-card-body">${escapeHtml(value)}</p>` : '';
+  return `<article class="journal-card">
+    <div class="journal-card-meta">
+      <span class="journal-date">${escapeHtml(new Date(turn.at).toLocaleString(state.bootstrap?.settings?.language || 'en'))}</span>
+      ${turn.redacted ? `<span class="journal-pin-badge">${escapeHtml(uiT('memory.redacted'))}</span>` : ''}
+    </div>
+    ${text('memory.you', turn.user)}
+    ${text('memory.answer', turn.assistant)}
+    <div class="memory-actions">
+      ${turn.full ? '' : memoryButton('read', uiT('memory.read'), attrs)}
+      ${memoryButton('deleteTurn', uiT('common.delete'), attrs)}
+    </div>
+  </article>`;
+}
+
+function memorySize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KiB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+}
+
+function renderMemoryHistory() {
+  const j = state.journal;
+  const view = $('mem-view-history');
+  if (!view) return;
+  view.hidden = j.subview !== 'history';
+  if (view.hidden) return;
+  const library = j.bundle?.library;
+  const valid = Boolean(library?.hasWorkspace);
+  if (valid && !j.history && state.activeTab === 'journal') {
+    void loadMemoryHistory();
+    return;
+  }
+  const h = j.history;
+  const stats = h?.stats;
+  const settings = state.bootstrap?.settings;
+  $('memory-archive-off').hidden = settings?.archiveEnabled !== false && settings?.memoryEnabled !== false;
+  $('memory-search').hidden = !valid;
+  $('btn-memory-recent').hidden = !valid || !h?.source;
+  $('btn-memory-clear').hidden = !valid || !stats?.count || h?.loading;
+  $('btn-memory-more').hidden = !valid || !h?.nextCursor || h?.loading;
+  const lines = [];
+  if (!valid) lines.push(uiT(j.loading ? 'common.loading' : 'memory.noWorkspace'));
+  if (stats) lines.push(uiT('memory.archiveSize', { count: stats.count,
+    size: memorySize(stats.bytes), index: memorySize(stats.indexBytes) }));
+  if (h?.queue?.pending || h?.queue?.skipped) lines.push(uiT('memory.queue', h.queue));
+  if (h?.loading) lines.push(uiT('common.loading'));
+  if (h?.error) lines.push(h.error);
+  if (valid && h && !h.error && !h.loading && !h.results.length) lines.push(uiT('memory.empty'));
+  $('memory-size').textContent = lines.join(' · ');
+  $('memory-turns').innerHTML = valid && h ? h.results.map(renderMemoryTurn).join('') : '';
+}
+
+async function loadMemoryHistory({ more = false, source = null, expand = false } = {}) {
+  const j = state.journal;
+  const target = memoryRequest();
+  if (!target.libraryKey || !j.bundle.library.hasWorkspace) return;
+  const seq = ++j.historySeq;
+  const old = j.history;
+  const query = more || expand ? old.query : $('memory-query').value.trim();
+  const cursor = more ? old.nextCursor : undefined;
+  // Keep the reviewed source and revision together, including on slow requests.
+  j.history = { ...(more || expand ? old : { results: [], query }), loading: true, error: '' };
+  j.memoryConfirm = null;
+  if ($('memory-confirm')) $('memory-confirm').hidden = true;
+  renderMemoryHistory();
+  try {
+    const res = await postApi('/api/memory/history', {
+      ...target, query, cursor, ref: source?.ref, revision: source?.revision,
+    });
+    if (seq !== j.historySeq || res.libraryKey !== memoryRequest().libraryKey) return;
+    if (source) {
+      const full = { ...res.turn, full: true };
+      if (expand) j.history = { ...old, results: old.results.map(r => r.ref === full.ref ? full : r) };
+      else {
+        j.history = { query: '', results: [full], source: true };
+        $('memory-query').value = '';
+        j.subview = 'history';
+      }
+    } else {
+      j.history = { query, stats: res.stats, queue: res.queue, nextCursor: res.nextCursor,
+        results: more ? old.results.concat(res.results) : res.results };
+    }
+    renderJournalTab();
+    if (source && !expand) $('mem-view-history').scrollIntoView?.({ block: 'nearest' });
+  } catch (err) {
+    if (seq !== j.historySeq) return;
+    const message = source ? uiT('memory.sourceMissing') : err.status === 409 ? uiT('memory.stale') : err.message;
+    j.history = source ? old : { results: [], query, error: message };
+    if (source) showToast(message, true);
+    renderMemoryHistory();
+  }
+}
+
+function renderMemoryControls() {
+  const j = state.journal;
+  const info = state.bootstrap?.memorySummary;
+  const archiveNotice = $('memory-archive-notice');
+  const settings = state.bootstrap?.settings;
+  if (archiveNotice) archiveNotice.hidden = !info?.enabled || !state.bootstrap?.resolved?.characterId
+    || settings?.archiveEnabled === false || settings?.archiveNoticeSeen === true;
+  const migration = $('memory-migration');
+  if (migration) migration.hidden = !info?.migration;
+  const pause = $('btn-memory-pause');
+  if (pause) {
+    pause.hidden = !state.conversationId || !info?.enabled || !sameMemoryTarget(j, state.bootstrap.resolved);
+    pause.textContent = uiT(info?.paused ? 'memory.resume' : 'memory.pause');
+    if ($('memory-paused')) $('memory-paused').hidden = pause.hidden || !info?.paused;
+  }
+  const records = $('memory-records');
+  if (records) {
+    const facts = (j.bundle?.library?.records || []).filter(r => r.kind !== 'journal');
+    records.hidden = !facts.length;
+    records.innerHTML = facts.map(renderMemoryRecord).join('');
+  }
+  const editor = $('memory-editor');
+  if (editor) {
+    editor.hidden = !j.recordDraft;
+    $('btn-memory-save').disabled = Boolean(j.recordDraft?.saving);
+    $('memory-edit-text').readOnly = Boolean(j.recordDraft?.saving);
+    if (!j.recordDraft) $('memory-edit-text').value = '';
+  }
+  const confirm = $('memory-confirm');
+  if (confirm) {
+    confirm.hidden = !j.memoryConfirm;
+    if (j.memoryConfirm) $('memory-confirm-text').textContent = uiT(j.memoryConfirm.message);
+  }
+  renderMemoryHistory();
+}
+
+function confirmMemoryChange(message, patch) {
+  state.journal.memoryConfirm = { message, patch, target: memoryRequest() };
+  renderMemoryControls();
+  $('memory-confirm').scrollIntoView?.({ block: 'nearest' });
+  $('btn-memory-keep').focus();
+}
+
+async function changeMemory(target, patch, draft = null) {
+  const j = state.journal;
+  if (!target.libraryKey || target.libraryKey !== memoryRequest().libraryKey) {
+    showToast(uiT('memory.stale'), true);
+    return;
+  }
+  if (draft) draft.saving = true;
+  j.memoryConfirm = null;
+  renderMemoryControls();
+  try {
+    const result = await postApi('/api/memory/change', { ...target, ...patch });
+    if (target.libraryKey !== memoryRequest().libraryKey || target.conversationId !== state.conversationId) return;
+    if (draft && j.recordDraft === draft) j.recordDraft = null;
+    if (patch.action !== 'record') resetMemoryHistory();
+    applyMemoryResponse(result, { preserveDrafts: true });
+    showToast(uiT('memory.saved'));
+    maybeFlushPendingHotReload();
+  } catch (err) {
+    if (target.libraryKey !== memoryRequest().libraryKey) return;
+    showToast(err.status === 409 ? uiT('memory.stale') : err.message, true);
+    if (err.status === 409) {
+      resetMemoryHistory();
+      void fetchMemoryBundle({ silent: true });
+    }
+  } finally {
+    if (draft && j.recordDraft === draft) {
+      draft.saving = false;
+      renderMemoryControls();
+    }
+  }
+}
+
+function onMemoryAction(event) {
+  const button = event.target?.closest?.('[data-memory-action]');
+  if (!button) return;
+  const j = state.journal;
+  const { memoryAction: op, recordId: id, memoryRevision: revision, sourceIndex, turnRef: ref } = button.dataset;
+  if (ref) {
+    const source = j.history?.results.find(t => t.ref === ref && t.revision === revision);
+    if (!source) return;
+    if (op === 'read') void loadMemoryHistory({ source, expand: true });
+    if (op === 'deleteTurn') confirmMemoryChange('memory.deleteTurn', { action: 'forget', ref, revision });
+    return;
+  }
+  const record = j.bundle?.library?.records?.find(r => r.id === id && r.revision === Number(revision));
+  if (!record) return showToast(uiT('memory.stale'), true);
+  const patch = { action: 'record', op, id, ifRevision: record.revision };
+  if (op === 'edit') {
+    if (j.recordDraft) return showToast(uiT('journal.finishEdit'), true);
+    j.recordDraft = { target: memoryRequest(), patch: { ...patch, op: 'replace' } };
+    $('memory-edit-text').value = record.text;
+    renderMemoryControls();
+    $('memory-editor').scrollIntoView?.({ block: 'nearest' });
+    $('memory-edit-text').focus();
+  } else if (op === 'source') {
+    const source = record.sources[Number(sourceIndex)];
+    if (source && j.bundle.library.hasWorkspace) void loadMemoryHistory({ source });
+    else showToast(uiT('memory.sourceMissing'), true);
+  } else if (op === 'forget') {
+    confirmMemoryChange('memory.deleteRecord', patch);
+  } else if (['close', 'dismiss', 'restore'].includes(op)) {
+    void changeMemory(memoryRequest(), patch);
+  }
+}
+
+function bindMemoryControls() {
+  $('btn-archive-got-it')?.addEventListener('click', () =>
+    void saveSettingsPatch({ archiveNoticeSeen: true }));
+  $('btn-archive-disable')?.addEventListener('click', () =>
+    void saveSettingsPatch({ archiveEnabled: false, archiveNoticeSeen: true }));
+  $('btn-memory-recent')?.addEventListener('click', () => {
+    $('memory-query').value = '';
+    void loadMemoryHistory();
+  });
+  $('btn-memory-migrate')?.addEventListener('click', async () => {
+    const copied = await copyText(uiT('memory.migratePrompt'));
+    $('memory-migrate-prompt').hidden = copied;
+    showToast(uiT(copied ? 'memory.copied' : 'common.copyFailed'), !copied);
+  });
+  $('btn-memory-dismiss')?.addEventListener('click', async () => {
+    const info = state.bootstrap?.memorySummary;
+    if (!info?.migration) return;
+    try {
+      await postApi('/api/memory/migration-dismiss', {
+        conversationId: state.conversationId, workspacePath: state.workspacePath, key: info.migration.key,
+      });
+      info.migration = null;
+      renderMemoryControls();
+    } catch (err) { showToast(err.message, true); }
+  });
+  $('btn-memory-pause')?.addEventListener('click', async () => {
+    if (!state.conversationId) return;
+    try { await setBinding('conversation', { memoryPaused: !state.bootstrap.memorySummary.paused }); }
+    catch (err) { showToast(err.message, true); }
+  });
+  $('memory-search')?.addEventListener('submit', event => {
+    event.preventDefault();
+    void loadMemoryHistory();
+  });
+  $('btn-memory-more')?.addEventListener('click', () => void loadMemoryHistory({ more: true }));
+  $('btn-memory-clear')?.addEventListener('click', () => {
+    const revision = state.journal.history?.stats?.revision;
+    if (revision) confirmMemoryChange('memory.clearConfirm', { action: 'clear', confirm: true, revision });
+  });
+  $('btn-memory-keep')?.addEventListener('click', () => {
+    state.journal.memoryConfirm = null;
+    renderMemoryControls();
+  });
+  $('btn-memory-delete')?.addEventListener('click', () => {
+    const confirmed = state.journal.memoryConfirm;
+    if (confirmed) void changeMemory(confirmed.target, confirmed.patch);
+  });
+  $('btn-memory-cancel')?.addEventListener('click', () => {
+    state.journal.recordDraft = null;
+    renderMemoryControls();
+    maybeFlushPendingHotReload();
+  });
+  $('btn-memory-save')?.addEventListener('click', () => {
+    const draft = state.journal.recordDraft;
+    if (draft && !draft.saving) void changeMemory(draft.target, { ...draft.patch, text: $('memory-edit-text').value }, draft);
+  });
+  $('panel-journal')?.addEventListener('click', onMemoryAction);
+}
+
 function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit = preserveDrafts } = {}) {
   const j = state.journal;
   if (res.bundle) {
@@ -5359,18 +5871,20 @@ function applyMemoryResponse(res, { preserveDrafts = false, preserveInlineEdit =
       j.loading = false;
     }
     if (preserveDrafts && !preserveInlineEdit) syncInlineJournalDraftFromDom();
+    if (j.bundle?.library?.key && (j.bundle.library.key !== res.bundle.library?.key ||
+        j.bundle.library.historyRevision !== res.bundle.library?.historyRevision)) resetMemoryHistory();
     j.fileFingerprint = res.memoryFingerprint;
     j.bundle = res.bundle;
     const { characterId, userId } = res.bundle;
     for (const kind of ['shared', 'core']) {
       const note = state.notes[kind];
       if (preserveDrafts && (note.dirty || note.saving)) continue;
-      const valid = userId && (kind === 'shared' || characterId);
+      const valid = kind === 'shared' ? userId : characterId;
       state.notes[kind] = createNoteDraft(res.bundle[kind], valid ? { characterId, userId } : null);
     }
   }
   if (typeof res.pendingReflection === 'boolean') {
-    j.pendingReflection = res.pendingReflection;
+    j.pendingReflection = state.bootstrap?.settings?.reflectionSuggestTurns !== 0 && res.pendingReflection;
     if (state.bootstrap?.memorySummary) {
       state.bootstrap.memorySummary.pendingReflection = res.pendingReflection;
     }
@@ -5458,7 +5972,7 @@ function renderJournalSelectors() {
   if (userTrigger) userTrigger.classList.toggle('is-placeholder', !j.userId);
   if (userAvatar) userAvatar.innerHTML = renderAvatarCircleHtml(userCard, uiT('avatar.userGlyph'));
   if (userLabel) {
-    userLabel.textContent = j.userId ? userCard?.name || j.userId : uiT('journal.pickUserPlaceholder');
+    userLabel.textContent = j.userId ? userCard?.name || j.userId : uiT(j.characterId ? 'memory.local' : 'journal.pickUserPlaceholder');
     if (userTrigger) userTrigger.title = userLabel.textContent;
   }
 
@@ -5554,46 +6068,12 @@ function renderJournalEmptyHero(mode) {
         `,
       )
       .join('');
-    const userNote =
-      users.length === 0
-        ? `<div class="field-caption">${escapeHtml(uiT('journal.emptyNeedUserHint'))}</div>
-           <div class="journal-empty-actions"><button type="button" class="btn-subtle btn-xs" data-journal-create-user="1">${escapeHtml(uiT('journal.createUserBtn'))}</button></div>`
-        : '';
     quickHtml = `
       <div class="journal-quick-pick-block">
         <span class="journal-quick-pick-label">${escapeHtml(uiT('journal.emptyPickCharHint'))}</span>
         <div class="journal-quick-picks">${pills}</div>
-        ${userNote}
       </div>
     `;
-  } else if (j.characterId && !j.userId) {
-    if (users.length > 0) {
-      const pills = users
-        .map(
-          (u) => `
-            <button type="button" class="quick-pick-pill" data-journal-quick-user="${escapeHtml(u.id)}">
-              ${renderAvatarCircleHtml(u, uiT('avatar.userGlyph'))}
-              <span>${escapeHtml(u.name)}</span>
-            </button>
-          `,
-        )
-        .join('');
-      quickHtml = `
-        <div class="journal-quick-pick-block">
-          <span class="journal-quick-pick-label">${escapeHtml(uiT('journal.emptyPickUserHint'))}</span>
-          <div class="journal-quick-picks">${pills}</div>
-        </div>
-      `;
-    } else {
-      quickHtml = `
-        <div class="journal-quick-pick-block">
-          <div class="field-caption">${escapeHtml(uiT('journal.emptyNeedUserHint'))}</div>
-          <div class="journal-empty-actions">
-            <button type="button" class="btn-primary btn-sm" data-journal-create-user="1">${escapeHtml(uiT('journal.createUserBtn'))}</button>
-          </div>
-        </div>
-      `;
-    }
   } else {
     quickHtml = `
       <div class="journal-empty-actions">
@@ -5652,6 +6132,8 @@ function setJournalTarget(target, manual) {
   // starts. A failed or slow response must not leave editable text under new IDs.
   j.fetchSeq += 1;
   j.loading = false;
+  resetMemoryHistory();
+  j.recordDraft = null;
   j.characterId = target?.characterId || '';
   j.userId = target?.userId || '';
   j.bundle = null;
@@ -5681,12 +6163,8 @@ function requestJournalTarget(target, { manual = true, discard = false } = {}) {
   if (!state.hotReloadInFlight) void fetchMemoryBundle({ silent: false });
 }
 
-function selectJournalCharacter(nextCharId, { autoPickUser = false } = {}) {
-  let userId = state.journal.userId;
-  if (autoPickUser && nextCharId && !userId) {
-    userId = state.bootstrap?.resolved?.userId || getCardsByKind('user')[0]?.id || '';
-  }
-  requestJournalTarget({ characterId: nextCharId, userId });
+function selectJournalCharacter(nextCharId) {
+  requestJournalTarget({ characterId: nextCharId, userId: state.journal.userId });
 }
 
 function selectJournalUser(nextUserId) {
@@ -5727,7 +6205,10 @@ function canLeaveJournalEdit() {
 
 function renderJournalEntries({ preserveInlineEdit = true } = {}) {
   const j = state.journal;
-  const entries = Array.isArray(j.bundle?.journal) ? j.bundle.journal : [];
+  const manual = Array.isArray(j.bundle?.journal) ? j.bundle.journal : [];
+  const automatic = (j.bundle?.library?.records || []).filter(r => r.kind === 'journal')
+    .map(r => ({ ...r, auto: true, content: r.text, pinned: r.milestone, date: r.writtenAt.slice(0, 10) }));
+  const entries = [...automatic, ...manual].sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   const tagSet = new Set();
   for (const entry of entries) {
@@ -5813,6 +6294,7 @@ function renderJournalEntries({ preserveInlineEdit = true } = {}) {
 
   listEl.innerHTML = filtered
     .map((entry) => {
+      if (entry.auto) return renderMemoryRecord(entry);
       const safeId = escapeHtml(entry.id);
       const isEditing = j.editDraft?.id === entry.id;
       const isConfirmDel = j.confirmDelete?.id === entry.id && j.confirmDelete.revision === entry.revision;
@@ -5918,6 +6400,7 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   if (switchConfirm) switchConfirm.hidden = !j.pendingTarget;
 
   renderJournalSelectors();
+  renderMemoryControls();
 
   const legacy = j.bundle?.legacyPair;
   const notice = $('journal-legacy-files');
@@ -5942,6 +6425,9 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
         core: stats.coreChars,
         count: stats.journalCount,
       });
+      const records = j.bundle.library?.records.filter(r => r.kind !== 'journal').length || 0;
+      if (records > 0) statsLine.textContent = uiT(stats.journalCount === 1 ? 'memory.statsOne' : 'memory.stats',
+        { records, count: stats.journalCount });
       statsLine.title = uiT('journal.statsSummary', {
         shared: stats.sharedChars,
         core: stats.coreChars,
@@ -5966,14 +6452,14 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   if (vc) vc.hidden = j.subview !== 'core';
   if (vs) vs.hidden = j.subview !== 'shared';
 
-  const hasPair = Boolean(j.characterId && j.userId);
+  const hasCharacter = Boolean(j.characterId);
   const hasUser = Boolean(j.userId);
   const charName = getCardName('character', j.characterId);
-  const userName = getCardName('user', j.userId);
+  const userName = j.userId ? getCardName('user', j.userId) : uiT('memory.local');
 
   const newEntryBtn = $('btn-journal-new-toggle');
   if (newEntryBtn) {
-    newEntryBtn.hidden = !(hasPair && j.subview === 'journal');
+    newEntryBtn.hidden = !(hasCharacter && j.subview === 'journal');
     newEntryBtn.setAttribute('aria-expanded', String(j.showAddForm));
     newEntryBtn.textContent = uiT(j.showAddForm ? 'journal.collapseDraft'
       : hasJournalComposerDraft() ? 'journal.resumeDraft' : 'journal.newEntryBtn');
@@ -5983,27 +6469,27 @@ function renderJournalTab({ preserveInlineEdit = true } = {}) {
   const activeJ = $('mem-journal-active');
   const addForm = $('journal-add-form');
   if (emptyPairJ) {
-    emptyPairJ.hidden = hasPair;
-    if (!hasPair) emptyPairJ.innerHTML = renderJournalEmptyHero('journal');
+    emptyPairJ.hidden = hasCharacter;
+    if (!hasCharacter) emptyPairJ.innerHTML = renderJournalEmptyHero('journal');
   }
-  if (activeJ) activeJ.hidden = !hasPair;
-  if (addForm) addForm.hidden = !j.showAddForm || !hasPair;
+  if (activeJ) activeJ.hidden = !hasCharacter;
+  if (addForm) addForm.hidden = !j.showAddForm || !hasCharacter;
   const composerConflict = $('journal-composer-conflict');
   if (composerConflict) composerConflict.hidden = !j.composerConflict;
   const composerSave = $('btn-journal-add-save');
   if (composerSave) composerSave.hidden = j.composerConflict;
-  if (hasPair) {
+  if (hasCharacter) {
     renderJournalEntries({ preserveInlineEdit });
   }
 
   const emptyPairC = $('mem-core-empty-pair');
   const activeC = $('mem-core-active');
   if (emptyPairC) {
-    emptyPairC.hidden = hasPair;
-    if (!hasPair) emptyPairC.innerHTML = renderJournalEmptyHero('core');
+    emptyPairC.hidden = hasCharacter;
+    if (!hasCharacter) emptyPairC.innerHTML = renderJournalEmptyHero('core');
   }
-  if (activeC) activeC.hidden = !hasPair;
-  if (hasPair) {
+  if (activeC) activeC.hidden = !hasCharacter;
+  if (hasCharacter) {
     const coreLabel = $('mem-core-pair-label');
     if (coreLabel) coreLabel.textContent = uiT('journal.corePairLabel', { char: charName, user: userName });
   }
@@ -6177,9 +6663,14 @@ function renderSettingsTab() {
   const memEnabled = settings.memoryEnabled !== false;
   const memEnabledEl = $('setting-memory-enabled');
   if (memEnabledEl) memEnabledEl.checked = memEnabled;
+  const archive = $('setting-archive-enabled');
+  if (archive) {
+    archive.checked = settings.archiveEnabled !== false;
+    archive.disabled = !memEnabled;
+  }
   const maxCharsInput = $('setting-memory-max-chars');
   if (maxCharsInput && document.activeElement !== maxCharsInput) {
-    maxCharsInput.value = String(settings.memoryMaxChars ?? 3200);
+    maxCharsInput.value = String(settings.memoryMaxChars ?? 6400);
   }
   const recentInput = $('setting-memory-recent-count');
   if (recentInput && document.activeElement !== recentInput) {
@@ -6189,7 +6680,7 @@ function renderSettingsTab() {
   if (flashbackInput) flashbackInput.checked = settings.memoryFlashbackEnabled !== false;
   const reflectInput = $('setting-reflection-turns');
   if (reflectInput && document.activeElement !== reflectInput) {
-    reflectInput.value = String(settings.reflectionSuggestTurns ?? 10);
+    reflectInput.value = String(settings.reflectionSuggestTurns ?? 0);
   }
 
   const memSub = $('setting-memory-subcontrols');
@@ -7144,7 +7635,7 @@ async function handleAddJournalEntry(asCopy = false) {
     $('journal-composer-conflict')?.scrollIntoView?.({ block: 'nearest' });
     return;
   }
-  if (!j.characterId || !j.userId || j.adding) return;
+  if (!j.characterId || j.adding) return;
   const content = $('journal-add-content').value.trim();
   if (!content) {
     showToast(uiT('toast.journalContentRequired'), true);
@@ -7207,7 +7698,7 @@ async function handleAddJournalEntry(asCopy = false) {
 async function saveInlineJournalEdit(id, cardEl = null, asCopy = false) {
   const j = state.journal;
   const draft = j.editDraft;
-  if (!draft || draft.saving || draft.id !== id || !j.characterId || !j.userId) return false;
+  if (!draft || draft.saving || draft.id !== id || !j.characterId) return false;
   if (Boolean(draft.conflict) !== asCopy) {
     $('journal-entry-list')?.querySelector?.('[data-journal-edit-copy]')?.focus?.();
     return false;
@@ -7933,7 +8424,7 @@ function bindEvents() {
   const handleJournalEmptyClick = (e) => {
     const pickChar = e.target?.closest?.('[data-journal-quick-char]');
     if (pickChar && pickChar.dataset?.journalQuickChar) {
-      selectJournalCharacter(pickChar.dataset.journalQuickChar, { autoPickUser: true });
+      selectJournalCharacter(pickChar.dataset.journalQuickChar);
       return;
     }
     const pickUser = e.target?.closest?.('[data-journal-quick-user]');
@@ -7977,10 +8468,12 @@ function bindEvents() {
     requestJournalTarget(pending.manual ? pending : state.bootstrap?.resolved, { manual: pending.manual, discard: true });
   });
 
+  bindMemoryControls();
   $('journal-subview-bar')?.addEventListener('click', (e) => {
     const btn = e.target?.closest?.('[data-mem-subview]');
     if (!btn) return;
     syncInlineJournalDraftFromDom();
+    state.journal.memoryConfirm = null;
     state.journal.subview = btn.dataset.memSubview;
     renderJournalTab();
   });
@@ -8165,8 +8658,11 @@ function bindEvents() {
   $('setting-memory-enabled')?.addEventListener('change', (e) =>
     void saveSettingsPatch({ memoryEnabled: Boolean(e.target.checked) }),
   );
+  $('setting-archive-enabled')?.addEventListener('change', (e) =>
+    void saveSettingsPatch({ archiveEnabled: Boolean(e.target.checked), archiveNoticeSeen: true }),
+  );
   $('setting-memory-max-chars')?.addEventListener('change', (e) => {
-    const n = Math.max(200, Math.min(12000, parseInt(e.target.value, 10) || 3200));
+    const n = Math.max(200, Math.min(12000, parseInt(e.target.value, 10) || 6400));
     e.target.value = String(n);
     void saveSettingsPatch({ memoryMaxChars: n });
   });
@@ -8179,7 +8675,7 @@ function bindEvents() {
     void saveSettingsPatch({ memoryFlashbackEnabled: Boolean(e.target.checked) }),
   );
   $('setting-reflection-turns')?.addEventListener('change', (e) => {
-    const n = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 10));
+    const n = Math.max(0, Math.min(100, parseInt(e.target.value, 10) || 0));
     e.target.value = String(n);
     void saveSettingsPatch({ reflectionSuggestTurns: n });
   });

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { isSameWorkspacePath, resolveHookWorkspacePath, resolveTranscriptPath, safeConversationFilename } from './paths.mjs';
-import { checkedPath, digest, hasMissingIdentity, memoryError, memoryOwner } from './memory-storage.mjs';
+import { findWorkspaceBindingEntry, isSameWorkspacePath, resolveHookWorkspacePath, resolveTranscriptPath, safeConversationFilename } from './paths.mjs';
+import { archiveReceipts, checkedPath, digest, hasMissingIdentity, memoryError, memoryOwner } from './memory-storage.mjs';
 import { resolveEffectiveConfig } from './resolver.mjs';
 import { hasConversationBinding, readBindings, readRuntime, readSettings } from './store.mjs';
 
@@ -23,7 +23,12 @@ export function sessionFor(resolved, settings, bindings, opts, isSubagent = fals
   if (!conversationId || safeConversationFilename(conversationId) !== conversationId + '.json'
     || !/^[a-zA-Z0-9_-]{1,160}$/.test(conversationId)) return null;
   const owner = memoryOwner(resolved, opts);
-  const rev = bindings.conversations?.[conversationId]?.memoryRevision || 0;
+  const sources = Object.values(resolved.sources || {});
+  const inheritWorkspace = sources.some(s => s !== 'conversation' && s !== 'draft');
+  const inheritGlobal = sources.some(s => s === 'global' || s === 'none');
+  const entry = inheritWorkspace && findWorkspaceBindingEntry(bindings.workspaces, resolved.workspacePath)?.entry;
+  const rev = [bindings.conversations?.[conversationId]?.memoryRevision || 0,
+    entry?.memoryRevision || 0, inheritGlobal && bindings.global?.memoryRevision || 0];
   const epoch = settings.memoryEpoch || 0;
   const target = digest(JSON.stringify([conversationId, owner.identity, owner.workspace, epoch, rev])).slice(0, 32);
   return { owner, target, epoch, archive: settings.archiveEnabled !== false };
@@ -64,13 +69,21 @@ export function transcriptFile(conversationId, opts = {}, fileName = '') {
 
 // Fingerprint a small tail at the boundary. This detects rotations, edits, and
 // a file getting replaced while the Sidecar is closed. Never queue actual text.
-export function boundary(file) {
+export const MAX_LOG_WINDOW = 2 * 1024 * 1024;
+
+export function boundary(file, start) {
   if (!file) return null;
   const stat = fs.statSync(file, { throwIfNoEntry: false });
   if (!stat?.isFile()) return null;
   const fd = fs.openSync(file, 'r');
   try {
-    return { size: stat.size, tag: boundaryTag(fd, stat.size) };
+    const mark = { size: stat.size, tag: boundaryTag(fd, stat.size) };
+    if (start && stat.size >= start.size && stat.size - start.size <= MAX_LOG_WINDOW) {
+      const delta = Buffer.alloc(stat.size - start.size);
+      if (fs.readSync(fd, delta, 0, delta.length, start.size) !== delta.length) return null;
+      mark.delta = digest(delta);
+    }
+    return mark;
   } finally {
     fs.closeSync(fd);
   }
@@ -88,14 +101,18 @@ export function beginTurn({ session, runtime, isNewUserTurn, input, initialNumSt
   const { owner, target, epoch, archive } = session;
   const previous = runtime.memoryTurn;
   if (!isNewUserTurn) return previous?.target === target ? previous : null;
-  if (!input || !Number.isSafeInteger(initialNumSteps) || initialNumSteps < 0) return null;
-  const step = initialNumSteps;
-  if (previous?.target === target && step === previous.step && previous.input === input) return previous;
+  if (!input || (Number.isFinite(initialNumSteps) && (!Number.isSafeInteger(initialNumSteps) || initialNumSteps < 0))) return null;
+  // Some hosts omit the counter. In that case only an exact log boundary
+  // can verify the user row. A private ordinal is for naming the block only.
+  const noStep = !Number.isFinite(initialNumSteps);
+  const step = noStep ? (previous?.step ?? -1) + 1 : initialNumSteps;
+  if (previous?.target === target && !noStep && !previous.noStep && step === previous.step && previous.input === input) return previous;
   const segment = previous?.target === target && previous.closedAt && previous.step < step
     ? previous.segment : digest(JSON.stringify([target, now, step, input])).slice(0, 20);
   const ref = ['t', segment, step, digest(input + target).slice(0, 12)].join('_');
   const prior = previous?.segment === segment ? previous.ref : '';
   const turn = { ref, prior, target, segment, input, step, startedAt: now, epoch };
+  if (noStep) turn.noStep = true;
   if (archive) {
     try {
       const file = transcriptFile(owner.conversationId, opts);
@@ -111,9 +128,9 @@ export function beginTurn({ session, runtime, isNewUserTurn, input, initialNumSt
 
 export function finishTurn({ runtime, payload, settings, now, opts }) {
   const pending = runtime.memoryTurn;
-  const workspace = resolveHookWorkspacePath(payload, runtime.workspacePath);
   if (!pending || pending.closedAt) return {};
   const discard = { memoryTurn: null };
+  const workspace = resolveHookWorkspacePath(payload, runtime.workspacePath);
   if (payload.error || payload.isSubagent || payload.fullyIdle === false
     || (payload.lastUserInput && inputDigest(payload.lastUserInput) !== pending.input)
     || (workspace && !isSameWorkspacePath(workspace, runtime.workspacePath))) return discard;
@@ -123,13 +140,25 @@ export function finishTurn({ runtime, payload, settings, now, opts }) {
     const result = { memoryTurn: closed };
     if (!archive || !turn.start) return result;
     const file = transcriptFile(owner.conversationId, opts, turn.file);
-    const end = boundary(file);
+    const end = boundary(file, turn.start);
     if (!end || end.size < turn.start.size || !end.size) return result;
-    const queue = runtime.memoryQueue.filter(item => item?.epoch === turn.epoch);
+    let queue = runtime.memoryQueue.filter(item => item?.epoch === turn.epoch);
+    let dropped = runtime.memoryDropped;
+    if (queue.length >= 16) {
+      // Only prune acknowledged descriptors. No plaintext, archive scans or
+      // writes to the Sidecar's receipt file on the Stop path.
+      let done = {};
+      try { done = archiveReceipts(owner.conversationId, opts); } catch {}
+      queue = queue.filter(item => {
+        if (done[item.ref] === 'skipped' && item.identity === owner.identity && item.workspace === owner.workspace) dropped++;
+        return !done[item.ref];
+      });
+    }
     const receipt = { ...closed, end, file: path.basename(file), characterId: owner.characterId,
       userId: owner.userId, identity: owner.identity, workspace: owner.workspace };
     if (!queue.some(item => item.ref === receipt.ref)) queue.push(receipt);
-    return { ...result, memoryQueue: queue.slice(-64) };
+    if (queue.length > 64 && queue[0].identity === owner.identity && queue[0].workspace === owner.workspace) dropped++;
+    return { ...result, memoryQueue: queue.slice(-64), memoryDropped: dropped };
   } catch {
     return discard;
   }

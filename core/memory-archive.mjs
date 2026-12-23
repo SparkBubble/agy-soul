@@ -2,16 +2,18 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileSync } from './atomic-fs.mjs';
-import { getPaths, safeConversationFilename } from './paths.mjs';
+import { getPaths } from './paths.mjs';
 import { readRuntime, readSettings } from './store.mjs';
 import {
-  checkedPath, digest, memoryError, memoryOwner, readMemoryJson, readOptional, withMemoryLock,
+  archiveReceiptPath, archiveReceipts, checkedPath, digest, memoryError, memoryOwner, newestFirst, readMemoryJson, readOptional, withMemoryLock,
 } from './memory-storage.mjs';
 import { extractVisibleTurn } from './memory-transcript.mjs';
-import { excerpt, foldText, indexedBlocks, updateIndex } from './memory-search.mjs';
+import { excerpt, foldText, indexedBlocks, indexRevision, supportsHistoryIndex, updateIndex } from './memory-search.mjs';
 
 const CHUNK_STEPS = 32;
 const MAX_SCAN = 4 * 1024 * 1024;
+const MAX_REPAIR = 512 * 1024;
+const repairs = new Map();
 const KEY = /^[0-9a-f]{20}-[0-9]{1,16}$/;
 const REF = /^t_([0-9a-f]{20})_(\d{1,16})_([a-f0-9]{12})$/;
 const SCOPE = /^[a-f0-9]{32}$/;
@@ -74,10 +76,10 @@ function commit(dir, manifest, blocks, opts, recovering = false) {
     if (!recovering) atomicWriteFileSync(file, raw);
     next.blocks.push(describeBlock(block, raw));
   }
-  next.blocks.sort((a, b) => b.last.localeCompare(a.last) || a.key.localeCompare(b.key));
+  next.blocks.sort((a, b) => newestFirst(a.last, b.last) || (a.key === b.key ? 0 : a.key < b.key ? -1 : 1));
   atomicWriteFileSync(checkedPath(dir, 'catalog.json'), encode(next));
   fs.unlinkSync(journal);
-  updateIndex(dir, manifest.revision, next.revision, blocks, opts);
+  if (!updateIndex(dir, manifest.revision, next.revision, blocks, opts)) queueRepair(dir, opts);
   return next;
 }
 
@@ -91,9 +93,9 @@ export function historyPolicy(owner) {
   return readMemoryJson(checkedPath(owner.dir, 'revocations.json'), { blocked: {}, cleared: {} });
 }
 
-export function sourceBlocked(policy, ref, workspace, at) {
+export function sourceBlocked(policy, ref, workspace, at, archived = true) {
   const through = policy.cleared[workspace];
-  return Object.hasOwn(policy.blocked, ref) || Boolean(through && (!at || at <= through));
+  return Object.hasOwn(policy.blocked, ref) || Boolean(archived && through && (!at || at <= through));
 }
 
 function blockMap(data) {
@@ -139,6 +141,52 @@ export function archiveStats(owner, opts = {}) {
   const bytes = manifest.blocks.reduce((sum, block) => sum + block.bytes, 0);
   const count = manifest.blocks.reduce((sum, block) => sum + block.count, 0);
   return { count, bytes, indexBytes, revision: manifest.revision };
+}
+
+function queueRepair(dir, opts) {
+  if (opts.sqlite === false || !supportsHistoryIndex()) return;
+  if (repairs.size < 32) repairs.set(dir, opts);
+}
+
+// One bounded slice per pass in the existing Sidecar. CLI searches can make
+// progress on the same cache. Never block on the writer or rely on partial hits.
+function repairIndexSlice(dir, opts) {
+  if (!repairs.has(dir)) return;
+  repairs.delete(dir);
+  try {
+    const { dataDir } = getPaths(opts);
+    if (!fs.existsSync(checkedPath(dataDir, path.relative(dataDir, dir)))) return;
+    withMemoryLock({ ...opts, lockWaitMs: 0 }, () => {
+      const manifest = catalog(dir);
+      if (!manifest.blocks.length) return;
+      let revision = '';
+      try {
+        revision = indexRevision(dir, opts);
+      } catch (err) {
+        // SQLite error codes for a corrupt index or a file that is not a DB.
+        // Leave busy and permission failures alone.
+        if (![11, 26].includes(err.errcode)) return;
+        fs.unlinkSync(checkedPath(dir, 'search.sqlite'));
+      }
+      if (revision === manifest.revision) return;
+      const prefix = 'repair/' + manifest.revision + '/';
+      const offset = revision.startsWith(prefix) ? Number(revision.slice(prefix.length)) : 0;
+      const start = Number.isSafeInteger(offset) && offset > 0 && offset < manifest.blocks.length ? offset : 0;
+      const batch = [];
+      let size = 0;
+      for (let i = start; i < manifest.blocks.length && size < MAX_REPAIR && batch.length < 64; i++) {
+        const block = manifest.blocks[i];
+        batch.push(readBlock(dir, block.key, block.hash));
+        size += block.bytes;
+      }
+      const next = start + batch.length;
+      const complete = next === manifest.blocks.length;
+      if (updateIndex(dir, start ? revision : '', complete ? manifest.revision : prefix + next, batch, opts)
+        && !complete) queueRepair(dir, opts);
+    });
+  } catch (err) {
+    if (err.code === 'MEMORY_BUSY') queueRepair(dir, opts);
+  }
 }
 
 export function rebuildArchiveIndex(owner, opts = {}) {
@@ -191,8 +239,13 @@ export function revokeArchive(owner, { ref, through, revision, current = false }
     }
     atomicWriteFileSync(checkedPath(owner.dir, 'revocations.json'), encode(policy));
     const changed = [];
-    for (const { key, hash } of manifest.blocks) {
+    for (const { key, hash, last } of manifest.blocks) {
       if (!keys.has(key)) continue;
+      // A full clear need not materialize a year's worth of plaintext in RAM.
+      if (!ref && last <= through) {
+        changed.push({ key, turns: [] });
+        continue;
+      }
       const block = readBlock(dir, key, hash);
       block.turns = block.turns.filter(t => available(t, owner, policy));
       changed.push(block);
@@ -202,7 +255,9 @@ export function revokeArchive(owner, { ref, through, revision, current = false }
       const index = checkedPath(dir, 'search.sqlite');
       if (fs.existsSync(index)) fs.unlinkSync(index);
       const next = commit(dir, manifest, changed, { ...opts, sqlite: false });
-      if (next.blocks.length && next.blocks.length <= 64) rebuildArchiveIndex(owner, opts);
+      if (next.blocks.length && next.blocks.length <= 64 &&
+          next.blocks.reduce((sum, block) => sum + block.bytes, 0) <= MAX_REPAIR) rebuildArchiveIndex(owner, opts);
+      else if (next.blocks.length) queueRepair(dir, opts);
     }
     return policy;
   });
@@ -214,7 +269,7 @@ function visibleResult(turn, queries, cap, speaker) {
     ...(speaker !== 'user' ? { assistant: excerpt(turn.assistant, queries, cap) } : {}) };
 }
 
-function around(owner, input, cap) {
+function around(owner, input, cap, opts) {
   const center = readEvidence(owner, input.ref, input.revision);
   const dir = directory(owner);
   const keys = catalog(dir).blocks.filter(b => b.key.startsWith(center.segment + '-'))
@@ -224,7 +279,7 @@ function around(owner, input, cap) {
   const policy = historyPolicy(owner);
   const turns = keys.slice(Math.max(0, i - radius), i + 1 + radius)
     .flatMap(({ key, hash }) => readBlock(dir, key, hash).turns)
-    .filter(t => t.conversationId === center.conversationId && available(t, owner, policy));
+    .filter(t => t.conversationId === center.conversationId && available(t, owner, policy) && !opts.quiet?.has(t.ref));
   const pos = turns.findIndex(t => t.ref === center.ref);
   if (pos < 0) throw memoryError('MEMORY_REFERENCE', 'The source changed.');
   let first = pos, last = pos;
@@ -245,7 +300,7 @@ export function searchArchive(owner, input = {}, opts = {}) {
   const { action = 'search', speaker = 'both' } = input;
   if (!['user', 'assistant', 'both'].includes(speaker)) throw memoryError('MEMORY_QUERY', 'Invalid speaker.');
   const cap = Math.min(4000, Math.max(120, Number(input.maxChars) || 600));
-  if (action === 'around') return around(owner, input, cap);
+  if (action === 'around') return around(owner, input, cap, opts);
   const queries = action === 'recent' ? [] : input.queries;
   if (!['search', 'recent'].includes(action) || !Array.isArray(queries) || (action === 'search' && !queries.length)
     || queries.length > 5 || queries.some(q => typeof q !== 'string' || !q.trim() || q.length > 160)) {
@@ -259,9 +314,11 @@ export function searchArchive(owner, input = {}, opts = {}) {
   const dir = directory(owner);
   const policy = historyPolicy(owner);
   const data = catalog(dir);
-  const candidates = needles.length && !input.literal ? indexedBlocks(dir, data.revision, needles, opts) : null;
+  const candidates = needles.length && !input.literal && data.blocks.length
+    ? indexedBlocks(dir, data.revision, needles, opts, () => queueRepair(dir, opts)) : null;
+  if (!candidates && opts.sqlite !== false && repairs.has(dir)) repairIndexSlice(dir, opts);
   const token = digest(JSON.stringify([owner.identity, owner.workspace, data.revision,
-    action, needles, speaker, input.from, input.to, Boolean(candidates)])).slice(0, 16);
+    action, needles, speaker, input.from, input.to])).slice(0, 16);
   const [start, offset] = cursorOffset(input.cursor, token);
   const results = [];
   let bytes = 0;
@@ -275,7 +332,7 @@ export function searchArchive(owner, input = {}, opts = {}) {
     bytes += length;
     for (let j = i === start ? offset : 0; j < turns.length; j++) {
       const turn = turns[j];
-      if (!available(turn, owner, policy) || Date.parse(turn.startedAt) < from || Date.parse(turn.startedAt) > to) continue;
+      if (opts.quiet?.has(turn.ref) || !available(turn, owner, policy) || Date.parse(turn.startedAt) < from || Date.parse(turn.startedAt) > to) continue;
       const bodies = speaker === 'both' ? [turn.user, turn.assistant] : [turn[speaker]];
       if (needles.length && !bodies.some(body => {
         const text = foldText(body);
@@ -290,27 +347,27 @@ export function searchArchive(owner, input = {}, opts = {}) {
   return finish(null);
 }
 
-function receiptPath(conversationId, opts) {
-  return checkedPath(getPaths(opts).dataDir, 'memory-v2', 'receipts', safeConversationFilename(conversationId));
-}
-
-export function queueStatus(conversationId, opts) {
+export function queueStatus(conversationId, opts, owner) {
   if (!conversationId) return { pending: 0, skipped: 0 };
-  const rows = readRuntime(conversationId, opts).memoryQueue;
-  const done = readMemoryJson(receiptPath(conversationId, opts), {});
+  const settings = readSettings(opts);
+  if (!settings.memoryEnabled || !settings.archiveEnabled) return { pending: 0, skipped: 0 };
+  const runtime = readRuntime(conversationId, opts);
+  const rows = runtime.memoryQueue.filter(t => t?.epoch === settings.memoryEpoch &&
+    (!owner || (t.identity === owner.identity && t.workspace === owner.workspace)));
+  const done = archiveReceipts(conversationId, opts);
   return { pending: rows.filter(t => t && !done[t.ref]).length,
-    skipped: rows.filter(t => t && done[t.ref] === 'skipped').length };
+    skipped: runtime.memoryDropped + rows.filter(t => t && done[t.ref] === 'skipped').length };
 }
 
 function flushConversation(id, settings, opts, onlyOwner, budget) {
   const runtime = readRuntime(id, opts);
   const queue = runtime.memoryQueue.filter(t => t && t.epoch === settings.memoryEpoch && REF.test(t.ref)
     && (!onlyOwner || (onlyOwner.identity === t.identity && onlyOwner.workspace === t.workspace)));
-  if (!queue.length) return { added: 0, pending: false };
-  const receipt = receiptPath(id, opts);
+  if (!queue.length) return { idle: true, added: 0, pending: false };
+  const receipt = archiveReceiptPath(id, opts);
   const done = readMemoryJson(receipt, {});
   const batch = queue.filter(t => !done[t.ref]).slice(0, budget);
-  if (!batch.length) return { added: 0, pending: false };
+  if (!batch.length) return { idle: true, added: 0, pending: false };
   const groups = new Map();
   const processed = {};
   for (const t of batch) {
@@ -360,25 +417,32 @@ export function flushArchiveQueue(opts = {}, { onlyOwner, seen, maxChats = 8, ma
   if (!fs.existsSync(runtimeDir)) return result;
   const entries = [];
   for (const name of fs.readdirSync(runtimeDir)) {
-    if (!/^[a-zA-Z0-9_-]{1,128}\.json$/.test(name)) continue;
+    if (!/^[a-zA-Z0-9_-]{1,160}\.json$/.test(name)) continue;
     const stat = fs.lstatSync(path.join(runtimeDir, name), { throwIfNoEntry: false });
     if (!stat?.isFile() || stat.size > 512 * 1024) continue;
     const stamp = [stat.mtimeMs, stat.ino, stat.size].join('/');
-    if (seen?.get(name) !== stamp) entries.push({ name, stamp, mtime: stat.mtimeMs });
+    if (seen?.get(name) !== stamp) entries.push({ name, stamp, mtime: stat.mtimeMs, size: stat.size });
   }
   entries.sort((a, b) => b.mtime - a.mtime);
-  for (const { name, stamp } of entries) {
-    if (result.checked >= maxChats || result.added >= maxTurns) {
+  let scanned = 0;
+  let work = 0;
+  for (const { name, stamp, size } of entries) {
+    // A foreground lookup may follow many unrelated chats. Count only queues
+    // with work for this owner, with an independent cap on descriptor reads.
+    if (work >= maxChats || result.added >= maxTurns || (onlyOwner && scanned >= MAX_SCAN)) {
       result.pending = true;
       break;
     }
     try {
+      scanned += size;
       const out = flushConversation(name.slice(0, -5), settings, opts, onlyOwner, maxTurns - result.added);
+      if (!onlyOwner || !out.idle) work++;
       result.checked++;
       result.added += out.added;
       if (out.pending) result.pending = true;
       else seen?.set(name, stamp);
     } catch {
+      work++;
       result.errors++;
     }
   }
@@ -391,6 +455,12 @@ export function startArchivePump(opts = {}, interval = 4_000) {
   const timer = setInterval(() => {
     try {
       flushArchiveQueue({ ...opts, lockWaitMs: 0 }, { seen, maxChats: 4, maxTurns: 4 });
+      if (repairs.size) {
+        const settings = readSettings(opts);
+        const root = getPaths(opts).dataDir + path.sep;
+        const next = [...repairs.keys()].find(dir => dir.startsWith(root));
+        if (next && settings.archiveEnabled && settings.memoryEnabled) repairIndexSlice(next, repairs.get(next));
+      }
     } catch {
       // A busy/unreadable disk never interrupts the pane or a conversation.
     }

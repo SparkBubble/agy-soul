@@ -1078,7 +1078,7 @@ describe('hooks/inject', () => {
     assert.ok(steadyMs < 35, `Expected steady-state new turn < 35ms, got ${steadyMs.toFixed(2)}ms`);
   });
 
-  it('wires real Phase 2 memory snapshot, deduped flashback on unloaded entries only, and hash re-inject by default', () => {
+  it('injects the initial snapshot, deduplicates journal cues and sends later additions on their own', () => {
     setBindingScope({ scope: 'global', patch: { characterId: 'luna', userId: 'traveler' } }, storeOpts);
     saveSettings(
       {
@@ -1128,7 +1128,7 @@ describe('hooks/inject', () => {
     assert.match(sys1, /置顶约定/);
     assert.match(sys1, /核心状态机/);
     assert.equal(sys1.includes('WAL 锁竞争'), false);
-    assert.match(out1.injectSteps[0].systemMessage.metadata.user_markdown, /with Soul Memory/);
+    assert.doesNotMatch(out1.injectSteps[0].systemMessage.metadata.user_markdown, /with Soul Memory/);
 
     // Turn 2: mentioning tag of ALREADY LOADED pinned/recent entry MUST NOT double-flashback
     const out2 = invoke(
@@ -1146,7 +1146,7 @@ describe('hooks/inject', () => {
     assert.equal(out3.injectSteps.length, 1);
     assert.match(out3.injectSteps[0].systemMessage.systemMessage, /<soul_flashback>/);
     assert.match(out3.injectSteps[0].systemMessage.systemMessage, /WAL 锁竞争/);
-    assert.match(out3.injectSteps[0].systemMessage.metadata.user_markdown, /Memory flashback \(1\)/);
+    assert.equal(out3.injectSteps[0].systemMessage.metadata, undefined, 'a private recollection sends no notification');
     assert.deepEqual(readRuntime(convId, storeOpts).flashedMemoryIds, [archivedEntry.id]);
 
     // Turn 4: bringing up the same archived topic with fresh wording MUST NOT flash a second time
@@ -1156,7 +1156,7 @@ describe('hooks/inject', () => {
     );
     assert.deepEqual(out4, {});
 
-    // Turn 5: adding a new pinned memory changes memorySnapshotHash -> P2 full re-inject!
+    // Turn 5: send only the new pinned memory, without switching personas.
     addJournalEntry(
       'luna',
       'traveler',
@@ -1169,6 +1169,8 @@ describe('hooks/inject', () => {
     );
     assert.equal(out5.injectSteps.length, 1);
     assert.match(out5.injectSteps[0].systemMessage.systemMessage, /Phase 2 记忆测试全部变绿/);
+    assert.match(out5.injectSteps[0].systemMessage.systemMessage, /<soul_memory_update>/);
+    assert.doesNotMatch(out5.injectSteps[0].systemMessage.systemMessage, /<character_persona>|reason="switch"|核心状态机/);
   });
 
   it('clears pendingReflection & turnsSinceReflection in runtime when satisfied via reflectionAckAt or memory save', () => {

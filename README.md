@@ -11,7 +11,7 @@ English · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
 
 **Soul Studio** adds character cards and memory to Google Antigravity.
 
-A character card tells the AI how to respond. A user card holds your preferences. Each character and user pair has its own journal. Cards and memories are local Markdown files.
+A character card shapes how the AI responds. A user card holds your preferences. Characters can remember a promise, look up past conversations and keep a first-person diary. Cards, memory and chat copies live on your device.
 
 [Install](#install) · [Quick start](#first-chat) · [Cards and Market](#cards) · [Memory](#memory) · [Update or uninstall](#upgrade) · [Troubleshooting](#help) · [Changelog](https://github.com/SparkBubble/agy-soul/blob/main/CHANGELOG.md)
 
@@ -65,7 +65,7 @@ Use `--plugins-dir <path>` to set the parent directory. The installer can replac
    - In **Cards**, create a **Character Card** with a name and body. Select **Save Card**, then **Use in This Chat**. For a blank chat, choose **Use on First Message**. The selection expires after 30 minutes by default.
 3. Send a message. Check the active cards on **Stage**. Click the token estimate in the header to see the prompt, estimated usage and delivery status. The preview shows what the current settings would send in a full prompt. Check the delivery status to see whether it reached the chat.
 
-Either card works on its own. Select both a character and a user to keep a journal.
+A character alone can keep a diary and remember past chats. A user card alone can supply shared facts.
 
 Under **Settings → Panel Theme**, **Follow host** uses a solid background when the host theme is transparent or translucent. Choose **Dark** or **Light** to keep the pane in that mode. The chat and composer pill keep their host colors.
 
@@ -76,7 +76,7 @@ Under **Settings → Panel Theme**, **Follow host** uses a solid background when
 - **Conversation** follows the character card in a natural first-person voice. You decide what you say and do in a scene. Ask to leave the scene or switch to a professional tone at any time. With only a user card, the assistant adapts to your preferences.
 - **Artifact Purity Shield** asks the model to keep code, comments, technical docs, reports, configs, commit messages, commands, tool arguments and progress summaries professional by default. Creative writing and journal entries keep their intended voice.
 
-**Upgrading from Companion or Immersive** requires no migration. The pane and pill use one chat protocol. Active chats refresh it once. Older `mode` and `defaultMode` fields no longer control chat, including on Immersive cards. Put specific roleplay preferences in the card body. Market categories, card metadata, favorites and journals are preserved. The deprecated `--mode` flag still saves legacy metadata.
+**Previous chat modes need no conversion.** The pane and pill use one chat protocol. Active chats refresh it once. Older `mode` and `defaultMode` fields no longer control chat, including on Immersive cards. Put specific roleplay preferences in the card body. Market categories, card metadata, favorites and journals are preserved. The deprecated `--mode` flag still saves legacy metadata.
 
 <a id="cards"></a>
 
@@ -101,20 +101,23 @@ If someone changes the same file while you edit, compare both versions. Choose *
 
 ## Memory
 
-Selecting cards in **Journal** changes what you browse. Choose **Follow Active Chat** to return to the current pair. To change which cards the chat uses, open **Stage**.
+Selecting cards in **Journal** changes what you browse. Choose **Follow Active Chat** to return to the current selection. Change the cards a chat uses in **Stage**.
 
-| What to save | Where to write it | Where it applies |
-| --- | --- | --- |
-| “I prefer a minimal example first” | Journal → Shared User Facts | Any chat using this user card, even without a character |
-| What the character has learned about you | Journal → Core Impressions | One character and user pair across chats |
-| A problem you solved together today | Journal → First-Person Diary | The same pair. Pin entries or filter by tag. |
-| How you address each other | Stage → Relationship Notes | The same pair, even when memory is off |
+**Upgrading from an earlier version** — The new `memory-v2/` library starts empty. The earlier `memories/` folder stays intact. To bring notes over, choose **Copy request** in the pane, then paste and send it in a chat with those cards. You can also ask later to migrate the active cards’ earlier memories. Only clearly assigned shared facts, impressions and diary entries are copied. Conflicts are skipped. Dismissing the notice keeps the originals. Cards, bindings and relationship notes still work.
 
-**Saving.** Write an entry yourself or ask the assistant in chat. With memory enabled, a reminder appears after 10 completed turns by default. If you choose **Copy Reflection Prompt**, paste it into the chat and send it. The reminder never calls a model. Studio does not automatically archive entire chats.
+**Just talk as usual.** Mention a Friday presentation and your character might ask how it went when you return over the weekend. During an urgent fix, the question can wait. The model in your chat decides when to save, verify, correct or mention a memory. It can revisit an earlier moment and write about it today. Soul runs no background model for memory. Your host may show tool calls or request permission to run commands.
 
-**Recall.** Full prompts include up to 3,200 characters of memory text by default. Pinned entries come first, then up to five recent unpinned entries. Keywords or tags on later turns can bring back older entries. Adjust limits and reminders in **Settings**.
+| In Journal | Who can use it |
+| --- | --- |
+| **Diary and Notes** hold personal reflections, preferences, agreements, progress and check-ins | The same character and user. Without a user card the character uses a separate “This device” identity. Adding a user card keeps the two histories separate. |
+| **Shared** holds facts you write | Any chat with the same user card, even without a character |
+| **Chats** lets you search, read and clear saved messages | The same identity and workspace. Without a reliable workspace, each conversation is separate. Project notes stay in their workspace. Relationship memories can follow you across projects. |
 
-**Turning memory off** stops Studio from adding shared facts, impressions and diary entries to prompts. Saved material stays on disk. Runtime files may still contain the last user message. Check for personal information before sharing a backup.
+**Local chat copies are on by default.** With memory and a character active, Soul tries to save verified visible user messages and final replies as plain text. Tool results, internal reasoning and system prompts are excluded. Filters can miss secrets. Saved copies survive deletion of a chat in Antigravity. The active model can retrieve excerpts. Missing, oversized or late logs can leave gaps.
+
+- In **Settings**, turn off chat copies while keeping notes and diaries, or disable memory entirely. You can also pause memory for one chat in **Journal**. Files remain on disk. Cards and relationship notes still apply. Text already in the model’s context can remain there.
+- Use **Don’t bring up** to mute an item. Deleting an automatic note leaves the chat copy searchable. Deleting the copy from **Chats** also removes automatic memories citing it. Handwritten notes, earlier files and Antigravity chats stay intact.
+- Full prompts allow 6,400 characters of memory text by default. Existing custom limits carry over. Adjust the budget, flashbacks and optional reminders in **Settings**. Reminders start off.
 
 **Save before closing the pane.** While it stays open, drafts stay with the original pair through refreshes and chat switches. If an entry changed elsewhere, choose **Save as new entry**. Relationship notes, shared facts and core impressions have no automatic history. Merge edits before replacing text.
 

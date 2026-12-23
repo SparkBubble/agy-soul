@@ -9,7 +9,7 @@ import {
   safeReadJsonSync,
   safeReadTextSync,
 } from './atomic-fs.mjs';
-import { retireIdentity } from './memory-storage.mjs';
+import { archiveReceipts, readMemoryJson, retireIdentity } from './memory-storage.mjs';
 import { DEFAULT_LANGUAGE, normalizeLanguage } from './i18n.mjs';
 import {
   findWorkspaceBindingEntry,
@@ -75,6 +75,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   applyToSubagents: false,
   memoryEnabled: true,
   archiveEnabled: true,
+  archiveNoticeSeen: false,
   memoryEpoch: 0,
   memoryMaxChars: 6400,
   memoryRecentJournalCount: 5,
@@ -141,6 +142,9 @@ export function createDefaultRuntime(conversationId = '', workspacePath = '') {
     lastInputHash: '',
     memoryTarget: '',
     memoryDigest: '',
+    memoryParts: {},
+    memoryGuard: '',
+    memoryPaused: false,
     memoryTurn: null,
     memoryQueue: [],
     memoryDropped: 0,
@@ -1102,6 +1106,7 @@ function normalizeBindings(raw) {
     characterId: typeof g.characterId === 'string' && isValidId(g.characterId) ? g.characterId : null,
     userId: typeof g.userId === 'string' && isValidId(g.userId) ? g.userId : null,
     ...legacyModeField(g),
+    ...(Number.isSafeInteger(g.memoryRevision) && g.memoryRevision > 0 ? { memoryRevision: g.memoryRevision } : {}),
   };
   base.workspaces = normalizeWorkspaceScopeMap(raw.workspaces);
   base.conversations = normalizeScopeMap(raw.conversations);
@@ -1143,6 +1148,14 @@ export function writeBindings(bindings, opts = {}) {
   const normalized = normalizeBindings(bindings);
   atomicWriteJsonSync(paths.bindingsFile, normalized);
   return normalized;
+}
+
+// A switch away and back during a single foreground turn must invalidate the
+// previous target, even if no hook ran between the two binding changes.
+function bumpMemoryRevision(next, before = {}) {
+  if (['characterId', 'userId', 'paused', 'memoryPaused'].some(k => next[k] !== before[k])) {
+    next.memoryRevision = Math.max(Date.now(), (Number(before.memoryRevision) || 0) + 1);
+  }
 }
 
 function applyTriStateField(target, key, value, isGlobal) {
@@ -1195,11 +1208,13 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
   const nowIso = new Date().toISOString();
 
   if (scope === 'global') {
+    const before = { ...bindings.global };
     for (const key of ['characterId', 'userId', 'mode']) {
       if (Object.prototype.hasOwnProperty.call(patch, key)) {
         applyTriStateField(bindings.global, key, patch[key], true);
       }
     }
+    bumpMemoryRevision(bindings.global, before);
     return writeBindings(bindings, opts);
   }
 
@@ -1218,6 +1233,7 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
         applyTriStateField(entry, key, patch[key], false);
       }
     }
+    bumpMemoryRevision(entry, matched?.entry);
     entry.updatedAt = nowIso;
     bindings.workspaces[normalizedWs] = entry;
     return writeBindings(bindings, opts);
@@ -1237,10 +1253,6 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
   if (Object.hasOwn(patch, 'memoryPaused')) {
     if (patch.memoryPaused) entry.memoryPaused = true;
     else delete entry.memoryPaused;
-  }
-  if (['memoryPaused', 'paused', 'characterId', 'userId'].some(key =>
-    Object.hasOwn(patch, key) && patch[key] !== bindings.conversations[convId]?.[key])) {
-    entry.memoryRevision = Math.max(Date.now(), (Number(entry.memoryRevision) || 0) + 1);
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'paused')) {
     if (patch.paused === INHERIT_SENTINEL || patch.paused === undefined) {
@@ -1269,6 +1281,7 @@ export function setBindingScope({ scope, conversationId, workspacePath, patch = 
       throw new Error(`Invalid reflectionAckAt: ${String(patch.reflectionAckAt)}`);
     }
   }
+  bumpMemoryRevision(entry, bindings.conversations[convId]);
   entry.updatedAt = nowIso;
   bindings.conversations[convId] = entry;
   return writeBindings(bindings, opts);
@@ -1677,6 +1690,7 @@ function normalizeSettings(raw) {
     applyToSubagents: boolOr(src.applyToSubagents, DEFAULT_SETTINGS.applyToSubagents),
     memoryEnabled: boolOr(src.memoryEnabled, DEFAULT_SETTINGS.memoryEnabled),
     archiveEnabled: boolOr(src.archiveEnabled, DEFAULT_SETTINGS.archiveEnabled),
+    archiveNoticeSeen: boolOr(src.archiveNoticeSeen, false),
     memoryEpoch: intOr(src.memoryEpoch, 0, 0),
     memoryMaxChars: intOr(src.memoryMaxChars, DEFAULT_SETTINGS.memoryMaxChars, 200),
     memoryRecentJournalCount: intOr(src.memoryRecentJournalCount, DEFAULT_SETTINGS.memoryRecentJournalCount, 0),
@@ -1744,6 +1758,9 @@ function normalizeRuntime(conversationId, raw) {
         ? crypto.createHash('sha256').update(raw.lastUserInput.trim().replace(/\r\n?/g, '\n')).digest('hex') : '',
     memoryTarget: typeof raw.memoryTarget === 'string' ? raw.memoryTarget : '',
     memoryDigest: typeof raw.memoryDigest === 'string' ? raw.memoryDigest : '',
+    memoryParts: raw.memoryParts && typeof raw.memoryParts === 'object' ? raw.memoryParts : {},
+    memoryGuard: typeof raw.memoryGuard === 'string' ? raw.memoryGuard : '',
+    memoryPaused: raw.memoryPaused === true,
     memoryTurn: raw.memoryTurn && typeof raw.memoryTurn === 'object' ? raw.memoryTurn : null,
     memoryQueue: Array.isArray(raw.memoryQueue) ? raw.memoryQueue.slice(-64) : [],
     memoryDropped: numOr(raw.memoryDropped, 0),
@@ -1833,9 +1850,9 @@ export function pruneRuntimeFiles(opts = {}, maxFiles = 200) {
     if (!name.endsWith('.json')) continue;
     const fullPath = assertPathInside(paths.runtimeDir, path.join(paths.runtimeDir, name));
     try {
-      const stat = fs.statSync(fullPath);
+      const stat = fs.lstatSync(fullPath);
       if (stat.isFile()) {
-        files.push({ name, fullPath, mtimeMs: stat.mtimeMs });
+        files.push({ name, fullPath, mtimeMs: stat.mtimeMs, size: stat.size });
       }
     } catch {
       // Ignore files removed concurrently
@@ -1848,11 +1865,31 @@ export function pruneRuntimeFiles(opts = {}, maxFiles = 200) {
 
   files.sort((a, b) => a.mtimeMs - b.mtimeMs || a.name.localeCompare(b.name));
   const toRemove = files.length - limit;
+  // Inspect a small group of the oldest candidates. Prefer retired or fully
+  // consumed runtime files so a delayed importer still has a chance to catch up.
+  const candidates = files.slice(0, Math.min(files.length, toRemove + 16));
+  const available = [];
+  const waiting = [];
+  for (const file of candidates) {
+    if (available.length === toRemove) break;
+    try {
+      const state = file.size <= 128 * 1024 ? readMemoryJson(file.fullPath, {}) : {};
+      let pending = state.memoryTurn && !state.memoryTurn.closedAt;
+      if (!pending && state.memoryQueue?.length) {
+        const done = archiveReceipts(file.name.slice(0, -5), opts);
+        pending = state.memoryQueue.some(t => t && !done[t.ref]);
+      }
+      (pending ? waiting : available).push(file);
+    } catch {
+      available.push(file);
+    }
+  }
+  const remove = available.concat(waiting).slice(0, toRemove);
   let pruned = 0;
 
-  for (let i = 0; i < toRemove; i += 1) {
+  for (const file of remove) {
     try {
-      fs.unlinkSync(files[i].fullPath);
+      fs.unlinkSync(file.fullPath);
       pruned += 1;
     } catch {
       // Ignore concurrent removal

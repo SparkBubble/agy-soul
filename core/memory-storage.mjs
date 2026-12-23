@@ -2,9 +2,15 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertPathInside, atomicWriteFileSync, ensureDirSync } from './atomic-fs.mjs';
-import { getPairStorageKeys, getPaths, getWorkspaceLookupKey, isValidId } from './paths.mjs';
+import { getPairStorageKeys, getPaths, getWorkspaceLookupKey, isValidId, safeConversationFilename } from './paths.mjs';
 
 export const digest = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+// Fixed-width UTC timestamps and YYYY-MM-DD journal dates already sort
+// chronologically. Avoid initializing a locale collator in each short-lived hook.
+export function newestFirst(a, b) {
+  return a === b ? 0 : a > b ? -1 : 1;
+}
 
 export function memoryError(code, message) {
   return Object.assign(new Error(message), { code });
@@ -90,6 +96,14 @@ export function withMemoryLock(opts, run) {
   }
 }
 
+export function archiveReceiptPath(conversationId, opts) {
+  return checkedPath(getPaths(opts).dataDir, 'memory-v2', 'receipts', safeConversationFilename(conversationId));
+}
+
+export function archiveReceipts(conversationId, opts) {
+  return readMemoryJson(archiveReceiptPath(conversationId, opts), {}, 32 * 1024);
+}
+
 function identityFile(kind, id, opts) {
   if (!['user', 'character'].includes(kind) || !isValidId(id)) throw new Error('Invalid memory identity.');
   return checkedPath(getPaths(opts).dataDir, 'memory-v2', 'identities', kind, id);
@@ -155,4 +169,98 @@ export function memoryOwner({ characterId, userId = null, workspacePath, convers
 export function hasMissingIdentity(resolved) {
   return resolved?.warnings?.some((warning) =>
     warning.code === 'MISSING_CHARACTER_CARD' || warning.code === 'MISSING_USER_CARD') || false;
+}
+
+function getFileMtimeMs(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return Number.NaN;
+    return stat.mtimeMs;
+  } catch {
+    return Number.NaN;
+  }
+}
+
+function memoryFiles({ characterId, userId }, opts) {
+  const files = isValidId(userId) ? [sharedMemoryFile(userId, opts)] : [];
+  if (isMemoryPair(characterId, userId)) {
+    const dir = resolvePairMemoryDir(characterId, userId, opts);
+    files.push(checkedPath(dir, 'core.md'), checkedPath(dir, 'journal.md'),
+      checkedPath(dir, 'state.json'), checkedPath(dir, 'revocations.json'));
+  }
+  return files;
+}
+
+// Sidecar polling only. Do not include file times in the prompt or its configuration hash.
+export function getMemoryFileFingerprint(target, opts = {}) {
+  return memoryFiles(target, opts).map((file) => {
+    try {
+      const st = fs.statSync(file, { throwIfNoEntry: false });
+      return st?.isFile() ? [st.mtimeMs, st.size, st.ino].join(':') : '-';
+    } catch {
+      return '-';
+    }
+  }).join('|');
+}
+
+function getLatestMemoryMtimeMs(target, opts) {
+  const times = memoryFiles(target, opts).map(getFileMtimeMs).filter(Number.isFinite);
+  return times.length ? Math.max(...times) : Number.NaN;
+}
+
+/**
+ * Determine whether a conversation's pending reflection prompt is still active
+ * under the Single-Writer boundary:
+ * - `hooks/reflect-signal.mjs` sets `runtime.pendingReflection = true` + `runtime.pendingReflectionAt`
+ * - Sidecar/CLI never write `runtime/`; instead Sidecar writes `bindings.conversations[convId].reflectionAckAt`
+ *   and memory writes advance memory files' `latestUpdatedAt`.
+ *
+ * Returns `true` ONLY when `runtime?.pendingReflection === true` AND neither `reflectionAckAt`
+ * nor any of the memory files' `mtimeMs` (`statSync` only, zero file reads) is `>= pendingAt`.
+ *
+ * @param {{ runtime?: object | null, bindings?: object | null, characterId?: string | null, userId?: string | null, opts?: object }} [params={}]
+ * @returns {boolean}
+ */
+export function isPendingReflectionEffective({
+  runtime = null,
+  bindings = null,
+  characterId = null,
+  userId = null,
+  opts = {},
+} = {}) {
+  if (!runtime || runtime.pendingReflection !== true) {
+    return false;
+  }
+
+  const pendingAtIso =
+    (typeof runtime.pendingReflectionAt === 'string' && runtime.pendingReflectionAt) ||
+    (typeof runtime.updatedAt === 'string' && runtime.updatedAt) ||
+    '';
+  const pendingAtMs = pendingAtIso ? Date.parse(pendingAtIso) : Number.NaN;
+
+  const convId = typeof runtime.conversationId === 'string' ? runtime.conversationId.trim() : '';
+  const convBinding = convId && bindings?.conversations ? bindings.conversations[convId] : null;
+  const ackIso =
+    typeof convBinding?.reflectionAckAt === 'string' ? convBinding.reflectionAckAt : '';
+  const ackMs = ackIso ? Date.parse(ackIso) : Number.NaN;
+
+  if (Number.isFinite(ackMs)) {
+    if (!Number.isFinite(pendingAtMs) || ackMs >= pendingAtMs) {
+      return false;
+    }
+  }
+
+  const effectiveCharId = characterId ?? runtime.characterId ?? null;
+  const effectiveUserId = userId ?? runtime.userId ?? null;
+  if ((effectiveCharId || effectiveUserId) && Number.isFinite(pendingAtMs)) {
+    const latestMs = getLatestMemoryMtimeMs(
+      { characterId: effectiveCharId, userId: effectiveUserId },
+      opts,
+    );
+    if (Number.isFinite(latestMs) && latestMs >= pendingAtMs) {
+      return false;
+    }
+  }
+
+  return true;
 }

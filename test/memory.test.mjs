@@ -397,6 +397,23 @@ describe('core/memory', () => {
     assert.notEqual(snap2.memorySnapshotHash, hashBefore);
   });
 
+  it('counts one short CJK word once and accepts an unambiguous cue in an explicit recall question', () => {
+    const resolved = { active: true, characterId: 'studio', userId: null };
+    const match = lastUserInput => findMemoryFlashback({ resolved, lastUserInput, opts });
+    addJournalEntry('studio', null, { content: '一起在天文馆看过流星，买了门票。' }, opts);
+    addJournalEntry('studio', null, { content: 'カモミールを選んだ。' }, opts);
+    assert.equal(match('给天文馆设计一张海报。'), null);
+    assert.equal(match('カモミールの産地はどこですか'), null);
+    assert.match(match('还记得那座天文馆吗？').text, /流星/);
+    assert.match(match('上次流星在哪里？').text, /天文馆/);
+    assert.match(match('天文馆还有门票吗？').text, /天文馆/);
+    addJournalEntry('studio', null, { content: '第一次独自去看流星。' }, opts);
+    assert.equal(match('上次流星在哪里？'), null);
+    addJournalEntry('studio', null, { content: '我喜欢散步时听歌。' }, opts);
+    assert.match(match('散步时适合听什么？').text, /听歌/);
+    assert.equal(match('この本を読んだっけ？'), null);
+  });
+
   it('retrieves zero-dep flashbacks by tag (+3) and >=2 keywords (+1), excludes loaded/flashed IDs, and caps at 2', () => {
     const resolved = {
       active: true,

@@ -2991,6 +2991,66 @@ button:disabled,
 }
 
 /* Perspective Bar with Custom Avatar-Chip Triggers */
+.memory-notice {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--card-line));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.memory-notice p,
+#mem-view-history p.section-hint,
+#memory-paused {
+  margin: 0;
+  color: var(--fg-muted);
+}
+
+#mem-view-history .section-hint,
+#memory-paused {
+  white-space: normal;
+  text-overflow: clip;
+  overflow: visible;
+  line-height: 1.5;
+}
+
+#memory-migrate-prompt {
+  user-select: text;
+}
+
+.memory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+}
+
+.memory-actions .section-hint {
+  flex: 1 1 148px;
+  overflow-wrap: anywhere;
+}
+
+#memory-search .input-control {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+#memory-records .mini-pill,
+.journal-card .journal-card-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+#memory-paused {
+  flex-basis: 100%;
+}
+
 .mem-perspective-bar {
   display: flex;
   align-items: center;

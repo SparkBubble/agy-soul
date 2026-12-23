@@ -181,6 +181,22 @@
 
       <!-- Main Inner Scroll Region (Viewport Locked) -->
       <main class="studio-scroll" id="studio-scroll">
+        <aside class="memory-notice" id="memory-archive-notice" hidden>
+          <p data-i18n="memory.archiveNotice"></p>
+          <div class="memory-actions">
+            <button type="button" class="btn-subtle btn-xs" id="btn-archive-got-it" data-i18n="memory.archiveGotIt">Got it</button>
+            <button type="button" class="btn-ghost btn-xs" id="btn-archive-disable" data-i18n="memory.archiveDisable">Turn off chat copies</button>
+          </div>
+        </aside>
+        <aside class="memory-notice" id="memory-migration" hidden>
+          <strong data-i18n="memory.migrateTitle">Your earlier memories are safe</strong>
+          <p data-i18n="memory.migrateHint"></p>
+          <div class="memory-actions">
+            <button type="button" class="btn-subtle btn-xs" id="btn-memory-migrate" data-i18n="memory.copyPrompt">Copy request</button>
+            <button type="button" class="btn-ghost btn-xs" id="btn-memory-dismiss" data-i18n="memory.hide">Dismiss</button>
+          </div>
+          <p id="memory-migrate-prompt" data-i18n="memory.migratePrompt" hidden></p>
+        </aside>
         <!-- Editorial-Width Update Notification Banner -->
         <aside class="update-banner" id="update-banner" role="region" aria-live="polite" hidden>
           <div class="update-banner-head">
@@ -975,6 +991,8 @@
             </div>
 
             <div class="mem-stats-line" id="mem-stats-line" data-i18n="journal.loadingStats">Loading soul memory…</div>
+            <button type="button" class="btn-ghost btn-xs" id="btn-memory-pause" hidden></button>
+            <p class="section-hint" id="memory-paused" data-i18n="memory.paused" hidden></p>
           </div>
 
           <details class="warning-strip legacy-files" id="journal-legacy-files" hidden>
@@ -1011,10 +1029,49 @@
                 <span class="journal-tab-full" data-i18n="journal.subviewShared">Shared User Facts</span>
                 <span class="journal-tab-short" data-i18n="journal.shortShared">Shared facts</span>
               </button>
+              <button type="button" class="editorial-tab" role="tab" aria-selected="false" data-mem-subview="history"
+                aria-controls="mem-view-history" data-i18n-aria-label="memory.history" data-i18n-title="memory.history">
+                <span class="journal-tab-full" data-i18n="memory.history">Chat archive</span>
+                <span class="journal-tab-short" data-i18n="memory.shortHistory">Chats</span>
+              </button>
             </div>
             <button type="button" class="btn-primary btn-xs journal-new-btn" id="btn-journal-new-toggle" aria-controls="journal-add-form" aria-expanded="false" hidden>
               + Write Entry
             </button>
+          </div>
+
+          <div class="inline-confirm is-warn" id="memory-confirm" role="alert" hidden>
+            <span class="inline-confirm-text" id="memory-confirm-text"></span>
+            <div class="inline-confirm-actions">
+              <button type="button" class="btn-ghost btn-xs" id="btn-memory-keep" data-i18n="common.cancel">Cancel</button>
+              <button type="button" class="btn-danger btn-xs" id="btn-memory-delete" data-i18n="common.delete">Delete</button>
+            </div>
+          </div>
+          <div class="editor-card" id="memory-editor" hidden>
+            <label for="memory-edit-text" class="mini-label" data-i18n="memory.edit">Edit memory</label>
+            <textarea id="memory-edit-text" rows="5" class="md-textarea md-textarea-sm"></textarea>
+            <div class="memory-actions">
+              <button type="button" class="btn-primary btn-xs" id="btn-memory-save" data-i18n="common.save">Save</button>
+              <button type="button" class="btn-ghost btn-xs" id="btn-memory-cancel" data-i18n="common.cancel">Cancel</button>
+            </div>
+          </div>
+          <div class="mem-subview" id="mem-view-history" hidden>
+            <div class="mem-stack">
+              <p class="section-hint" data-i18n="memory.archiveHint"></p>
+              <p class="section-hint" id="memory-archive-off" data-i18n="memory.archiveOff" hidden></p>
+              <form class="memory-actions" id="memory-search">
+                <input type="search" id="memory-query" class="input-control" maxlength="160"
+                  data-i18n-placeholder="memory.terms" data-i18n-aria-label="memory.terms" />
+                <button type="submit" class="btn-subtle btn-xs" data-i18n="memory.search">Search</button>
+              </form>
+              <div class="memory-actions">
+                <button type="button" class="btn-subtle btn-xs" id="btn-memory-recent" data-i18n="memory.returnHistory" hidden></button>
+                <span class="section-hint" id="memory-size" role="status"></span>
+                <button type="button" class="btn-ghost btn-xs" id="btn-memory-clear" data-i18n="memory.clear" hidden></button>
+              </div>
+              <div class="journal-entry-list" id="memory-turns"></div>
+              <button type="button" class="btn-subtle btn-xs" id="btn-memory-more" data-i18n="memory.more" hidden></button>
+            </div>
           </div>
 
           <!-- Subview C: Role First-Person Journal -->
@@ -1092,6 +1149,7 @@
           <!-- Subview B: Pair Core Impressions -->
           <div class="mem-subview" id="mem-view-core" hidden>
             <div class="journal-empty-hero" id="mem-core-empty-pair" hidden></div>
+            <div id="memory-records" class="journal-entry-list" hidden></div>
             <div id="mem-core-active" class="editor-card">
               <div class="editor-mini-bar">
                 <span class="mini-label" id="mem-core-pair-label" data-i18n="journal.coreDefaultLabel">Core impressions of the user (recommended ≤ 1000 chars)</span>
@@ -1294,7 +1352,7 @@
                     <div class="setting-info">
                       <div class="setting-title" data-i18n="settings.memoryEnabledTitle">Enable Soul Memory &amp; First-Person Diary</div>
                       <div class="setting-desc" data-i18n="settings.memoryEnabledDesc">
-                        Load shared user facts, core impressions, and pinned/recent diary entries within a hard budget on full injection
+                        Let your character remember and recall details during chat.
                       </div>
                     </div>
                     <input type="checkbox" class="toggle-input" id="setting-memory-enabled" />
@@ -1302,6 +1360,15 @@
                 </div>
 
                 <div class="setting-sublist" id="setting-memory-subcontrols">
+                  <div class="setting-item setting-item-sub">
+                    <label class="setting-row">
+                      <div class="setting-info">
+                        <div class="setting-title" data-i18n="settings.archiveTitle">Keep local copies of chats</div>
+                        <div class="setting-desc" data-i18n="settings.archiveDesc"></div>
+                      </div>
+                      <input type="checkbox" class="toggle-input" id="setting-archive-enabled" />
+                    </label>
+                  </div>
                   <div class="setting-item setting-item-sub">
                     <div class="setting-row">
                       <span class="setting-sublabel" data-i18n="settings.memoryMaxChars">Memory injection character cap (hard budget)</span>
@@ -1316,14 +1383,14 @@
                   </div>
                   <div class="setting-item setting-item-sub">
                     <label class="setting-row">
-                      <span class="setting-sublabel" data-i18n="settings.memoryFlashback">Keyword flashback of older diary entries (max once each)</span>
+                      <span class="setting-sublabel" data-i18n="settings.memoryFlashback">Recall relevant diary entries from earlier chats</span>
                       <input type="checkbox" class="toggle-input" id="setting-memory-flashback" />
                     </label>
                   </div>
                   <div class="setting-item setting-item-sub">
                     <div class="setting-row">
-                      <span class="setting-sublabel" data-i18n="settings.reflectionTurns">Reflection reminder turn threshold</span>
-                      <input type="number" class="input-control input-num" id="setting-reflection-turns" min="1" max="100" step="1" />
+                      <span class="setting-sublabel" data-i18n="settings.reflectionTurns">Remind me to reflect every N turns (0 off)</span>
+                      <input type="number" class="input-control input-num" id="setting-reflection-turns" min="0" max="100" step="1" />
                     </div>
                   </div>
                 </div>

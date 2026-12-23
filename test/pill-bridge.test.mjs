@@ -2902,7 +2902,7 @@ describe('Option A+B: store setting, compiler badge link, CDP pill bridge & host
       assert.ok(updateDot, 'Edge update indicator dot must render when updateStatus.shouldNotify is true');
       assert.equal(updateDot.getAttribute('data-testid'), 'pill-update-dot');
       assert.equal(updateDot.getAttribute('data-version'), '1.0.0');
-      assert.ok(pillBtn.title.includes('Pending memory reflection'));
+      assert.ok(pillBtn.title.includes('Journal reminder'));
       assert.ok(pillBtn.title.includes('Update available: v1.0.0'));
 
       // Open popover and verify Update Card is pinned FIRST above .pop-header

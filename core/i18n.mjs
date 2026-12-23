@@ -74,7 +74,7 @@ export const MESSAGES = {
     'action.clone': 'Clone',
     'action.create': 'New',
     'action.preview': 'Preview Soul Prompt',
-    'action.openStudio': 'Open Soul Studio to manage defaults, memory and the panel theme',
+    'action.openStudio': 'Open Soul Studio to manage cards, memories and saved chats',
 
     // Tabs
     'tab.stage': 'Stage',
@@ -200,7 +200,7 @@ export const MESSAGES = {
     'action.clone': '克隆',
     'action.create': '新建',
     'action.preview': '预览灵魂包',
-    'action.openStudio': '打开 Soul Studio，管理默认选卡、记忆和面板配色',
+    'action.openStudio': '打开 Soul Studio，管理卡片、记忆和对话原文',
 
     // Tabs
     'tab.stage': '装配',
@@ -326,7 +326,7 @@ export const MESSAGES = {
     'action.clone': '複製',
     'action.create': '新規作成',
     'action.preview': 'プロンプトを確認',
-    'action.openStudio': 'Soul Studio を開いて既定のカード、思い出、パネルの配色を管理',
+    'action.openStudio': 'Soul Studio でカード、記憶、保存した会話を管理',
 
     // Tabs
     'tab.stage': 'ステージ',

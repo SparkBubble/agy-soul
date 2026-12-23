@@ -13,6 +13,7 @@ import {
   compileFullPromptDetailed,
   computePromptTokenBreakdown,
   estimateTokens,
+  memoryProtocol,
 } from '../../core/compiler.mjs';
 import { computeDeliveryStatus } from '../../core/delivery.mjs';
 import {
@@ -59,7 +60,11 @@ import {
   safeConversationFilename,
 } from '../../core/paths.mjs';
 import { startArchivePump } from '../../core/memory-archive.mjs';
-import { computeConfigHash, resolveEffectiveConfig } from '../../core/resolver.mjs';
+import { migrationNotice, dismissMigration } from '../../core/memory-migration.mjs';
+import { memoryAllowed, sessionFor } from '../../core/memory-session.mjs';
+import { hasMissingIdentity, isMemoryPair, withMemoryLock } from '../../core/memory-storage.mjs';
+import { changeLibrary, editorHistory, editorLibrary } from '../../core/memory-studio.mjs';
+import { resolveEffectiveConfig } from '../../core/resolver.mjs';
 import {
   bumpReanchorToken,
   claimPendingDraft,
@@ -216,6 +221,10 @@ function jsonResponse(status, payload, extraHeaders = {}) {
 
 function classifyDomainError(err) {
   const msg = String(err?.message || 'Internal server error');
+  if (/^(?:MEMORY_|MIGRATION_)/.test(err?.code)) {
+    const status = /STALE|CURSOR|REFERENCE|BUSY/.test(err.code) ? 409 : 400;
+    return { status, code: err.code, error: msg };
+  }
   if (err?.code === 'ERR_JOURNAL_CHANGED') return { status: 409, code: err.code, error: msg };
   const explicitStatus = Number.isInteger(err?.status)
     ? err.status
@@ -280,12 +289,17 @@ function decorateEntry(entry) {
 }
 
 // Revisions are only needed by the editors. Keep them out of hooks and files.
-function getEditorMemory({ characterId, userId }, opts) {
+function getEditorMemory(ctx, opts) {
+  const { characterId, userId } = ctx;
   const bundle = getMemoryBundle({ characterId, userId }, opts);
   for (const note of [bundle.shared, bundle.core]) {
     note.revision = noteRevision(note.exists ? note.content : null);
   }
-  return { ...bundle, journal: bundle.journal.map(decorateEntry) };
+  const library = editorLibrary(ctx, opts);
+  const diaries = library.records.filter(row => row.kind === 'journal');
+  return { ...bundle, journal: bundle.journal.map(decorateEntry), library,
+    stats: { ...bundle.stats, journalCount: bundle.journal.length + diaries.length,
+      pinnedCount: bundle.stats.pinnedCount + diaries.filter(r => r.milestone).length } };
 }
 
 function decorateCard(card, marketReceipts = null) {
@@ -753,6 +767,12 @@ export function createStudioController(opts = {}) {
       draftOverride: activeDraft,
       opts: storeOpts,
     });
+    if (['characterId', 'userId'].some(key => body?.[key] != null && body[key] !== '' && !isValidId(body[key]))) {
+      throw Object.assign(new Error('Invalid memory card ID.'), { status: 400 });
+    }
+    if (hasMissingIdentity(resolved) && body?.characterId === undefined && body?.userId === undefined) {
+      throw Object.assign(new Error('An assigned card is missing. Select a memory owner.'), { status: 400 });
+    }
     const characterId =
       body?.characterId !== undefined
         ? typeof body.characterId === 'string' && body.characterId.trim()
@@ -824,35 +844,12 @@ export function createStudioController(opts = {}) {
       opts: storeOpts,
     });
 
-    const memoryOpts = createMemoryReadScope(storeOpts);
-    const memorySnapshot = resolved.active
-      ? buildMemorySnapshot({ resolved, settings, opts: memoryOpts })
-      : {
-          enabled: Boolean(settings.memoryEnabled),
-          memoryBlock: '',
-          memorySnapshotHash: '',
-          includedIds: [],
-          charCount: 0,
-          truncated: false,
-          stats: {
-            sharedIncluded: false,
-            coreIncluded: false,
-            pinnedIncluded: 0,
-            recentIncluded: 0,
-          },
-        };
-
-    if (resolved.active && memorySnapshot.memorySnapshotHash) {
-      resolved = resolveEffectiveConfig({
-        conversationId: convId,
-        workspacePath: effWorkspacePath,
-        bindings,
-        settings,
-        memorySnapshotHash: memorySnapshot.memorySnapshotHash,
-        draftOverride,
-        opts: storeOpts,
-      });
-    }
+    const memoryOpts = createMemoryReadScope({ ...storeOpts, boundedMarkdown: true });
+    const canRemember = memoryAllowed(resolved, settings, bindings);
+    // Never use the pane's last unrelated workspace for another chat's archive.
+    const memoryScope = { ...resolved, workspacePath: runtime?.workspacePath ?? effWorkspacePath };
+    const memorySnapshot = buildMemorySnapshot({ resolved: memoryScope, settings: { ...settings, memoryEnabled: canRemember }, opts: memoryOpts });
+    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, settings, bindings, storeOpts), settings);
 
     const marketReceipts = getMarketReceiptsMap();
     const decoratedResolved = {
@@ -866,6 +863,7 @@ export function createStudioController(opts = {}) {
       lastInteractionAt: runtime?.lastInteractionAt || null,
       temporalAwareness: settings.temporalAwareness,
       reunionGapMinutes: settings.reunionGapMinutes,
+      memoryInstructions,
       memoryBlock: memorySnapshot.memoryBlock || '',
       lang: settings.language,
     });
@@ -878,7 +876,6 @@ export function createStudioController(opts = {}) {
           type: 'full',
           resolved,
           reason: 'init',
-          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
           lang: settings.language,
           opts: storeOpts,
         }
@@ -892,10 +889,10 @@ export function createStudioController(opts = {}) {
     const badgeMarkdown = compileBadgeMarkdown(badgeParams);
 
     const memoryBundle = getMemoryBundle(
-      { characterId: resolved.characterId, userId: resolved.userId },
+      hasMissingIdentity(resolved) ? {} : { characterId: resolved.characterId, userId: resolved.userId },
       memoryOpts,
     );
-    const pendingReflection = isPendingReflectionEffective({
+    const pendingReflection = canRemember && settings.reflectionSuggestTurns > 0 && isPendingReflectionEffective({
       runtime,
       bindings,
       characterId: resolved.characterId,
@@ -957,6 +954,8 @@ export function createStudioController(opts = {}) {
       memorySummary: {
         enabled: Boolean(settings.memoryEnabled),
         ...(memoryBundle.legacyPair ? { legacyPair: memoryBundle.legacyPair } : {}),
+        migration: hasMissingIdentity(resolved) ? null : migrationNotice(resolved, storeOpts),
+        paused: Boolean(bindings.conversations?.[convId]?.memoryPaused),
         phase2Ready: true,
         pendingReflection: Boolean(pendingReflection),
         sharedChars: memoryBundle.stats?.sharedChars ?? 0,
@@ -1054,29 +1053,19 @@ export function createStudioController(opts = {}) {
         ? payload.includeTemporal
         : settings.temporalAwareness;
 
-    const previewSettings =
-      payload.includeMemory === false ? { ...settings, memoryEnabled: false } : settings;
-    const memorySnapshot = resolved.active
-      ? buildMemorySnapshot({ resolved, settings: previewSettings, opts: storeOpts })
-      : {
-          enabled: Boolean(previewSettings.memoryEnabled),
-          memoryBlock: '',
-          memorySnapshotHash: '',
-          includedIds: [],
-          charCount: 0,
-          truncated: false,
-          stats: {
-            sharedIncluded: false,
-            coreIncluded: false,
-            pinnedIncluded: 0,
-            recentIncluded: 0,
-          },
-        };
+    const previewSettings = { ...settings,
+      memoryEnabled: payload.includeMemory !== false && memoryAllowed(resolved, settings, bindings) };
+    const memoryScope = { ...resolved, workspacePath: runtime?.workspacePath ?? wsPath };
+    const memorySnapshot = buildMemorySnapshot({
+      resolved: memoryScope, settings: previewSettings, opts: { ...storeOpts, boundedMarkdown: true },
+    });
+    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, previewSettings, bindings, storeOpts), previewSettings);
 
     const compiled = compileFullPromptDetailed(resolved, {
       lastInteractionAt: runtime?.lastInteractionAt || null,
       temporalAwareness,
       reunionGapMinutes: settings.reunionGapMinutes,
+      memoryInstructions,
       memoryBlock: memorySnapshot.memoryBlock || '',
       lang: settings.language,
     });
@@ -1096,7 +1085,6 @@ export function createStudioController(opts = {}) {
           type: 'full',
           resolved,
           reason: 'init',
-          extra: { memoryIncluded: Boolean(memorySnapshot.memoryBlock) },
           lang: settings.language,
           opts: storeOpts,
         }
@@ -1716,11 +1704,38 @@ export function createStudioController(opts = {}) {
       },
     ],
     [
+      '/api/memory/migration-dismiss',
+      (body = {}) => {
+        const ctx = resolveMemoryContext(body);
+        dismissMigration(ctx.resolved, body.key, storeOpts);
+        bumpStateRevision();
+        return { ok: true, stateRevision };
+      },
+    ],
+    [
+      '/api/memory/history',
+      (body = {}) => {
+        const ctx = resolveMemoryContext(body);
+        return { ok: true, libraryKey: body.libraryKey, ...editorHistory(ctx, body, storeOpts) };
+      },
+    ],
+    [
+      '/api/memory/change',
+      (body = {}) => {
+        const ctx = resolveMemoryContext(body);
+        const result = changeLibrary(ctx, body, storeOpts);
+        bumpStateRevision();
+        return { ok: true, target: body.action, result, stateRevision, bundle: getEditorMemory(ctx, storeOpts),
+          memoryFingerprint: getMemoryFileFingerprint(ctx, storeOpts) };
+      },
+    ],
+    [
       '/api/memory/get',
       (body = {}) => {
         const ctx = resolveMemoryContext(body);
         const bundle = getEditorMemory(ctx, storeOpts);
-        const pendingReflection = isPendingReflectionEffective({
+        const pendingReflection = ctx.settings.reflectionSuggestTurns > 0 &&
+          memoryAllowed(ctx.resolved, ctx.settings, ctx.bindings) && isPendingReflectionEffective({
           runtime: ctx.runtime,
           bindings: ctx.bindings,
           characterId: ctx.resolved.characterId,
@@ -1737,7 +1752,7 @@ export function createStudioController(opts = {}) {
     ],
     [
       '/api/memory/save',
-      (body = {}) => {
+      (body = {}) => withMemoryLock(storeOpts, () => {
         const target = typeof body?.target === 'string' ? body.target.trim() : '';
         const allowedTargets = new Set([
           'shared',
@@ -1771,8 +1786,8 @@ export function createStudioController(opts = {}) {
           }
           actionResult = saveSharedMemory(ctx.userId, String(body.content ?? ''), storeOpts);
         } else if (target === 'core') {
-          if (!ctx.characterId || !ctx.userId) {
-            throw Object.assign(new Error('characterId and userId are required for core memory'), {
+          if (!isMemoryPair(ctx.characterId, ctx.userId)) {
+            throw Object.assign(new Error('characterId is required for core memory'), {
               status: 400,
             });
           }
@@ -1783,9 +1798,9 @@ export function createStudioController(opts = {}) {
             storeOpts,
           );
         } else if (target === 'journal_add') {
-          if (!ctx.characterId || !ctx.userId) {
+          if (!isMemoryPair(ctx.characterId, ctx.userId)) {
             throw Object.assign(
-              new Error('characterId and userId are required for journal entries'),
+              new Error('characterId is required for journal entries'),
               { status: 400 },
             );
           }
@@ -1802,9 +1817,9 @@ export function createStudioController(opts = {}) {
             storeOpts,
           );
         } else if (target === 'journal_update') {
-          if (!ctx.characterId || !ctx.userId) {
+          if (!isMemoryPair(ctx.characterId, ctx.userId)) {
             throw Object.assign(
-              new Error('characterId and userId are required for journal entries'),
+              new Error('characterId is required for journal entries'),
               { status: 400 },
             );
           }
@@ -1824,9 +1839,9 @@ export function createStudioController(opts = {}) {
                 };
           actionResult = updateJournalEntry(ctx.characterId, ctx.userId, entryId, patch, editOpts);
         } else if (target === 'journal_delete') {
-          if (!ctx.characterId || !ctx.userId) {
+          if (!isMemoryPair(ctx.characterId, ctx.userId)) {
             throw Object.assign(
-              new Error('characterId and userId are required for journal entries'),
+              new Error('characterId is required for journal entries'),
               { status: 400 },
             );
           }
@@ -1836,9 +1851,9 @@ export function createStudioController(opts = {}) {
           }
           actionResult = deleteJournalEntry(ctx.characterId, ctx.userId, entryId, editOpts);
         } else if (target === 'journal_pin') {
-          if (!ctx.characterId || !ctx.userId) {
+          if (!isMemoryPair(ctx.characterId, ctx.userId)) {
             throw Object.assign(
-              new Error('characterId and userId are required for journal entries'),
+              new Error('characterId is required for journal entries'),
               { status: 400 },
             );
           }
@@ -1861,7 +1876,8 @@ export function createStudioController(opts = {}) {
         const updatedBindings = ctx.convId && activeTarget ? recordReflectionAck(ctx.convId) : ctx.bindings;
 
         const bundle = getEditorMemory(ctx, storeOpts);
-        const pendingReflection = isPendingReflectionEffective({
+        const pendingReflection = ctx.settings.reflectionSuggestTurns > 0 &&
+          memoryAllowed(ctx.resolved, ctx.settings, ctx.bindings) && isPendingReflectionEffective({
           runtime: ctx.runtime,
           bindings: updatedBindings,
           characterId: ctx.resolved.characterId,
@@ -1893,7 +1909,7 @@ export function createStudioController(opts = {}) {
             memorySnapshotHash: preview.memorySnapshot?.memorySnapshotHash ?? '',
           },
         };
-      },
+      }),
     ],
     [
       '/api/update/status',

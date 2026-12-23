@@ -12,6 +12,7 @@ import {
   saveSharedMemory,
   togglePinJournalEntry,
 } from '../core/memory.mjs';
+import { runForegroundTool } from '../core/memory-tools.mjs';
 import { migrateMemory, previewMigration } from '../core/memory-migration.mjs';
 import {
   hasMissingIdentity, isMemoryPair, resolvePairMemoryDir, sharedMemoryFile, withMemoryLock,
@@ -27,6 +28,13 @@ const HELP_TEXT = `agy-soul 记忆手账 CLI (零依赖 · 单写者安全)
   node scripts/memory-cli.mjs <command> [options]
 
 子命令:
+  recall          当前前台会话检索，stdin 包含 expectedTarget 和 action
+                  search + queries，recent，around + ref，或 get + id
+                  --conv <conversationId> --stdin --json
+  apply           当前前台会话写入，stdin 包含 expectedTarget、source 和 ops
+                  source 为 current-user-turn，可批量提交 add、replace、journal、close、
+                  dismiss、mentioned、reschedule。exclude 单独提交，排除本轮
+                  --conv <conversationId> --stdin --json
   migration-preview  用户提出迁移时，检查当前身份的旧资料，不写入正文
                   --conv <conversationId> --json
   migrate         按预览版本复制旧资料，保留原件及新库编辑。stdin 输入 {"revision":"..."}
@@ -286,6 +294,9 @@ export function resolveConversationMemoryState({
     workspacePath,
     active,
     paused,
+    memoryPaused: Boolean(bindings.conversations[convId]?.memoryPaused),
+    memoryEnabled: Boolean(settings.memoryEnabled),
+    archiveEnabled: Boolean(settings.archiveEnabled),
     characterId,
     characterName,
     userId,
@@ -427,7 +438,7 @@ function resolveMemoryTarget(flags, opts, { kind = 'pair' } = {}) {
       if (!charId) {
         throw createCliError(
           'ERR_UNRESOLVED_PAIR',
-          `Conversation "${convId}" has no active character card (characterId=null, userId=${convState.userId ?? 'null'}); pair memory requires both an active character card and a user card.`,
+          `Conversation "${convId}" has no active character card (characterId=null, userId=${convState.userId ?? 'null'}); a diary or core impression requires a character card.`,
         );
       }
       if (convState.missingIdentity) {
@@ -478,6 +489,16 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
   const opts = flags['data-dir'] ? { dataDir: flags['data-dir'] } : {};
   const asJson = Boolean(flags.json);
 
+  if (command === 'recall' || command === 'apply') {
+    const convId = requireFlag(flags, 'conv', '会话 ID');
+    if (positionals.length !== 1 || Object.keys(flags).some(key => !['conv', 'json', 'stdin'].includes(key))) {
+      throw createCliError('ERR_MEMORY_FLAGS', 'Foreground memory tools only accept --conv, --stdin and --json.');
+    }
+    const input = await readToolInput(flags, readStdin);
+    const result = runForegroundTool(command, convId, input, { env: process.env });
+    return { exitCode: 0, stdout: JSON.stringify({ ok: true, command, ...result }) + '\n' };
+  }
+
   if (['migration-preview', 'migrate'].includes(command)) {
     const convId = requireFlag(flags, 'conv', '会话 ID');
     if (positionals.length !== 1 || Object.keys(flags).some(key => !['conv', 'json', 'stdin'].includes(key))) {
@@ -486,7 +507,9 @@ export async function runMemoryCli(argv, { readStdin = readStdinUtf8 } = {}) {
     const input = command === 'migrate' ? await readToolInput(flags, readStdin) : {};
     const run = () => {
       const state = resolveConversationMemoryState({ conversationId: convId, opts });
-      if (!state.active || state.paused || state.source === 'runtime' || state.missingIdentity || !readSettings(opts).memoryEnabled) {
+      if (!state.active || state.paused || state.source === 'runtime' || state.missingIdentity || !readSettings(opts).memoryEnabled
+        || readBindings(opts).conversations[convId]?.memoryPaused
+        || (process.env.ANTIGRAVITY_CONVERSATION_ID && process.env.ANTIGRAVITY_CONVERSATION_ID !== convId)) {
         throw createCliError('ERR_CONVERSATION_INACTIVE', 'Select the original cards and enable memory first.');
       }
       return command === 'migrate' ? migrateMemory(state, input, opts) : previewMigration(state, opts);

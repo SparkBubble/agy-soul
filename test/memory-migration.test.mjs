@@ -99,6 +99,24 @@ describe('Fresh memory library and deliberate imports', () => {
     assert.equal(migrationNotice(target, opts), null);
   });
 
+  it('respects a deliberately blank note and a touched source never revives a removed memory', t => {
+    const { target, opts, journal, facts } = fixture(t);
+    saveSharedMemory('owner', '', opts);
+    fs.writeFileSync(journal, fs.readFileSync(journal, 'utf8').replace('id="day-1"', "id='day-1'"));
+    const preview = previewMigration(target, opts);
+    assert.equal(preview.parts.shared.conflict, true);
+    assert.equal(migrateMemory(target, preview, opts).journalCount, 2);
+    assert.equal(getMemoryBundle(target, opts).shared.content, '');
+    deleteJournalEntry('studio', 'owner', 'day-1', opts);
+    const future = new Date(Date.now() + 5000);
+    fs.utimesSync(journal, future, future);
+    assert.ok(migrationNotice(target, opts).parts.includes('journal'));
+    assert.ok(migrateMemory(target, previewMigration(target, opts), opts).skipped.includes('journal'));
+    assert.deepEqual(migrationNotice(target, opts).parts, ['shared']);
+    assert.equal(listJournalEntries('studio', 'owner', opts).length, 1);
+    assert.equal(fs.readFileSync(facts, 'utf8'), 'Legacy facts');
+  });
+
   it('refuses overrides and paused, disabled, incomplete or mismatched owners', t => {
     const { target, opts, command } = fixture(t);
     assert.notEqual(command(['migration-preview', '--force']).status, 0);
