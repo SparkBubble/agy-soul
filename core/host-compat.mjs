@@ -1,9 +1,52 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { atomicWriteJsonSync, safeReadJsonSync } from './atomic-fs.mjs';
-import { getPaths, resolveAppDataDir } from './paths.mjs';
+import { DEFAULT_PLUGIN_ROOT, getPaths, resolveAppDataDir } from './paths.mjs';
 
 const SEMVER_REGEX = /(\d+\.\d+\.\d+)/;
+const MAX_CLI_CONFIG_BYTES = 256 * 1024;
+
+// Only the standard desktop installation identifies a known host profile.
+// Never infer one from the conversation, working directory or Soul data path.
+export function cliConfigPath(pluginRoot, home, platform = process.platform) {
+  const paths = platform === 'win32' ? path.win32 : path.posix;
+  if (!paths.isAbsolute(home) || !paths.isAbsolute(pluginRoot)) return '';
+  const config = paths.join(home, '.gemini', 'config');
+  const leaf = paths.relative(paths.join(config, 'plugins'), pluginRoot);
+  return /^[a-z0-9][a-z0-9._-]{0,127}$/.test(leaf) ? paths.join(config, 'config.json') : '';
+}
+
+// A literal saved entry is a routing hint. Only AGY can evaluate the full
+// policy and decide whether an actual command (including its arguments) runs.
+export function matchSavedCliPrefixes(grants, commands) {
+  const matches = command => {
+    if (!Array.isArray(grants?.allow) || !grants.allow.includes('command(' + command + ')')) return false;
+    for (const rules of [grants.deny, grants.ask]) {
+      if (rules == null) continue;
+      if (!Array.isArray(rules) || rules.some(rule =>
+        typeof rule !== 'string' || rule === 'command(*)' || rule === 'command(node)' ||
+        rule === 'command(' + command + ')' || rule.startsWith('command(' + command + ' '))) return false;
+    }
+    return true;
+  };
+  return { memory: matches(commands.memory), card: matches(commands.card) };
+}
+
+export function readSavedCliPrefixes(commands, { pluginRoot = DEFAULT_PLUGIN_ROOT, env = process.env } = {}) {
+  try {
+    const home = (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();
+    const file = cliConfigPath(pluginRoot, home);
+    const stat = file ? fs.lstatSync(file, { throwIfNoEntry: false }) : null;
+    if (stat?.isFile() && stat.size <= MAX_CLI_CONFIG_BYTES) {
+      const config = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+      return matchSavedCliPrefixes(config?.userSettings?.globalPermissionGrants, commands);
+    }
+  } catch {
+    // Hidden, changing or unsupported host configuration. Keep normal setup.
+  }
+  return { memory: false, card: false };
+}
 
 /**
  * Normalize an arbitrary host version string into `X.Y.Z` (e.g. `'hub-2.37.0'` -> `'2.37.0'`).

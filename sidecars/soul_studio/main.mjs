@@ -13,12 +13,13 @@ import {
   compileFullPromptDetailed,
   computePromptTokenBreakdown,
   estimateTokens,
-  memoryProtocol,
+  soulToolProtocol,
 } from '../../core/compiler.mjs';
 import { soulCliCommands } from '../../core/cli-access.mjs';
 import { computeDeliveryStatus } from '../../core/delivery.mjs';
 import {
   detectHostVersion,
+  readSavedCliPrefixes,
   resolveHostCompat,
   writeHostEnvCache,
 } from '../../core/host-compat.mjs';
@@ -360,6 +361,11 @@ export function createStudioController(opts = {}) {
   const webDir = opts.webDir ? path.resolve(opts.webDir) : DEFAULT_WEB_DIR;
   const resolvedPluginRoot = opts.pluginRoot ? path.resolve(String(opts.pluginRoot)) : DEFAULT_PLUGIN_ROOT;
   const cliCommands = soulCliCommands(resolvedPluginRoot);
+  function previewToolProtocol(scope, settings, bindings) {
+    if (!scope.active) return '';
+    const saved = readSavedCliPrefixes(cliCommands, { pluginRoot: resolvedPluginRoot, env });
+    return soulToolProtocol(sessionFor(scope, settings, bindings, storeOpts), settings, storeOpts, cliCommands, saved);
+  }
   const serverBuildId =
     typeof opts.serverBuildId === 'string' && opts.serverBuildId.trim()
       ? opts.serverBuildId.trim()
@@ -914,7 +920,7 @@ export function createStudioController(opts = {}) {
     // Never use the pane's last unrelated workspace for another chat's archive.
     const memoryScope = { ...resolved, workspacePath: runtime?.workspacePath ?? effWorkspacePath };
     const memorySnapshot = buildMemorySnapshot({ resolved: memoryScope, settings: { ...settings, memoryEnabled: canRemember }, opts: memoryOpts });
-    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, settings, bindings, storeOpts), settings, storeOpts, cliCommands);
+    const memoryInstructions = previewToolProtocol(memoryScope, settings, bindings);
 
     const marketReceipts = getMarketReceiptsMap();
     const decoratedResolved = {
@@ -1126,7 +1132,7 @@ export function createStudioController(opts = {}) {
     const memorySnapshot = buildMemorySnapshot({
       resolved: memoryScope, settings: previewSettings, opts: { ...storeOpts, boundedMarkdown: true },
     });
-    const memoryInstructions = memoryProtocol(sessionFor(memoryScope, previewSettings, bindings, storeOpts), previewSettings, storeOpts, cliCommands);
+    const memoryInstructions = previewToolProtocol(memoryScope, previewSettings, bindings);
 
     const compiled = compileFullPromptDetailed(resolved, {
       lastInteractionAt: runtime?.lastInteractionAt || null,

@@ -1,18 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { atomicWriteJsonSync } from './atomic-fs.mjs';
 import { checkedPath, digest, readMemoryJson } from './memory-storage.mjs';
-import { getPaths } from './paths.mjs';
+import { DEFAULT_PLUGIN_ROOT, getPaths } from './paths.mjs';
 
-export function quoteCommandPath(value) {
+export function quoteCommandPath(value, platform = process.platform) {
   // Literal single-quoted arguments in POSIX shells and PowerShell.
-  return "'" + value.replaceAll("'", process.platform === 'win32' ? "''" : "'\"'\"'") + "'";
+  return "'" + value.replaceAll("'", platform === 'win32' ? "''" : "'\"'\"'") + "'";
 }
 
 // The prompt, access notice and Settings must agree even on prefixed installs.
-export function soulCliCommands(pluginRoot = fileURLToPath(new URL('../', import.meta.url))) {
-  const command = name => 'node ' + quoteCommandPath(path.resolve(pluginRoot, 'scripts', name));
+export function soulCliCommands(pluginRoot = DEFAULT_PLUGIN_ROOT, platform = process.platform) {
+  const paths = platform === 'win32' ? path.win32 : path.posix;
+  const command = name => 'node ' + quoteCommandPath(paths.resolve(pluginRoot, 'scripts', name), platform);
   return { card: command('card-cli.mjs'), memory: command('memory-cli.mjs') };
 }
 
@@ -29,7 +29,7 @@ export function hasMemoryCliCheck(opts, command = soulCliCommands().memory) {
   }
 }
 
-export const accessGuidance = 'If blocked by the sandbox, read the soul skill. Explain what failed and wait for explicit user consent. Only then request host approval for node plus this script alone, without arguments. A saved prefix can cover all its commands. Never retry a denial.';
+export const accessGuidance = 'Read the soul skill. Stop on denial or failure outside the sandbox. If sandboxed, follow the latest Soul saved prefix hint for this script without repeating setup. Otherwise explain the sandbox block and wait for explicit user consent before requesting host approval for node plus this script alone, without arguments. A saved prefix can cover all its commands.';
 
 export function isAccessError(code) {
   return ['EACCES', 'EPERM', 'EROFS', 'ERR_ACCESS_DENIED'].includes(code);

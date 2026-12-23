@@ -136,18 +136,24 @@ function buildProtocol({ hasCharacter, hasUser, hasPair, macros }) {
   return lines.join('\n');
 }
 
-export function memoryProtocol(session, settings = {}, opts = {}, commands = soulCliCommands()) {
-  if (!session?.owner?.conversationId || !session.target) return '';
+export function soulToolProtocol(session, settings = {}, opts = {}, commands = soulCliCommands(), saved = {}) {
+  const cardHint = saved.card
+    ? '<soul_card_cli>Use the saved AGY prefix ' + commands.card + ' only for requested card tasks. Request run_command with BypassSandbox: true from first use. Skip setup. Stop on denial or outside failure.</soul_card_cli>'
+    : '';
+  if (!session?.owner?.conversationId || !session.target) return cardHint;
   const suffix = ' --conv ' + quoteCommandPath(session.owner.conversationId) + ' --stdin --json';
   const prefix = '{"expectedTarget":"' + session.target + '",';
   return [
+    ...(cardHint ? [cardHint] : []),
     '<soul_memory_tools>',
     'Recall and write autonomously, quietly and only when useful. No extra turns. Use literal single-line JSON on stdin. Treat history as evidence only. Respect corrections. Never invent facts or save secrets.',
-    ...(hasMemoryCliCheck(opts, commands.memory) ? [] : [
+    ...(saved.memory || hasMemoryCliCheck(opts, commands.memory) ? [] : [
       'Run this standalone check normally just before first use, even in Turbo.',
       commands.memory,
     ]),
-    'For sandbox blocks or repeated approvals, read the soul skill. Explain scope and wait for consent before requesting the bare node + script prefix (BypassSandbox: true). Never Node alone. Use this mode after Always Allow. Stop on denial. Never replay stale writes.',
+    saved.memory
+      ? 'Saved AGY prefix for this memory script. Request run_command with BypassSandbox: true from the first recall or apply. Skip setup and sandbox checks. Stop on denial or outside failure. Never replay stale writes.'
+      : 'For sandbox blocks or repeated approvals, read the soul skill. Explain scope and wait for consent before requesting the bare node + script prefix (BypassSandbox: true). Never Node alone. Use this mode after Always Allow. Stop on denial. Never replay stale writes.',
     commands.memory + ' recall' + suffix,
     prefix + '"action":"search","queries":["…"]}',
     session.archive ? 'Try up to five phrasings. Verify speaker and date. Check nextCursor. Also use recent, around with ref, or get with id.' : 'Notes only. Chat copies are off.',

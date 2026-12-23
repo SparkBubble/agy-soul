@@ -15,7 +15,7 @@ Local candidate for maintainer review. The public release remains v1.0.3.
 
 ### Added
 
-- Report blocked memory access on the composer pill and in Studio. Settings shows the two installed commands for card and memory access. Gemini checks access first and asks for consent before requesting approval outside the sandbox.
+- Report blocked memory access on the composer pill and in Studio. Settings shows the two installed commands for card and memory access. New chats recognize each installed script’s saved command prefix in the desktop global settings. Gemini requests that script outside the sandbox immediately. Without a match, first-use checks and consent still apply.
 - Show writing time and the date of a recalled event separately. Configure diary detail, follow-up timing and temporary lifetimes. Recall and shared milestones follow the main memory setting.
 - The active chat model can look up past exchanges, record a preference or agreement, follow up, correct a misunderstanding and revisit an older event in a first-person diary. Memory never starts a background model or a forced continuation.
 - A character alone can keep a full diary under a local identity. Adding a user card starts a separate pair. Raw conversations and project notes stay in their original workspace.

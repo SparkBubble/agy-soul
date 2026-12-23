@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEFAULT_PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const DEFAULT_PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_PLUGIN_NAME = 'agy-soul';
 const SAFE_PLUGIN_NAME_REGEX = /^[a-z0-9][a-z0-9._-]{0,127}$/;
 const pluginNameCache = new Map();

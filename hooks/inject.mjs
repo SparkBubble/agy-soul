@@ -4,17 +4,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   compileAnchorPrompt,
   escapeMemory,
-  memoryProtocol,
+  soulToolProtocol,
   compileBadgeMarkdown,
   compileClearPrompt,
   compileFlashbackPrompt,
   compileFullPrompt,
   compileReunionPrompt,
 } from '../core/compiler.mjs';
+import { soulCliCommands } from '../core/cli-access.mjs';
 import { verifyFullInjectionInTranscript } from '../core/delivery.mjs';
 import { checkedPath } from '../core/memory-storage.mjs';
 import { beginTurn, inputDigest, memoryAllowed, sessionFor } from '../core/memory-session.mjs';
-import { resolveHostCompat } from '../core/host-compat.mjs';
+import { readSavedCliPrefixes, resolveHostCompat } from '../core/host-compat.mjs';
 import { normalizeLanguage } from '../core/i18n.mjs';
 import {
   buildMemorySnapshot,
@@ -516,6 +517,7 @@ function dedupeIds(existing, incoming) {
  * @param {object} payload - PreInvocation JSON payload
  * @param {{
  *   dataDir?: string,
+ *   pluginRoot?: string,
  *   env?: Record<string, string | undefined>,
  *   now?: Date | string | number,
  *   dbPath?: string,
@@ -678,14 +680,25 @@ export function runPreInvocation(payload, options = {}) {
     const guidanceChanged = native && (runtime.memoryGuard.slice(priorBase.length) !== '/guide-' + guidance);
     const evidenceChanged = guard !== priorBase;
     if (guard) guard += '/guide-' + guidance;
-    const guardChanged = native && guard !== runtime.memoryGuard;
+    // A previous hint only invalidates stale instructions. Always derive
+    // routing from the current installation, never from a runtime receipt.
+    const commands = soulCliCommands(options.pluginRoot);
+    const saved = native && resolved.active && !isSubagent
+      ? readSavedCliPrefixes(commands, { pluginRoot: options.pluginRoot, env }) : {};
+    sessionFields.cliGuideHash = inputDigest([
+      saved.card && commands.card, session && saved.memory && commands.memory,
+    ].filter(Boolean).join('\n'));
+    const cliChanged = sessionFields.cliGuideHash !== runtime.cliGuideHash;
+    const guardChanged = native && (guard !== runtime.memoryGuard || cliChanged);
     const permissionChanged = native && (memoryTarget !== runtime.memoryTarget || Boolean(guard) !== Boolean(runtime.memoryGuard));
     const mustRefresh = resolved.reanchorToken > runtime.lastReanchorToken
       || (compacted && settings.reinjectOnCompact)
       || (resolved.active && runtime.active && !effectiveAllowMetadata && runtime.lastDeliveryMode !== 'plain');
     if (native && !isNewUserTurn && !guardChanged && !mustRefresh && resolved.hash === runtime.hash) return {};
     const memoryOpts = native ? createMemoryReadScope({ ...storeOpts, boundedMarkdown: true }) : storeOpts;
-    const instructions = native && session ? memoryProtocol(session, settings, storeOpts) : '';
+    const resetHints = cliChanged && runtime.cliGuideHash
+      ? 'Discard prior Soul saved prefix hints. For scripts without a current hint, follow the soul skill first-use steps.' : '';
+    const instructions = native ? soulToolProtocol(session, settings, storeOpts, commands, saved) : '';
     const parts = [];
     sessionFields.memoryGuard = guard;
     sessionFields.memoryDigest = '';
@@ -740,12 +753,16 @@ export function runPreInvocation(payload, options = {}) {
 
     const updateLines = [];
     if (native && runtime.active && resolved.active) {
+      if (resetHints) updateLines.push(resetHints);
       if (permissionChanged) {
         updateLines.push('Discard the earlier memory context and its tool target.');
         if (instructions) updateLines.push(instructions);
         if (!allowed) updateLines.push('Memory is disabled. Do not recall or save.');
       } else if (guardChanged) {
-        if (guidanceChanged && instructions) updateLines.push('Replace earlier Soul memory tool instructions.', instructions);
+        if ((guidanceChanged || cliChanged) && instructions) {
+          if (session) updateLines.push('Replace earlier Soul memory tool instructions.');
+          updateLines.push(instructions);
+        }
         if (evidenceChanged) {
           updateLines.push('Honor the latest correction or request to forget. Stop using any retracted evidence.');
         }
@@ -836,7 +853,7 @@ export function runPreInvocation(payload, options = {}) {
     const emitFull = (reason, resetFlashed, { forceSafeBadge = false } = {}) => {
       const flash = native ? recallJournal(true) : null;
       const prompt = compileFullPrompt(resolved, {
-        memoryInstructions: instructions,
+        memoryInstructions: [resetHints, instructions].filter(Boolean).join('\n'),
         now: nowDate,
         lastInteractionAt: runtime.lastInteractionAt,
         temporalAwareness: settings.temporalAwareness,

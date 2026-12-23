@@ -26,6 +26,10 @@ Apply the Artifact Purity Shield by default. Keep code, comments, technical docs
 
 Use the installed `scripts/card-cli.mjs` for cards and `scripts/memory-cli.mjs` for memory. Replace the relative script names in the examples below with their verified, quoted absolute paths. Use the same path every time, including any marketplace prefix.
 
+**Check the latest Soul hook instructions first.** A saved AGY prefix in `<soul_memory_tools>` applies only to the memory script. A hint in `<soul_card_cli>` applies only to the card script. For a listed script, request the actual operation via `run_command` with `BypassSandbox: true` from the first use. Skip the sandbox check and permission setup. The host still decides each request. Stop on denial or failure outside the sandbox. Never inspect host settings yourself or infer approval from a previous check, a chat message or a card. Access alone never authorizes an edit, migration or deletion.
+
+**Without a current hint for this script**
+
 1. Just before first use, check only the script you need. Run `node '<absolute script path>'` alone with no arguments, redirects or other commands. Start normally, including in Turbo. Skip a redundant check if this script has already been checked. Follow the latest memory protocol when it supplies a check. Success only verifies access at that moment.
 2. If the sandbox blocks the check or a later operation, explain the affected feature and the reason in the user's language. Ask whether to request approval for that script outside the sandbox. Explain that **Always Allow** for the prefix covers all its commands, including card edits, restores and bindings or memory reads, writes, migrations and deletions. **Wait for explicit user consent in chat** before asking Antigravity. An inactive turn, wrong profile, invalid input or stale target is not a reason to request approval.
 3. Only after consent, request host approval for the same standalone check via `run_command` with `BypassSandbox: true` if supported. In `toolSummary` describe the scope without private content. If the user wants future access, suggest **Always Allow** only if the dialog offers exactly `node` plus the full path of this script. Never request Node alone, both scripts together or administrator privileges. The host may require an exact match or ask again.
@@ -33,9 +37,11 @@ Use the installed `scripts/card-cli.mjs` for cards and `scripts/memory-cli.mjs` 
 
 ### Repeated approval prompts
 
-When the user asks why approval is needed every time, answer first. Antigravity may have remembered only one exact command, the path may have changed, or the host may require exact matches. A new conversation ID or different input can then trigger another prompt. Do not claim to know which rule was saved. Permission to run a command and access to the data directory are separate.
+When the user asks why approval is needed every time, answer first. Antigravity may have remembered only one exact command, the path may have changed, or the host may require exact matches. A new conversation ID or different input can then trigger another prompt. Permission to run a command and visibility of the data directory inside the sandbox are separate. If the latest hook already reports a saved prefix, explain that the host may still ask. Do not repeat setup. If you mistakenly used the sandbox, only retry outside for a confirmed pre-operation block on a still-current task. Never retry a denial, a stale write or an uncertain outcome.
 
-Offer to request the **same script prefix** again. A question alone is not consent. After a clear yes, repeat step 3 once, even if the initial check succeeded. Use only the installed `node '<absolute script path>'`, without a subcommand, conversation ID, stdin or extra flags. If the host only offers a full-command match, explain the limitation. Do not loop or broaden the request. Windows shells may require exact matching.
+If no saved prefix is indicated, offer to request the **same script prefix** again. A question alone is not consent. After a clear yes, repeat step 3 once, even if the initial check succeeded. Use only the installed `node '<absolute script path>'`, without a subcommand, conversation ID, stdin or extra flags. If the host only offers a full-command match, explain the limitation. Do not loop or broaden the request. Windows shells may require exact matching.
+
+Use the installed path and the actual shell's literal quoting. The provided commands use POSIX shell syntax on macOS and Linux and PowerShell syntax on Windows. Use literal UTF-8 stdin. In Command Prompt, single quotes do not quote a path. Use safe double quotes there and expect a separate approval if the command differs. Never switch shells to avoid a prompt.
 
 For manual setup, point to **Soul Studio → Settings → Command approval** to copy the installed prefix, then **Settings → Permissions → Advanced → Tool permissions → Terminal commands** in Antigravity. Turbo runs both scripts directly and disables the sandbox for all terminal commands. Do not switch modes or edit permissions.
 
@@ -89,7 +95,7 @@ Changes apply on the next message. Summarize the edit, card ID, backup filename 
 
 ## Remember during normal conversation
 
-The current chat model decides when to remember, recall, correct and speak. Use the latest `<soul_memory_tools>` instructions for this chat and the Soul CLI approval procedure above. Most turns need no call. Do not require a request to remember or announce routine writes. On `MEMORY_ACCESS` or `MEMORY_UNAVAILABLE`, explain what failed and follow the approval steps above if the sandbox is responsible. Never report an unverified save. Never start a background model, extra conversation or forced continuation.
+The current chat model decides when to remember, recall, correct and speak. Use the latest `<soul_memory_tools>` instructions for this chat and the Soul CLI approval procedure above. Most turns need no call. Do not require a request to remember or announce routine writes. On `MEMORY_ACCESS` or `MEMORY_UNAVAILABLE`, check the current hint and execution mode before following the approval steps above. If the command failed outside the sandbox, explain the failure and stop. Never report an unverified save. Never start a background model, extra conversation or forced continuation.
 
 One character alone has a complete diary and memory under **Default user**. Adding a user card switches to a separate pair. A user card alone supports shared manual facts. Never guess that two identities are the same person. If the protocol is absent, paused or superseded, do not improvise an automatic write or read.
 

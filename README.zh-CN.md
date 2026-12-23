@@ -123,7 +123,8 @@ node scripts/install.mjs --copy
 - **单次记忆载入上限** 默认 10,000 字符，可在设置里调到 200–32,000 字符。角色卡、用户卡和关系备注单独计算。长期偏好、当前项目的决定和与问题相关的旧印象会优先载入。未载入的内容仍可检索。
 - 未指定日期时，默认在记录 6 小时后才考虑首次跟进。角色提起并登记后，同一事项至少间隔 7 天再跟进。临时印象默认有效 30 天，到期后仍可查看。调整时间不会重排已有日期。整理提醒默认关闭。
 - [Turbo 模式](https://antigravity.google/docs/permissions/)下，Gemini 可以直接运行两个脚本。Turbo 会关闭所有终端命令的沙盒。其他模式下，可以在 Soul Studio 的 **设置 → 命令授权** 复制所需命令，再到 Antigravity 的 **Settings → Permissions → Advanced → Tool permissions → Terminal commands** 配置。
-- 也可以让 Gemini 检查权限。它会先单独运行对应脚本，不带参数。如果[沙盒](https://antigravity.google/docs/sandbox/)限制了访问，Gemini 会说明原因，等你同意后再申请授权。选择 **Always Allow** 前，请确认前缀为 `node` 加脚本完整路径。授权可涵盖该脚本的全部操作，包括 `card-cli.mjs` 的卡片编辑和恢复，或 `memory-cli.mjs` 的记忆迁移和删除。请勿单独放行 `node`。Antigravity 仍可能再次询问。
+- 启用卡片后，Soul Studio 会只读核对 Antigravity 全局配置中这两个脚本的命令前缀。匹配当前安装路径时，新对话中的 Gemini 会直接申请在沙盒外运行对应脚本。Windows 等要求完整匹配命令的环境仍可能弹出确认框。
+- 未匹配时，Gemini 会在首次使用前单独运行对应脚本，不带参数。如果[沙盒](https://antigravity.google/docs/sandbox/)限制了访问，Gemini 会说明原因，等你同意后再申请授权。选择 **Always Allow** 前，请确认前缀为 `node` 加脚本完整路径。授权可涵盖该脚本的全部操作，包括 `card-cli.mjs` 的卡片编辑和恢复，或 `memory-cli.mjs` 的记忆迁移和删除。请勿单独放行 `node`。Antigravity 仍可能再次询问。
 - 检测到记忆访问失败时，胶囊显示 **!**，面板显示 **记忆访问失败**。点击 **命令授权** 可查看说明。读取成功后清除读取提示，写入成功后清除两类提示。
 
 **关闭面板前先保存。** 面板开着时，切换对话或后台刷新会把草稿留给原组合。日记冲突可选 **另存为新日记**。关系备注、用户基础事实和核心印象没有自动历史版本，覆盖前请先合并改动。

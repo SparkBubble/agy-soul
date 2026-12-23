@@ -85,6 +85,8 @@ it('keeps repeated permission troubleshooting discoverable even after setup', ()
   assert.match(header, /repeated approval prompts/);
   assert.ok(Buffer.byteLength(body) < 24000);
   assert.match(body, /question alone is not consent.*repeat step 3 once/i);
+  assert.match(body, /For a listed script, request the actual operation.*BypassSandbox: true/);
+  assert.match(body, /already reports a saved prefix.*Do not repeat setup/);
   assert.match(body, /migrations and deletions/);
   assert.match(body, /Settings → Permissions → Advanced → Tool permissions → Terminal commands/);
 });
@@ -100,6 +102,7 @@ it('checks the card script itself without touching cards, memory or a missing pr
   const failure = JSON.parse(blocked.stdout);
   assert.equal(failure.code, 'CARD_UNAVAILABLE');
   assert.match(failure.error, /wait for explicit user consent/);
+  assert.match(failure.error, /Stop on denial or failure outside the sandbox.*saved prefix hint for this script/);
   assert.ok(!failure.error.includes(ctx.root));
   assert.equal(fs.existsSync(missing), false);
   assert.deepEqual(JSON.parse(run(ctx.env).stdout), { ok: true, command: 'check', script: 'card' });
